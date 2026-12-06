@@ -30,7 +30,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 @NoArgsConstructor
 public class ComplianceFrameworkQueryRequest extends QuerySortRequest {
 
-    private static final Set<String> SORTABLE = Set.of(ComplianceFrameworkConstant.FIELD_KEY,
+    private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceFrameworkConstant.FIELD_KEY,
             ComplianceFrameworkConstant.FIELD_NAME);
 
     /**
@@ -65,7 +65,7 @@ public class ComplianceFrameworkQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
-        if (SORTABLE.contains(requestedSortBy)) {
+        if (SORTABLE_FIELDS.contains(requestedSortBy)) {
             return requestedSortBy;
         }
         return null;

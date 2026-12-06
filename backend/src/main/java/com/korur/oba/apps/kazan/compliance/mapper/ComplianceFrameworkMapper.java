@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
@@ -60,37 +60,38 @@ public interface ComplianceFrameworkMapper {
     @Mapping(target = "id", source = "controlId")
     @Mapping(target = "key", source = "controlKey")
     @Mapping(target = "name", source = "controlName")
-    ComplianceRequirementControlResponse toControlResponse(ComplianceRequirementControlLink link);
+    ComplianceRequirementControlResponse toControlResponse(ComplianceRequirementControlLinkProjection link);
 
     /**
      * Maps links to the linked controls, keeping their order.
      */
-    List<ComplianceRequirementControlResponse> toControlResponses(List<ComplianceRequirementControlLink> links);
+    List<ComplianceRequirementControlResponse> toControlResponses(
+            List<ComplianceRequirementControlLinkProjection> links);
 
     /**
      * Builds one row of the Statement of Applicability. A missing applicability row
-     * reads as applicable with no justification; a missing user leaves the decider
-     * fields null.
+     * reads as applicable with no justification; a row whose last decider was
+     * deleted leaves the decider fields null.
      *
      * @param requirement   the requirement
      * @param applicability the organization's applicability row, or null
-     * @param updatedBy     the member who last set the applicability, or null
      * @param status        the derived status
      * @param links         the organization's links to the requirement
      * @return the row
      */
     default ComplianceRequirementResponse toRequirementResponse(ComplianceRequirement requirement,
                                                                 ComplianceApplicability applicability,
-                                                                User updatedBy,
                                                                 ComplianceRequirementStatus status,
-                                                                List<ComplianceRequirementControlLink> links) {
+                                                                List<ComplianceRequirementControlLinkProjection> links) {
         boolean applicable = true;
         String justification = null;
         Instant applicabilityUpdatedAt = null;
+        User updatedBy = null;
         if (applicability != null) {
             applicable = applicability.isApplicable();
             justification = applicability.getJustification();
             applicabilityUpdatedAt = applicability.getUpdatedAt();
+            updatedBy = applicability.getUpdatedBy();
         }
 
         UUID updatedById = null;
@@ -110,6 +111,8 @@ public interface ComplianceFrameworkMapper {
                 requirement.getFramework().getKey(),
                 requirement.getCode(),
                 requirement.getTitle(),
+                requirement.getDescription(),
+                requirement.getGuidance(),
                 requirement.getTheme(),
                 requirement.getSortOrder(),
                 applicable,

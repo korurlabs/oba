@@ -27,8 +27,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceFrameworkControllerLogConstant;
-import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceFrameworkControllerResponseConstant;
+import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerLogConstant;
+import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
@@ -71,13 +71,15 @@ public class ComplianceRequirementController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List requirements", description = "Requirements with the organization's applicability, "
             + "derived status and linked controls; not paged. Optional filters, combined: frameworkKey exact, case "
-            + "ignored; search matches the code or the title, partial and case ignored; applicable true or false. "
+            + "ignored; key exact, case ignored; search matches the key, code, title or description, partial and case "
+            + "ignored; applicable true or false. "
             + "sortBy sortOrder or title; default framework key, then document order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
-                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), no "
+                    + "access to Kazan (APP_SEC_001), not a member of it, or membership or organization disabled "
+                    + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Framework key or search too long, applicable not a "
                     + "boolean, or a sortDirection other than asc or desc (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -86,14 +88,14 @@ public class ComplianceRequirementController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceRequirementQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceFrameworkControllerLogConstant.REQUIREMENT_LIST_REQUEST);
+                ComplianceRequirementControllerLogConstant.REQUIREMENT_LIST_REQUEST);
 
         List<ComplianceRequirementResponse> response = requirementQueryService.listRequirements(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceFrameworkControllerLogConstant.REQUIREMENT_LIST_COMPLETED);
+                ComplianceRequirementControllerLogConstant.REQUIREMENT_LIST_COMPLETED);
 
-        return ResponseUtil.ok(ComplianceFrameworkControllerResponseConstant.RESPONSE_REQUIREMENT_LIST_RETRIEVED,
+        return ResponseUtil.ok(ComplianceRequirementControllerResponseConstant.RESPONSE_REQUIREMENT_LIST_RETRIEVED,
                 response);
     }
 
@@ -109,7 +111,8 @@ public class ComplianceRequirementController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or organization "
+                    + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Requirement not found (KAZ_NOT_024)"),
             @ApiResponse(responseCode = "422", description = "applicable missing or justification too long "
                     + "(GEN_VAL_001), or not applicable without a justification (KAZ_VAL_067)"),
@@ -121,14 +124,14 @@ public class ComplianceRequirementController {
             @PathVariable UUID requirementId,
             @RequestBody @Valid ComplianceApplicabilityRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceFrameworkControllerLogConstant.APPLICABILITY_REQUEST);
+                ComplianceRequirementControllerLogConstant.APPLICABILITY_REQUEST);
 
         ComplianceRequirementResponse response = applicabilityService.setApplicability(user, organizationId,
                 requirementId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceFrameworkControllerLogConstant.APPLICABILITY_COMPLETED);
+                ComplianceRequirementControllerLogConstant.APPLICABILITY_COMPLETED);
 
-        return ResponseUtil.ok(ComplianceFrameworkControllerResponseConstant.RESPONSE_APPLICABILITY_UPDATED, response);
+        return ResponseUtil.ok(ComplianceRequirementControllerResponseConstant.RESPONSE_APPLICABILITY_UPDATED, response);
     }
 }

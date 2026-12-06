@@ -31,7 +31,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 @NoArgsConstructor
 public class ComplianceRequirementQueryRequest extends QuerySortRequest {
 
-    private static final Set<String> SORTABLE = Set.of(ComplianceFrameworkConstant.FIELD_SORT_ORDER,
+    private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceFrameworkConstant.FIELD_SORT_ORDER,
             ComplianceFrameworkConstant.FIELD_TITLE);
 
     /**
@@ -45,11 +45,21 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
     private String frameworkKey;
 
     /**
-     * Matches the code or the title, partial and case ignored. Null or blank means no
-     * search.
+     * Filter by requirement key, exact and case ignored, so the list holds at most
+     * one requirement. Null or blank means all keys.
      */
-    @Schema(description = "Matches the code or the title, partial and case ignored", nullable = true,
-            example = "backup")
+    @Schema(description = "Filter by requirement key, exact and case ignored", nullable = true,
+            example = "ISO27001:2022/A.8.13")
+    @Size(max = ComplianceFrameworkConstant.REQUIREMENT_KEY_MAX_LENGTH,
+            message = ComplianceFrameworkConstant.REQUIREMENT_KEY_SIZE_MESSAGE)
+    private String key;
+
+    /**
+     * Matches the key, the code, the title or the description, partial and case
+     * ignored. Null or blank means no search.
+     */
+    @Schema(description = "Matches the key, the code, the title or the description, partial and case ignored",
+            nullable = true, example = "backup")
     @Size(max = ComplianceFrameworkConstant.SEARCH_MAX_LENGTH, message = ComplianceFrameworkConstant.SEARCH_SIZE_MESSAGE)
     private String search;
 
@@ -76,7 +86,7 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
-        if (SORTABLE.contains(requestedSortBy)) {
+        if (SORTABLE_FIELDS.contains(requestedSortBy)) {
             return requestedSortBy;
         }
         return null;

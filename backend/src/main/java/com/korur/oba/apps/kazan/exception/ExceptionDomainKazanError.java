@@ -91,7 +91,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with Kazan access, and a name of at most 80 characters.", ExceptionCategory.VAL),
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
-    VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification of at most 2000 characters.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────

@@ -1,6 +1,7 @@
-package com.korur.oba.apps.kazan.compliance.service;
+package com.korur.oba.apps.kazan.compliance.helper;
 
 // 1. Framework-level
+import org.springframework.stereotype.Component;
 
 // 2. Third-party
 
@@ -15,20 +16,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 
 /**
  * Derives the status of a requirement and the readiness of a set of requirements.
- * Pure: no Spring, no repository, nothing stored.
+ * The class reads no database and stores nothing; callers pass the applicability
+ * and the outcomes.
  *
  * Status of one requirement, where the counted controls are its linked controls
- * whose outcome is not NOT_APPLICABLE (a control's workflow status never counts);
- * the first matching rule wins:
- * <ol>
- *   <li>NOT_APPLICABLE: the organization set the requirement as not applicable.</li>
- *   <li>NOT_IMPLEMENTED: no control counts, because none is linked or only controls
- *       with outcome NOT_APPLICABLE are.</li>
- *   <li>NOT_IMPLEMENTED: any counted control is FAIL or NO_LICENSE.</li>
- *   <li>IMPLEMENTED: every counted control is PASS.</li>
- *   <li>PARTIALLY_IMPLEMENTED: any counted control is PASS or PARTIAL.</li>
- *   <li>NOT_IMPLEMENTED: every counted control is TODO.</li>
- * </ol>
+ * whose outcome is not NOT_APPLICABLE (a control's workflow status never counts).
+ * The first matching rule wins:
+ * - NOT_APPLICABLE: the organization set the requirement as not applicable.
+ * - NOT_IMPLEMENTED: no control counts, because none is linked or only controls
+ *   with outcome NOT_APPLICABLE are.
+ * - NOT_IMPLEMENTED: any counted control is FAIL or NO_LICENSE.
+ * - IMPLEMENTED: every counted control is PASS.
+ * - PARTIALLY_IMPLEMENTED: any counted control is PASS or PARTIAL.
+ * - NOT_IMPLEMENTED: every counted control is TODO.
  *
  * Readiness of a set of requirements is
  * (2 IMPLEMENTED + PARTIALLY_IMPLEMENTED) * 100 / (2 applicable), rounded half up
@@ -36,11 +36,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
  * NOT_APPLICABLE ones; zero applicable gives 0. NOT_IMPLEMENTED stays in the
  * denominator and adds nothing.
  */
-public final class ComplianceReadinessCalculator {
-
-    private ComplianceReadinessCalculator() {
-        throw new UnsupportedOperationException("Utility class");
-    }
+@Component
+public class ComplianceReadinessCalculator {
 
     /**
      * Derives the status of one requirement.
@@ -49,7 +46,7 @@ public final class ComplianceReadinessCalculator {
      * @param outcomes   the current outcomes of its linked controls
      * @return the status
      */
-    public static ComplianceRequirementStatus status(boolean applicable, Collection<ComplianceControlOutcome> outcomes) {
+    public ComplianceRequirementStatus status(boolean applicable, Collection<ComplianceControlOutcome> outcomes) {
         if (!applicable) {
             return ComplianceRequirementStatus.NOT_APPLICABLE;
         }
@@ -90,7 +87,7 @@ public final class ComplianceReadinessCalculator {
      * @param statuses the status of every requirement in the set
      * @return the counts and the readiness percentage
      */
-    public static ComplianceReadinessResponse readiness(Collection<ComplianceRequirementStatus> statuses) {
+    public ComplianceReadinessResponse readiness(Collection<ComplianceRequirementStatus> statuses) {
         int implemented = 0;
         int partiallyImplemented = 0;
         int notImplemented = 0;

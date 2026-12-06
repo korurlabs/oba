@@ -9,7 +9,6 @@ import org.springframework.data.jpa.domain.Specification;
 import java.util.Locale;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
@@ -58,19 +57,19 @@ public final class ComplianceFrameworkSpecification {
         String pattern = likePattern(keyword);
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_KEY)), pattern,
-                        ComplianceControlConstant.LIKE_ESCAPE),
+                        ComplianceFrameworkConstant.LIKE_ESCAPE),
                 cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_NAME)), pattern,
-                        ComplianceControlConstant.LIKE_ESCAPE));
+                        ComplianceFrameworkConstant.LIKE_ESCAPE));
     }
 
     /**
      * The lower-cased, escaped LIKE pattern of a partial match.
      */
-    static String likePattern(String keyword) {
+    private static String likePattern(String keyword) {
         String escaped = keyword.trim().toLowerCase(Locale.ROOT)
-                .replaceAll(ComplianceControlConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
-                        ComplianceControlConstant.LIKE_ESCAPED_REPLACEMENT);
-        return ComplianceControlConstant.LIKE_WILDCARD + escaped + ComplianceControlConstant.LIKE_WILDCARD;
+                .replaceAll(ComplianceFrameworkConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        ComplianceFrameworkConstant.LIKE_ESCAPED_REPLACEMENT);
+        return ComplianceFrameworkConstant.LIKE_WILDCARD + escaped + ComplianceFrameworkConstant.LIKE_WILDCARD;
     }
 
     /**
@@ -83,8 +82,7 @@ public final class ComplianceFrameworkSpecification {
         if (request == null) {
             return noOp();
         }
-        return noOp()
-                .and(byKey(request.getKey()))
+        return byKey(request.getKey())
                 .and(bySearch(request.getSearch()));
     }
 }

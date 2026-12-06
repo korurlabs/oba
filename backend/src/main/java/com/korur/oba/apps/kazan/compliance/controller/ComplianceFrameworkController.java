@@ -64,8 +64,9 @@ public class ComplianceFrameworkController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
-                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), no "
+                    + "access to Kazan (APP_SEC_001), not a member of it, or membership or organization disabled "
+                    + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Key or search too long, or a sortDirection other "
                     + "than asc or desc (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

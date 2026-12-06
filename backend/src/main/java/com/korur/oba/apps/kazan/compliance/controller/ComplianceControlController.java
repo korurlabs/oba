@@ -38,8 +38,8 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirem
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -247,7 +247,8 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or organization "
+                    + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "

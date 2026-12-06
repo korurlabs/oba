@@ -7,8 +7,12 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,13 +24,16 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkReposit
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for framework lookups by key and requirement lookups by ID. Both are
- * global, so no lookup takes an organization.
+ * Validator for framework lookups by key, requirement lookups by ID, the
+ * justification rule of applicability and the framework rule of control links.
+ * Frameworks and requirements are global, so no lookup takes an organization; the
+ * organization is passed only to be logged.
  */
 @Component
 @RequiredArgsConstructor
@@ -72,5 +79,60 @@ public class ComplianceFrameworkValidator {
                     Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID, requirementId));
         }
         return requirement.get();
+    }
+
+    /**
+     * Ensures a requirement set as not applicable has a justification.
+     *
+     * @param applicable     whether the requirement applies
+     * @param justification  the stripped justification, null when none or blank
+     * @param requirementId  ID of the requirement, for the log
+     * @param organizationId organization of the request, for the log
+     * @throws ValidationException if the requirement does not apply and has no justification
+     */
+    public void validateJustification(boolean applicable, String justification, UUID requirementId,
+                                      UUID organizationId) {
+        if (applicable || justification != null) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceFrameworkExceptionLogConstant.JUSTIFICATION_REQUIRED, requirementId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_JUSTIFICATION_REQUIRED);
+    }
+
+    /**
+     * Ensures every ID is a requirement of the framework and returns those
+     * requirements in document order.
+     *
+     * @param framework      the framework the IDs must belong to
+     * @param requirementIds the requirement IDs, without duplicates
+     * @param controlId      ID of the control being linked, for the log
+     * @param organizationId organization of the request, for the log
+     * @return the requirements, in document order; empty for no IDs
+     * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
+     */
+    public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
+                                                                     Set<UUID> requirementIds, UUID controlId,
+                                                                     UUID organizationId) {
+        List<ComplianceRequirement> requirements = new ArrayList<>();
+        if (requirementIds.isEmpty()) {
+            return requirements;
+        }
+        requirements = requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(),
+                requirementIds);
+        if (requirements.size() == requirementIds.size()) {
+            return requirements;
+        }
+
+        Set<UUID> unknown = new LinkedHashSet<>(requirementIds);
+        for (ComplianceRequirement requirement : requirements) {
+            unknown.remove(requirement.getId());
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), unknown,
+                controlId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+                Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, framework.getKey(),
+                        ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(unknown)));
     }
 }

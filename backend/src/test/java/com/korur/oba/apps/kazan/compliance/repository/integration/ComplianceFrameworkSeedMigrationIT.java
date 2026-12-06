@@ -16,7 +16,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 /**
  * The seed of ISO/IEC 27001:2022 (V1_2_166) against the migrated database: one framework and the 93 Annex A
  * controls as requirements, 37/8/14/34 per theme, keyed by framework key and code, in document order, with
- * short titles only.
+ * short titles and a description and guidance of our own for every requirement.
  */
 class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
 
@@ -99,6 +99,21 @@ class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
                 """, FRAMEWORK)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT title FROM kazan.compliance_requirements WHERE key = ?",
                 String.class, FRAMEWORK + "/A.8.13")).isEqualTo("Information backup");
+    }
+
+    @Test
+    void seed_everyRequirementHasItsOwnDescriptionAndGuidance() {
+        assertThat(count("""
+                SELECT count(*) FROM kazan.compliance_requirements r
+                JOIN kazan.compliance_frameworks f ON f.id = r.framework_id
+                WHERE f.key = ? AND (btrim(r.description) = '' OR btrim(r.guidance) = ''
+                    OR length(r.description) > 600 OR length(r.guidance) > 600)
+                """, FRAMEWORK)).isZero();
+        assertThat(count("""
+                SELECT count(DISTINCT r.description) FROM kazan.compliance_requirements r
+                JOIN kazan.compliance_frameworks f ON f.id = r.framework_id
+                WHERE f.key = ?
+                """, FRAMEWORK)).isEqualTo(93);
     }
 
     private long countOf(String theme) {

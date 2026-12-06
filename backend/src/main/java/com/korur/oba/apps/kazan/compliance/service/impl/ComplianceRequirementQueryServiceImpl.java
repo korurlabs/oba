@@ -11,30 +11,26 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRequirementRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRequirementSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
-import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.repository.UserRepository;
 
 /**
  * Implementation of requirement reads.
@@ -52,9 +48,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
 
     private final ComplianceRequirementRepository requirementRepository;
     private final ComplianceApplicabilityRepository applicabilityRepository;
-    private final ComplianceControlRequirementRepository controlRequirementRepository;
-    private final UserRepository userRepository;
+    private final ComplianceControlRepository controlRepository;
     private final ComplianceFrameworkMapper frameworkMapper;
+    private final ComplianceReadinessCalculator readinessCalculator;
     private final SortResolver sortResolver;
 
     /**
@@ -62,29 +58,18 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * keyed by requirement ID.
      */
     private record State(Map<UUID, ComplianceApplicability> applicabilities,
-                         Map<UUID, List<ComplianceRequirementControlLink>> links) {
+                         Map<UUID, List<ComplianceRequirementControlLinkProjection>> links) {
 
         ComplianceApplicability applicabilityOf(UUID requirementId) {
             return applicabilities.get(requirementId);
         }
 
-        List<ComplianceRequirementControlLink> linksOf(UUID requirementId) {
-            List<ComplianceRequirementControlLink> requirementLinks = links.get(requirementId);
+        List<ComplianceRequirementControlLinkProjection> linksOf(UUID requirementId) {
+            List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(requirementId);
             if (requirementLinks == null) {
                 return List.of();
             }
             return requirementLinks;
-        }
-
-        ComplianceRequirementStatus status(UUID requirementId) {
-            ComplianceApplicability row = applicabilityOf(requirementId);
-            boolean applicable = row == null || row.isApplicable();
-
-            List<ComplianceControlOutcome> outcomes = new ArrayList<>();
-            for (ComplianceRequirementControlLink link : linksOf(requirementId)) {
-                outcomes.add(link.outcome());
-            }
-            return ComplianceReadinessCalculator.status(applicable, outcomes);
         }
     }
 
@@ -107,7 +92,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         State state = load(organizationId, requirements);
         List<ComplianceRequirementStatus> statuses = new ArrayList<>();
         for (ComplianceRequirement requirement : requirements) {
-            statuses.add(state.status(requirement.getId()));
+            statuses.add(statusOf(state, requirement.getId()));
         }
         return statuses;
     }
@@ -118,46 +103,33 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
             return rows;
         }
         State state = load(organizationId, requirements);
-        Map<UUID, User> users = loadDeciders(state);
 
         for (ComplianceRequirement requirement : requirements) {
             UUID requirementId = requirement.getId();
-            ComplianceApplicability row = state.applicabilityOf(requirementId);
-            User updatedBy = null;
-            if (row != null && row.getUpdatedBy() != null) {
-                updatedBy = users.get(row.getUpdatedBy());
-            }
-            rows.add(frameworkMapper.toRequirementResponse(requirement, row, updatedBy, state.status(requirementId),
-                    state.linksOf(requirementId)));
+            rows.add(frameworkMapper.toRequirementResponse(requirement, state.applicabilityOf(requirementId),
+                    statusOf(state, requirementId), state.linksOf(requirementId)));
         }
         return rows;
     }
 
     /**
-     * Loads the members who last set an applicability, keyed by user ID. A deleted
-     * user is not found and so stays out of the map.
+     * Derives the status of one requirement from the organization's applicability
+     * row and the outcomes of its linked controls.
      */
-    private Map<UUID, User> loadDeciders(State state) {
-        Set<UUID> userIds = new LinkedHashSet<>();
-        for (ComplianceApplicability row : state.applicabilities().values()) {
-            if (row.getUpdatedBy() != null) {
-                userIds.add(row.getUpdatedBy());
-            }
-        }
+    private ComplianceRequirementStatus statusOf(State state, UUID requirementId) {
+        ComplianceApplicability row = state.applicabilityOf(requirementId);
+        boolean applicable = row == null || row.isApplicable();
 
-        Map<UUID, User> users = new HashMap<>();
-        if (userIds.isEmpty()) {
-            return users;
+        List<ComplianceControlOutcome> outcomes = new ArrayList<>();
+        for (ComplianceRequirementControlLinkProjection link : state.linksOf(requirementId)) {
+            outcomes.add(link.getOutcome());
         }
-        for (User user : userRepository.findAllById(userIds)) {
-            users.put(user.getId(), user);
-        }
-        return users;
+        return readinessCalculator.status(applicable, outcomes);
     }
 
     private State load(UUID organizationId, Collection<ComplianceRequirement> requirements) {
         Map<UUID, ComplianceApplicability> applicabilities = new HashMap<>();
-        Map<UUID, List<ComplianceRequirementControlLink>> links = new HashMap<>();
+        Map<UUID, List<ComplianceRequirementControlLinkProjection>> links = new HashMap<>();
         if (requirements.isEmpty()) {
             return new State(applicabilities, links);
         }
@@ -167,17 +139,16 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
             ids.add(requirement.getId());
         }
 
-        for (ComplianceApplicability row : applicabilityRepository.findByOrganizationIdAndRequirementIdIn(
-                organizationId, ids)) {
-            applicabilities.put(row.getRequirementId(), row);
+        for (ComplianceApplicability row : applicabilityRepository.findRows(organizationId, ids)) {
+            applicabilities.put(row.getRequirement().getId(), row);
         }
 
         // The query orders by control number, and appending keeps that order per requirement.
-        for (ComplianceRequirementControlLink link : controlRequirementRepository.findControlLinks(organizationId, ids)) {
-            List<ComplianceRequirementControlLink> requirementLinks = links.get(link.requirementId());
+        for (ComplianceRequirementControlLinkProjection link : controlRepository.findRequirementLinks(organizationId, ids)) {
+            List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(link.getRequirementId());
             if (requirementLinks == null) {
                 requirementLinks = new ArrayList<>();
-                links.put(link.requirementId(), requirementLinks);
+                links.put(link.getRequirementId(), requirementLinks);
             }
             requirementLinks.add(link);
         }

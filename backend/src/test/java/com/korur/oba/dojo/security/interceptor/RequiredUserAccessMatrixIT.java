@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.util.AntPathMatcher;
@@ -23,6 +24,7 @@ import com.jayway.jsonpath.Option;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -533,22 +536,21 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
 
     @Test
     void complianceFrameworksAndRequirements_stayReadOnly() {
-        Set<String> mapped = new java.util.HashSet<>();
+        Set<String> mapped = new HashSet<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
             String controller = entry.getValue().getBeanType().getSimpleName();
             if (controller.equals("ComplianceFrameworkController") || controller.equals("ComplianceRequirementController")) {
-                for (org.springframework.web.bind.annotation.RequestMethod method
-                        : entry.getKey().getMethodsCondition().getMethods()) {
+                for (RequestMethod method : entry.getKey().getMethodsCondition().getMethods()) {
                     mapped.add(controller + " " + method + " " + entry.getKey().getPatternValues().iterator().next());
                 }
             }
         }
 
-        assertTrue(mapped.equals(Set.of(
+        assertEquals(Set.of(
                 "ComplianceFrameworkController GET /kazan/compliance/frameworks",
                 "ComplianceRequirementController GET /kazan/compliance/requirements",
-                "ComplianceRequirementController PUT /kazan/compliance/requirements/{requirementId}/applicability")),
-                "Frameworks and requirements map more than their reads and the applicability write: " + mapped);
+                "ComplianceRequirementController PUT /kazan/compliance/requirements/{requirementId}/applicability"),
+                mapped, "Frameworks and requirements map more than their reads and the applicability write");
     }
 
     @Test

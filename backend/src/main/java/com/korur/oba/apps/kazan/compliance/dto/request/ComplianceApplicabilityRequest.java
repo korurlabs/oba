@@ -22,7 +22,8 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 @Schema(description = "Requirement applicability request")
 public record ComplianceApplicabilityRequest(
 
-        @Schema(description = "Whether the requirement applies to the organization", example = "false")
+        @Schema(description = "Whether the requirement applies to the organization",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         @NotNull(message = ComplianceFrameworkConstant.APPLICABLE_REQUIRED_MESSAGE)
         Boolean applicable,
 

@@ -23,13 +23,15 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 @Schema(description = "Control requirements request")
 public record ComplianceControlRequirementsRequest(
 
-        @Schema(description = "Key of the framework whose links are replaced, case ignored", example = "ISO27001:2022")
+        @Schema(description = "Key of the framework whose links are replaced, case ignored",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "ISO27001:2022")
         @NotBlank(message = ComplianceFrameworkConstant.FRAMEWORK_KEY_REQUIRED_MESSAGE)
         @Size(max = ComplianceFrameworkConstant.FRAMEWORK_KEY_MAX_LENGTH,
                 message = ComplianceFrameworkConstant.FRAMEWORK_KEY_SIZE_MESSAGE)
         String frameworkKey,
 
-        @Schema(description = "IDs of the framework's requirements the control serves; may be empty")
+        @Schema(description = "IDs of the framework's requirements the control serves; may be empty",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\"]")
         @NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_IDS_REQUIRED_MESSAGE)
         @Size(max = ComplianceFrameworkConstant.REQUIREMENT_IDS_MAX_SIZE,
                 message = ComplianceFrameworkConstant.REQUIREMENT_IDS_SIZE_MESSAGE)

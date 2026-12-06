@@ -38,6 +38,15 @@ public record ComplianceRequirementResponse(
         @Schema(description = "Short title", example = "Information backup")
         String title,
 
+        @Schema(description = "What the requirement asks, in our own words",
+                example = "Backups of information, software and systems are made, kept safe and tested by restoring them.")
+        String description,
+
+        @Schema(description = "How organizations typically meet the requirement, in our own words",
+                example = "Automated backups on a defined schedule, copies kept in a separate location and protected "
+                        + "from deletion or alteration, and regular test restores.")
+        String guidance,
+
         @Schema(description = "Theme within the framework; null when the framework has none", nullable = true,
                 example = "TECHNOLOGICAL")
         ComplianceRequirementTheme theme,

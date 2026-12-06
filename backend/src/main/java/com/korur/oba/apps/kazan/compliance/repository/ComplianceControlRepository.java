@@ -3,16 +3,22 @@ package com.korur.oba.apps.kazan.compliance.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
+import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
@@ -37,6 +43,40 @@ public interface ComplianceControlRepository
      * @return the control, or empty when the organization has no such control
      */
     Optional<ComplianceControl> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Loads a control of the organization with a row lock held until the
+     * transaction ends, so two replaces of its requirement links run one after
+     * the other.
+     *
+     * @param id             ID of the control
+     * @param organizationId ID of the organization of the request
+     * @return the locked control, or empty when the organization has no such control
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM ComplianceControl c WHERE c.id = :id AND c.organizationId = :organizationId")
+    Optional<ComplianceControl> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+                                                                  @Param("organizationId") UUID organizationId);
+
+    /**
+     * Reads the links of the organization's controls to these requirements together
+     * with the key, name and outcome of each linked control, in one query, ordered
+     * by control number.
+     *
+     * @param organizationId ID of the organization
+     * @param requirementIds IDs of the requirements
+     * @return one entry per link
+     */
+    @Query("""
+            SELECT r.id AS requirementId, c.id AS controlId, c.key AS controlKey, c.name AS controlName,
+                c.outcome AS outcome
+            FROM ComplianceControl c
+            JOIN c.requirements r
+            WHERE c.organizationId = :organizationId AND r.id IN :requirementIds
+            ORDER BY c.number ASC
+            """)
+    List<ComplianceRequirementControlLinkProjection> findRequirementLinks(
+            @Param("organizationId") UUID organizationId, @Param("requirementIds") Collection<UUID> requirementIds);
 
     /**
      * Finds all controls of the organization in display order: category, then

@@ -7,6 +7,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +22,8 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -105,4 +111,19 @@ public class ComplianceControl extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private ComplianceControlStatus status = ComplianceControlStatus.NOT_STARTED;
+
+    // -------------Relations-----------//
+
+    /**
+     * Requirements the control serves, across frameworks. Unidirectional: a
+     * requirement is global seed data and never navigates to the controls of an
+     * organization. No cascade, since requirements are written by migrations only;
+     * deleting the control deletes its join rows.
+     */
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "compliance_control_requirements", schema = "kazan",
+            joinColumns = @JoinColumn(name = "control_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "requirement_id", nullable = false))
+    private Set<ComplianceRequirement> requirements = new HashSet<>();
 }

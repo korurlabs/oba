@@ -4,7 +4,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * Implementation status of one requirement for one organization, as a Statement of
  * Applicability states it. Derived on every read from the requirement's
  * applicability and the outcomes of its linked controls, and never stored. See
- * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceReadinessCalculator}
+ * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator}
  * for the rules.
  */
 public enum ComplianceRequirementStatus {

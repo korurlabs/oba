@@ -21,11 +21,11 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessRespo
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceFrameworkQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceFrameworkSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -43,6 +43,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
     private final ComplianceRequirementRepository requirementRepository;
     private final ComplianceRequirementQueryService requirementQueryService;
     private final ComplianceFrameworkMapper frameworkMapper;
+    private final ComplianceReadinessCalculator readinessCalculator;
     private final SortResolver sortResolver;
 
     @Override
@@ -58,7 +59,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         for (ComplianceFramework framework : frameworks) {
             frameworkIds.add(framework.getId());
         }
-        List<ComplianceRequirement> requirements = requirementRepository.findByFrameworkIdIn(frameworkIds);
+        List<ComplianceRequirement> requirements = requirementRepository.findByFramework_IdIn(frameworkIds);
         List<ComplianceRequirementStatus> statuses = requirementQueryService.deriveStatuses(organizationId,
                 requirements);
 
@@ -79,7 +80,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
             if (frameworkStatuses == null) {
                 frameworkStatuses = new ArrayList<>();
             }
-            ComplianceReadinessResponse readiness = ComplianceReadinessCalculator.readiness(frameworkStatuses);
+            ComplianceReadinessResponse readiness = readinessCalculator.readiness(frameworkStatuses);
             responses.add(frameworkMapper.toResponse(framework, readiness));
         }
         return responses;
