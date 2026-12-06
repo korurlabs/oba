@@ -30,8 +30,8 @@ import com.korur.oba.apps.kaya.version.entity.Version;
  *                          in conflict is kept from the last composed pack
  * @param conflicts         one PATH_IN_TWO_SETS violation per path two packs not on one chain give
  * @param versions          the composed {@link Version}s, in composition order
- * @param settingsHooks     the hook commands .claude/settings.json registers; null when it is not
- *                          delivered or is not a JSON object
+ * @param hookGuardrails    one {@link HookRegistration} per HOOK guardrail the composition delivers,
+ *                          with the script it runs, in path order
  * @param mounts            the packs mounted in folders of the repository, by folder
  * @param mountViolations   the mount, override and mount rule scope violations, which need the
  *                          composed tree or the rules' content and are therefore found while composing
@@ -44,7 +44,7 @@ public record Composition(
         List<ComposedFile> files,
         List<Violation> conflicts,
         List<Version> versions,
-        List<HookRegistration> settingsHooks,
+        List<HookRegistration> hookGuardrails,
         List<MountCandidate> mounts,
         List<Violation> mountViolations,
         List<PackVersionEntry> packVersions,
@@ -67,6 +67,6 @@ public record Composition(
      */
     public CompositionCandidate toCandidate() {
         return new CompositionCandidate(repositoryId, files.stream().map(ComposedFile::toCandidate).toList(),
-                conflicts, settingsHooks, mounts, mountViolations);
+                conflicts, hookGuardrails, mounts, mountViolations);
     }
 }

@@ -49,7 +49,6 @@ public final class ReleaseConstant {
 
     // --- Frontmatter keys ---
     public static final String FRONTMATTER_PATHS = "paths";
-    public static final String FRONTMATTER_DENY = "deny";
 
     // --- Violation messages ---
     public static final String PATH_IN_TWO_OWNERS_MESSAGE = "Two composed packs that are not on one chain give this path";

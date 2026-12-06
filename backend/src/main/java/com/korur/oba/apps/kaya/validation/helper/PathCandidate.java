@@ -5,7 +5,6 @@ package com.korur.oba.apps.kaya.validation.helper;
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,8 +19,6 @@ import java.util.UUID;
  * @param size          content bytes; null for a symlink
  * @param alwaysOn      whether Claude Code loads it at every session start
  * @param ownerId       the pack or project that gives the path
- * @param deny          the deny rules of a guardrail, which the CLI merges into .claude/settings.json;
- *                      null for every other file and for a guardrail without deny rules
  */
 public record PathCandidate(
         String path,
@@ -29,7 +26,6 @@ public record PathCandidate(
         String symlinkTarget,
         Integer size,
         boolean alwaysOn,
-        UUID ownerId,
-        List<String> deny
+        UUID ownerId
 ) {
 }

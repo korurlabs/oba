@@ -350,7 +350,7 @@ public class Composer {
             }
             String linkPath = DeliveryPaths.toolLinkPath(link);
             byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.toolLinkTarget(link),
-                    false, source.ownerId(), source.versionId(), null, null, null));
+                    false, source.ownerId(), source.versionId(), null, null));
         }
     }
 
@@ -391,7 +391,7 @@ public class Composer {
             String sha256 = sha256Of(bytes);
             contents.put(sha256, bytes);
             byPath.put(file.getKey(), new ComposedFile(file.getKey(), FileMode.FILE, sha256, bytes.length, null, false,
-                    owner.ownerId(), owner.versionId(), null, null, null));
+                    owner.ownerId(), owner.versionId(), null, null));
         }
     }
 
@@ -491,7 +491,7 @@ public class Composer {
     private static ComposedFile composed(String path, RenderedFile file, UUID packId, UUID versionId) {
         Integer size = file.content() == null ? null : file.content().length;
         return new ComposedFile(path, file.mode(), file.sha256(), size, file.symlinkTarget(), false, packId, versionId,
-                file.overridesPath(), null, null);
+                file.overridesPath(), null);
     }
 
     private static void keepContent(RenderedFile file, Map<String, byte[]> contents) {
@@ -707,7 +707,7 @@ public class Composer {
         String sha256 = sha256Of(bytes);
         narrowedContents.put(sha256, bytes);
         byPath.put(target.path(), new ComposedFile(target.path(), target.mode(), sha256, bytes.length, null, false, target.ownerId(),
-                target.versionId(), target.overridesPath(), overriding.get(0).ownerId(), null));
+                target.versionId(), target.overridesPath(), overriding.get(0).ownerId()));
         return violations;
     }
 
@@ -751,7 +751,6 @@ public class Composer {
             alwaysOn = false;
         }
         return alwaysOn == file.alwaysOn() ? file : new ComposedFile(file.path(), file.mode(), file.sha256(), file.size(),
-                file.symlinkTarget(), alwaysOn, file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy(),
-                file.deny());
+                file.symlinkTarget(), alwaysOn, file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy());
     }
 }

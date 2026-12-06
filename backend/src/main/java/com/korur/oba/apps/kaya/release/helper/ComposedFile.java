@@ -5,7 +5,6 @@ package com.korur.oba.apps.kaya.release.helper;
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -27,8 +26,6 @@ import com.korur.oba.apps.kaya.validation.helper.PathCandidate;
  * @param overridesPath the inherited path a mounted pack's file overrides; null for every other file
  * @param narrowedBy    the mounted pack whose override narrowed this inherited rule's paths, so its
  *                      sha256 and size are those of the narrowed copy; null when not narrowed
- * @param deny          the deny rules a guardrail's frontmatter names; null for every other file
- *                      and for a guardrail without deny rules
  */
 public record ComposedFile(
         String path,
@@ -40,8 +37,7 @@ public record ComposedFile(
         UUID ownerId,
         UUID versionId,
         String overridesPath,
-        UUID narrowedBy,
-        List<String> deny
+        UUID narrowedBy
 ) {
 
     /**
@@ -59,6 +55,6 @@ public record ComposedFile(
      * @return the {@link PathCandidate} of this path
      */
     public PathCandidate toCandidate() {
-        return new PathCandidate(path, symlink(), symlinkTarget, size, alwaysOn, ownerId, deny);
+        return new PathCandidate(path, symlink(), symlinkTarget, size, alwaysOn, ownerId);
     }
 }

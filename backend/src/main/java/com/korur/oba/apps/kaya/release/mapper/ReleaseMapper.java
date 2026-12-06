@@ -85,7 +85,10 @@ public interface ReleaseMapper {
     EffectiveOverrideResponse toEffectiveOverride(UUID basePackId, UUID baseVersionId, Integer baseItemVersion,
                                                   UUID parentVersionId, Integer parentItemVersion, OverrideStatus status);
 
+    // A new release carries no deny: the guardrails are rendered into .claude/settings.json and the Codex
+    // files. The field stays on the entry for releases stored before, whose CLI still merges it.
     @Mapping(target = "target", source = "symlinkTarget")
+    @Mapping(target = "deny", ignore = true)
     ReleaseEntry toEntry(ComposedFile file);
 
     List<ReleaseEntry> toEntries(List<ComposedFile> files);
