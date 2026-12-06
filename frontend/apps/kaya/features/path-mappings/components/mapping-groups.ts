@@ -57,9 +57,40 @@ export function readsRegularFile(read: ToolPathResponse): boolean {
   return read.state === "DIRECT" && !!read.linkPath;
 }
 
-/** What a read's info tip says: the server's note and the link the tool passes on the way. */
+/** What the conventions row the web adds says: where the conventions are and where to edit them. */
+export const CONVENTION_REFERENCE_HELP =
+  "The conventions: the Markdown files in a skill's references/ folder. Read and edit them on the Conventions page.";
+
+/** What the server's conventions row says, since that folder is where conventions used to live. */
+export const CONVENTION_OLD_HELP =
+  "Where conventions lived before they moved into skill references. The Conventions page still lists files here while a pack delivers them.";
+
+/** What a skill's reference row says, so its count is not read as the number of conventions. */
+export const SKILL_REFERENCE_HELP =
+  "Counts every other file of a skill, non-Markdown files and nested folders such as 08-shadcn/ included. Its Markdown files under references/ are the conventions, counted in the Convention: skill reference row.";
+
+/** What a skill's rules/ or conventions/ row says, so it is not mistaken for the Conventions page's docs. */
+export const SKILL_CONVENTION_HELP =
+  "Files in a skill's rules/ or conventions/ folder. They are parts of the skill, read on the Skills page; the Conventions page does not list them.";
+
+/**
+ * The web's own explanation of a kind, for the kinds whose names alone do
+ * not tell where the conventions are; null for every other kind.
+ */
+export function kindHelp(row: Pick<PathMappingResponse, "kind" | "part">): string | null {
+  if (row.kind === "CONVENTION") {
+    return row.part === "REFERENCE" ? CONVENTION_REFERENCE_HELP : CONVENTION_OLD_HELP;
+  }
+  if (row.kind === "SKILL" && row.part === "REFERENCE") return SKILL_REFERENCE_HELP;
+  if (row.kind === "SKILL" && row.part === "CONVENTION") return SKILL_CONVENTION_HELP;
+  return null;
+}
+
+/** What a read's info tip says: the kind's explanation, the server's note and the link the tool passes on the way. */
 export function readInfoLines(read: ToolPathResponse): string[] {
   const lines: string[] = [];
+  const help = kindHelp(read);
+  if (help) lines.push(help);
   if (read.note) lines.push(sentence(read.note));
   if (read.linkPath && read.linkTarget && !readsRegularFile(read)) {
     lines.push(`Read through the link ${read.linkPath}, which points to ${read.linkTarget}.`);
@@ -103,9 +134,11 @@ export function rowNotDelivered(row: PathMappingResponse, rootAsLink: boolean): 
   return row.count === 0 && !(rootAsLink && isRootAgentsFile(row));
 }
 
-/** What a row's info tip says: the note, the link case, where a mounted pack delivers it, the formats and the review. */
+/** What a row's info tip says: the kind's explanation, the note, the link case, where a mounted pack delivers it, the formats and the review. */
 export function rowInfoLines(row: PathMappingResponse, rootAsLink: boolean): string[] {
   const lines: string[] = [];
+  const help = kindHelp(row);
+  if (help) lines.push(help);
   if (row.note) lines.push(sentence(row.note));
   if (rootAsLink && isRootAgentsFile(row)) lines.push(ROOT_AS_LINK_NOTE);
   lines.push(row.mountedPattern ? `In a mounted pack: ${row.mountedPattern}` : NOT_IN_MOUNT);
@@ -133,7 +166,7 @@ export function stateHelpLines(fromRepository: boolean): string[] {
 
 /** The label of the collapsed group of rows the scope delivers nothing for. */
 export function notDeliveredLabel(count: number): string {
-  return `${count} not delivered by this scope`;
+  return `${count} ${count === 1 ? "kind" : "kinds"} with no files in this scope`;
 }
 
 /** A server note or label description as a sentence: a capital first letter and a full stop. */

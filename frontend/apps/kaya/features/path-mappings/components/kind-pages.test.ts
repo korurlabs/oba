@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { PATH_MAPPING_ROWS } from "../schemas/path-mapping-rows.fixture";
+import { withConventionRow } from "./convention-row";
 import { filterMappingRows, kindPageHref, kindRowOf } from "./kind-pages";
 
 describe("kindRowOf", () => {
@@ -43,6 +44,35 @@ describe("kindRowOf", () => {
     });
   });
 
+  test("the conventions row the web adds reads as a skill reference and opens Conventions", () => {
+    expect(kindRowOf({ kind: "CONVENTION", part: "REFERENCE", placement: null })).toEqual({
+      label: "Convention: skill reference",
+      page: { label: "Conventions", path: "/conventions", tab: null },
+    });
+  });
+
+  test("the server's convention row is the old location, still on Conventions", () => {
+    const old = kindRowOf({ kind: "CONVENTION", part: null, placement: null });
+    expect(old.label).toBe("Convention: old location");
+    expect(old.page?.path).toBe("/conventions");
+  });
+
+  test("a skill's references and its rules/ or conventions/ say which files they hold", () => {
+    expect(kindRowOf({ kind: "SKILL", part: "REFERENCE", placement: null }).label).toBe(
+      "Skill: reference or other file"
+    );
+    expect(kindRowOf({ kind: "SKILL", part: "CONVENTION", placement: null }).label).toBe(
+      "Skill: rules/ or conventions/ file"
+    );
+  });
+
+  test("a guardrail reads as one and opens Guardrails", () => {
+    expect(kindRowOf({ kind: "GUARDRAIL", part: null, placement: null })).toEqual({
+      label: "Guardrail",
+      page: { label: "Guardrails", path: "/guardrails", tab: null },
+    });
+  });
+
   test("a kind the client does not know keeps its name and links nowhere", () => {
     const unknown = kindRowOf({ kind: "FUTURE_KIND" as never });
     expect(unknown).toEqual({ label: "FUTURE_KIND", page: null });
@@ -82,6 +112,15 @@ describe("filterMappingRows", () => {
       const text = `${row.pathPattern} ${kind.label} ${kind.page?.label ?? ""}`.toLowerCase();
       expect(text).toContain("skill");
     }
+  });
+
+  test("finds the conventions row by its label, and a closed row by its new label", () => {
+    const rows = withConventionRow(PATH_MAPPING_ROWS, []);
+    const found = filterMappingRows(rows, "skill reference");
+    expect(found.map((row) => kindRowOf(row).label)).toContain("Convention: skill reference");
+    expect(filterMappingRows(rows, "old location").map((row) => row.pathPattern)).toEqual([
+      "docs/private/conventions/<path>.md",
+    ]);
   });
 
   test("a term nothing contains leaves no row", () => {
