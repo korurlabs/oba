@@ -307,12 +307,19 @@ export function ControlList() {
   const { mutateAsync: saveStatus } = setStatus;
   const handleOutcomeChange = useCallback(
     (control: Control, outcome: ControlOutcome) =>
-      trackSave(control.id, saveOutcome({ controlId: control.id, outcome })),
+      trackSave(
+        control.id,
+        saveOutcome({ controlId: control.id, outcome, version: control.version })
+      ),
     [trackSave, saveOutcome]
   );
   const handleStatusChange = useCallback(
     (control: Control, nextStatus: ControlStatus) => {
-      const save = saveStatus({ controlId: control.id, status: nextStatus });
+      const save = saveStatus({
+        controlId: control.id,
+        status: nextStatus,
+        version: control.version,
+      });
       trackSave(control.id, save);
       return save;
     },

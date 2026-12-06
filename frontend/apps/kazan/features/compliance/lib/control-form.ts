@@ -3,8 +3,9 @@ import {
   ControlStatus,
   type Control,
   type ControlFormInput,
+  type ControlCreateRequest,
   type ControlFormValues,
-  type ControlRequest,
+  type ControlUpdateRequest,
 } from "../schemas";
 
 /** Weight a new control starts with; the admin sets the real one in the dialog. */
@@ -59,7 +60,7 @@ export function controlFormDefaults(control?: Control): ControlFormInput {
  * as null, which clears it; outcome and status are always sent, so the
  * server stores what the dialog shows.
  */
-export function controlFormToRequest(values: ControlFormValues): ControlRequest {
+export function controlFormToRequest(values: ControlFormValues): ControlCreateRequest {
   return {
     name: values.name,
     description: values.description === "" ? null : values.description,
@@ -69,4 +70,16 @@ export function controlFormToRequest(values: ControlFormValues): ControlRequest 
     outcome: values.outcome,
     status: values.status,
   };
+}
+
+/**
+ * The edit request of validated form values. `version` is the version of the
+ * control copy the form was filled from, so the server refuses the save when
+ * someone changed the control since.
+ */
+export function controlFormToUpdateRequest(
+  values: ControlFormValues,
+  version: number
+): ControlUpdateRequest {
+  return { ...controlFormToRequest(values), version };
 }

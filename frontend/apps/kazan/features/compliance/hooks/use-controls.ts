@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import {
   createControl,
@@ -11,8 +12,15 @@ import {
   setControlStatus,
   updateControl,
 } from "../api";
-import { controlErrorKey, isControlNotFound } from "../lib/control-errors";
-import type { ControlOutcome, ControlRequest, ControlStatus } from "../schemas";
+import { isControlNotFound } from "../lib/control-errors";
+import { showControlErrorToast, type ControlErrorFallbackKey } from "../lib/control-error-toast";
+import type {
+  Control,
+  ControlCreateRequest,
+  ControlOutcome,
+  ControlStatus,
+  ControlUpdateRequest,
+} from "../schemas";
 import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS } from "./query-keys";
 
 export { CONTROL_KEYS };
@@ -31,9 +39,15 @@ export function useControls(status?: ControlStatus) {
  * score and trend with the list. A status change never affects the score and
  * refreshes only the list.
  *
+ * Every write but create carries the version of the copy it was based on,
+ * and every successful write refetches the controls, so the next save sends
+ * the version the server now holds.
+ *
  * Error toasts name a known refusal (duplicate name, control gone, not an
- * admin, invalid field) in the app's words and fall back to the server's
- * message for anything else. A control that is gone also leaves the list.
+ * admin, invalid field, changed by someone else) in the app's words and fall
+ * back to the server's message for anything else. A control that is gone
+ * also leaves the list; a stale save offers a Reload action, which by
+ * default refetches the controls.
  */
 
 function invalidateControls(queryClient: QueryClient) {
@@ -47,13 +61,46 @@ function invalidateControlsAndScore(queryClient: QueryClient) {
   ]);
 }
 
-function useControlErrorToast() {
+/**
+ * Fetches every control again and returns the latest copy of one, or
+ * undefined when it is gone. Throws when the list cannot be read, so the
+ * caller can say so instead of showing the old copy as the latest.
+ */
+export async function reloadControl(
+  queryClient: QueryClient,
+  controlId: string
+): Promise<Control | undefined> {
+  const response = await queryClient.fetchQuery({
+    queryKey: CONTROL_KEYS.list(),
+    queryFn: () => listControls(),
+    staleTime: 0,
+  });
+  await invalidateControls(queryClient);
+  return response.data?.find((control) => control.id === controlId);
+}
+
+/** `reloadControl` bound to the app's query cache. */
+export function useReloadControl() {
+  const queryClient = useQueryClient();
+  return useCallback((controlId: string) => reloadControl(queryClient, controlId), [queryClient]);
+}
+
+interface ControlWriteOptions {
+  /** Replaces the Reload action of a stale save, such as a dialog that refills its form. */
+  onReload?: () => void;
+}
+
+function useControlErrorToast(options?: ControlWriteOptions) {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance");
+  const onReload = options?.onReload;
 
-  return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
-    const key = controlErrorKey(error);
-    toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
+  return (error: Error, fallbackKey: ControlErrorFallbackKey) => {
+    showControlErrorToast(error, {
+      t,
+      fallbackKey,
+      reload: onReload ?? (() => void invalidateControls(queryClient)),
+    });
     if (isControlNotFound(error)) {
       void invalidateControlsAndScore(queryClient);
     }
@@ -66,7 +113,7 @@ export function useCreateControl() {
   const showError = useControlErrorToast();
 
   return useMutation({
-    mutationFn: (data: ControlRequest) => createControl(data),
+    mutationFn: (data: ControlCreateRequest) => createControl(data),
     onSuccess: () => {
       toast.success(t("toast.created"));
       void invalidateControlsAndScore(queryClient);
@@ -80,13 +127,13 @@ export function useCreateControl() {
  * it is; the score is refreshed anyway, because the client cannot tell which
  * fields the server counted as a scoring change.
  */
-export function useUpdateControl() {
+export function useUpdateControl(options?: ControlWriteOptions) {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance");
-  const showError = useControlErrorToast();
+  const showError = useControlErrorToast(options);
 
   return useMutation({
-    mutationFn: ({ controlId, data }: { controlId: string; data: ControlRequest }) =>
+    mutationFn: ({ controlId, data }: { controlId: string; data: ControlUpdateRequest }) =>
       updateControl(controlId, data),
     onSuccess: () => {
       toast.success(t("toast.updated"));
@@ -103,8 +150,15 @@ export function useSetControlOutcome() {
   const showError = useControlErrorToast();
 
   return useMutation({
-    mutationFn: ({ controlId, outcome }: { controlId: string; outcome: ControlOutcome }) =>
-      setControlOutcome(controlId, { outcome }),
+    mutationFn: ({
+      controlId,
+      outcome,
+      version,
+    }: {
+      controlId: string;
+      outcome: ControlOutcome;
+      version: number;
+    }) => setControlOutcome(controlId, { outcome, version }),
     onSuccess: () => {
       toast.success(t("toast.outcomeUpdated"));
       void invalidateControlsAndScore(queryClient);
@@ -124,8 +178,15 @@ export function useSetControlStatus() {
   const showError = useControlErrorToast();
 
   return useMutation({
-    mutationFn: ({ controlId, status }: { controlId: string; status: ControlStatus }) =>
-      setControlStatus(controlId, { status }),
+    mutationFn: ({
+      controlId,
+      status,
+      version,
+    }: {
+      controlId: string;
+      status: ControlStatus;
+      version: number;
+    }) => setControlStatus(controlId, { status, version }),
     onSuccess: () => {
       toast.success(t("toast.statusUpdated"));
       return invalidateControls(queryClient);

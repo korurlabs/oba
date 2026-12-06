@@ -10,9 +10,10 @@ import type {
   RequirementListParams,
   Control,
   ControlListParams,
+  ControlCreateRequest,
   ControlOutcomeRequest,
-  ControlRequest,
   ControlStatusRequest,
+  ControlUpdateRequest,
   ComplianceScore,
   ComplianceScoreTrendPoint,
 } from "../schemas";
@@ -36,12 +37,13 @@ export async function listControls(params?: ControlListParams) {
   return res.data;
 }
 
-export async function createControl(data: ControlRequest) {
+export async function createControl(data: ControlCreateRequest) {
   const res = await api.post<ApiResponse<Control>>(API_ROUTES.compliance.controls, data);
   return res.data;
 }
 
-export async function updateControl(controlId: string, data: ControlRequest) {
+/** 409 `KAZ_STA_031` when `data.version` is not the stored version; nothing is written then. */
+export async function updateControl(controlId: string, data: ControlUpdateRequest) {
   const res = await api.put<ApiResponse<Control>>(
     API_ROUTES.compliance.controlDetail(controlId),
     data

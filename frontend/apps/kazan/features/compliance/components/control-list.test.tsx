@@ -22,6 +22,7 @@ function makeControl(id: string, name: string, category: Control["category"]): C
     category,
     outcome: "FAIL",
     status: "DONE",
+    version: 3,
     updatedAt: new Date("2026-11-25T08:30:00Z"),
   } as unknown as Control;
 }
@@ -72,6 +73,7 @@ mock.module("../hooks/use-controls", () => ({
   useSetControlStatus: () => idleMutation,
   useCreateControl: () => ({ isPending: false, mutate: () => undefined }),
   useUpdateControl: () => ({ isPending: false, mutate: () => undefined }),
+  useReloadControl: () => async () => undefined,
   useDeleteControl: () => ({ isPending: false, mutate: () => undefined }),
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({

@@ -10,6 +10,7 @@ import {
   CONTROL_DEFAULT_WEIGHT,
   controlFormDefaults,
   controlFormToRequest,
+  controlFormToUpdateRequest,
   deriveControlStatus,
 } from "./control-form";
 
@@ -54,6 +55,7 @@ describe("controlFormDefaults", () => {
       category: "IDENTITY",
       outcome: "FAIL",
       status: "IN_PROGRESS",
+      version: 3,
       updatedAt: new Date("2026-11-25T08:30:00Z"),
     } as unknown as Control;
     const defaults = controlFormDefaults(control);
@@ -89,5 +91,36 @@ describe("controlFormToRequest", () => {
 
   test("keeps a filled description", () => {
     expect(controlFormToRequest({ ...values, description: "why" }).description).toBe("why");
+  });
+
+  test("a create request carries no version", () => {
+    expect(controlFormToRequest(values)).not.toHaveProperty("version");
+  });
+});
+
+describe("controlFormToUpdateRequest", () => {
+  test("sends the version the form was filled from with the fields", () => {
+    const request = controlFormToUpdateRequest(
+      {
+        name: "MFA",
+        description: "",
+        expected: "MFA everywhere",
+        weight: 10,
+        category: null,
+        outcome: "PASS",
+        status: "DONE",
+      },
+      7
+    );
+    expect(request).toEqual({
+      name: "MFA",
+      description: null,
+      expected: "MFA everywhere",
+      weight: 10,
+      category: null,
+      outcome: "PASS",
+      status: "DONE",
+      version: 7,
+    });
   });
 });

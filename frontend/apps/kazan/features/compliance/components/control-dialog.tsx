@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -21,10 +22,11 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { useCreateControl, useUpdateControl } from "../hooks/use-controls";
+import { useCreateControl, useReloadControl, useUpdateControl } from "../hooks/use-controls";
 import {
   controlFormDefaults,
   controlFormToRequest,
+  controlFormToUpdateRequest,
   deriveControlStatus,
 } from "../lib/control-form";
 import {
@@ -54,13 +56,48 @@ interface ControlDialogProps {
  * Adds or edits a control. Choosing an outcome fills in the status it implies,
  * as the server would derive it; the admin can still pick another status,
  * which the server then keeps.
+ *
+ * An edit is saved against the version of the copy the form was filled
+ * from. When someone else saved the control in between, the save is refused,
+ * the dialog stays open with the entered values, and the toast's Reload
+ * refills the form with the latest copy.
  */
 export function ControlDialog({ control, open, onOpenChange }: ControlDialogProps) {
   const t = useTranslations("compliance");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createControlFormSchema(t), [t]);
+  const reloadControl = useReloadControl();
+  // The version of the copy the form holds; a reload moves it to the latest one.
+  const baseVersion = useRef<number | undefined>(control?.version);
+  const controlId = control?.id;
+  const form = useForm<ControlFormInput, unknown, ControlFormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: controlFormDefaults(control),
+    mode: "onChange",
+  });
+
+  const reloadLatest = useCallback(() => {
+    if (!controlId) return;
+    void reloadControl(controlId).then(
+      (latest) => {
+        if (!latest) {
+          toast.error(t("errors.notFound"));
+          onOpenChange(false);
+          return;
+        }
+        baseVersion.current = latest.version;
+        form.reset(controlFormDefaults(latest));
+      },
+      (error: unknown) => {
+        toast.error(
+          error instanceof Error && error.message ? error.message : t("toast.reloadError")
+        );
+      }
+    );
+  }, [controlId, reloadControl, form, onOpenChange, t]);
+
   const createControl = useCreateControl();
-  const updateControl = useUpdateControl();
+  const updateControl = useUpdateControl({ onReload: reloadLatest });
   const isPending = createControl.isPending || updateControl.isPending;
 
   const categoryOptions = useMemo(
@@ -82,28 +119,24 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
     [t]
   );
 
-  const form = useForm<ControlFormInput, unknown, ControlFormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: controlFormDefaults(control),
-    mode: "onChange",
-  });
-
   // The dialog stays mounted between uses, so each opening starts from the
   // control it was opened for.
   useEffect(() => {
-    if (open) form.reset(controlFormDefaults(control));
+    if (!open) return;
+    baseVersion.current = control?.version;
+    form.reset(controlFormDefaults(control));
   }, [open, control, form]);
 
   // A failed request is surfaced by the mutation's error toast; the dialog
   // then stays open with the entered values.
   const onSubmit = (values: ControlFormValues) => {
-    const data = controlFormToRequest(values);
     const onSuccess = () => onOpenChange(false);
     if (control) {
+      const data = controlFormToUpdateRequest(values, baseVersion.current ?? control.version);
       updateControl.mutate({ controlId: control.id, data }, { onSuccess });
       return;
     }
-    createControl.mutate(data, { onSuccess });
+    createControl.mutate(controlFormToRequest(values), { onSuccess });
   };
 
   const handleOpenChange = (isOpen: boolean) => {

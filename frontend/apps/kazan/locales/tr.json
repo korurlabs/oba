@@ -1787,7 +1787,8 @@
       "duplicateName": "Bu organizasyonda bu adla bir kontrol zaten var.",
       "notFound": "Bu kontrol artık yok.",
       "notAllowed": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
-      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin."
+      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin.",
+      "stale": "Bu kontrol başka biri tarafından değiştirildi. En son sürümü görmek için yeniden yükleyin."
     },
     "toast": {
       "created": "Kontrol eklendi",
@@ -1796,7 +1797,9 @@
       "statusUpdated": "Durum kaydedildi",
       "deleted": "Kontrol silindi",
       "saveError": "Kontrol kaydedilemedi.",
-      "deleteError": "Kontrol silinemedi."
+      "deleteError": "Kontrol silinemedi.",
+      "reload": "Yeniden yükle",
+      "reloadError": "Kontrol yeniden yüklenemedi."
     },
     "soa": {
       "title": "Gereksinimler",

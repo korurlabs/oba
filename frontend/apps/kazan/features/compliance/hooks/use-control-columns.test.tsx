@@ -25,6 +25,7 @@ function makeControl(number: number, name: string): Control {
     category: "DATA",
     outcome: "TODO",
     status: "NOT_STARTED",
+    version: 3,
     updatedAt: new Date("2026-11-25T08:30:00Z"),
   } as unknown as Control;
 }

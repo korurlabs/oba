@@ -31,6 +31,8 @@ export const CONTROL_ERROR_CODES = {
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
   invalid: "GEN_VAL_001",
+  /** Someone changed the control after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_031",
 } as const;
 
 /** Refusals of an applicability write that the client names in its own words. */
@@ -146,11 +148,17 @@ export const SortDirection = SortDirectionSchema.enum;
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**
- * Body of create and of the full edit. On create a missing outcome is `TODO`;
- * on edit a missing outcome keeps the stored one. A missing status is derived
- * from the outcome, or kept on an edit that does not change the outcome.
+ * The version of the control copy a write is based on. The server refuses a
+ * write whose version is not the stored one, so a save never overwrites a
+ * change the user has not seen.
  */
-export const controlRequestSchema = z.object({
+const controlVersionSchema = z.number().int().min(0);
+
+/**
+ * Body of create. A missing outcome is `TODO`; a missing status is derived
+ * from the outcome.
+ */
+export const controlCreateRequestSchema = z.object({
   name: z.string().min(1).max(CONTROL_NAME_MAX_LENGTH),
   description: z.string().max(CONTROL_TEXT_MAX_LENGTH).nullable().optional(),
   expected: z.string().min(1).max(CONTROL_TEXT_MAX_LENGTH),
@@ -160,12 +168,22 @@ export const controlRequestSchema = z.object({
   status: ControlStatusSchema.nullable().optional(),
 });
 
+/**
+ * Body of the full edit. A missing outcome keeps the stored one; a missing
+ * status is derived from a changed outcome, or kept.
+ */
+export const controlUpdateRequestSchema = controlCreateRequestSchema.extend({
+  version: controlVersionSchema,
+});
+
 export const controlOutcomeRequestSchema = z.object({
   outcome: ControlOutcomeSchema,
+  version: controlVersionSchema,
 });
 
 export const controlStatusRequestSchema = z.object({
   status: ControlStatusSchema,
+  version: controlVersionSchema,
 });
 
 /** Query of the control list; no status lists every control. */
@@ -266,6 +284,8 @@ export const controlSchema = z.object({
   category: ControlCategorySchema.nullable(),
   outcome: ControlOutcomeSchema,
   status: ControlStatusSchema,
+  /** Goes up by one on every change of the control, its requirement links included. */
+  version: z.number().int(),
   updatedAt: instantSchema,
 });
 
@@ -359,7 +379,8 @@ export const complianceRequirementSchema = z.object({
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
-export type ControlRequest = z.infer<typeof controlRequestSchema>;
+export type ControlCreateRequest = z.infer<typeof controlCreateRequestSchema>;
+export type ControlUpdateRequest = z.infer<typeof controlUpdateRequestSchema>;
 export type ControlOutcomeRequest = z.infer<typeof controlOutcomeRequestSchema>;
 export type ControlStatusRequest = z.infer<typeof controlStatusRequestSchema>;
 export type ControlListParams = z.infer<typeof controlListParamsSchema>;

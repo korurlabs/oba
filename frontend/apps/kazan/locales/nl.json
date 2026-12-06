@@ -1787,7 +1787,8 @@
       "duplicateName": "Deze organisatie heeft al een beheersmaatregel met deze naam.",
       "notFound": "Deze beheersmaatregel bestaat niet meer.",
       "notAllowed": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
-      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
+      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw.",
+      "stale": "Deze beheersmaatregel is door iemand anders gewijzigd. Laad opnieuw om de nieuwste versie te zien."
     },
     "toast": {
       "created": "Beheersmaatregel toegevoegd",
@@ -1796,7 +1797,9 @@
       "statusUpdated": "Status opgeslagen",
       "deleted": "Beheersmaatregel verwijderd",
       "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
-      "deleteError": "De beheersmaatregel kon niet worden verwijderd."
+      "deleteError": "De beheersmaatregel kon niet worden verwijderd.",
+      "reload": "Opnieuw laden",
+      "reloadError": "De beheersmaatregel kon niet opnieuw worden geladen."
     },
     "soa": {
       "title": "Eisen",

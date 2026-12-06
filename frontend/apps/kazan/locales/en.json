@@ -1787,7 +1787,8 @@
       "duplicateName": "This organization already has a control with this name.",
       "notFound": "This control no longer exists.",
       "notAllowed": "Only organization admins can change controls.",
-      "invalid": "Some fields are not valid. Check them and try again."
+      "invalid": "Some fields are not valid. Check them and try again.",
+      "stale": "This control was changed by someone else. Reload to see the latest version."
     },
     "toast": {
       "created": "Control added",
@@ -1796,7 +1797,9 @@
       "statusUpdated": "Status saved",
       "deleted": "Control deleted",
       "saveError": "Could not save the control.",
-      "deleteError": "Could not delete the control."
+      "deleteError": "Could not delete the control.",
+      "reload": "Reload",
+      "reloadError": "Could not reload the control."
     },
     "soa": {
       "title": "Requirements",

@@ -10,9 +10,10 @@ import {
   ComplianceScoreLevel,
   controlListParamsSchema,
   controlOutcomeRequestSchema,
-  controlRequestSchema,
+  controlCreateRequestSchema,
   controlSchema,
   controlStatusRequestSchema,
+  controlUpdateRequestSchema,
   createControlFormSchema,
   complianceScoreSchema,
   complianceScoreTrendPointSchema,
@@ -38,23 +39,24 @@ describe("enums", () => {
     ]);
   });
 
-  test("error codes are the four the server sends", () => {
+  test("error codes are the five the server sends", () => {
     expect(CONTROL_ERROR_CODES).toEqual({
       duplicateName: "KAZ_STA_020",
       notFound: "KAZ_NOT_020",
       notAllowed: "ORG_SEC_003",
       invalid: "GEN_VAL_001",
+      stale: "KAZ_STA_031",
     });
   });
 });
 
-describe("controlRequestSchema", () => {
+describe("controlCreateRequestSchema", () => {
   test("accepts the minimal body", () => {
-    expect(controlRequestSchema.safeParse(validRequest).success).toBe(true);
+    expect(controlCreateRequestSchema.safeParse(validRequest).success).toBe(true);
   });
 
   test("accepts a full body with nulls", () => {
-    const result = controlRequestSchema.safeParse({
+    const result = controlCreateRequestSchema.safeParse({
       ...validRequest,
       description: null,
       category: null,
@@ -76,12 +78,12 @@ describe("controlRequestSchema", () => {
     ["unknown outcome", { outcome: "MAYBE" }],
     ["unknown status", { status: "LATER" }],
   ])("rejects %s", (_label, patch) => {
-    expect(controlRequestSchema.safeParse({ ...validRequest, ...patch }).success).toBe(false);
+    expect(controlCreateRequestSchema.safeParse({ ...validRequest, ...patch }).success).toBe(false);
   });
 
   test("accepts the limits themselves", () => {
     expect(
-      controlRequestSchema.safeParse({
+      controlCreateRequestSchema.safeParse({
         name: "a".repeat(CONTROL_NAME_MAX_LENGTH),
         expected: "a".repeat(CONTROL_TEXT_MAX_LENGTH),
         weight: 100,
@@ -90,18 +92,43 @@ describe("controlRequestSchema", () => {
   });
 });
 
-describe("outcome, status and list params", () => {
-  test("outcome request needs a known outcome", () => {
-    expect(controlOutcomeRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success).toBe(
+describe("control version", () => {
+  test("create carries no version, the edit requires one", () => {
+    expect(Object.keys(controlCreateRequestSchema.shape)).not.toContain("version");
+    expect(controlUpdateRequestSchema.safeParse({ ...validRequest, version: 0 }).success).toBe(
       true
     );
+    expect(controlUpdateRequestSchema.safeParse(validRequest).success).toBe(false);
+    expect(controlUpdateRequestSchema.safeParse({ ...validRequest, version: -1 }).success).toBe(
+      false
+    );
+  });
+});
+
+describe("outcome, status and list params", () => {
+  test("outcome request needs a known outcome and the version", () => {
+    expect(
+      controlOutcomeRequestSchema.safeParse({ outcome: ControlOutcome.PASS, version: 3 }).success
+    ).toBe(true);
+    expect(controlOutcomeRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success).toBe(
+      false
+    );
     expect(controlOutcomeRequestSchema.safeParse({}).success).toBe(false);
-    expect(controlOutcomeRequestSchema.safeParse({ outcome: "DONE" }).success).toBe(false);
+    expect(controlOutcomeRequestSchema.safeParse({ outcome: "DONE", version: 3 }).success).toBe(
+      false
+    );
   });
 
-  test("status request needs a known status", () => {
-    expect(controlStatusRequestSchema.safeParse({ status: ControlStatus.DONE }).success).toBe(true);
-    expect(controlStatusRequestSchema.safeParse({ status: "PASS" }).success).toBe(false);
+  test("status request needs a known status and the version", () => {
+    expect(
+      controlStatusRequestSchema.safeParse({ status: ControlStatus.DONE, version: 3 }).success
+    ).toBe(true);
+    expect(controlStatusRequestSchema.safeParse({ status: ControlStatus.DONE }).success).toBe(
+      false
+    );
+    expect(controlStatusRequestSchema.safeParse({ status: "PASS", version: 3 }).success).toBe(
+      false
+    );
   });
 
   test("list params allow no status or a known one", () => {
@@ -220,6 +247,7 @@ describe("response schemas", () => {
     category: null,
     outcome: "TODO",
     status: "NOT_STARTED",
+    version: 3,
     updatedAt: "2026-11-25T08:30:00Z",
   };
 
@@ -238,8 +266,16 @@ describe("response schemas", () => {
     expect(controlSchema.safeParse({ ...control, number: 2.5 }).success).toBe(false);
   });
 
+  test("parses the version and rejects a control without one", () => {
+    expect(controlSchema.safeParse(control).data?.version).toBe(3);
+    const withoutVersion = Object.fromEntries(
+      Object.entries(control).filter(([name]) => name !== "version")
+    );
+    expect(controlSchema.safeParse(withoutVersion).success).toBe(false);
+  });
+
   test("a control request has no key or number", () => {
-    expect(Object.keys(controlRequestSchema.shape)).not.toContain("key");
-    expect(Object.keys(controlRequestSchema.shape)).not.toContain("number");
+    expect(Object.keys(controlCreateRequestSchema.shape)).not.toContain("key");
+    expect(Object.keys(controlCreateRequestSchema.shape)).not.toContain("number");
   });
 });
