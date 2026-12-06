@@ -274,6 +274,20 @@ func (e *ComplianceEvidence) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ComplianceEvidenceRequest is the body of POST /evidence and PUT /evidence/{id}. The PUT replaces
+// every field, so the source ids are always sent: only the one Type names is set, and a FILE item
+// sends none. CollectedAt and ValidUntil are calendar days, YYYY-MM-DD.
+type ComplianceEvidenceRequest struct {
+	Title         string  `json:"title"`
+	Description   *string `json:"description"`
+	Type          string  `json:"type"`
+	PullRequestID *string `json:"pullRequestId"`
+	TicketID      *string `json:"ticketId"`
+	BackupRunID   *string `json:"backupRunId"`
+	CollectedAt   string  `json:"collectedAt"`
+	ValidUntil    *string `json:"validUntil"`
+}
+
 // ComplianceEvidenceControlsRequest is the body of PUT /evidence/{id}/controls.
 type ComplianceEvidenceControlsRequest struct {
 	ControlIDs []string `json:"controlIds"`

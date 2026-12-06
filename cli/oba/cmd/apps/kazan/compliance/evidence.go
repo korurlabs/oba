@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,14 +19,15 @@ const evidenceRefHelp = "An evidence item is named by its key, such as KEVD-03, 
 func newEvidenceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "evidence",
-		Short: "List, read, create, change, delete and link the evidence behind the controls",
+		Short: "List, read, create, change, delete, link and import the evidence behind the controls",
 		Long: "An evidence item is proof that a control works: its key (such as KEVD-03, handed out by the API), " +
 			"title, what it proves, its type and source (a pull request share, a ticket or a backup run by id, or FILE " +
 			"for attached files), when it was collected and how long it is valid. It links to the controls it " +
 			"proves.\n\n" + evidenceRefHelp,
 	}
 	cmd.AddCommand(newEvidenceListCmd(), newEvidenceGetCmd(), newEvidenceCreateCmd(), newEvidenceUpdateCmd(),
-		newEvidenceDeleteCmd(), newEvidenceLinkCmd(true), newEvidenceLinkCmd(false), newEvidenceFileCmd())
+		newEvidenceDeleteCmd(), newEvidenceLinkCmd(true), newEvidenceLinkCmd(false), newEvidenceFileCmd(),
+		newEvidenceImportCmd())
 	return cmd
 }
 
@@ -277,5 +279,69 @@ func newEvidenceLinkCmd(add bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVar(&controls, "control", nil, "control key, such as KCTL-07; repeat or separate with commas")
+	return cmd
+}
+
+func newEvidenceImportCmd() *cobra.Command {
+	var dryRun, yes bool
+	cmd := &cobra.Command{
+		Use:   "import <file.csv>",
+		Short: "Create and update evidence and its control links from a CSV file",
+		Long: "Reads a CSV file (RFC 4180, UTF-8, Markdown fields quoted, newlines allowed) with the header " +
+			"key,title,description,type,source_ref,collected_at,valid_until,controls, in any order, one evidence " +
+			"item per line (kalkan_id may stand for key and kctl_hints for controls; description, source_ref, " +
+			"valid_until and controls may be missing; other columns are ignored). key is the item's key in Kalkan, " +
+			"such as BW-03. type is PULL_REQUEST, TICKET, BACKUP_RUN or FILE. source_ref names the source: a pull " +
+			"request by its GitHub address (https://github.com/acme/infrastructure/pull/207) or as " +
+			"acme/infrastructure#207, found among the PR channel's shares; a ticket by its key, such as OPS-42; a " +
+			"backup run by its id. A FILE item takes no source; its source_ref is shown in the plan, never sent. " +
+			"Dates are YYYY-MM-DD. controls is a ;-separated list of control keys (KCTL-06;KCTL-11).\n\n" +
+			"Every row is checked first: an invalid value, a valid_until before collected_at, a control key no " +
+			"control has, or a pull request or ticket that is not found refuses the whole file, with every bad row " +
+			"listed, before any write, also in a dry run. Keys are matched exactly, never in part. A backup run id " +
+			"is checked by the API when it is written.\n\n" +
+			"Kalkan keys are not kept. A new item gets the next Kazan key the API hands out, such as KEVD-27, and " +
+			"its description ends with the line \"Kalkan: BW-03\". A row is the item whose description has that " +
+			"line, updated when a field or a control link differs. Each item gets exactly the controls of its row " +
+			"when the file has that column. The plan shows each row as Kalkan key → Kazan key, \"new\" until the " +
+			"create answers, and the run then prints the keys it got. A new row whose title (trimmed, case ignored) " +
+			"an existing item without the note or an earlier new row already has refuses the file, so a second run " +
+			"never creates an item twice, and a second run of the same file changes nothing.\n\n" +
+			"FILE items are created without files, since a file can only be uploaded once the item exists: the " +
+			"plan marks them, and their files are attached afterwards with evidence file add.\n\n" +
+			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
+			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts " +
+			"and the plan.\n\n" +
+			"  oba kazan compliance evidence import kalkan-evidence.csv --dry-run\n" +
+			"  oba kazan compliance evidence import kalkan-evidence.csv --yes\n" +
+			"  oba kazan compliance evidence file add KEVD-27 --file restore-test.pdf",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rows, err := openImport(args[0], "evidence", func(f *os.File) ([]compliance.EvidenceRow, error) {
+				return compliance.ParseEvidenceFile(f)
+			})
+			if err != nil {
+				return err
+			}
+			c, err := session.OrganizationClient()
+			if err != nil {
+				return err
+			}
+			plan, err := compliance.LoadEvidenceImport(c, rows)
+			if err != nil {
+				return err
+			}
+			return runImport(cmd, importRun{
+				what:         "evidence item",
+				writes:       plan.Writes(),
+				print:        func() { compliance.PrintEvidenceImportPlan(cmd.OutOrStdout(), plan) },
+				report:       func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
+				apply:        func() (int, error) { return compliance.ApplyEvidenceImport(c, plan) },
+				printApplied: func() { compliance.PrintCreatedEvidenceKeys(cmd.OutOrStdout(), plan) },
+			}, dryRun, yes)
+		},
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the plan and change nothing")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without asking for confirmation")
 	return cmd
 }
