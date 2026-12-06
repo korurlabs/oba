@@ -65,7 +65,7 @@ describe("ToolComparisonTable", () => {
   });
 
   test("a note shows under the path of a shown delivery", () => {
-    expect(table(TWO, [rowAt(2)])).toContain("the oba CLI merges the deny rules");
+    expect(table(TWO, [rowAt(2)])).toContain("permissions.allow, ask or deny");
   });
 
   test("the source count shows beside the source, with a text for screen readers", () => {
