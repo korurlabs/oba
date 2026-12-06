@@ -78,7 +78,8 @@ describe("ToolMappingTable", () => {
     for (const row of readRows(html)) {
       expect(row).toContain('<span class="text-muted-foreground">-</span></td>');
     }
-    expect(html).not.toContain("not delivered by this scope");
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("with no files in this scope");
   });
 
   test("a delivered read shows its count and state badge; a read with nothing moves to a closed group", () => {
@@ -99,7 +100,8 @@ describe("ToolMappingTable", () => {
     expect(rows[1]).toContain(">12 files</span>");
     expect(rows[2]).toContain(">Direct</span>");
     expect(rows[3]).toContain(".claude/agents/&lt;path&gt;.md");
-    expect(html).toContain("1 not delivered by this scope");
+    expect(html).toContain("1 path with no files in this scope");
+    expect(html).not.toContain("kind with no files");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain(".claude/skills/&lt;name&gt;/SKILL.md");
     expect(html).not.toContain("None in scope");

@@ -17,6 +17,7 @@ import { describeError } from "@/lib/api/error-text";
 import { PATH_MAPPING_VERSIONS_MAX, usePathMappings } from "../hooks/use-path-mappings";
 import { useToolMappings } from "../hooks/use-tool-mappings";
 import type { PathMappingResponse } from "../schemas";
+import { withConventionRow } from "./convention-row";
 import { PathMappingTable } from "./path-mapping-table";
 import { ScopeCountNotes } from "./scope-count-notes";
 import { ToolTabs, useToolView } from "./tool-tabs";
@@ -49,6 +50,11 @@ export function countedVersions(
     status: "ready",
     versionIds: [...new Set(content.files.map((file: ScopeFile) => file.versionId))],
   };
+}
+
+/** The files the conventions row counts: the scope's files once loaded, else none to count. */
+export function countedFiles(hasScope: boolean, content: ScopeContent): ScopeFile[] | null {
+  return hasScope && content.status === "ready" ? content.files : null;
 }
 
 /** The ids the read sends: none above the server's limit, which then answers without counts. */
@@ -156,6 +162,10 @@ export function PathMappingPage() {
   const mappings = usePathMappings(requested, counted.status === "ready" && tool === null);
   const tools = useToolMappings(requested, counted.status === "ready" && tool !== null);
   const scope = scopeState.scope === null ? null : scopeValue(scopeState.scope);
+  const serverRows = mappings.data?.data ?? undefined;
+  const rows = serverRows
+    ? withConventionRow(serverRows, countedFiles(scopeState.scope !== null, content))
+    : undefined;
   const toolbar: Omit<PathMappingToolbarProps, "search"> = {
     tabs: <ToolTabs tool={tool} onChange={(next) => void setTool(next)} />,
   };
@@ -199,7 +209,7 @@ export function PathMappingPage() {
     body = (
       <SearchedPathMappingBody
         toolbar={toolbar}
-        rows={mappings.data?.data ?? undefined}
+        rows={rows}
         loading={counted.status === "loading" || mappings.isPending}
         error={mappings.error}
         onRetry={() => void mappings.refetch()}
@@ -213,7 +223,7 @@ export function PathMappingPage() {
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Path mapping"
-        description="Where Kaya delivers each kind of file in a repository."
+        description="Where Kaya delivers each kind of file in a repository, and the page where you read and edit it."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside className="lg:border-r lg:pr-4">

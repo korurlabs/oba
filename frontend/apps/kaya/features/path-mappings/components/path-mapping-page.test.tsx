@@ -5,7 +5,13 @@ import type { ScopeContent } from "@/features/scope/hooks/use-scope-content";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
 import { PATH_MAPPING_ROWS } from "../schemas/path-mapping-rows.fixture";
-import { countedVersions, PathMappingBody, requestedVersionIds } from "./path-mapping-page";
+import { withConventionRow } from "./convention-row";
+import {
+  countedFiles,
+  countedVersions,
+  PathMappingBody,
+  requestedVersionIds,
+} from "./path-mapping-page";
 
 const noop = () => undefined;
 
@@ -83,10 +89,71 @@ describe("PathMappingBody", () => {
   });
 });
 
+describe("the conventions row", () => {
+  // A korur v5 scope: conventions only in skill references, nothing in the old location.
+  const KORUR_V5: ScopeFile[] = [
+    file(".agents/skills/backend-persistence/SKILL.md", "v-1"),
+    file(".agents/skills/backend-persistence/references/62-flyway-migration-convention.md", "v-1"),
+    file(".agents/skills/frontend-ui/references/08-shadcn/cli.md", "v-1"),
+  ];
+  const counts = PATH_MAPPING_ROWS.map((row) => ({ ...row, count: 0 }));
+
+  function render(search: string): string {
+    return renderToStaticMarkup(
+      <PathMappingBody
+        rows={withConventionRow(counts, KORUR_V5)}
+        loading={false}
+        error={null}
+        onRetry={noop}
+        scope="pack:p-1"
+        versionCount={1}
+        search={search}
+      />
+    );
+  }
+
+  test("a korur v5 scope shows the conventions as delivered, linked to Conventions", () => {
+    const html = render("");
+    const [delivered] = html.split("with no files in this scope");
+    expect(delivered).toContain("Convention: skill reference");
+    expect(delivered).toContain(".agents/skills/&lt;name&gt;/references/&lt;path&gt;.md");
+    expect(delivered).toContain('aria-label="2 Convention: skill reference files on Conventions"');
+    expect(delivered).toContain('href="/conventions?scope=pack%3Ap-1"');
+    expect(html).not.toContain("not delivered by this scope");
+  });
+
+  test("a search for convention finds it", () => {
+    const html = render("convention");
+    expect(html).toContain("Convention: skill reference");
+    expect(html).not.toContain(".agents/rules/&lt;path&gt;.md");
+  });
+});
+
+describe("countedFiles", () => {
+  test("counts the scope's files once loaded, and nothing without a scope or files", () => {
+    const files = [file(".agents/skills/a/references/b.md", "v-1")];
+    const ready: ScopeContent = {
+      status: "ready",
+      files,
+      owners: [],
+      release: null,
+      newestReleaseNumber: null,
+      version: null,
+    };
+    expect(countedFiles(true, ready)).toBe(files);
+    expect(countedFiles(false, ready)).toBeNull();
+    expect(countedFiles(true, { status: "loading" })).toBeNull();
+  });
+});
+
 describe("countedVersions", () => {
   const ready: ScopeContent = {
     status: "ready",
-    files: [file("AGENTS.md", "v-1"), file(".agents/rules/a.md", "v-1"), file(".claude/settings.json", "v-2")],
+    files: [
+      file("AGENTS.md", "v-1"),
+      file(".agents/rules/a.md", "v-1"),
+      file(".claude/settings.json", "v-2"),
+    ],
     owners: [],
     release: null,
     newestReleaseNumber: null,

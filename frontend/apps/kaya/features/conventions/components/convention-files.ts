@@ -51,15 +51,27 @@ export function areaLabel(area: string): string {
   return reference?.[1] ?? OLD_AREA_LABEL;
 }
 
+/** A regular Markdown file, not a symlink, whose path lies where `inArea` accepts it. */
+function isMarkdownIn(file: ScopeFile, inArea: (path: string) => boolean): boolean {
+  return file.mode !== "SYMLINK" && file.path.endsWith(MARKDOWN) && inArea(file.path);
+}
+
+/**
+ * A convention in a skill: a regular Markdown file under
+ * `.agents/skills/<skill>/references/`. The Path mapping page counts these
+ * as the conventions, without the docs of the old location.
+ */
+export function isReferenceDoc(file: ScopeFile): boolean {
+  return isMarkdownIn(file, (path: string) => REFERENCES_AREA.test(path));
+}
+
 /**
  * A listed doc: a regular Markdown file in an area. Symlinks are left out, so
  * a reference that only points at another file is not listed twice, and so
  * are `.claude/skills/` entries, which are links to the skills.
  */
 export function isConventionDoc(file: ScopeFile): boolean {
-  return (
-    file.mode !== "SYMLINK" && file.path.endsWith(MARKDOWN) && conventionArea(file.path) !== null
-  );
+  return isMarkdownIn(file, (path: string) => conventionArea(path) !== null);
 }
 
 /**
