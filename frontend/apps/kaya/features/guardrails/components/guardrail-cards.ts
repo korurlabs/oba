@@ -1,8 +1,9 @@
 /**
- * The Guardrails list as cards: each guardrail file of the scope joined with
- * what the server parsed from it, the words the cards use, and the search and
- * type filter. A card shows the patterns as their author wrote them, never a
- * provider's spelling: the spelling per provider is on the detail page.
+ * The Permissions and Hooks lists as cards: each guardrail file of the scope
+ * joined with what the server parsed from it, the words the cards use, the
+ * cards of one type, and the search. A card shows the patterns as their
+ * author wrote them, never a provider's spelling: the spelling per provider
+ * is on the detail page.
  */
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -51,20 +52,16 @@ export const HOOK_EVENT_LABELS: Readonly<Record<GuardrailHookEvent, string>> = {
   POST_COMPACT: "PostCompact",
 };
 
-/** The type filter of the list; ALL shows every guardrail. */
-export const GUARDRAIL_TYPE_FILTERS = ["ALL", "PERMISSION", "HOOK"] as const;
-export type GuardrailTypeFilter = (typeof GUARDRAIL_TYPE_FILTERS)[number];
-
-export const TYPE_FILTER_LABELS: Readonly<Record<GuardrailTypeFilter, string>> = {
-  ALL: "All",
-  ...GUARDRAIL_TYPE_LABELS,
-};
-
 /** One card: a guardrail file and what the server parsed from it, null until it has. */
 export type GuardrailCardData = {
   file: ScopeFile;
   guardrail: GuardrailListResponse | null;
 };
+
+/** The versions that hold the files, each once: the versions whose guardrails a list reads. */
+export function versionIdsOf(files: readonly ScopeFile[]): string[] {
+  return [...new Set(files.map((file: ScopeFile) => file.versionId))];
+}
 
 /** The repository path of a parsed guardrail, whose own `path` is below the guardrails folder. */
 export function guardrailRepositoryPath(guardrail: GuardrailListResponse): string {
@@ -106,19 +103,30 @@ export function cardPatterns(patterns: readonly string[]): { shown: string[]; mo
 }
 
 /**
- * The cards of the chosen type whose path, name, description, patterns,
- * matcher or script contain the search, ignoring case. A file not yet parsed
- * has no type, so only All keeps it.
+ * The cards a type's page lists: those of the type, and those whose type is
+ * not known, such as a draft not parsed yet, so that no file vanishes from
+ * both pages.
+ */
+export function cardsOfType(
+  cards: readonly GuardrailCardData[],
+  type: GuardrailType
+): GuardrailCardData[] {
+  return cards.filter(
+    (card: GuardrailCardData) => card.guardrail === null || card.guardrail.type === type
+  );
+}
+
+/**
+ * The cards whose path, name, description, patterns, matcher or script
+ * contain the search, ignoring case.
  */
 export function filterGuardrailCards(
   cards: readonly GuardrailCardData[],
-  search: string,
-  type: GuardrailTypeFilter
+  search: string
 ): GuardrailCardData[] {
   const needle = search.trim().toLowerCase();
   return cards.filter((card: GuardrailCardData) => {
     const { guardrail } = card;
-    if (type !== "ALL" && guardrail?.type !== type) return false;
     if (needle === "") return true;
     const texts = [card.file.path];
     if (guardrail !== null) {

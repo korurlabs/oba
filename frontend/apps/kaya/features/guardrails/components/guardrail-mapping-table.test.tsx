@@ -29,6 +29,7 @@ const PARSED: GuardrailListResponse = {
   event: null,
   matcher: null,
   script: null,
+  providers: [],
   sizeBytes: 10,
 };
 const MAPPINGS: GuardrailPatternMapping[] = [

@@ -742,7 +742,7 @@ describe("the origin of an unsaved edit", () => {
     expect(unsavedEditOrigin()).toBeNull();
   });
 
-  test("an edit that is not one file's text, such as allowlist rule rows, holds no origin", () => {
+  test("an edit that is not one file's text holds no origin", () => {
     const release = holdUnsavedEdit();
     expect(hasUnsavedEdit()).toBe(true);
     expect(unsavedEditOrigin()).toBeNull();

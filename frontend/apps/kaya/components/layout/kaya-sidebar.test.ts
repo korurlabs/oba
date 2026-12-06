@@ -1,89 +1,84 @@
 import { describe, expect, test } from "bun:test";
 
-const { NAV_ITEMS } = await import("./kaya-sidebar");
+import { isNavItemActive, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
+
+const { KAYA_CHANGES_ITEM, KAYA_NAV_SECTIONS, NAV_ITEMS } = await import("./kaya-sidebar");
+
+function itemsOf(label: string): readonly SkyNavItem[] {
+  return KAYA_NAV_SECTIONS.find((section: SkyNavSection) => section.label === label)?.items ?? [];
+}
 
 describe("the menu", () => {
-  test("Plans sits at /plans right after Sessions", () => {
-    const labels = NAV_ITEMS.map((item) => item.label);
-    const plans = labels.indexOf("Plans");
-    expect(plans).toBe(labels.indexOf("Sessions") + 1);
-    expect(NAV_ITEMS[plans]?.href).toBe("/plans");
-  });
-
-  /**
-   * Runs is the item right after Plans, links to /runs and sits in the Activity section.
-   */
-  test("Runs sits at /runs in Activity, right after Plans", () => {
-    const labels = NAV_ITEMS.map((item) => item.label);
-    const runs = labels.indexOf("Runs");
-    expect(runs).toBe(labels.indexOf("Plans") + 1);
-    expect(NAV_ITEMS[runs]?.href).toBe("/runs");
-    expect(NAV_ITEMS[runs]?.section).toBe("Activity");
-  });
-
-  /**
-   * Lessons is the item right after Runs, links to /lessons and sits in the Activity section.
-   */
-  test("Lessons sits at /lessons in Activity, right after Runs", () => {
-    const labels = NAV_ITEMS.map((item) => item.label);
-    const lessons = labels.indexOf("Lessons");
-    expect(lessons).toBe(labels.indexOf("Runs") + 1);
-    expect(NAV_ITEMS[lessons]?.href).toBe("/lessons");
-    expect(NAV_ITEMS[lessons]?.section).toBe("Activity");
-  });
-
-  test("the menu has no Branch runs item", () => {
-    const labels = NAV_ITEMS.map((item) => item.label);
-    expect(labels).not.toContain("Branch runs");
-    expect(NAV_ITEMS.map((item) => item.href)).not.toContain("/branch-runs");
-  });
-
-  test("Accounts sits at /accounts in Activity, right after Lessons", () => {
-    const labels = NAV_ITEMS.map((item) => item.label);
-    const accounts = labels.indexOf("Accounts");
-    expect(accounts).toBe(labels.indexOf("Lessons") + 1);
-    expect(NAV_ITEMS[accounts]?.href).toBe("/accounts");
-    expect(NAV_ITEMS[accounts]?.section).toBe("Activity");
-  });
-
-  /**
-   * Each section lists its pages in this exact order, with Runs between Plans and Lessons in Activity.
-   */
-  test("each section lists its pages in order", () => {
-    const labelsOf = (section: string) =>
-      NAV_ITEMS.filter((item) => item.section === section).map((item) => item.label);
-    expect(labelsOf("Activity")).toEqual([
+  test("the sections are Activity, Configuration and Guardrails, each in its order", () => {
+    expect(KAYA_NAV_SECTIONS.map((section: SkyNavSection) => section.label)).toEqual([
+      "Activity",
+      "Configuration",
+      "Guardrails",
+    ]);
+    expect(itemsOf("Activity").map((item: SkyNavItem) => item.label)).toEqual([
       "Machines",
       "Sessions",
       "Plans",
       "Runs",
       "Lessons",
       "Accounts",
+      "Repositories",
     ]);
-    expect(labelsOf("Configuration")).toEqual([
+    expect(itemsOf("Configuration").map((item: SkyNavItem) => item.label)).toEqual([
       "Packs",
       "Skills",
-      "Allowlist",
       "Rules",
       "Conventions",
-      "Guardrails",
       "Path mapping",
-      "Changes",
+    ]);
+    expect(itemsOf("Guardrails").map((item: SkyNavItem) => item.label)).toEqual([
+      "Permissions",
+      "Hooks",
     ]);
   });
 
-  test("Packs and Guardrails link their own pages with icons apart from Allowlist's", () => {
-    const byLabel = (label: string) => NAV_ITEMS.find((item) => item.label === label);
-    expect(byLabel("Packs")?.href).toBe("/packs");
-    expect(byLabel("Guardrails")?.href).toBe("/guardrails");
-    expect(byLabel("Guardrails")?.icon).not.toBe(byLabel("Allowlist")?.icon);
+  test("each item links its own page", () => {
+    const hrefOf = (label: string) => NAV_ITEMS.find((item) => item.label === label)?.href;
+    expect(hrefOf("Plans")).toBe("/plans");
+    expect(hrefOf("Runs")).toBe("/runs");
+    expect(hrefOf("Lessons")).toBe("/lessons");
+    expect(hrefOf("Accounts")).toBe("/accounts");
+    expect(hrefOf("Repositories")).toBe("/repositories");
+    expect(hrefOf("Path mapping")).toBe("/path-mapping");
+    expect(hrefOf("Permissions")).toBe("/guardrails/permissions");
+    expect(hrefOf("Hooks")).toBe("/guardrails/hooks");
   });
 
-  test("Path mapping sits at /path-mapping in Configuration, right after Guardrails", () => {
+  test("Changes is the only footer item", () => {
+    expect(KAYA_CHANGES_ITEM.label).toBe("Changes");
+    expect(KAYA_CHANGES_ITEM.href).toBe("/changes");
+    expect(NAV_ITEMS.map((item) => item.label)).not.toContain("Changes");
+  });
+
+  test("the menu has no Allowlist, no Guardrails page and no Branch runs item", () => {
     const labels = NAV_ITEMS.map((item) => item.label);
-    const mapping = labels.indexOf("Path mapping");
-    expect(mapping).toBe(labels.indexOf("Guardrails") + 1);
-    expect(NAV_ITEMS[mapping]?.href).toBe("/path-mapping");
-    expect(NAV_ITEMS[mapping]?.section).toBe("Configuration");
+    const hrefs = NAV_ITEMS.map((item) => item.href);
+    expect(labels).not.toContain("Allowlist");
+    expect(labels).not.toContain("Guardrails");
+    expect(labels).not.toContain("Branch runs");
+    expect(hrefs).not.toContain("/allowlist");
+    expect(hrefs).not.toContain("/guardrails");
+    expect(hrefs).not.toContain("/branch-runs");
+  });
+
+  test("Permissions and Hooks are active on their own detail and new pages only", () => {
+    const [permissions, hooks] = itemsOf("Guardrails");
+    if (permissions === undefined || hooks === undefined) throw new Error("missing items");
+    const path = encodeURIComponent(".agents/rules/guardrails/protect-secrets.md");
+    expect(isNavItemActive(`/guardrails/permissions/${path}`, permissions)).toBe(true);
+    expect(isNavItemActive("/guardrails/permissions/new", permissions)).toBe(true);
+    expect(isNavItemActive(`/guardrails/permissions/${path}`, hooks)).toBe(false);
+    expect(isNavItemActive(`/guardrails/hooks/${path}`, hooks)).toBe(true);
+    expect(isNavItemActive(`/guardrails/hooks/${path}`, permissions)).toBe(false);
+  });
+
+  test("Permissions and Hooks have icons of their own", () => {
+    const [permissions, hooks] = itemsOf("Guardrails");
+    expect(permissions?.icon).not.toBe(hooks?.icon);
   });
 });

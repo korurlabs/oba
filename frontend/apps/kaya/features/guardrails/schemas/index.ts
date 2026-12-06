@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { AgentProviderSchema } from "@/features/path-mappings/schemas";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 /** What a guardrail protects against, from its frontmatter. */
 export const GuardrailCategorySchema = z.enum(["SECURITY", "LANGUAGE", "QUALITY", "DATA", "OTHER"]);
@@ -66,6 +68,11 @@ export const guardrailListResponseSchema = z.object({
   matcher: z.string().nullish(),
   /** Relative to `.agents/hooks/`. */
   script: z.string().nullish(),
+  /**
+   * The providers that run a HOOK, as the server's renderers decide; empty
+   * for a PERMISSION. Only the list sends it.
+   */
+  providers: z.array(AgentProviderSchema),
   sizeBytes: z.number(),
 });
 
@@ -89,13 +96,20 @@ export const guardrailPatternMappingSchema = z.object({
   codex: guardrailProviderSpellingSchema,
 });
 
-/** A guardrail in full: the list fields, the per-pattern mappings and the file as stored. */
-export const guardrailDetailResponseSchema = guardrailListResponseSchema.extend({
-  mappings: z.array(guardrailPatternMappingSchema),
-  content: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-});
+/**
+ * A guardrail in full: the list fields but the providers, which the
+ * per-pattern mappings show, and the file as stored.
+ */
+export const guardrailDetailResponseSchema = guardrailListResponseSchema
+  .omit({
+    providers: true,
+  })
+  .extend({
+    mappings: z.array(guardrailPatternMappingSchema),
+    content: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type GuardrailQueryRequest = z.infer<typeof guardrailQueryRequestSchema>;

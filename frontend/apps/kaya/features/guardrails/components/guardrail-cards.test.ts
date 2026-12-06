@@ -6,6 +6,7 @@ import type { GuardrailListResponse } from "../schemas";
 import {
   cardPatterns,
   cardTitle,
+  cardsOfType,
   filterGuardrailCards,
   guardrailCards,
   type GuardrailCardData,
@@ -39,6 +40,7 @@ function parsed(overrides: Partial<GuardrailListResponse>): GuardrailListRespons
     event: null,
     matcher: null,
     script: null,
+    providers: [],
     sizeBytes: 10,
     ...overrides,
   };
@@ -73,7 +75,7 @@ describe("cardPatterns", () => {
   });
 });
 
-describe("filterGuardrailCards", () => {
+describe("cardsOfType and filterGuardrailCards", () => {
   const cards = guardrailCards(
     [file(PUSH), file(HOOK), file(".agents/rules/guardrails/draft.md")],
     [
@@ -92,18 +94,21 @@ describe("filterGuardrailCards", () => {
       }),
     ]
   );
-  const paths = (type: "ALL" | "PERMISSION" | "HOOK", search = "") =>
-    filterGuardrailCards(cards, search, type).map((card: GuardrailCardData) => card.file.path);
+  const DRAFT = ".agents/rules/guardrails/draft.md";
+  const ofType = (type: "PERMISSION" | "HOOK") =>
+    cardsOfType(cards, type).map((card: GuardrailCardData) => card.file.path);
+  const searched = (search: string) =>
+    filterGuardrailCards(cards, search).map((card: GuardrailCardData) => card.file.path);
 
-  test("a type keeps its guardrails; a file not parsed yet shows under All only", () => {
-    expect(paths("ALL")).toHaveLength(3);
-    expect(paths("PERMISSION")).toEqual([PUSH]);
-    expect(paths("HOOK")).toEqual([HOOK]);
+  test("a type keeps its guardrails and every file not parsed yet", () => {
+    expect(ofType("PERMISSION")).toEqual([PUSH, DRAFT]);
+    expect(ofType("HOOK")).toEqual([HOOK, DRAFT]);
   });
 
   test("the search matches a pattern, matcher or script, ignoring case", () => {
-    expect(paths("ALL", "GIT PUSH")).toEqual([PUSH]);
-    expect(paths("ALL", "bash")).toEqual([HOOK]);
-    expect(paths("ALL", "draft")).toEqual([".agents/rules/guardrails/draft.md"]);
+    expect(searched("")).toHaveLength(3);
+    expect(searched("GIT PUSH")).toEqual([PUSH]);
+    expect(searched("bash")).toEqual([HOOK]);
+    expect(searched("draft")).toEqual([DRAFT]);
   });
 });

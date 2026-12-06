@@ -139,9 +139,6 @@ export const API_ROUTES = {
   skills: {
     list: "/kaya/skills",
   },
-  settings: {
-    list: "/kaya/settings",
-  },
   pathMappings: {
     comparison: "/kaya/path-mappings/comparison",
   },

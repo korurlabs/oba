@@ -48,7 +48,6 @@ describe("versioned config routes", () => {
     expect(API_ROUTES.guardrails.list).toBe("/kaya/guardrails");
     expect(API_ROUTES.conventions.list).toBe("/kaya/conventions");
     expect(API_ROUTES.skills.list).toBe("/kaya/skills");
-    expect(API_ROUTES.settings.list).toBe("/kaya/settings");
     expect(API_ROUTES.pathMappings.comparison).toBe("/kaya/path-mappings/comparison");
     expect(API_ROUTES.links.list).toBe("/kaya/links");
     expect(API_ROUTES.links.dependencies).toBe("/kaya/links/dependencies");
