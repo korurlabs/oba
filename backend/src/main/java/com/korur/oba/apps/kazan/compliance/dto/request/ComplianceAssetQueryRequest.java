@@ -1,0 +1,151 @@
+package com.korur.oba.apps.kazan.compliance.dto.request;
+
+// 1. Framework-level
+import org.springframework.data.domain.Sort;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.QuerySortRequest;
+
+/**
+ * Purpose:
+ * Holds the query parameters for listing the assets of an organization.
+ *
+ * Bigger picture:
+ * Not paged: an inventory holds tens of assets. Sorting goes through
+ * {@link QuerySortRequest}: sortBy takes key (sorted by number), name, category, status
+ * or updatedAt; any other value, or none, sorts by number. The criticality is derived,
+ * not stored, so it does not sort in the database.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class ComplianceAssetQueryRequest extends QuerySortRequest {
+
+    // The only fields a client may sort by under their own name; key is offered too and sorts by number.
+    private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceAssetConstant.FIELD_NAME,
+            ComplianceAssetConstant.FIELD_CATEGORY, ComplianceAssetConstant.FIELD_STATUS,
+            ComplianceAssetConstant.FIELD_UPDATED_AT);
+
+    // Partial match on key or name, case ignored; null or blank means no search.
+    @Schema(description = "Matches the key or the name, partial and case ignored", nullable = true,
+            example = "cluster")
+    @Size(max = ComplianceAssetConstant.SEARCH_MAX_LENGTH, message = ComplianceAssetConstant.SEARCH_SIZE_MESSAGE)
+    private String search;
+
+    // Exact key filter, case ignored, so the list holds at most one asset.
+    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KAST-03")
+    @Size(max = ComplianceAssetConstant.KEY_MAX_LENGTH, message = ComplianceAssetConstant.KEY_FILTER_SIZE_MESSAGE)
+    private String key;
+
+    // Keeps one category of the inventory; null means every category.
+    @Schema(description = "Filter by category", nullable = true, example = "SOFTWARE")
+    private ComplianceAssetCategory category;
+
+    // Separates live assets from retired ones; null means both.
+    @Schema(description = "Filter by status", nullable = true, example = "ACTIVE")
+    private ComplianceAssetStatus status;
+
+    /**
+     * Purpose:
+     * Names the entity whose fields the sort refers to.
+     *
+     * Bigger picture:
+     * Lets {@link QuerySortRequest} check sort properties against {@link ComplianceAsset}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the asset entity class
+     */
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return ComplianceAsset.class;
+    }
+
+    /**
+     * Purpose:
+     * Sorts assets by number ascending when the client asks for no sort.
+     *
+     * Bigger picture:
+     * Number ascending is the inventory order, the order in which assets were registered.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the sort by number ascending
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Order.asc(ComplianceAssetConstant.FIELD_NUMBER));
+    }
+
+    /**
+     * Purpose:
+     * Maps a requested sortBy to an entity property, offering only the fields of
+     * SORTABLE_FIELDS plus key.
+     *
+     * Bigger picture:
+     * key sorts by number, since the text of a key puts KAST-100 before KAST-99. Any
+     * other value returns null, which makes {@link QuerySortRequest} fall back to the
+     * default sort.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requestedSortBy the sortBy the client sent
+     * @return the property to sort by, or null when it is not offered
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        if (ComplianceAssetConstant.SORT_BY_KEY.equals(requestedSortBy)) {
+            return ComplianceAssetConstant.FIELD_NUMBER;
+        }
+        if (SORTABLE_FIELDS.contains(requestedSortBy)) {
+            return requestedSortBy;
+        }
+        return null;
+    }
+
+    /**
+     * Purpose:
+     * Orders rows that are equal on the requested sort.
+     *
+     * Bigger picture:
+     * Number ascending before the id keeps equal rows in inventory order, so the list
+     * does not reshuffle between two reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the tie-break sort by number, then id
+     */
+    @Override
+    protected Sort tieBreakSort() {
+        return Sort.by(Sort.Order.asc(ComplianceAssetConstant.FIELD_NUMBER),
+                Sort.Order.asc(CommonConstant.ID));
+    }
+}

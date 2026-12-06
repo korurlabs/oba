@@ -68,6 +68,12 @@ public final class ComplianceControlControllerLogConstant {
     // Logged when a request to replace a control's requirement links completes.
     public static final String CONTROL_REQUIREMENTS_COMPLETED = "Set control requirements request completed";
 
+    // Logged when a request to replace the assets a control protects arrives.
+    public static final String CONTROL_ASSETS_REQUEST = "Received request to set control assets";
+
+    // Logged when a request to replace the assets a control protects completes.
+    public static final String CONTROL_ASSETS_COMPLETED = "Set control assets request completed";
+
     // Logged when a control delete request arrives.
     public static final String CONTROL_DELETE_REQUEST = "Received request to delete control";
 

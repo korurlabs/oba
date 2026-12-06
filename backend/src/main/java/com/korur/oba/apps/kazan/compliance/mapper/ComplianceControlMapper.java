@@ -30,9 +30,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * Outcome and status are left to the service, which defaults the outcome and derives
  * the status from it; the organization comes from the checked request header, and
  * number and key from the organization's counter and prefix, never from a body. An
- * update leaves number and key as they are, and requirement links are written only
- * through their own endpoint. The version is Hibernate's optimistic lock: it is
- * never copied from a request, which only names the version it read for
+ * update leaves number and key as they are, and requirement and asset links are
+ * written only through their own endpoints. The version is Hibernate's optimistic
+ * lock: it is never copied from a request, which only names the version it read for
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}.
  *
  * @docType STANDARD
@@ -59,6 +59,7 @@ public interface ComplianceControlMapper {
      * @return the new, unsaved control
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
@@ -88,6 +89,7 @@ public interface ComplianceControlMapper {
      * @param request the update request
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
