@@ -33,7 +33,10 @@ public interface ComplianceControlAssetService {
      * Purpose:
      * Replaces the assets a control of the organization protects. A link holds only the two IDs: links
      * that stay are kept, new ones are added and missing ones are deleted; an empty list unlinks them all.
-     * Every asset must belong to the organization. The compliance score is not touched.
+     * Every asset must belong to the organization. The compliance score is not touched. The request names
+     * the control version it is based on; another stored version is refused with 409 by
+     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}, and a
+     * change of the links bumps the version.
      *
      * Bigger picture:
      * Shows an auditor which assets each control protects. The score counts controls, not assets, so it
@@ -46,7 +49,7 @@ public interface ComplianceControlAssetService {
      * @param user the authenticated user, for the log
      * @param organizationId the organization of the request
      * @param controlId the control
-     * @param request the asset IDs
+     * @param request the asset IDs and the control version they are based on
      * @return the control's assets, by asset number
      */
     List<ComplianceAssetSummaryResponse> setControlAssets(User user, UUID organizationId, UUID controlId,

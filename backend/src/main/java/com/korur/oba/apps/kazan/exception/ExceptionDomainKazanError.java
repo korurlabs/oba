@@ -189,6 +189,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Deleting an asset would leave its risks without the asset they were assessed on.
     STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
+    // A write of a compliance control names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_031", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

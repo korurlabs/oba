@@ -4,13 +4,13 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,11 +27,13 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -92,8 +94,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    // The service under test, with every collaborator mocked.
-    @InjectMocks
+    // The service under test, with a real mapper helper over the mocked validator and every other collaborator mocked.
     private ComplianceControlRequirementServiceImpl service;
 
     // Linked before, left out of the request: must be unlinked.
@@ -113,10 +114,11 @@ class ComplianceControlRequirementServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the requirements and a control linked to dropped, kept and otherFramework.
+     * Builds the service, the requirements and a control linked to dropped, kept and otherFramework.
      *
      * Bigger picture:
      * Gives every test the same starting links, so each one shows only what the replace changes.
+     * The mapper helper is real, so the tests pin the links the endpoint ends up with, not the calls.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -125,6 +127,8 @@ class ComplianceControlRequirementServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
+        service = new ComplianceControlRequirementServiceImpl(controlRepository, controlValidator, frameworkValidator,
+                new ComplianceControlMapperHelper(frameworkValidator), frameworkMapper, loggingService);
         dropped = requirement(iso);
         kept = requirement(iso);
         added = requirement(iso);
@@ -151,7 +155,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @Test
     void replace_swapsTheFrameworksLinksAndLeavesOtherFrameworks() {
         ComplianceControlRequirementsRequest request = new ComplianceControlRequirementsRequest(ISO,
-                List.of(kept.getId(), added.getId(), kept.getId()));
+                List.of(kept.getId(), added.getId(), kept.getId()), 5L);
         List<ComplianceControlRequirementResponse> responses = List.of();
         when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
         when(frameworkValidator.ensureFrameworkExists(ISO)).thenReturn(iso);
@@ -164,6 +168,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
 
         assertThat(result).isSameAs(responses);
         assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added, otherFramework);
+        verify(controlValidator).ensureVersion(organizationId, control, 5L);
         verify(controlRepository).save(control);
     }
 
@@ -187,7 +192,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 .thenReturn(List.of());
 
         service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of()));
+                new ComplianceControlRequirementsRequest(ISO, List.of(), 0L));
 
         assertThat(control.getRequirements()).containsExactly(otherFramework);
         verify(controlRepository).save(control);
@@ -211,9 +216,37 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND, Map.of("controlId", controlId)));
 
         assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()))))
+                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 0L)))
                 .isInstanceOf(NotFoundException.class);
 
+        verify(controlRepository, never()).save(any());
+    }
+
+    /**
+     * Purpose:
+     * Checks that a replace based on another version than the stored one is refused before
+     * the framework is read, and no link changes or is saved.
+     *
+     * Bigger picture:
+     * Two admins who opened the same control must not silently replace each other's links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void staleVersion_throwsConflictAndChangesNoLink() {
+        when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
+        doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED,
+                Map.of("version", 2L))).when(controlValidator).ensureVersion(organizationId, control, 1L);
+
+        assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
+                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 1L)))
+                .isInstanceOf(ConflictException.class);
+
+        assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, otherFramework);
+        verify(frameworkValidator, never()).ensureFrameworkExists(any());
         verify(controlRepository, never()).save(any());
     }
 

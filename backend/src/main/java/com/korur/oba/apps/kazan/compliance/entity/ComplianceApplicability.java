@@ -31,9 +31,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * No row reads as applicable with no justification. A requirement that does not
  * apply needs a justification, which a check constraint enforces. Organization and
- * requirement are unique together: the first save inserts the row through
- * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository#insertIfAbsent},
- * and a later save locks and updates it. It is never deleted through the API, so
+ * requirement are unique together: every save goes through the one upsert
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository#upsert},
+ * which inserts the first row and updates it later. It is never deleted through the API, so
  * updatedBy and updatedAt show who decided last also after a requirement is set
  * back to applicable. The requirement is LAZY because reads key rows by requirement
  * ID, which the proxy gives without loading the requirement.

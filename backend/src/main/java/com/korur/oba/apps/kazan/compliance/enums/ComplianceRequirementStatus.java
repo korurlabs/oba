@@ -24,8 +24,7 @@ public enum ComplianceRequirementStatus {
     // At least one linked control passed in full or in part, and none failed.
     PARTIALLY_IMPLEMENTED,
 
-    // A linked control failed or lacks a license, no linked control counts, or every
-    // one that counts is still to do.
+    // A linked control failed or lacks a license, none counts, or all that count are still to do.
     NOT_IMPLEMENTED,
 
     // The organization set the requirement as not applicable.

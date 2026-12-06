@@ -1,7 +1,17 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Kind of control change that caused a compliance score snapshot.
+ * Purpose:
+ * Names the kind of control change that caused a compliance score snapshot.
+ *
+ * Bigger picture:
+ * Stored on each snapshot of the score history, so a jump in the trend can be
+ * traced to the kind of change that made it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public enum ComplianceScoreSnapshotEventType {
 

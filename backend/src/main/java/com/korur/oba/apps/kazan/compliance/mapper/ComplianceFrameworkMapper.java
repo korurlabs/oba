@@ -27,11 +27,17 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Maps frameworks, requirements and control links to their responses.
+ * Maps frameworks ({@link ComplianceFramework}), requirements
+ * ({@link ComplianceRequirement}) and control links
+ * ({@link ComplianceRequirementControlLinkProjection}) to their responses.
  *
  * Bigger picture:
- * Readiness and status are derived by the services and passed in, never stored, so
- * the mapper only shapes data and holds no rule.
+ * Readiness and status are derived by
+ * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator} in the
+ * services ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}) and passed in,
+ * never stored, so the mapper only shapes data and holds no rule.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -43,7 +49,8 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Maps a framework and the organization's readiness for it to its response.
+     * Maps a framework and the organization's {@link ComplianceReadinessResponse} for it
+     * to its {@link ComplianceFrameworkResponse}.
      *
      * Bigger picture:
      * Shapes each card of the framework list.
@@ -67,7 +74,8 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Maps a requirement to the short form a control's links show.
+     * Maps a requirement to the short form a control's links show, a
+     * {@link ComplianceControlRequirementResponse}.
      *
      * Bigger picture:
      * Lets a control list the requirements it serves without the full requirement row.
@@ -86,7 +94,9 @@ public interface ComplianceFrameworkMapper {
      * Maps requirements to the short form, keeping their order.
      *
      * Bigger picture:
-     * Keeps the natural code order the validator returned.
+     * Keeps the natural code order
+     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureRequirementsInFramework}
+     * returned. MapStruct calls {@link #toControlRequirementResponse} for each one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -99,7 +109,8 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Maps a link to the linked control as a requirement row shows it.
+     * Maps a link to the linked control as a requirement row shows it, a
+     * {@link ComplianceRequirementControlResponse}.
      *
      * Bigger picture:
      * Shows in each Statement of Applicability row which controls implement it.
@@ -121,7 +132,9 @@ public interface ComplianceFrameworkMapper {
      * Maps links to the linked controls, keeping their order.
      *
      * Bigger picture:
-     * Keeps the control number order the link query chose.
+     * Keeps the control number order the link query
+     * ({@link com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository#findRequirementLinks})
+     * chose. MapStruct calls {@link #toControlResponse} for each one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -135,14 +148,16 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Builds one row of the Statement of Applicability. A missing applicability row
+     * Builds one {@link ComplianceRequirementResponse}, a row of the Statement of
+     * Applicability. A missing {@link ComplianceApplicability} row
      * reads as applicable with no justification; a row whose last decider was deleted
      * leaves the decider fields null.
      *
      * Bigger picture:
      * Hand-written because the row joins a requirement, the organization's optional
      * applicability row, a derived status and the links, which MapStruct cannot combine
-     * with these defaults.
+     * with these defaults. The decider is a {@link User}, and the links go through
+     * {@link #toControlResponses}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -163,6 +178,9 @@ public interface ComplianceFrameworkMapper {
         String justification = null;
         Instant applicabilityUpdatedAt = null;
         User updatedBy = null;
+
+        // An organization that never decided on this requirement has no row; then it counts as applicable.
+        // Only when a row exists do we take its decision, reason and last editor.
         if (applicability != null) {
             applicable = applicability.isApplicable();
             justification = applicability.getJustification();
@@ -174,8 +192,12 @@ public interface ComplianceFrameworkMapper {
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
+
+        // The page shows who decided last. That member can have been deleted, so the fields stay empty then.
         if (updatedBy != null) {
             updatedById = updatedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
                 updatedByLastName = updatedBy.getProfile().getLastName();

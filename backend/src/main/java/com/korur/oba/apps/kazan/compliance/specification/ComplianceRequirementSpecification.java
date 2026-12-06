@@ -20,12 +20,16 @@ import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Purpose:
- * Builds the JPA specification of the requirement list from its query request.
+ * Builds the JPA specification of the {@link ComplianceRequirement} list from its
+ * {@link ComplianceRequirementQueryRequest}.
  *
  * Bigger picture:
- * Backs the filters of the Statement of Applicability. Requirements are global; only
- * the applicable filter reads organization data, and it reads only the applicability
- * rows of the request's organization. Uses {@link #noOp()} with cb.conjunction() for absent parameters, so the filters always chain with AND.
+ * Backs the filters of the Statement of Applicability, called by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}.
+ * Requirements are global; only the applicable filter reads organization data, and it
+ * reads only the {@link ComplianceApplicability} rows of the request's organization.
+ * Uses {@link #noOp()} with cb.conjunction() for absent parameters, so the filters
+ * always chain with AND.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -85,6 +89,7 @@ public final class ComplianceRequirementSpecification {
      * @return the framework filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceRequirement> byFrameworkKey(String frameworkKey) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (frameworkKey == null || frameworkKey.isBlank()) {
             return noOp();
         }
@@ -109,6 +114,7 @@ public final class ComplianceRequirementSpecification {
      * @return the key filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceRequirement> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -121,7 +127,8 @@ public final class ComplianceRequirementSpecification {
      * Matches the key, the code, the title or the description of a requirement, partial and case ignored.
      *
      * Bigger picture:
-     * Backs the search box of the requirement list.
+     * Backs the search box of the requirement list. The pattern comes from
+     * {@link #likePattern}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -131,6 +138,7 @@ public final class ComplianceRequirementSpecification {
      * @return the search filter, or a no-op when the keyword is null or blank
      */
     private static Specification<ComplianceRequirement> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -174,8 +182,8 @@ public final class ComplianceRequirementSpecification {
      * a not-applicable row of the organization, false the ones with such a row.
      *
      * Bigger picture:
-     * A requirement without a row is applicable, so the filter tests for a
-     * not-applicable row with an EXISTS subquery instead of joining. Without an
+     * A requirement without a {@link ComplianceApplicability} row is applicable, so the
+     * filter tests for a not-applicable row with an EXISTS subquery instead of joining. Without an
      * organization nothing is excluded, so true matches every row and false none.
      *
      * @docType STANDARD
@@ -187,15 +195,24 @@ public final class ComplianceRequirementSpecification {
      * @return the applicability filter, or a no-op when applicable is null
      */
     private static Specification<ComplianceRequirement> byApplicable(UUID organizationId, Boolean applicable) {
+        // No applicable filter chosen: show applicable and excluded requirements alike.
         if (applicable == null) {
             return noOp();
         }
+
+        // Without an organization there are no exclusion rows to read, so every requirement counts as applicable.
         if (organizationId == null) {
+            // Asking for applicable ones then keeps every requirement.
             if (applicable) {
                 return noOp();
             }
+
+            // Asking for excluded ones finds none, so we match nothing.
             return (root, query, cb) -> cb.disjunction();
         }
+
+        // Goal: the admin can list only the requirements the organization applies, or only the excluded ones.
+        // The subquery finds this organization's "not applicable" row for the requirement, if there is one.
         return (root, query, cb) -> {
             Subquery<Integer> excluded = query.subquery(Integer.class);
             Root<ComplianceApplicability> row = excluded.from(ComplianceApplicability.class);
@@ -204,9 +221,13 @@ public final class ComplianceRequirementSpecification {
                     cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT)
                             .get(CommonConstant.ID), root.get(CommonConstant.ID)),
                     cb.isFalse(row.get(ComplianceFrameworkConstant.FIELD_APPLICABLE)));
+
+            // Applicable means "no exclusion row", which also covers requirements nobody decided on yet.
             if (applicable) {
                 return cb.not(cb.exists(excluded));
             }
+
+            // Not applicable means the organization saved an exclusion row for the requirement.
             return cb.exists(excluded);
         };
     }
@@ -216,8 +237,10 @@ public final class ComplianceRequirementSpecification {
      * Builds the composite specification of the requirement list.
      *
      * Bigger picture:
-     * The one entry point the requirement query service calls; each absent filter adds
-     * no condition.
+     * The one entry point
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}
+     * calls; each absent filter adds no condition. Combines {@link #byFrameworkKey},
+     * {@link #byKey}, {@link #bySearch} and {@link #byApplicable}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -229,6 +252,7 @@ public final class ComplianceRequirementSpecification {
      */
     public static Specification<ComplianceRequirement> filterBy(UUID organizationId,
             ComplianceRequirementQueryRequest request) {
+        // Without a query request no filter was asked for, so the list is not narrowed.
         if (request == null) {
             return noOp();
         }

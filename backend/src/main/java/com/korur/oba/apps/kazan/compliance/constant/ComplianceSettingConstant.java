@@ -2,14 +2,15 @@ package com.korur.oba.apps.kazan.compliance.constant;
 
 /**
  * Purpose:
- * Holds the defaults, rules and validation messages of the compliance settings of an
- * organization. The rules repeat the column defaults and check constraints of
- * kazan.compliance_settings, so a request that passes validation also fits the database.
+ * Holds the defaults, the prefix rules and the validation messages of an
+ * organization's compliance settings. They repeat the column defaults and the check
+ * constraints of kazan.compliance_settings, so the code and the table agree.
  *
  * Bigger picture:
- * Read by the settings service, its request DTO and the key generation of controls,
- * risks, assets and evidence, which all take their prefix and counter from the
- * settings row. Final with a private constructor, since it only holds constants.
+ * Read by {@link com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting}, the
+ * settings request and the settings services, which number controls, risks, assets
+ * and evidence under these prefixes. Final with a private constructor, since it only
+ * holds constants.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -33,7 +34,7 @@ public final class ComplianceSettingConstant {
     private ComplianceSettingConstant() {
     }
 
-    // Control key prefix of an organization that has set none or has no settings row, the column default.
+    // Control key prefix of an organization that has set none; an organization without a settings row reads it too.
     public static final String DEFAULT_CONTROL_KEY_PREFIX = "KCTL";
 
     // Risk key prefix of an organization that has set none, the column default.
@@ -45,16 +46,16 @@ public final class ComplianceSettingConstant {
     // Evidence key prefix of an organization that has set none, the column default.
     public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
 
-    // Key counter of an organization without a settings row, the column default of all four counters.
+    // Counter of all four key kinds for an organization without a settings row, so its first key gets number 1.
     public static final int DEFAULT_KEY_COUNTER = 0;
 
-    // Same as the column check, without a hyphen so a key splits at its one hyphen.
+    // 2 to 10 upper-case letters and digits, starting with a letter; no hyphen, so a key splits at its one hyphen.
     public static final String CONTROL_KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
 
-    // Every organization numbers its controls under a prefix.
+    // Shown when a settings request has no control key prefix.
     public static final String CONTROL_KEY_PREFIX_REQUIRED_MESSAGE = "Control key prefix is required";
 
-    // Explains the column check on the control key prefix.
+    // Shown when a control key prefix does not match the prefix rule.
     public static final String CONTROL_KEY_PREFIX_PATTERN_MESSAGE = "Control key prefix must be 2 to 10 upper-case "
             + "letters and digits, starting with a letter";
 

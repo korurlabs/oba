@@ -36,24 +36,31 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Readiness of the organization for a framework")
 public record ComplianceReadinessResponse(
 
+        // Every requirement of the framework.
         @Schema(description = "Requirements of the framework", example = "93")
         int requirementCount,
 
+        // The requirements that apply to the organization.
         @Schema(description = "Requirements that apply: every status but NOT_APPLICABLE", example = "88")
         int applicableCount,
 
+        // The requirements the organization set as not applicable.
         @Schema(description = "Requirements with status NOT_APPLICABLE", example = "5")
         int notApplicableCount,
 
+        // The requirements whose linked controls that count all passed.
         @Schema(description = "Requirements with status IMPLEMENTED", example = "40")
         int implementedCount,
 
+        // The requirements that are met in part.
         @Schema(description = "Requirements with status PARTIALLY_IMPLEMENTED", example = "12")
         int partiallyImplementedCount,
 
+        // The requirements that are not met yet.
         @Schema(description = "Requirements with status NOT_IMPLEMENTED", example = "36")
         int notImplementedCount,
 
+        // Share of the applicable requirements that are met, from 0 to 100.
         @Schema(description = "Readiness, 0 to 100", example = "52")
         int readinessPercentage
 ) {

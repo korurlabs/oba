@@ -17,20 +17,38 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceScoreSnapshot;
 
 /**
- * Repository interface for {@link ComplianceScoreSnapshot} entity database operations.
+ * Purpose:
+ * Reads and writes the {@link ComplianceScoreSnapshot}s of an organization, the score
+ * it had at each recalculation.
  *
- * Both queries serve the trend chart and use the index on organization_id and
- * taken_at.
+ * Bigger picture:
+ * Both queries serve the trend chart of the Compliance Score page and use the index on
+ * organization_id and taken_at. Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceScoreServiceImpl},
+ * which writes a snapshot per recalculation, and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceScoreTrendServiceImpl}, which reads them.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 @Repository
 public interface ComplianceScoreSnapshotRepository extends JpaRepository<ComplianceScoreSnapshot, UUID>,
         JpaSpecificationExecutor<ComplianceScoreSnapshot> {
 
     /**
-     * Finds the snapshots of the organization taken at or after the given
-     * moment, oldest first, so a later snapshot of the same day replaces an
-     * earlier one.
+     * Purpose:
+     * Finds the snapshots of the organization taken at or after the given moment,
+     * oldest first.
      *
+     * Bigger picture:
+     * The trend keeps one point per day; walking oldest first lets a later snapshot of
+     * the same day replace an earlier one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
      * @param organizationId ID of the organization
      * @param from           start of the trend window, inclusive
      * @return the snapshots in the window
@@ -39,9 +57,17 @@ public interface ComplianceScoreSnapshotRepository extends JpaRepository<Complia
             UUID organizationId, Instant from);
 
     /**
-     * Finds the last snapshot of the organization taken before the given
-     * moment, the score the trend window starts with.
+     * Purpose:
+     * Finds the last snapshot of the organization taken before the given moment.
      *
+     * Bigger picture:
+     * Gives the score the trend window starts with, so the chart does not begin empty
+     * on a day without a recalculation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
      * @param organizationId ID of the organization
      * @param before         start of the trend window, exclusive
      * @return the latest earlier snapshot, or empty when there is none

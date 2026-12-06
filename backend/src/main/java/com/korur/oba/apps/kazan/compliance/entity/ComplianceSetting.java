@@ -28,19 +28,24 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
  * Purpose:
- * Represents the compliance settings of one organization: the key prefixes of new
+ * Holds the compliance settings of one organization: the key prefixes of new
  * controls, risks, assets and evidence and the counters their numbers come from.
  *
  * Bigger picture:
- * Named for the whole Compliance area, so later settings of the area join the same
+ * Named for the whole compliance area, so later settings of the area join the same
  * row. The organization ID is the key, so the entity does not extend
- * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries the
- * same audit annotations instead. No row reads as the default prefixes of
+ * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries
+ * the same audit annotations instead. No row reads as the default prefixes of
  * {@link ComplianceSettingConstant} and counters 0.
+ *
+ * The counters are read-only in this entity: only the atomic upserts of
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository}, such as
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetControlKeyCounter},
+ * raise them, so a prefix save never writes back a stale counter.
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-05
+ * @since 2026-11-29
  * @updated 2026-12-06
  */
 @Entity
@@ -60,59 +65,57 @@ public class ComplianceSetting {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    // Prefix of new control keys; existing keys keep theirs. The database checks the shape.
+    // Prefix of the keys of new controls; existing keys keep theirs, and the database checks the shape.
     @Builder.Default
     @Column(name = "control_key_prefix", length = 10, nullable = false)
     private String controlKeyPrefix = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_PREFIX;
 
-    // Last control number handed out; read-only, so a prefix save never writes back a stale counter.
-    // Only ComplianceSettingRepository.incrementAndGetControlKeyCounter raises it, atomically.
+    // Last control number handed out; read-only here, only the repository's atomic upsert raises it.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "control_key_counter", nullable = false, insertable = false, updatable = false)
     private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    // Prefix of new risk keys; existing keys keep theirs. The database checks the shape.
+    // Prefix of the keys of new risks; existing keys keep theirs, and the database checks the shape.
     @Builder.Default
     @Column(name = "risk_key_prefix", length = 10, nullable = false)
     private String riskKeyPrefix = ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX;
 
-    // Last risk number handed out; read-only as the control counter, raised only by incrementAndGetRiskKeyCounter.
+    // Last risk number handed out; read-only here, only the repository's atomic upsert raises it.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "risk_key_counter", nullable = false, insertable = false, updatable = false)
     private int riskKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    // Prefix of new asset keys; existing keys keep theirs. The database checks the shape.
+    // Prefix of the keys of new assets; existing keys keep theirs, and the database checks the shape.
     @Builder.Default
     @Column(name = "asset_key_prefix", length = 10, nullable = false)
     private String assetKeyPrefix = ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX;
 
-    // Last asset number handed out; read-only as the control counter, raised only by incrementAndGetAssetKeyCounter.
+    // Last asset number handed out; read-only here, only the repository's atomic upsert raises it.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "asset_key_counter", nullable = false, insertable = false, updatable = false)
     private int assetKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    // Prefix of new evidence keys; existing keys keep theirs. The database checks the shape.
+    // Prefix of the keys of new evidence; existing keys keep theirs, and the database checks the shape.
     @Builder.Default
     @Column(name = "evidence_key_prefix", length = 10, nullable = false)
     private String evidenceKeyPrefix = ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX;
 
-    // Last evidence number handed out; read-only as the control counter, raised only by
-    // incrementAndGetEvidenceKeyCounter.
+    // Last evidence number handed out; read-only here, only the repository's atomic upsert raises it.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
     private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    // When the row was created; set by the auditing listener, never by a caller.
+    // Moment the row was created, set by the auditing listener.
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "created_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false, updatable = false)
     private Instant createdAt;
 
-    // When the row was last saved; set by the auditing listener, never by a caller.
+    // Moment of the last change, set by the auditing listener.
     @LastModifiedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false)

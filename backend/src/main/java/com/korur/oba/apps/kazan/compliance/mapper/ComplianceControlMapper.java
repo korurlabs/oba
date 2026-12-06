@@ -12,20 +12,28 @@ import org.mapstruct.MappingTarget;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
  * Purpose:
- * Maps control requests to entities and controls to their response DTOs.
+ * Maps control requests ({@link ComplianceControlCreateRequest},
+ * {@link ComplianceControlUpdateRequest}) to {@link ComplianceControl} entities and
+ * controls to their {@link ComplianceControlResponse}.
  *
  * Bigger picture:
+ * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl} and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}.
  * Outcome and status are left to the service, which defaults the outcome and derives
  * the status from it; the organization comes from the checked request header, and
  * number and key from the organization's counter and prefix, never from a body. An
  * update leaves number and key as they are, and requirement and asset links are
- * written only through their own endpoints.
+ * written only through their own endpoints. The version is Hibernate's optimistic
+ * lock: it is never copied from a request, which only names the version it read for
+ * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,11 +45,11 @@ public interface ComplianceControlMapper {
 
     /**
      * Purpose:
-     * Maps a create request to a new control.
+     * Maps a {@link ComplianceControlCreateRequest} to a new control.
      *
      * Bigger picture:
-     * Fills only the fields a client may set; the service adds organization, number,
-     * key, outcome and status before the insert.
+     * Fills only the fields a client may set; {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}
+     * adds organization, number, key, outcome and status before the insert.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -60,7 +68,8 @@ public interface ComplianceControlMapper {
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "requirements", ignore = true)
-    ComplianceControl toEntity(ComplianceControlRequest request);
+    @Mapping(target = "version", ignore = true)
+    ComplianceControl toEntity(ComplianceControlCreateRequest request);
 
     /**
      * Purpose:
@@ -68,7 +77,9 @@ public interface ComplianceControlMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so absent optional fields
-     * clear instead of keeping their old value.
+     * clear instead of keeping their old value. The version of the
+     * {@link ComplianceControlUpdateRequest} is left out: Hibernate bumps the stored
+     * one on the write.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -87,14 +98,16 @@ public interface ComplianceControlMapper {
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "requirements", ignore = true)
-    void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlRequest request);
+    @Mapping(target = "version", ignore = true)
+    void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlUpdateRequest request);
 
     /**
      * Purpose:
-     * Maps a control to its response.
+     * Maps a control to its {@link ComplianceControlResponse}, including its version.
      *
      * Bigger picture:
-     * Shapes every control the controls API returns.
+     * Shapes every control the controls API returns. The version in the response is the
+     * one a client sends back on its next write.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -110,7 +123,8 @@ public interface ComplianceControlMapper {
      * Maps controls to their responses, keeping their order.
      *
      * Bigger picture:
-     * Keeps the display order the query chose for the control list.
+     * Keeps the display order the query chose for the control list. MapStruct calls
+     * {@link #toResponse} for each control.
      *
      * @docType STANDARD
      * @author Merthan Tukus

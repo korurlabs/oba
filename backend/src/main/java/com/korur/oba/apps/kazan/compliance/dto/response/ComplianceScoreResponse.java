@@ -13,7 +13,24 @@ import java.util.Map;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreLevel;
 
 /**
- * Response payload for the current compliance score of an organization.
+ * Purpose:
+ * Returns the current compliance score of an organization, its band and its
+ * breakdown per category.
+ *
+ * Bigger picture:
+ * The headline number of the compliance overview. Percentage and level come from the
+ * stored score row; the breakdown and the scorable count are computed from the
+ * controls when the score is read.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
+ * @param scorePercentage weighted score over the scorable controls, 0 to 100
+ * @param scoreLevel risk band of the percentage
+ * @param breakdownByCategory percentage per category name
+ * @param scorableControlCount number of controls whose outcome counts
+ * @param lastCalculatedAt moment of the last recalculation, or null
  */
 @Schema(description = "Current compliance score of the organization")
 public record ComplianceScoreResponse(

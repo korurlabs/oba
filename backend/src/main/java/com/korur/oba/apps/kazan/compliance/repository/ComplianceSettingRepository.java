@@ -18,13 +18,17 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 
 /**
  * Purpose:
- * Repository interface for {@link ComplianceSetting} entity database operations, keyed
- * by organization ID.
+ * Reads and writes the {@link ComplianceSetting} row of an organization, keyed by
+ * organization ID: the key prefixes and key counters of its controls, risks, assets
+ * and evidence.
  *
  * Bigger picture:
- * Holds the key prefixes and counters that number the controls, risks, assets and
- * evidence of an organization. An organization without a row has the default
- * prefixes and counters 0, so the row is created by the first write that needs it.
+ * Gives every control, risk, asset and evidence its key, such as KCTL-23 or KRSK-04.
+ * An organization without a row has the default prefixes and counters 0. The first
+ * write is a native upsert, so it creates the row without a race. Used by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}, which also
+ * numbers each new entity, and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,6 +59,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
     @Query(value = """
             INSERT INTO kazan.compliance_settings (organization_id, control_key_counter)
             VALUES (:organizationId, 1)
@@ -69,8 +75,9 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * Returns the organization's saved control key prefix.
      *
      * Bigger picture:
-     * Read as a scalar, so no entity enters the persistence context that a later
-     * native write would leave stale.
+     * Read as a scalar, so no entity enters the persistence context that a later native
+     * write ({@link #incrementAndGetControlKeyCounter} or {@link #upsertControlKeyPrefix})
+     * would leave stale.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -83,27 +90,20 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     Optional<String> findControlKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
 
     /**
-     * Background:
-     * Saving the settings sets the organization's control key prefix and returns the
-     * saved prefix. The settings row may not exist yet: it is also created by the
-     * first control create through {@link #incrementAndGetControlKeyCounter}.
+     * Purpose:
+     * Sets the organization's control key prefix in one atomic statement and returns
+     * the saved prefix. Creates the settings row, with the user as creator and last
+     * editor and counter 0, when the organization has none; otherwise changes only
+     * the prefix, the last editor and the update time, so the creator and the
+     * counter stay as they are.
      *
-     * The Problem:
-     * A select followed by an insert fails with a primary key violation when a first
-     * create inserts the row in between.
+     * Bigger picture:
+     * One INSERT ... ON CONFLICT, because a select followed by an insert fails with
+     * a primary key violation when a first create inserts the row through
+     * {@link #incrementAndGetControlKeyCounter} in between. Read as the query's
+     * result, as that method is, so it carries no Modifying annotation.
      *
-     * Troubleshoot:
-     * A separate update and insert both leave that window open; only one statement
-     * that inserts or updates the row is atomic.
-     *
-     * Solution:
-     * One INSERT ... ON CONFLICT. It creates the row, with the user as creator and last
-     * editor and counter 0, when the organization has none; otherwise it changes only
-     * the prefix, the last editor and the update time, so the creator and the counter
-     * stay as they are. Read as the query's result, as the counter method is, so it
-     * carries no Modifying annotation.
-     *
-     * @docType PROBLEM
+     * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
      * @updated 2026-12-06
@@ -112,6 +112,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param userId           the user who saves it
      * @return the saved prefix
      */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE creates or changes the row in one statement, so a prefix
+    // save racing a first control create cannot fail on the primary key; JPQL has no upsert.
     @Query(value = """
             INSERT INTO kazan.compliance_settings (organization_id, control_key_prefix, created_by, updated_by)
             VALUES (:organizationId, :controlKeyPrefix, :userId, :userId)
