@@ -133,10 +133,12 @@ export const ComplianceRequirementStatus = ComplianceRequirementStatusSchema.enu
 /** Server sort keys of the requirement list; `sortOrder` is the standard's order. */
 export const RequirementSortBySchema = z.enum(["sortOrder", "title"]);
 export type RequirementSortBy = z.infer<typeof RequirementSortBySchema>;
+export const RequirementSortBy = RequirementSortBySchema.enum;
 export const REQUIREMENT_SORT_BY: readonly RequirementSortBy[] = RequirementSortBySchema.options;
 
 export const SortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof SortDirectionSchema>;
+export const SortDirection = SortDirectionSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 

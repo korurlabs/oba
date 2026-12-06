@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, ShieldCheck } from "lucide-react";
+import { ArrowLeft, FileSearch, FilterX, Info, ShieldCheck } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
@@ -138,17 +138,15 @@ export function StatementOfApplicability() {
     void setFilters({ search: null, applicable: null });
   };
 
-  const emptyMessage: ReactNode = (
-    <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-      <span className="text-foreground text-sm font-semibold">
-        {isNarrowed ? t("emptyFiltered") : t("empty")}
-      </span>
-      {isNarrowed && (
-        <Button variant="outline" size="sm" className="mt-2" onClick={handleClearFilters}>
-          {t("filter.clear")}
-        </Button>
-      )}
-    </div>
+  const emptyMessage: ReactNode = isNarrowed ? (
+    <EmptyState
+      Icon={FileSearch}
+      title={t("emptyFiltered")}
+      description={t("emptyFilteredDescription")}
+      action={{ label: t("filter.clear"), onClick: handleClearFilters, Icon: FilterX }}
+    />
+  ) : (
+    <EmptyState Icon={FileSearch} title={t("empty")} description={t("emptyDescription")} />
   );
 
   return (

@@ -3,9 +3,10 @@ import type { Values } from "nuqs";
 import {
   ISO27001_FRAMEWORK_KEY,
   REQUIREMENT_SORT_BY,
+  SortDirectionSchema,
   type RequirementListParams,
-  type RequirementSortBy,
-  type SortDirection,
+  RequirementSortBy,
+  SortDirection,
 } from "../schemas";
 
 /*
@@ -20,8 +21,8 @@ export const APPLICABLE_FILTERS = ["yes", "no"] as const;
 export type ApplicableFilter = (typeof APPLICABLE_FILTERS)[number];
 
 /** The standard's order, A.5.1 first: the default order of the list. */
-export const DEFAULT_REQUIREMENT_SORT_BY: RequirementSortBy = "sortOrder";
-export const DEFAULT_REQUIREMENT_SORT_DIRECTION: SortDirection = "asc";
+export const DEFAULT_REQUIREMENT_SORT_BY: RequirementSortBy = RequirementSortBy.sortOrder;
+export const DEFAULT_REQUIREMENT_SORT_DIRECTION: SortDirection = SortDirection.asc;
 
 export const soaFilterParams = {
   search: parseAsString,
@@ -29,7 +30,7 @@ export const soaFilterParams = {
   sortBy: parseAsStringEnum<RequirementSortBy>([...REQUIREMENT_SORT_BY]).withDefault(
     DEFAULT_REQUIREMENT_SORT_BY
   ),
-  sortDirection: parseAsStringEnum<SortDirection>(["asc", "desc"]).withDefault(
+  sortDirection: parseAsStringEnum<SortDirection>([...SortDirectionSchema.options]).withDefault(
     DEFAULT_REQUIREMENT_SORT_DIRECTION
   ),
 };

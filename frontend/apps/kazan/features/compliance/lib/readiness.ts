@@ -1,11 +1,14 @@
-import {
-  ComplianceRequirementStatus,
-  type ApplicabilityFormValues,
-  type ApplicabilityRequest,
-  type ComplianceReadiness,
-  type ComplianceRequirement,
-} from "../schemas";
+import { ComplianceRequirementStatus, type ComplianceReadiness } from "../schemas";
 import { NO_VALUE } from "./display";
+import { clampPercentage } from "./score-level";
+
+/**
+ * The readiness bar's width: the server's percentage within 0 to 100, or 0
+ * when nothing is applicable.
+ */
+export function readinessWidth(readiness: ComplianceReadiness): number {
+  return readiness.applicableCount === 0 ? 0 : clampPercentage(readiness.readinessPercentage);
+}
 
 /**
  * The readiness as the page prints it: the server's whole percentage with a
@@ -14,7 +17,7 @@ import { NO_VALUE } from "./display";
  */
 export function formatReadiness(readiness: ComplianceReadiness): string {
   if (readiness.applicableCount === 0) return NO_VALUE;
-  return `${Math.max(0, Math.min(100, readiness.readinessPercentage))}%`;
+  return `${readinessWidth(readiness)}%`;
 }
 
 /*
@@ -31,22 +34,3 @@ export const REQUIREMENT_STATUS_CHIP_CLASSES: Record<ComplianceRequirementStatus
     "border-red-600/40 text-red-700 dark:border-red-400/50 dark:text-red-400",
   [ComplianceRequirementStatus.NOT_APPLICABLE]: "text-muted-foreground",
 };
-
-/** The form's starting values for a requirement. */
-export function applicabilityFormDefaults(
-  requirement: ComplianceRequirement | undefined
-): ApplicabilityFormValues {
-  return {
-    applicable: requirement?.applicable === false ? "no" : "yes",
-    justification: requirement?.justification ?? "",
-  };
-}
-
-/** The request body of the form; a blank justification is sent as null. */
-export function applicabilityFormToRequest(values: ApplicabilityFormValues): ApplicabilityRequest {
-  const justification = values.justification.trim();
-  return {
-    applicable: values.applicable === "yes",
-    justification: justification === "" ? null : justification,
-  };
-}

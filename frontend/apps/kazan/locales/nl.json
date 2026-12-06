@@ -1664,7 +1664,8 @@
       "description": "Gereedheid voor certificering volgens ISO/IEC 27001:2022.",
       "gaps": "{count} niet geïmplementeerd",
       "open": "Eisen openen",
-      "loadError": "De ISO 27001-gereedheid kon niet worden geladen."
+      "loadError": "De ISO 27001-gereedheid kon niet worden geladen.",
+      "missing": "ISO/IEC 27001:2022 is op deze server nog niet ingericht."
     },
     "gauge": {
       "title": "Huidige score",
@@ -1729,7 +1730,7 @@
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
       "subtitle": "Wat we eraan doen.",
-      "back": "Terug naar compliancescore",
+      "back": "Terug naar Veld",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -1802,7 +1803,9 @@
       "back": "Terug naar Veld",
       "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
       "empty": "Nog geen eisen",
+      "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",
       "emptyFiltered": "Geen eisen voldoen aan deze filters",
+      "emptyFilteredDescription": "Probeer een andere zoekopdracht, of toon alle eisen.",
       "noControls": "Geen gekoppelde control",
       "decidedBy": "Ingesteld door {name}",
       "details": {

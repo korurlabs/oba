@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ComplianceReadiness, ComplianceRequirement } from "../schemas";
 import { NO_VALUE } from "./display";
-import {
-  applicabilityFormDefaults,
-  applicabilityFormToRequest,
-  formatReadiness,
-} from "./readiness";
+import { applicabilityFormDefaults, applicabilityFormToRequest } from "./applicability-form";
+import { formatReadiness, readinessWidth } from "./readiness";
 
 function readiness(overrides: Partial<ComplianceReadiness>): ComplianceReadiness {
   return {
@@ -38,6 +35,14 @@ describe("formatReadiness", () => {
   test("keeps an out-of-range value within 0 to 100", () => {
     expect(formatReadiness(readiness({ readinessPercentage: 140 }))).toBe("100%");
     expect(formatReadiness(readiness({ readinessPercentage: -3 }))).toBe("0%");
+  });
+});
+
+describe("readinessWidth", () => {
+  test("is the clamped percentage, and 0 when nothing is applicable", () => {
+    expect(readinessWidth(readiness({}))).toBe(56);
+    expect(readinessWidth(readiness({ readinessPercentage: 140 }))).toBe(100);
+    expect(readinessWidth(readiness({ applicableCount: 0, readinessPercentage: 40 }))).toBe(0);
   });
 });
 

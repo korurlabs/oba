@@ -38,17 +38,12 @@ export const FRAMEWORK_KEYS = {
   byKey: (key: string) => [...FRAMEWORK_KEYS.all, "key", key] as const,
 };
 
-/** The list key spells "no filter" as `""` and `ALL`, so a prefetch and the hook agree on it. */
+/**
+ * The list key holds the request itself; the page and the hook both build it
+ * with `toRequirementListParams`, which leaves empty filters out, so a
+ * prefetch and the hook agree on it.
+ */
 export const REQUIREMENT_KEYS = {
   all: ["compliance-requirements"] as const,
-  list: (params: RequirementListParams) =>
-    [
-      ...REQUIREMENT_KEYS.all,
-      "list",
-      params.frameworkKey,
-      params.search ?? "",
-      params.applicable ?? "ALL",
-      params.sortBy,
-      params.sortDirection,
-    ] as const,
+  list: (params: RequirementListParams) => [...REQUIREMENT_KEYS.all, "list", params] as const,
 };

@@ -127,7 +127,7 @@ afterAll(() => {
 
 const { StatementOfApplicability } = await import("./statement-of-applicability");
 const { RequirementStatusChip } = await import("./requirement-status-chip");
-const { RequirementTitle } = await import("../hooks/use-requirement-columns");
+const { RequirementTitle } = await import("./requirement-title");
 
 function render(node: React.ReactNode): string {
   return renderToStaticMarkup(
@@ -254,6 +254,7 @@ describe("StatementOfApplicability states", () => {
     requirements = [];
     const html = markup();
     expect(html).toContain(soa.empty);
+    expect(html).toContain(soa.emptyDescription);
     expect(html).not.toContain(soa.filter.clear);
   });
 
@@ -262,6 +263,7 @@ describe("StatementOfApplicability states", () => {
     filters = { ...filters, applicable: "no" };
     const html = markup();
     expect(html).toContain(soa.emptyFiltered);
+    expect(html).toContain(soa.emptyFilteredDescription);
     expect(html).toContain(soa.filter.clear);
   });
 

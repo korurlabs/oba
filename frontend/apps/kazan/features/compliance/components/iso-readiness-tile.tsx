@@ -15,9 +15,9 @@ const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col 
 
 /**
  * A small ISO 27001 tile under the score: the readiness (a dash when nothing
- * is applicable) and the number not implemented, opening the Requirements page. It
- * loads on its own, so a failure leaves the score readable and retries
- * alone; while the framework is not set up on the server it shows nothing.
+ * is applicable) and the number not implemented, opening the Requirements
+ * page. It loads on its own, so a failure leaves the score readable and
+ * retries alone; while the framework is not set up on the server it says so.
  */
 export function IsoReadinessTile() {
   const t = useTranslations("compliance.isoTile");
@@ -41,7 +41,14 @@ export function IsoReadinessTile() {
       />
     );
   }
-  if (!framework) return null;
+  if (!framework) {
+    return (
+      <div className={TILE_CLASS}>
+        <span className="kazan-grid-heading">{t("title")}</span>
+        <span className="text-muted-foreground text-sm">{t("missing")}</span>
+      </div>
+    );
+  }
 
   const { readiness } = framework;
   return (

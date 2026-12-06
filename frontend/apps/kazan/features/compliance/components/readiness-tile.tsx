@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatReadiness } from "../lib/readiness";
+import { formatReadiness, readinessWidth } from "../lib/readiness";
 import type { ComplianceFramework } from "../schemas";
 
 const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
@@ -30,7 +30,7 @@ export function ReadinessTile({ framework }: { framework: ComplianceFramework })
   const { readiness } = framework;
   const display = formatReadiness(readiness);
   const hasApplicable = readiness.applicableCount > 0;
-  const width = hasApplicable ? Math.max(0, Math.min(100, readiness.readinessPercentage)) : 0;
+  const width = readinessWidth(readiness);
 
   const counts = [
     { label: t("statuses.IMPLEMENTED"), value: readiness.implementedCount },

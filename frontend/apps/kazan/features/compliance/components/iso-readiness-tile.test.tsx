@@ -99,8 +99,10 @@ describe("IsoReadinessTile", () => {
     expect(html).toContain(en.errors.tryAgain);
   });
 
-  test("shows nothing while the framework is not set up", () => {
+  test("says so, without a link, while the framework is not set up", () => {
     frameworks = [];
-    expect(markup()).toBe("");
+    const html = markup();
+    expect(html).toContain(tile.missing);
+    expect(html).not.toContain("href=");
   });
 });

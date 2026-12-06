@@ -1664,7 +1664,8 @@
       "description": "ISO/IEC 27001:2022 belgelendirmesine hazırlık.",
       "gaps": "{count} uygulanmadı",
       "open": "Gereksinimleri aç",
-      "loadError": "ISO 27001 hazırlığı yüklenemedi."
+      "loadError": "ISO 27001 hazırlığı yüklenemedi.",
+      "missing": "ISO/IEC 27001:2022 bu sunucuda henüz kurulmadı."
     },
     "gauge": {
       "title": "Güncel puan",
@@ -1729,7 +1730,7 @@
       "title": "Kontroller",
       "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
       "subtitle": "Bunun için ne yaptığımız.",
-      "back": "Uyum Puanı'na dön",
+      "back": "Sahaya dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
       "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
@@ -1802,7 +1803,9 @@
       "back": "Sahaya dön",
       "readOnly": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
       "empty": "Henüz gereksinim yok",
+      "emptyDescription": "Çerçeve sunucuda kurulduğunda gereksinimler burada görünür.",
       "emptyFiltered": "Bu filtrelere uyan gereksinim yok",
+      "emptyFilteredDescription": "Başka bir arama deneyin veya tüm gereksinimleri gösterin.",
       "noControls": "Bağlı kontrol yok",
       "decidedBy": "{name} tarafından belirlendi",
       "details": {

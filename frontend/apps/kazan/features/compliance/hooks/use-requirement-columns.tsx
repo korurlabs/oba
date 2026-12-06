@@ -2,79 +2,17 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronRight, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RequirementStatusChip } from "../components/requirement-status-chip";
+import { RequirementTitle } from "../components/requirement-title";
 import { controlSearchHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
+import { applicabilityDeciderName } from "../lib/requirement-display";
 import type { ComplianceRequirement } from "../schemas";
-
-/**
- * The name of whoever last set the requirement's applicability, or null
- * without a decision or once that user is deleted.
- */
-export function applicabilityDeciderName(requirement: ComplianceRequirement): string | null {
-  const name = [
-    requirement.applicabilityUpdatedByFirstName,
-    requirement.applicabilityUpdatedByLastName,
-  ]
-    .filter((part): part is string => !!part && part.trim() !== "")
-    .join(" ")
-    .trim();
-  return name === "" ? null : name;
-}
-
-interface RequirementTitleProps {
-  requirement: ComplianceRequirement;
-  isExpanded: boolean;
-  onToggle: (requirementId: string) => void;
-}
-
-/**
- * The title cell: a toggle that opens the row inline to show what the
- * requirement asks and how it looks in practice. Both texts are our own
- * words; the title is ISO's short English title.
- */
-export function RequirementTitle({ requirement, isExpanded, onToggle }: RequirementTitleProps) {
-  const t = useTranslations("compliance.soa");
-  const detailsId = `requirement-details-${requirement.id}`;
-  return (
-    <div className="flex min-w-0 flex-col gap-2 py-1">
-      <button
-        type="button"
-        aria-expanded={isExpanded}
-        aria-controls={detailsId}
-        onClick={() => onToggle(requirement.id)}
-        className="text-foreground hover:text-primary focus-visible:ring-ring flex min-w-0 items-start gap-1.5 text-left text-sm font-medium outline-none focus-visible:ring-2"
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn("mt-0.5 size-4 shrink-0 transition-transform", isExpanded && "rotate-90")}
-        />
-        <span lang="en">{requirement.title}</span>
-      </button>
-      {isExpanded && (
-        <dl id={detailsId} className="flex flex-col gap-2 pl-5.5">
-          <div className="flex flex-col gap-0.5">
-            <dt className="kazan-grid-label">{t("details.description")}</dt>
-            <dd className="text-foreground/85 text-sm leading-relaxed break-words whitespace-pre-line">
-              {requirement.description}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <dt className="kazan-grid-label">{t("details.guidance")}</dt>
-            <dd className="text-foreground/85 text-sm leading-relaxed break-words whitespace-pre-line">
-              {requirement.guidance}
-            </dd>
-          </div>
-        </dl>
-      )}
-    </div>
-  );
-}
 
 interface RequirementColumnsOptions {
   /** True for an organization OWNER or ADMIN, the only roles the server lets set applicability. */

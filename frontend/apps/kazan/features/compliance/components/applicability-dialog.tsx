@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { TextareaField } from "@oba/shared/features/form";
 import { useSetRequirementApplicability } from "../hooks/use-statement-of-applicability";
-import { applicabilityFormDefaults, applicabilityFormToRequest } from "../lib/readiness";
+import { applicabilityFormDefaults, applicabilityFormToRequest } from "../lib/applicability-form";
 import {
   JUSTIFICATION_MAX_LENGTH,
   createApplicabilityFormSchema,

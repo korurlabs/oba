@@ -43,14 +43,13 @@ describe("toRequirementListParams", () => {
   });
 
   test("the prefetch key and the hook key agree on a missing filter", () => {
+    expect(REQUIREMENT_KEYS.list(toRequirementListParams(loadSoaFilterParams("")))).toEqual(
+      REQUIREMENT_KEYS.list(toRequirementListParams(loadSoaFilterParams("?search=%20")))
+    );
     expect(REQUIREMENT_KEYS.list(toRequirementListParams(loadSoaFilterParams("")))).toEqual([
       "compliance-requirements",
       "list",
-      "ISO27001:2022",
-      "",
-      "ALL",
-      "sortOrder",
-      "asc",
+      { frameworkKey: "ISO27001:2022", sortBy: "sortOrder", sortDirection: "asc" },
     ]);
   });
 });
