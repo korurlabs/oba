@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -48,7 +49,6 @@ public interface ComplianceRiskMapper {
      * users.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "assets", ignore = true)
     @Mapping(target = "requirements", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)
@@ -74,7 +74,6 @@ public interface ComplianceRiskMapper {
      * Replaces the fields of a risk. A null optional field clears it.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "assets", ignore = true)
     @Mapping(target = "requirements", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)
@@ -112,7 +111,7 @@ public interface ComplianceRiskMapper {
     default ComplianceRiskResponse toResponse(ComplianceRisk risk, ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
-                                              List<ComplianceRequirementControlLink> controlLinks,
+                                              List<ComplianceRequirementControlLinkProjection> controlLinks,
                                               List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
         User updatedBy = risk.getUpdatedBy();
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
@@ -181,13 +180,13 @@ public interface ComplianceRiskMapper {
      * @return the distinct controls
      */
     default List<ComplianceRequirementControlResponse> deriveControls(Set<UUID> requirementIds,
-                                                                     List<ComplianceRequirementControlLink> controlLinks) {
+                                                                     List<ComplianceRequirementControlLinkProjection> controlLinks) {
         List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
-        for (ComplianceRequirementControlLink link : controlLinks) {
-            if (requirementIds.contains(link.requirementId()) && seen.add(link.controlId())) {
-                controls.add(new ComplianceRequirementControlResponse(link.controlId(), link.controlKey(),
-                        link.controlName(), link.outcome()));
+        for (ComplianceRequirementControlLinkProjection link : controlLinks) {
+            if (requirementIds.contains(link.getRequirementId()) && seen.add(link.getControlId())) {
+                controls.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
+                        link.getControlName(), link.getOutcome()));
             }
         }
         return controls;
@@ -196,6 +195,15 @@ public interface ComplianceRiskMapper {
     /**
      * Strips a required text before it is stored; validation already refused a blank one.
      */
+    /**
+     * Maps the risk side of a vulnerability link to the summary the vulnerability
+     * response lists.
+     */
+    default ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                            ComplianceRiskLevel level) {
+        return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
+    }
+
     @Named("riskStrip")
     default String strip(String value) {
         if (value == null) {

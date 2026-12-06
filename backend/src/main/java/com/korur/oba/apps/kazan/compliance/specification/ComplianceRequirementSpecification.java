@@ -12,11 +12,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * JPA Specification builder for ComplianceRequirement entity queries.
@@ -54,19 +54,46 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
-     * Matches the code or the title, case ignored, with the wildcards of LIKE
-     * escaped. Returns no-op if keyword is null or blank.
+     * Keeps the requirement with this key, case ignored on both sides, as keys are
+     * stored as the framework publishes them; at most one matches. Returns no-op if
+     * key is null or blank.
+     */
+    private static Specification<ComplianceRequirement> byKey(String key) {
+        if (key == null || key.isBlank()) {
+            return noOp();
+        }
+        String lowered = key.strip().toLowerCase(Locale.ROOT);
+        return (root, query, cb) -> cb.equal(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_KEY)), lowered);
+    }
+
+    /**
+     * Matches the key, the code, the title or the description, case ignored, with
+     * the wildcards of LIKE escaped. Returns no-op if keyword is null or blank.
      */
     private static Specification<ComplianceRequirement> bySearch(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
-        String pattern = ComplianceFrameworkSpecification.likePattern(keyword);
+        String pattern = likePattern(keyword);
         return (root, query, cb) -> cb.or(
+                cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_KEY)), pattern,
+                        ComplianceFrameworkConstant.LIKE_ESCAPE),
                 cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_CODE)), pattern,
-                        ComplianceControlConstant.LIKE_ESCAPE),
+                        ComplianceFrameworkConstant.LIKE_ESCAPE),
                 cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_TITLE)), pattern,
-                        ComplianceControlConstant.LIKE_ESCAPE));
+                        ComplianceFrameworkConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_DESCRIPTION)), pattern,
+                        ComplianceFrameworkConstant.LIKE_ESCAPE));
+    }
+
+    /**
+     * The lower-cased, escaped LIKE pattern of a partial match.
+     */
+    private static String likePattern(String keyword) {
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(ComplianceFrameworkConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        ComplianceFrameworkConstant.LIKE_ESCAPED_REPLACEMENT);
+        return ComplianceFrameworkConstant.LIKE_WILDCARD + escaped + ComplianceFrameworkConstant.LIKE_WILDCARD;
     }
 
     /**
@@ -89,8 +116,8 @@ public final class ComplianceRequirementSpecification {
             Root<ComplianceApplicability> row = excluded.from(ComplianceApplicability.class);
             excluded.select(cb.literal(1)).where(
                     cb.equal(row.get(ComplianceFrameworkConstant.FIELD_ORGANIZATION_ID), organizationId),
-                    cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID),
-                            root.get(ComplianceFrameworkConstant.FIELD_ID)),
+                    cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT)
+                            .get(CommonConstant.ID), root.get(CommonConstant.ID)),
                     cb.isFalse(row.get(ComplianceFrameworkConstant.FIELD_APPLICABLE)));
             if (applicable) {
                 return cb.not(cb.exists(excluded));
@@ -111,8 +138,8 @@ public final class ComplianceRequirementSpecification {
         if (request == null) {
             return noOp();
         }
-        return noOp()
-                .and(byFrameworkKey(request.getFrameworkKey()))
+        return byFrameworkKey(request.getFrameworkKey())
+                .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()))
                 .and(byApplicable(organizationId, request.getApplicable()));
     }

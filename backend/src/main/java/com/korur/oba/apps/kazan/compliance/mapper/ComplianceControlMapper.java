@@ -39,6 +39,7 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
+    @Mapping(target = "requirements", ignore = true)
     ComplianceControl toEntity(ComplianceControlRequest request);
 
     /**
@@ -54,6 +55,7 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
+    @Mapping(target = "requirements", ignore = true)
     void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlRequest request);
 
     /**

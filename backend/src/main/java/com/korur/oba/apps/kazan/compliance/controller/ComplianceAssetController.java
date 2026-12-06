@@ -178,7 +178,8 @@ public class ComplianceAssetController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Asset not found or of another organization "
                     + "(KAZ_NOT_027)"),
-            @ApiResponse(responseCode = "409", description = "Risks link to the asset (KAZ_STA_026)"),
+            @ApiResponse(responseCode = "409", description = "Risks link to the asset (KAZ_STA_026), or it was "
+                    + "discovered in Azure or GitHub (KAZ_STA_030)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteAsset(

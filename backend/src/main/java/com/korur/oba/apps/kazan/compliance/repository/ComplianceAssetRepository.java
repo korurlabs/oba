@@ -81,4 +81,13 @@ public interface ComplianceAssetRepository
      */
     long countByOrganizationIdAndSourceAndLastSeenAtBefore(UUID organizationId, ComplianceAssetSource source,
                                                            Instant before);
+
+    /**
+     * Finds the assets of the organization that are part of an asset.
+     *
+     * @param organizationId ID of the organization
+     * @param partOfId       ID of the asset they are part of
+     * @return the parts
+     */
+    List<ComplianceAsset> findByOrganizationIdAndPartOf_Id(UUID organizationId, UUID partOfId);
 }

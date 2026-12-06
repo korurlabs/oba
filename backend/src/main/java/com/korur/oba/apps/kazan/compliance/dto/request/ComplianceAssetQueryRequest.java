@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
@@ -30,7 +31,8 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  *
  * sortBy takes key (sorted by number), name, category, status, updatedAt, source,
  * discoveryStatus, resourceType, firstSeenAt or lastSeenAt; any other value, or none,
- * sorts by number, discovered assets without a number last. The criticality is derived, not stored, so
+ * sorts by number, discovered assets without a number last. The criticality is
+ * derived, not stored, so
  * it does not sort in the database.
  */
 @Getter
@@ -38,6 +40,9 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 @NoArgsConstructor
 public class ComplianceAssetQueryRequest extends QuerySortRequest {
 
+    /**
+     * Fields a client may sort by; key sorts by number.
+     */
     private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceAssetConstant.FIELD_NAME,
             ComplianceAssetConstant.FIELD_CATEGORY, ComplianceAssetConstant.FIELD_STATUS,
             ComplianceAssetConstant.FIELD_UPDATED_AT, ComplianceDiscoveryConstant.FIELD_SOURCE,
@@ -109,6 +114,6 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
     @Override
     protected Sort tieBreakSort() {
         return Sort.by(Sort.Order.asc(ComplianceAssetConstant.FIELD_NUMBER),
-                Sort.Order.asc(ComplianceAssetConstant.FIELD_ID));
+                Sort.Order.asc(CommonConstant.ID));
     }
 }

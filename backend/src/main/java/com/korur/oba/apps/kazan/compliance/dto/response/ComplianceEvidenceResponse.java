@@ -17,8 +17,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 /**
  * Response payload for one piece of evidence, with its one source, the controls it
  * proves and who collected it. The files of a FILE item are read through the shrine
- * attachments API with entity type EVIDENCE and the evidence id. The collector and
- * the last editor are sent as flat fields, all null once that user is deleted.
+ * attachments API with entity type EVIDENCE and the evidence id. The source, the
+ * collector and the last editor are sent as flat fields; the fields of a source
+ * other than the type's are null, and a user's fields are null once that user is
+ * deleted.
  */
 @Schema(description = "Evidence response")
 public record ComplianceEvidenceResponse(
@@ -44,11 +46,38 @@ public record ComplianceEvidenceResponse(
         @Schema(description = "Pull request share; set only for PULL_REQUEST", nullable = true)
         UUID pullRequestId,
 
+        @Schema(description = "Title of the pull request; set only for PULL_REQUEST", nullable = true,
+                example = "Collect security and audit logs outside the cluster")
+        String pullRequestTitle,
+
+        @Schema(description = "Number of the pull request in its repository; set only for PULL_REQUEST",
+                nullable = true, example = "207")
+        Integer pullRequestNumber,
+
+        @Schema(description = "Repository of the pull request, owner/name; set only for PULL_REQUEST",
+                nullable = true, example = "acme/infrastructure")
+        String pullRequestRepository,
+
         @Schema(description = "Ticket; set only for TICKET", nullable = true)
         UUID ticketId,
 
+        @Schema(description = "Key of the ticket; set only for TICKET", nullable = true, example = "OPS-42")
+        String ticketKey,
+
+        @Schema(description = "Title of the ticket; set only for TICKET", nullable = true,
+                example = "Quarterly restore test")
+        String ticketTitle,
+
         @Schema(description = "Backup run; set only for BACKUP_RUN", nullable = true)
         UUID backupRunId,
+
+        @Schema(description = "Name of the backup run at its provider; set only for BACKUP_RUN", nullable = true,
+                example = "vm-prod-01-2026-12-05")
+        String backupRunName,
+
+        @Schema(description = "Completion time of the backup run (UTC); set only for BACKUP_RUN", nullable = true,
+                example = "2026-12-05T02:00:00Z")
+        Instant backupRunCompletedAt,
 
         @Schema(description = "Date the evidence was collected", example = "2026-12-05")
         LocalDate collectedAt,

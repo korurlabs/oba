@@ -5,12 +5,15 @@ package com.korur.oba.apps.kazan.compliance.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 
 /**
@@ -37,4 +40,25 @@ public interface ComplianceRiskQueryService {
      * @return the response
      */
     ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk);
+
+    /**
+     * Reads the IDs of the vulnerabilities linked to a risk of the organization, for
+     * the riskId filter of the vulnerability list.
+     *
+     * @param organizationId the organization of the request
+     * @param riskId         the risk
+     * @return the linked vulnerability IDs; empty for a risk of no or another organization
+     */
+    List<UUID> getVulnerabilityIds(UUID organizationId, UUID riskId);
+
+    /**
+     * Reads the risks linked to each of these vulnerabilities of the organization, by
+     * risk number, for the risks list of the vulnerability response.
+     *
+     * @param organizationId   the organization of the request
+     * @param vulnerabilityIds the vulnerabilities
+     * @return the risk summaries per vulnerability ID; a vulnerability without risks has no entry
+     */
+    Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
+                                                                             Collection<UUID> vulnerabilityIds);
 }

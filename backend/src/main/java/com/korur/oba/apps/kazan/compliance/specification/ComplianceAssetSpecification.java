@@ -54,6 +54,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID), organizationId);
     }
 
+    /**
+     * Filters by category. Returns no-op if category is null.
+     */
     private static Specification<ComplianceAsset> byCategory(ComplianceAssetCategory category) {
         if (category == null) {
             return noOp();
@@ -61,6 +64,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_CATEGORY), category);
     }
 
+    /**
+     * Filters by status. Returns no-op if status is null.
+     */
     private static Specification<ComplianceAsset> byStatus(ComplianceAssetStatus status) {
         if (status == null) {
             return noOp();
@@ -68,6 +74,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_STATUS), status);
     }
 
+    /**
+     * Filters by source. Returns no-op if source is null.
+     */
     private static Specification<ComplianceAsset> bySource(ComplianceAssetSource source) {
         if (source == null) {
             return noOp();
@@ -75,6 +84,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE), source);
     }
 
+    /**
+     * Filters by discovery status, which MANUAL assets lack. Returns no-op if it is null.
+     */
     private static Specification<ComplianceAsset> byDiscoveryStatus(ComplianceAssetDiscoveryStatus discoveryStatus) {
         if (discoveryStatus == null) {
             return noOp();
@@ -83,6 +95,9 @@ public final class ComplianceAssetSpecification {
                 discoveryStatus);
     }
 
+    /**
+     * Filters by resource type, which MANUAL assets lack. Returns no-op if it is null.
+     */
     private static Specification<ComplianceAsset> byResourceType(ComplianceAssetResourceType resourceType) {
         if (resourceType == null) {
             return noOp();

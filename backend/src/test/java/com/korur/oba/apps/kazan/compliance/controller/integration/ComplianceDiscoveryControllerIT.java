@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -31,13 +32,14 @@ import com.korur.oba.support.AbstractTenantIT;
  * the provider columns but never the reviewer's and counts a repository it no longer sees as
  * missing, a failed sync keeps the finds and stores the error code, and a review hands out keys
  * only on IN_SCOPE, keeps them when a find goes back to NEW, and refuses an incomplete review
- * whole.
+ * whole. A discovered asset cannot be deleted, and deleting an asset sets its parts back to NEW.
  */
 class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
 
     private static final String SYNC = "/kazan/compliance/discovery/sync";
     private static final String SOURCES = "/kazan/compliance/discovery/sources";
     private static final String REVIEW = "/kazan/compliance/assets/review";
+    private static final String ASSETS = "/kazan/compliance/assets";
     private static final long OWNER_ID = 9001L;
 
     @Autowired
@@ -144,7 +146,7 @@ class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_028"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_029"));
     }
 
     @Test
@@ -250,5 +252,46 @@ class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()), inScope(findId(other, "101"))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_029"));
+    }
+
+    @Test
+    void deleteAsset_discovered_isAConflictAndKeepsTheRow() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        review(tenant, inScope(oba));
+
+        mockMvc.perform(in(tenant, delete(ASSETS + "/" + oba), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_030"));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid", oba)).isEqualTo(1);
+    }
+
+    @Test
+    void deleteAsset_withLinkedParts_setsThePartsBackToNew() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        MvcResult created = mockMvc.perform(in(tenant, post(ASSETS), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Oba platform\",\"category\":\"SOFTWARE\",\"ownerRole\":\"CTO\","
+                                + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"HIGH\","
+                                + "\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        String platform = read(created, "$.data.id");
+        mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
+                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
+                                + platform + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, delete(ASSETS + "/" + platform), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid", platform)).isZero();
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
+                + "AND discovery_status = 'NEW' AND part_of_asset_id IS NULL AND reviewed_by_id IS NULL", oba))
+                .isEqualTo(1);
     }
 }

@@ -14,15 +14,16 @@ public final class ComplianceFrameworkConstant {
 
     // --- Entity fields, for specifications and sorts ---
 
-    public static final String FIELD_ID = "id";
     public static final String FIELD_KEY = "key";
     public static final String FIELD_NAME = "name";
     public static final String FIELD_CODE = "code";
     public static final String FIELD_TITLE = "title";
+    public static final String FIELD_DESCRIPTION = "description";
     public static final String FIELD_SORT_ORDER = "sortOrder";
     public static final String FIELD_FRAMEWORK = "framework";
     public static final String FIELD_FRAMEWORK_KEY = "framework.key";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
+    public static final String FIELD_REQUIREMENT = "requirement";
     public static final String FIELD_REQUIREMENT_ID = "requirementId";
     public static final String FIELD_APPLICABLE = "applicable";
 
@@ -39,6 +40,11 @@ public final class ComplianceFrameworkConstant {
     public static final int FRAMEWORK_KEY_MAX_LENGTH = 32;
 
     /**
+     * Longest requirement key; the column uses the same limit.
+     */
+    public static final int REQUIREMENT_KEY_MAX_LENGTH = 64;
+
+    /**
      * Longest justification; the column uses the same limit.
      */
     public static final int JUSTIFICATION_MAX_LENGTH = 2000;
@@ -53,6 +59,13 @@ public final class ComplianceFrameworkConstant {
      */
     public static final int SEARCH_MAX_LENGTH = 255;
 
+    // --- Search ---
+
+    public static final String LIKE_WILDCARD = "%";
+    public static final char LIKE_ESCAPE = '\\';
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
     // --- Readiness ---
 
     /**
@@ -62,6 +75,7 @@ public final class ComplianceFrameworkConstant {
 
     // --- Validation messages ---
 
+    public static final String REQUIREMENT_KEY_SIZE_MESSAGE = "Key filter must be at most 64 characters";
     public static final String FRAMEWORK_KEY_SIZE_MESSAGE = "Framework key must be at most 32 characters";
     public static final String FRAMEWORK_KEY_REQUIRED_MESSAGE = "Framework key is required";
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";

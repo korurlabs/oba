@@ -15,6 +15,7 @@ import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceExceptionLogConstant;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -35,6 +36,7 @@ public class BackupSourceValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupSourceValidator.class);
 
     private final BackupSourceRepository sourceRepository;
+    private final ComplianceEvidenceQueryService evidenceQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -110,5 +112,24 @@ public class BackupSourceValidator {
                 name, organizationId);
         return new ConflictException(ExceptionDomainKazanError.STA_BACKUP_SOURCE_NAME_DUPLICATE,
                 Map.of(BackupSourceConstant.FIELD_NAME, name));
+    }
+
+    /**
+     * Ensures the source may be deleted: no compliance evidence of the organization
+     * refers to one of its runs. The runs are deleted with the source, and evidence of
+     * type BACKUP_RUN must keep its run, so the database would refuse the delete too.
+     *
+     * @param organizationId organization of the request
+     * @param sourceId       ID of the source
+     * @throws ConflictException if evidence refers to a run of the source
+     */
+    public void ensureSourceDeletable(UUID organizationId, UUID sourceId) {
+        if (!evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, BackupSourceExceptionLogConstant.SOURCE_HAS_EVIDENCE,
+                sourceId, organizationId);
+        throw new ConflictException(ExceptionDomainKazanError.STA_BACKUP_SOURCE_HAS_EVIDENCE,
+                Map.of(BackupSourceConstant.FIELD_SOURCE_ID, sourceId));
     }
 }

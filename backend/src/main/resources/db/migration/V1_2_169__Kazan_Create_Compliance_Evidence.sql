@@ -5,41 +5,43 @@
 -- work, such as a pull request, a ticket, a backup run or uploaded files. Every item
 -- has exactly one source, named by its type: the column that matches the type is set
 -- and the other source columns are null, which a check enforces. A FILE item has no
--- source column; its files are shrine attachments with entity type EVIDENCE, added
--- at the end of this migration. What the evidence shows is in title and description; its context comes
--- from the controls it is linked to. valid_until is set for periodic evidence such as
--- an access review and is never before collected_at.
+-- source column; its files are shrine attachments with entity type EVIDENCE, which
+-- V1_2_171 adds. What the evidence shows is in title and description; its context
+-- comes from the controls it is linked to. valid_until is set for periodic evidence
+-- such as an access review and is never before collected_at.
 --
 -- Real foreign keys rather than a generic source id, so the database guarantees the
 -- source exists. A pull request share and a backup run are referenced together with
 -- the organization, so evidence never points to another organization's source. A
--- ticket has no organization column (it belongs to a board), so the application
--- checks that a ticket belongs to the organization.
+-- ticket has no organization column (it belongs to a board), so its foreign key is
+-- the only one without organization_id, and the application checks that a ticket
+-- belongs to the organization.
 --
 -- Every item gets a number and a key such as BW-07 from the evidence key counter of
 -- its organization in kazan.compliance_settings, as controls, assets and risks do.
--- Rows are soft deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps it). The
--- unique number and key include soft deleted rows on purpose: a number or a key that
--- was handed out is never handed out again.
+-- Rows are hard deleted; the counter never goes down, so a number or a key that was
+-- handed out is never handed out again.
 --
 -- kazan.compliance_evidence_controls is the join table of the many-to-many from
 -- evidence to the controls it proves; the evidence owns it. It holds only the pair.
--- The application checks that evidence and control belong to the same organization
--- and removes the links of evidence when it deletes the evidence.
+-- The application checks that evidence and control belong to the same organization.
 --
 -- Delete rules:
 --   compliance_evidence_organization_id_fk ON DELETE CASCADE: deleting an organization
 --     deletes its evidence.
---   compliance_evidence_pull_request_id_organization_id_fk, compliance_evidence_ticket_id_fk and
---     compliance_evidence_backup_run_id_organization_id_fk ON DELETE NO ACTION: a source that evidence
---     points to cannot be hard deleted. Pull request shares and tickets are soft
---     deleted, so the row and the evidence stay. NO ACTION rather than RESTRICT, so an
---     organization delete, which cascades to both, is checked only at the end of the
---     statement.
+--   compliance_evidence_pull_request_id_organization_id_fk,
+--     compliance_evidence_ticket_id_fk and
+--     compliance_evidence_backup_run_id_organization_id_fk ON DELETE NO ACTION: a
+--     source that evidence points to cannot be hard deleted, since the type check
+--     needs the source of the type and SET NULL would break it and lose the proof.
+--     Pull request shares and tickets are soft deleted, so the row and the evidence
+--     stay. Backup runs are hard deleted with their backup source, so the
+--     application refuses to delete a backup source whose runs are evidence. NO
+--     ACTION rather than RESTRICT, so an organization delete, which cascades to
+--     both, is checked only at the end of the statement.
 --   compliance_evidence_controls_evidence_id_fk and
---     compliance_evidence_controls_control_id_fk ON DELETE CASCADE: deleting a control,
---     or the hard delete of evidence that only an organization delete causes, deletes
---     its links.
+--     compliance_evidence_controls_control_id_fk ON DELETE CASCADE: deleting a
+--     control or evidence deletes its links.
 --   compliance_evidence_collected_by_id_fk, compliance_evidence_created_by_id_fk and
 --     compliance_evidence_updated_by_id_fk ON DELETE SET NULL: the rows outlive the users
 --     who wrote them.
@@ -57,7 +59,9 @@
 --   compliance_evidence_controls_pk leads with evidence_id and serves that foreign key.
 --   compliance_evidence_controls_control_id_idx the control foreign key and the
 --     evidence of a control.
---   The user indexes serve the user foreign keys (SET NULL on user delete).
+--   compliance_evidence_collected_by_id_idx, compliance_evidence_created_by_id_idx and
+--     compliance_evidence_updated_by_id_idx serve the user foreign keys (SET NULL on
+--     user delete).
 
 -- =====================================================
 -- 1. Create enums
@@ -101,7 +105,6 @@ CREATE TABLE kazan.compliance_evidence (
     collected_at DATE NOT NULL,
     collected_by_id UUID NULL,
     valid_until DATE NULL,
-    deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -119,7 +122,7 @@ CREATE TABLE kazan.compliance_evidence (
     CONSTRAINT compliance_evidence_number_ck CHECK (number >= 1),
     CONSTRAINT compliance_evidence_title_ck CHECK (btrim(title) <> ''),
     CONSTRAINT compliance_evidence_valid_until_ck CHECK (valid_until IS NULL OR valid_until >= collected_at),
-    CONSTRAINT compliance_evidence_source_ck CHECK (
+    CONSTRAINT compliance_evidence_type_ck CHECK (
         (type = 'PULL_REQUEST' AND pull_request_id IS NOT NULL AND ticket_id IS NULL AND backup_run_id IS NULL)
         OR (type = 'TICKET' AND ticket_id IS NOT NULL AND pull_request_id IS NULL AND backup_run_id IS NULL)
         OR (type = 'BACKUP_RUN' AND backup_run_id IS NOT NULL AND pull_request_id IS NULL AND ticket_id IS NULL)
@@ -145,8 +148,3 @@ CREATE INDEX compliance_evidence_collected_by_id_idx ON kazan.compliance_evidenc
 CREATE INDEX compliance_evidence_created_by_id_idx ON kazan.compliance_evidence USING btree (created_by_id);
 CREATE INDEX compliance_evidence_updated_by_id_idx ON kazan.compliance_evidence USING btree (updated_by_id);
 CREATE INDEX compliance_evidence_controls_control_id_idx ON kazan.compliance_evidence_controls USING btree (control_id);
-
--- shrine_storage_entity_type_enum gets EVIDENCE so that shrine.attachments can hold
--- the files of evidence of type FILE. Nothing in this migration uses the new value,
--- which PostgreSQL forbids in the transaction that adds it.
-ALTER TYPE shrine_storage_entity_type_enum ADD VALUE IF NOT EXISTS 'EVIDENCE';

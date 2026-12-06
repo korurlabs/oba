@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
@@ -70,6 +70,18 @@ class ComplianceRiskMapperUnitTest {
         return link;
     }
 
+    private static ComplianceRequirementControlLinkProjection controlLink(UUID requirementId, UUID controlId,
+                                                                          String controlKey, String controlName,
+                                                                          ComplianceControlOutcome outcome) {
+        ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
+        when(link.getRequirementId()).thenReturn(requirementId);
+        when(link.getControlId()).thenReturn(controlId);
+        when(link.getControlKey()).thenReturn(controlKey);
+        when(link.getControlName()).thenReturn(controlName);
+        when(link.getOutcome()).thenReturn(outcome);
+        return link;
+    }
+
     @Test
     void toEntity_paddedTextsAndBlankOptionals_stripsAndClears() {
         ComplianceRisk risk = riskMapper.toEntity(riskRequest("  Token leak  ", "  ", ComplianceRiskTreatment.REDUCTION,
@@ -86,7 +98,7 @@ class ComplianceRiskMapperUnitTest {
     }
 
     @Test
-    void toEntity_request_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
+    void toEntity_fullRequest_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
         ComplianceRisk risk = riskMapper.toEntity(riskRequest("t", "Access", ComplianceRiskTreatment.ACCEPTANCE,
                 "  small  "));
 
@@ -124,9 +136,9 @@ class ComplianceRiskMapperUnitTest {
                 .approval(ComplianceRiskApproval.DRAFT).build();
         ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "BM-03", "Oba",
                 ComplianceAssetLevel.HIGH);
-        ComplianceRequirementControlLink controlLink = new ComplianceRequirementControlLink(requirementId, controlId,
+        ComplianceRequirementControlLinkProjection controlLink = controlLink(requirementId, controlId,
                 "KCTL-01", "MFA", ComplianceControlOutcome.PASS);
-        ComplianceRequirementControlLink otherLink = new ComplianceRequirementControlLink(otherRequirementId,
+        ComplianceRequirementControlLinkProjection otherLink = controlLink(otherRequirementId,
                 UUID.randomUUID(), "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
 
         ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.HIGH, List.of(asset),
@@ -167,12 +179,12 @@ class ComplianceRiskMapperUnitTest {
         UUID secondRequirement = UUID.randomUUID();
         UUID firstControl = UUID.randomUUID();
         UUID secondControl = UUID.randomUUID();
-        List<ComplianceRequirementControlLink> links = List.of(
-                new ComplianceRequirementControlLink(firstRequirement, firstControl, "KCTL-01", "MFA",
+        List<ComplianceRequirementControlLinkProjection> links = List.of(
+                controlLink(firstRequirement, firstControl, "KCTL-01", "MFA",
                         ComplianceControlOutcome.PASS),
-                new ComplianceRequirementControlLink(secondRequirement, firstControl, "KCTL-01", "MFA",
+                controlLink(secondRequirement, firstControl, "KCTL-01", "MFA",
                         ComplianceControlOutcome.PASS),
-                new ComplianceRequirementControlLink(secondRequirement, secondControl, "KCTL-02", "Backups",
+                controlLink(secondRequirement, secondControl, "KCTL-02", "Backups",
                         ComplianceControlOutcome.FAIL));
 
         List<ComplianceRequirementControlResponse> controls = riskMapper.deriveControls(
@@ -185,7 +197,7 @@ class ComplianceRiskMapperUnitTest {
 
     @Test
     void deriveControls_noRequirement_isEmpty() {
-        List<ComplianceRequirementControlLink> links = List.of(new ComplianceRequirementControlLink(UUID.randomUUID(),
+        List<ComplianceRequirementControlLinkProjection> links = List.of(controlLink(UUID.randomUUID(),
                 UUID.randomUUID(), "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
 
         assertThat(riskMapper.deriveControls(Set.of(), links)).isEmpty();

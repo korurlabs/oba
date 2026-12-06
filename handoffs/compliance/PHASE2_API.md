@@ -4,7 +4,7 @@ Status: final for backend PR 1 (v1 scope of PHASE2_SPEC.md section 0) · 2026-12
 
 All paths are under `/kazan/compliance`. Every call needs the JWT and the `X-Organization-ID` header, like
 the score and control endpoints. Members (and admins, owners) read; admins and owners write; guests get
-403 `ORG_SEC_003`. Every answer uses the usual envelope:
+403 `ORG_SEC_003`, and a member without access to Kazan gets 403 `APP_SEC_001`. Every answer uses the usual envelope:
 
 ```json
 { "success": true, "message": "...", "data": <payload>, "pagination": null }
@@ -13,8 +13,7 @@ the score and control endpoints. Members (and admins, owners) read; admins and o
 Errors: `{ "success": false, "message": "...", "error": { "code": "KAZ_...", "message": "...", "errorValues": { ... } } }`.
 
 No list is paged. There is no by-key or by-id read: look a framework up with `GET /frameworks?key=` and
-find a requirement in the `GET /requirements?frameworkKey=` list (match `key` or `code` exactly on the
-client; there are 93 rows).
+a requirement with `GET /requirements?key=` (exact, case ignored; 0 or 1 row).
 
 ## Enums
 
@@ -28,8 +27,10 @@ client; there are 93 rows).
 
 One framework: key `ISO27001:2022`, name `ISO/IEC 27001`, version `2022`, publisher `ISO/IEC`.
 93 requirements: the Annex A controls `A.5.1` … `A.8.34`, flat (no hierarchy, no clauses 4–10). Each has
-`key` = `ISO27001:2022/<code>` (e.g. `ISO27001:2022/A.8.13`), `code`, short English `title`, `theme`, and
-`sortOrder` 1–93 in document order. Read-only: no endpoint writes frameworks or requirements.
+`key` = `ISO27001:2022/<code>` (e.g. `ISO27001:2022/A.8.13`), `code`, short English `title`, `theme`,
+`sortOrder` 1–93 in document order, a `description` (what the control asks, 1–2 sentences) and a
+`guidance` (how organizations typically meet it, 1–3 sentences). Description and guidance are our own
+wording, never text of the standard, and neutral to any product, cloud, office or industry. Read-only: no endpoint writes frameworks or requirements.
 
 ## Derived values (computed on every read, never stored)
 
@@ -97,7 +98,8 @@ The rows of the Statement of Applicability. Query parameters (all optional, comb
 | Param | Meaning |
 |---|---|
 | `frameworkKey` | exact, case ignored; without it, the requirements of every framework |
-| `search` | code or title, partial, case ignored; `%` and `_` are literal; max 255 |
+| `key` | requirement key, exact, case ignored (`iso27001:2022/a.8.13` finds it, `A.8.13` does not); 0 or 1 row |
+| `search` | key, code, title or description, partial, case ignored; `%` and `_` are literal; max 255 |
 | `applicable` | `true`: applies (no decision, or set applicable); `false`: set not applicable |
 | `sortBy` | `sortOrder` or `title`; default framework key then `sortOrder`; anything else falls back |
 | `sortDirection` | `asc` (default) or `desc` |
@@ -111,6 +113,8 @@ Response `data`: array of `ComplianceRequirementResponse`:
   "frameworkKey": "ISO27001:2022",
   "code": "A.8.13",
   "title": "Information backup",
+  "description": "Backups of information, software and systems are made, kept safe and tested by restoring them.",
+  "guidance": "Automated backups on a defined schedule, copies kept in a separate location and protected from deletion or alteration, and regular test restores.",
   "theme": "TECHNOLOGICAL",
   "sortOrder": 72,
   "applicable": true,
@@ -129,6 +133,7 @@ Response `data`: array of `ComplianceRequirementResponse`:
 
 | Field | Note |
 |---|---|
+| `description`, `guidance` | never null; our own wording |
 | `theme` | nullable |
 | `applicable` | boolean, never null; `true` without a decision |
 | `justification` | nullable |
@@ -184,8 +189,8 @@ Answer 200 with the control's requirements in that framework, in `sortOrder`:
 [ { "id": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", "key": "ISO27001:2022/A.8.13", "code": "A.8.13", "title": "Information backup" } ]
 ```
 
-Unchanged links keep who created them; sending the same set again changes nothing. The compliance score
-is not touched.
+Sending the same set again changes nothing. Two replaces of the same control run one after the other.
+The compliance score is not touched.
 
 | Case | Answer |
 |---|---|

@@ -34,10 +34,10 @@ public final class ComplianceSettingConstant {
     public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "BW";
 
     /**
-     * Control key counter of an organization without a settings row, the column
-     * default.
+     * Key counter of an organization without a settings row, the column default of
+     * the control, risk, asset and evidence counters.
      */
-    public static final int DEFAULT_CONTROL_KEY_COUNTER = 0;
+    public static final int DEFAULT_KEY_COUNTER = 0;
 
     /**
      * Shape of a control key prefix, the same as the check constraint on the column:

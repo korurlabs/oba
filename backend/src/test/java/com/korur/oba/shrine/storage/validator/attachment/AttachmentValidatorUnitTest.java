@@ -17,7 +17,6 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -264,19 +263,11 @@ class AttachmentValidatorUnitTest {
         }
 
         @Test
-        void everyTypeButEvidence_hasAResourceAccessType() {
-            // A type without access rules is refused; evidence is the only one until its rules exist.
+        void everyType_hasAResourceAccessType() {
+            // A type without access rules would be refused; no current type may be one.
             for (StorageEntityType type : StorageEntityType.values()) {
-                if (type != StorageEntityType.EVIDENCE) {
-                    assertDoesNotThrow(() -> attachmentValidator.ensureEntityTypeAccessible(type), type.name());
-                }
+                assertDoesNotThrow(() -> attachmentValidator.ensureEntityTypeAccessible(type), type.name());
             }
-        }
-
-        @Test
-        void evidence_isRefusedAsNotAttachable() {
-            assertThrows(ForbiddenException.class,
-                    () -> attachmentValidator.ensureEntityTypeAccessible(StorageEntityType.EVIDENCE));
         }
     }
 

@@ -95,8 +95,10 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 VALUES (?, 'Test framework', '1', 'Test') RETURNING id
                 """, UUID.class, key);
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kazan.compliance_requirements (framework_id, key, code, title, sort_order)
-                VALUES (?, ? || '/1.1', '1.1', 'Test requirement', 1) RETURNING id::text
+                INSERT INTO kazan.compliance_requirements (framework_id, key, code, title, description, guidance,
+                    sort_order)
+                VALUES (?, ? || '/1.1', '1.1', 'Test requirement', 'Asks a test.', 'Meet the test.', 1)
+                RETURNING id::text
                 """, String.class, frameworkId, key);
     }
 
@@ -122,6 +124,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(JsonPath.<String>read(json, "$.data[71].key")).isEqualTo(ISO + "/A.8.13");
         assertThat(JsonPath.<String>read(json, "$.data[71].frameworkKey")).isEqualTo(ISO);
         assertThat(JsonPath.<String>read(json, "$.data[71].theme")).isEqualTo("TECHNOLOGICAL");
+        assertThat(JsonPath.<String>read(json, "$.data[71].description")).startsWith("Backups of information");
+        assertThat(JsonPath.<String>read(json, "$.data[71].guidance")).isNotBlank();
         assertThat(JsonPath.<Integer>read(json, "$.data[71].sortOrder")).isEqualTo(72);
         assertThat(JsonPath.<List<Object>>read(json, "$.data[71].controls")).isEmpty();
         assertThat(JsonPath.<Object>read(json, "$.data[71].justification")).isNull();
@@ -160,6 +164,17 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
+    void listRequirements_keyIsExactCaseIgnoredAndSearchMatchesKeyAndDescription() throws Exception {
+        Tenant tenant = newTenant();
+
+        assertThat(listCodes(tenant, "?key=iso27001:2022/a.8.13")).containsExactly("A.8.13");
+        assertThat(listCodes(tenant, "?key=" + ISO + "/A.8.1")).containsExactly("A.8.1");
+        assertThat(listCodes(tenant, "?key=A.8.13")).isEmpty();
+        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=LEAST")).containsExactly("A.5.15");
+        assertThat(listCodes(tenant, "?search=27001:2022/A.8.13")).containsExactly("A.8.13");
+    }
+
+    @Test
     void listRequirements_sortByTitleIsAppliedAndAnUnknownSortFallsBackToDocumentOrder() throws Exception {
         Tenant tenant = newTenant();
 
@@ -172,7 +187,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     // --- Applicability ---
 
     @Test
-    void setApplicability_notApplicableWithoutJustification_is422AndWritesNothing() throws Exception {
+    void setRequirementApplicability_notApplicableWithoutJustification_is422AndWritesNothing() throws Exception {
         Tenant tenant = newTenant();
         String id = requirementId("A.7.1");
 
@@ -187,7 +202,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    void setApplicability_missingApplicable_is422AndUnknownRequirementIs404() throws Exception {
+    void setRequirementApplicability_missingApplicable_is422AndUnknownRequirementIs404() throws Exception {
         Tenant tenant = newTenant();
 
         MvcResult missing = setApplicability(tenant, requirementId("A.7.1"), "{\"justification\":\"x\"}");
@@ -200,7 +215,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    void setApplicability_excludeThenInclude_keepsTheRowAndRecordsWhoDecided() throws Exception {
+    void setRequirementApplicability_excludeThenInclude_keepsTheRowAndRecordsWhoDecided() throws Exception {
         Tenant tenant = newTenant();
         String id = requirementId("A.7.1");
 
@@ -228,14 +243,14 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data.applicabilityUpdatedById").value(tenant.owner().getUser().getId().toString()));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
-                        + "AND applicable AND created_by = ? AND updated_by = ?",
+                        + "AND applicable AND created_by_id = ? AND updated_by_id = ?",
                 tenant.organization().getId(), tenant.admin().getUser().getId(), tenant.owner().getUser().getId()))
                 .isEqualTo(1);
         assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&applicable=false")).isEmpty();
     }
 
     @Test
-    void setApplicability_ofAnotherOrganization_isNeverRead() throws Exception {
+    void setRequirementApplicability_ofAnotherOrganization_isNeverRead() throws Exception {
         Tenant a = newTenant();
         Tenant b = newTenant();
         String id = requirementId("A.7.2");
@@ -249,11 +264,16 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    void applicabilityCheck_refusesABlankJustificationWrittenPastTheService() {
+    void insertApplicability_blankOrNullJustification_violatesTheCheck() {
         Tenant tenant = newTenant();
 
         assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_applicabilities "
                         + "(organization_id, requirement_id, applicable, justification) VALUES (?, ?::uuid, false, '  ')",
+                tenant.organization().getId(), requirementId("A.7.3")))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("compliance_applicabilities_justification_ck");
+        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_applicabilities "
+                        + "(organization_id, requirement_id, applicable) VALUES (?, ?::uuid, false)",
                 tenant.organization().getId(), requirementId("A.7.3")))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("compliance_applicabilities_justification_ck");
@@ -318,7 +338,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    void setControlRequirements_keepsCreatedByOfUnchangedLinks() throws Exception {
+    void setControlRequirements_replaceAddsAndRemovesWithinTheFramework() throws Exception {
         Tenant tenant = newTenant();
         String control = createControl(tenant, "Backups", "PASS");
         String backup = requirementId("A.8.13");
@@ -327,13 +347,13 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.owner().getUser()),
                 linksBody(ISO, backup, logging))).andExpect(status().isOk());
+        assertThat(linkCount(control)).isEqualTo(2);
 
-        assertThat(jdbcTemplate.queryForObject("SELECT created_by FROM kazan.compliance_control_requirements "
-                + "WHERE control_id = ?::uuid AND requirement_id = ?::uuid", UUID.class, control, backup))
-                .isEqualTo(tenant.admin().getUser().getId());
-        assertThat(jdbcTemplate.queryForObject("SELECT created_by FROM kazan.compliance_control_requirements "
-                + "WHERE control_id = ?::uuid AND requirement_id = ?::uuid", UUID.class, control, logging))
-                .isEqualTo(tenant.owner().getUser().getId());
+        link(tenant, control, linksBody(ISO, logging));
+
+        assertThat(linkCount(control)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                + "AND requirement_id = ?::uuid", control, logging)).isEqualTo(1);
     }
 
     @Test
@@ -378,16 +398,16 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     @Test
-    void compositeForeignKey_refusesALinkWhoseOrganizationDiffersFromTheControls() throws Exception {
+    void insertLink_samePairTwice_violatesThePrimaryKey() throws Exception {
         Tenant tenant = newTenant();
-        Tenant other = newTenant();
         String control = createControl(tenant, "Backups", "PASS");
+        String backup = requirementId("A.8.13");
+        link(tenant, control, linksBody(ISO, backup));
 
         assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_control_requirements "
-                        + "(organization_id, control_id, requirement_id) VALUES (?, ?::uuid, ?::uuid)",
-                other.organization().getId(), control, requirementId("A.8.13")))
+                        + "(control_id, requirement_id) VALUES (?::uuid, ?::uuid)", control, backup))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("compliance_control_requirements_control_fk");
+                .hasMessageContaining("compliance_control_requirements_pk");
     }
 
     @Test

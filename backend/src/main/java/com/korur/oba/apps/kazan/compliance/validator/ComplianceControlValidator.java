@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -52,6 +53,28 @@ public class ComplianceControlValidator {
                     return new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
                             Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
                 });
+    }
+
+    /**
+     * Ensures the organization has the control and returns it with a row lock held
+     * until the transaction ends, for a write that must not interleave with another
+     * on the same control.
+     *
+     * @param organizationId organization of the request
+     * @param controlId      ID of the control
+     * @return the locked control
+     * @throws NotFoundException if the organization has no control with the ID
+     */
+    public ComplianceControl ensureControlExistsForUpdate(UUID organizationId, UUID controlId) {
+        Optional<ComplianceControl> control = controlRepository.findByIdAndOrganizationIdForUpdate(controlId,
+                organizationId);
+        if (control.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceControlExceptionLogConstant.CONTROL_NOT_FOUND, controlId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
+                    Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
+        }
+        return control.get();
     }
 
     /**

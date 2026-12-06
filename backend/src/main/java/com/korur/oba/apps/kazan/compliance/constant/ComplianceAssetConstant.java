@@ -13,7 +13,6 @@ public final class ComplianceAssetConstant {
 
     // --- Entity fields, for specifications and sorts ---
 
-    public static final String FIELD_ID = "id";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
     public static final String FIELD_NUMBER = "number";
     public static final String FIELD_KEY = "key";

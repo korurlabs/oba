@@ -49,7 +49,7 @@ public record ComplianceAssetResponse(
         ComplianceAssetCategory category,
 
         @Schema(description = "Owner, a role rather than a person; null for a discovered asset not yet in scope",
-                nullable = true, example = "Kalseer Lead Engineer")
+                nullable = true, example = "Lead Engineer")
         String ownerRole,
 
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")
@@ -79,7 +79,7 @@ public record ComplianceAssetResponse(
 
         @Schema(description = "Risks that are scenarios on the asset, by risk number",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        List<ComplianceAssetRiskResponse> risks,
+        List<ComplianceRiskSummaryResponse> risks,
 
         @Schema(description = "Controls that protect the asset, by control number",
                 requiredMode = Schema.RequiredMode.REQUIRED)

@@ -27,7 +27,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
@@ -223,12 +223,12 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         for (ComplianceAsset asset : assets) {
             assetIds.add(asset.getId());
         }
-        Map<UUID, List<ComplianceAssetRiskResponse>> risks = new HashMap<>();
+        Map<UUID, List<ComplianceRiskSummaryResponse>> risks = new HashMap<>();
         List<ComplianceRiskAssetLinkProjection> riskLinks = riskRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds);
         for (ComplianceRiskAssetLinkProjection link : riskLinks) {
             listFor(risks, link.getAssetId()).add(
-                    assetMapper.toAssetRisk(link, riskLevelCalculator.levelOf(link.getRiskScore())));
+                    assetMapper.toRiskSummary(link, riskLevelCalculator.levelOf(link.getRiskScore())));
         }
         Map<UUID, List<ComplianceControlLinkProjection>> controls = new HashMap<>();
         for (ComplianceControlLinkProjection link : controlRepository.findAssetLinksByAssetIds(organizationId,

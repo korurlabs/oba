@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.util.AntPathMatcher;
@@ -23,6 +24,7 @@ import com.jayway.jsonpath.Option;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -501,7 +504,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     }
 
     @Test
-    void complianceScoreControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
+    void complianceControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
@@ -552,70 +555,26 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceSettingController#getComplianceSetting", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
-                "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
-    }
-
-    /**
-     * Whether the handler belongs to the asset, risk and evidence endpoints whose services are not
-     * implemented yet.
-     */
-    private static boolean isNotImplementedYet(Target target) {
-        String controller = target.handler().getBeanType().getSimpleName();
-        if (controller.equals("ComplianceAssetController") || controller.equals("ComplianceRiskController")
-                || controller.equals("ComplianceEvidenceController")) {
-            return true;
-        }
-        return controller.equals("ComplianceControlController")
-                && target.handler().getMethod().getName().equals("setControlAssets");
-    }
-
-    @Test
-    void notImplementedComplianceHandlers_answerNotImplementedOrInvalidForAllowedRoles() throws Exception {
-        List<String> failures = new ArrayList<>();
-        int checked = 0;
-        Tenant tenant = tenantWithGuest();
-        List<Caller> callers = rolesOf(tenant);
-
-        for (Target target : annotatedHandlers()) {
-            if (!isNotImplementedYet(target)) {
-                continue;
-            }
-            for (Caller caller : callers) {
-                if (!roleOf(caller.name()).isAtLeast(target.required())) {
-                    continue;
-                }
-                checked++;
-                Result result = call(target, tenant, caller.user());
-                // The empty body of a write fails its validation before the service is reached.
-                if (!result.is(501, "GEN_INT_006") && !result.is(422, "GEN_VAL_001")) {
-                    failures.add(caller.name() + " on " + target.label() + " answered " + result);
-                }
-            }
-        }
-
-        assertTrue(checked > 0, "No handler of the not implemented compliance endpoints was found");
-        assertTrue(failures.isEmpty(), "Not implemented compliance handlers that answered otherwise:\n"
-                + String.join("\n", failures));
+                "The compliance handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     @Test
     void complianceFrameworksAndRequirements_stayReadOnly() {
-        Set<String> mapped = new java.util.HashSet<>();
+        Set<String> mapped = new HashSet<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
             String controller = entry.getValue().getBeanType().getSimpleName();
             if (controller.equals("ComplianceFrameworkController") || controller.equals("ComplianceRequirementController")) {
-                for (org.springframework.web.bind.annotation.RequestMethod method
-                        : entry.getKey().getMethodsCondition().getMethods()) {
+                for (RequestMethod method : entry.getKey().getMethodsCondition().getMethods()) {
                     mapped.add(controller + " " + method + " " + entry.getKey().getPatternValues().iterator().next());
                 }
             }
         }
 
-        assertTrue(mapped.equals(Set.of(
+        assertEquals(Set.of(
                 "ComplianceFrameworkController GET /kazan/compliance/frameworks",
                 "ComplianceRequirementController GET /kazan/compliance/requirements",
-                "ComplianceRequirementController PUT /kazan/compliance/requirements/{requirementId}/applicability")),
-                "Frameworks and requirements map more than their reads and the applicability write: " + mapped);
+                "ComplianceRequirementController PUT /kazan/compliance/requirements/{requirementId}/applicability"),
+                mapped, "Frameworks and requirements map more than their reads and the applicability write");
     }
 
     @Test

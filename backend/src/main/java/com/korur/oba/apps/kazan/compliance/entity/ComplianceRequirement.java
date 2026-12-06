@@ -31,9 +31,10 @@ import com.korur.oba.dojo.entity.BaseEntity;
  *
  * Requirements are global seed data with no organization: migrations write them
  * and the application only reads them, which {@link Immutable} enforces. Only the
- * code and the short title are stored, never the text of the framework. Whether a
+ * code and the short title come from the framework; description and guidance are
+ * our own wording, never text of the framework. Whether a
  * requirement applies to an organization is a {@link ComplianceApplicability}, and
- * the controls that serve it are {@link ComplianceControlRequirement} links.
+ * the controls that serve it hold it in {@link ComplianceControl#getRequirements()}.
  */
 @Entity
 @Immutable
@@ -61,6 +62,14 @@ public class ComplianceRequirement extends BaseEntity {
     // Short title only, never text of the framework.
     @Column(name = "title", length = 255, nullable = false)
     private String title;
+
+    // What the requirement asks, in our own words, never text of the framework.
+    @Column(name = "description", columnDefinition = "TEXT", nullable = false)
+    private String description;
+
+    // How organizations typically meet the requirement, in our own words and neutral to any organization.
+    @Column(name = "guidance", columnDefinition = "TEXT", nullable = false)
+    private String guidance;
 
     /**
      * Position in the framework's document order, from 1, unique within the framework.

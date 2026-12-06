@@ -36,7 +36,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
-import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
+import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -48,8 +48,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Number and key come from the organization's asset counter and prefix in
  * {@link ComplianceSetting}, as for controls, so a deleted asset's number is never
  * handed out again. An asset no longer in use is retired with a reason rather than
- * deleted, and one that a risk links to cannot be deleted. Deleting an asset soft deletes
- * it (deleted = true), so its number and key stay taken and history keeps the row.
+ * deleted, and one that a risk links to cannot be deleted. Deleting an asset removes
+ * the row and its control links.
  *
  * An asset found in Azure or GitHub has a source other than MANUAL and a discovery
  * status; it gets its number, key, owner and C/I/A only when a review puts it IN_SCOPE,
@@ -63,7 +63,7 @@ import com.korur.oba.shrine.identity.entity.User;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ComplianceAsset extends SoftDeleteBaseEntity {
+public class ComplianceAsset extends BaseEntity {
 
     // -------------Atts-----------//
 

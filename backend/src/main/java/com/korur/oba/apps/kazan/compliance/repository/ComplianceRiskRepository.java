@@ -29,7 +29,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification}.
  * The risk owns its links to assets, requirements and vulnerabilities; the queries
  * below read them from either side in one query each, for many risks at once.
- * Soft deleted risks, assets and vulnerabilities are left out by Hibernate.
+ * Soft deleted vulnerabilities are left out by Hibernate.
  */
 @Repository
 public interface ComplianceRiskRepository
@@ -45,8 +45,8 @@ public interface ComplianceRiskRepository
     Optional<ComplianceRisk> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Finds the organization's risks linked to an asset, so the asset's links can be
-     * removed when it is deleted.
+     * Finds the organization's risks linked to an asset, so an asset delete can name
+     * the risks that block it.
      *
      * @param organizationId ID of the organization of the request
      * @param assetId        ID of the asset
@@ -55,8 +55,7 @@ public interface ComplianceRiskRepository
     List<ComplianceRisk> findByOrganizationIdAndAssets_Id(UUID organizationId, UUID assetId);
 
     /**
-     * Finds the organization's risks linked to a vulnerability, so the vulnerability's
-     * links can be removed when it is deleted.
+     * Finds the organization's risks linked to a vulnerability.
      *
      * @param organizationId  ID of the organization of the request
      * @param vulnerabilityId ID of the vulnerability
@@ -132,8 +131,8 @@ public interface ComplianceRiskRepository
      * @return one entry per link
      */
     @Query("""
-            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, v.id AS vulnerabilityId,
-                v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
+            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, r.score AS riskScore,
+                v.id AS vulnerabilityId, v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
                 v.status AS status
             FROM ComplianceRisk r
             JOIN r.vulnerabilities v
@@ -152,8 +151,8 @@ public interface ComplianceRiskRepository
      * @return one entry per link
      */
     @Query("""
-            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, v.id AS vulnerabilityId,
-                v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
+            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, r.score AS riskScore,
+                v.id AS vulnerabilityId, v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
                 v.status AS status
             FROM ComplianceRisk r
             JOIN r.vulnerabilities v

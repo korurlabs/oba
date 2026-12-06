@@ -18,6 +18,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
+import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
@@ -33,6 +34,9 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 @NoArgsConstructor
 public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
 
+    /**
+     * Fields a client may sort by; key sorts by number.
+     */
     private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceEvidenceConstant.FIELD_TITLE,
             ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceConstant.FIELD_COLLECTED_AT,
             ComplianceEvidenceConstant.FIELD_VALID_UNTIL, ComplianceEvidenceConstant.FIELD_UPDATED_AT);
@@ -93,6 +97,6 @@ public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
     @Override
     protected Sort tieBreakSort() {
         return Sort.by(Sort.Order.desc(ComplianceEvidenceConstant.FIELD_NUMBER),
-                Sort.Order.asc(ComplianceEvidenceConstant.FIELD_ID));
+                Sort.Order.asc(CommonConstant.ID));
     }
 }

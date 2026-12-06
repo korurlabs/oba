@@ -10,6 +10,7 @@ import org.mapstruct.MappingTarget;
 import org.mapstruct.Named;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,7 +40,6 @@ public interface ComplianceEvidenceMapper {
      * source, collector or users.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "controls", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -61,7 +61,6 @@ public interface ComplianceEvidenceMapper {
      * left to the service.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "controls", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -91,16 +90,30 @@ public interface ComplianceEvidenceMapper {
         User collectedBy = evidence.getCollectedBy();
         User updatedBy = evidence.getUpdatedBy();
         UUID pullRequestId = null;
+        String pullRequestTitle = null;
+        Integer pullRequestNumber = null;
+        String pullRequestRepository = null;
         if (evidence.getPullRequest() != null) {
             pullRequestId = evidence.getPullRequest().getId();
+            pullRequestTitle = evidence.getPullRequest().getTitle();
+            pullRequestNumber = evidence.getPullRequest().getNumber();
+            pullRequestRepository = evidence.getPullRequest().getRepositoryFullName();
         }
         UUID ticketId = null;
+        String ticketKey = null;
+        String ticketTitle = null;
         if (evidence.getTicket() != null) {
             ticketId = evidence.getTicket().getId();
+            ticketKey = evidence.getTicket().getKey();
+            ticketTitle = evidence.getTicket().getTitle();
         }
         UUID backupRunId = null;
+        String backupRunName = null;
+        Instant backupRunCompletedAt = null;
         if (evidence.getBackupRun() != null) {
             backupRunId = evidence.getBackupRun().getId();
+            backupRunName = evidence.getBackupRun().getExternalName();
+            backupRunCompletedAt = evidence.getBackupRun().getCompletedAt();
         }
         List<ComplianceRequirementControlResponse> controlResponses = new ArrayList<>();
         for (ComplianceControlLinkProjection link : controls) {
@@ -138,8 +151,15 @@ public interface ComplianceEvidenceMapper {
                 evidence.getDescription(),
                 evidence.getType(),
                 pullRequestId,
+                pullRequestTitle,
+                pullRequestNumber,
+                pullRequestRepository,
                 ticketId,
+                ticketKey,
+                ticketTitle,
                 backupRunId,
+                backupRunName,
+                backupRunCompletedAt,
                 evidence.getCollectedAt(),
                 collectedById,
                 collectedByFirstName,

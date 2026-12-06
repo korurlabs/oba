@@ -3,7 +3,6 @@ package com.korur.oba.apps.kazan.compliance.entity;
 // 1. Framework-level
 
 // 2. Third-party
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,7 +34,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
+import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -47,7 +46,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * column; its files are shrine attachments with entity type EVIDENCE. Number and key
  * come from the organization's evidence counter and prefix in
  * {@link ComplianceSetting}, as for controls. The evidence owns its links to controls.
- * Deleting evidence soft deletes it (deleted = true); the service removes its links.
+ * Deleting evidence removes the row and its control links; the service deletes its
+ * attachments.
  */
 @Entity
 @Table(name = "compliance_evidence", schema = "kazan")
@@ -56,7 +56,7 @@ import com.korur.oba.shrine.identity.entity.User;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ComplianceEvidence extends SoftDeleteBaseEntity {
+public class ComplianceEvidence extends BaseEntity {
 
     // -------------Atts-----------//
 
@@ -67,6 +67,9 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
+    /**
+     * Sequential number within the organization, from its evidence counter; never reused.
+     */
     @Column(name = "number", nullable = false, updatable = false)
     private int number;
 
@@ -137,7 +140,7 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
      *
      * No cascade -- the source's lifecycle is its own domain's.
      *
-     * Fetch: EAGER -- required by Hibernate 6 when both source and target entities use @SoftDelete.
+     * Fetch: EAGER -- required by Hibernate 6 when the target entity uses @SoftDelete.
      */
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "pull_request_id", nullable = true)
@@ -148,7 +151,7 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
      *
      * No cascade -- the source's lifecycle is its own domain's.
      *
-     * Fetch: EAGER -- required by Hibernate 6 when both source and target entities use @SoftDelete.
+     * Fetch: EAGER -- required by Hibernate 6 when the target entity uses @SoftDelete.
      */
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "ticket_id", nullable = true)
@@ -169,10 +172,10 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
      * Controls of the organization the evidence proves.
      *
      * Unidirectional: the other side reads its owners through repository queries.
-     * Cascade PERSIST and MERGE only, as for independent peers; never REMOVE.
+     * No cascade, since a control is written through its own service; deleting the owner deletes its join rows.
      */
     @Builder.Default
-    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_evidence_controls", schema = "kazan",
             joinColumns = @JoinColumn(name = "evidence_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))

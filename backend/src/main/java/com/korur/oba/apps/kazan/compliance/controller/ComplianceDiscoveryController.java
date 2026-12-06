@@ -77,10 +77,12 @@ public class ComplianceDiscoveryController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "An ID that is not a discovered asset of the "
-                    + "organization, or a parent of another organization"),
-            @ApiResponse(responseCode = "409", description = "Risks link to an asset being linked or set back to NEW"),
+                    + "organization (KAZ_NOT_029), or a parent of another organization (KAZ_NOT_027)"),
+            @ApiResponse(responseCode = "409", description = "Risks link to an asset being linked or set back to NEW "
+                    + "(KAZ_STA_028)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), IN_SCOPE without owner "
-                    + "role or C/I/A, or a parent that is not keyed, active and unlinked"),
+                    + "role or C/I/A (KAZ_VAL_077), a parent that is not keyed, active and unlinked (KAZ_VAL_078), "
+                    + "or IGNORED without a reason (KAZ_VAL_079)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceAssetResponse>>> reviewAssets(
@@ -139,7 +141,7 @@ public class ComplianceDiscoveryController {
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "409", description = "Every source is already running"),
+            @ApiResponse(responseCode = "409", description = "Every source is already running (KAZ_STA_029)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceDiscoverySourceResponse>>> syncNow(

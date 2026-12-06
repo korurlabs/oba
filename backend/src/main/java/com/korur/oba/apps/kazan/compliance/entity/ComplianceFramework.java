@@ -15,6 +15,7 @@ import org.hibernate.annotations.Immutable;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
@@ -38,7 +39,7 @@ public class ComplianceFramework extends BaseEntity {
     /**
      * Key as the framework publishes it (ISO27001:2022), unique with case ignored.
      */
-    @Column(name = "key", length = 32, nullable = false)
+    @Column(name = "key", length = ComplianceFrameworkConstant.FRAMEWORK_KEY_MAX_LENGTH, nullable = false)
     private String key;
 
     @Column(name = "name", length = 255, nullable = false)

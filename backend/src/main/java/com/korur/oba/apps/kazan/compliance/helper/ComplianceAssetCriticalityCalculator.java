@@ -3,6 +3,10 @@ package com.korur.oba.apps.kazan.compliance.helper;
 // 1. Framework-level
 import org.springframework.stereotype.Component;
 
+// 2. Third-party
+
+// 3. Java SDK
+
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 

@@ -9,29 +9,24 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceFrameworkServiceLogConstant;
+import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceControlRequirementServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRequirementRepository;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -40,12 +35,12 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Implements the links of an organization's controls to requirements.
  *
- * A replace touches only the requirements of the named framework: links that stay
- * keep their created_by, new ones get the caller, and missing ones are deleted.
- * Inserts skip a link that exists, so a concurrent replace that added it first is
- * not an error. A control of another organization reads as missing, and the
- * database refuses a link whose organization differs from the control's. The
- * organization ADMIN role is checked once per request by the access interceptor.
+ * A replace touches only the requirements of the named framework: the control's
+ * requirements of that framework that are not wanted are removed from its set,
+ * the wanted ones are added, and links to other frameworks stay. The control is
+ * loaded with a row lock, so two replaces of the same control run one after the
+ * other. A control of another organization reads as missing. The organization
+ * ADMIN role is checked once per request by the access interceptor.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,8 +48,7 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceControlRequirementServiceImpl.class);
 
-    private final ComplianceControlRequirementRepository controlRequirementRepository;
-    private final ComplianceRequirementRepository requirementRepository;
+    private final ComplianceControlRepository controlRepository;
     private final ComplianceControlValidator controlValidator;
     private final ComplianceFrameworkValidator frameworkValidator;
     private final ComplianceFrameworkMapper frameworkMapper;
@@ -64,44 +58,42 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
     @Transactional
     public List<ComplianceControlRequirementResponse> setControlRequirements(User user, UUID organizationId,
             UUID controlId, ComplianceControlRequirementsRequest request) {
-        controlValidator.ensureControlExists(organizationId, controlId);
+        ComplianceControl control = controlValidator.ensureControlExistsForUpdate(organizationId, controlId);
         ComplianceFramework framework = frameworkValidator.ensureFrameworkExists(request.frameworkKey());
 
+        // A LinkedHashSet collapses duplicate IDs and keeps the request's order.
         Set<UUID> wanted = new LinkedHashSet<>(request.requirementIds());
-        List<ComplianceRequirement> requirements = new ArrayList<>();
-        if (!wanted.isEmpty()) {
-            requirements = requirementRepository.findByFrameworkIdAndIdInOrderBySortOrderAsc(framework.getId(), wanted);
-        }
-        if (requirements.size() != wanted.size()) {
-            Set<UUID> unknown = new LinkedHashSet<>(wanted);
-            for (ComplianceRequirement requirement : requirements) {
-                unknown.remove(requirement.getId());
-            }
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), unknown,
-                    controlId, organizationId);
-            throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
-                    Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, framework.getKey(),
-                            ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, List.copyOf(unknown)));
-        }
+        List<ComplianceRequirement> requirements = frameworkValidator.ensureRequirementsInFramework(framework, wanted,
+                controlId, organizationId);
 
-        Set<UUID> current = new HashSet<>(controlRequirementRepository.findRequirementIds(organizationId, controlId,
-                framework.getId()));
-        Set<UUID> removed = new HashSet<>(current);
-        removed.removeAll(wanted);
-        if (!removed.isEmpty()) {
-            controlRequirementRepository.deleteLinks(organizationId, controlId, removed);
-        }
-        int added = 0;
-        for (UUID requirementId : wanted) {
-            if (!current.contains(requirementId)) {
-                added += controlRequirementRepository.insertIfAbsent(organizationId, controlId, requirementId,
-                        user.getId());
+        Set<UUID> kept = new LinkedHashSet<>();
+        int removed = 0;
+        Iterator<ComplianceRequirement> current = control.getRequirements().iterator();
+        while (current.hasNext()) {
+            ComplianceRequirement linked = current.next();
+            if (!linked.getFramework().getId().equals(framework.getId())) {
+                continue;
+            }
+            if (wanted.contains(linked.getId())) {
+                kept.add(linked.getId());
+            } else {
+                current.remove();
+                removed++;
             }
         }
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceFrameworkServiceLogConstant.CONTROL_REQUIREMENTS_SET,
-                controlId, organizationId, framework.getKey(), added, removed.size());
+        List<ComplianceRequirement> added = new ArrayList<>();
+        for (ComplianceRequirement requirement : requirements) {
+            if (!kept.contains(requirement.getId())) {
+                added.add(requirement);
+            }
+        }
+        control.getRequirements().addAll(added);
+        controlRepository.save(control);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                ComplianceControlRequirementServiceLogConstant.CONTROL_REQUIREMENTS_SET, controlId, organizationId,
+                framework.getKey(), added.size(), removed);
 
         return frameworkMapper.toControlRequirementResponses(requirements);
     }
