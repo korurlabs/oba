@@ -57,8 +57,8 @@ public interface ComplianceSettingService {
     int nextEvidenceNumber(UUID organizationId);
 
     /**
-     * Sets the key prefix of new controls, and of new risks and assets when given. Existing controls keep their keys, and
-     * the numbering goes on.
+     * Sets the key prefix of new controls, and of new risks, assets and evidence when
+     * given. Existing items keep their keys, and the numbering goes on.
      *
      * @param user           the authenticated user, recorded as the last editor
      * @param organizationId the organization of the request

@@ -27,25 +27,25 @@ public record ComplianceSettingUpdateRequest(
         @Schema(description = "Key prefix of new controls, 2 to 10 upper-case letters and digits starting with a "
                 + "letter", requiredMode = Schema.RequiredMode.REQUIRED, example = "KCTL")
         @NotBlank(message = ComplianceSettingConstant.CONTROL_KEY_PREFIX_REQUIRED_MESSAGE)
-        @Pattern(regexp = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN,
+        @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN_MESSAGE)
         String controlKeyPrefix,
 
         @Schema(description = "Key prefix of new risks, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "RSK")
-        @Pattern(regexp = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN,
+        @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.RISK_KEY_PREFIX_PATTERN_MESSAGE)
         String riskKeyPrefix,
 
         @Schema(description = "Key prefix of new assets, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "BM")
-        @Pattern(regexp = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN,
+        @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.ASSET_KEY_PREFIX_PATTERN_MESSAGE)
         String assetKeyPrefix,
 
         @Schema(description = "Key prefix of new evidence, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "BW")
-        @Pattern(regexp = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN,
+        @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.EVIDENCE_KEY_PREFIX_PATTERN_MESSAGE)
         String evidenceKeyPrefix
 ) {

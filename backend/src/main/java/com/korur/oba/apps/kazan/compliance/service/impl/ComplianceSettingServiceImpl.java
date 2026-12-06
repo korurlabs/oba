@@ -27,16 +27,18 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Implements writes to an organization's compliance settings.
+ * Implements writes to an organization's compliance settings: the four key counters
+ * (controls, risks, assets, evidence) and their prefixes.
  *
- * The counter is raised only by the atomic upsert of
- * {@link ComplianceSettingRepository#incrementAndGetControlKeyCounter}, and the
- * entity maps it read-only, so a prefix save never writes back a counter it read
- * before a concurrent create. The prefix is saved by the atomic upsert of
- * {@link ComplianceSettingRepository#upsertControlKeyPrefix}, so a first prefix
- * save and a first create of an organization cannot both insert its row. The old
- * prefix is read before the upsert only for the log line. The organization ADMIN
- * role for a prefix change is checked by the access interceptor before these
+ * Each counter is raised only by its atomic upsert (for example
+ * {@link ComplianceSettingRepository#incrementAndGetControlKeyCounter}), and the
+ * entity maps the counters read-only, so a prefix save never writes back a counter
+ * it read before a concurrent create. The control prefix is saved by the atomic upsert
+ * of {@link ComplianceSettingRepository#upsertControlKeyPrefix}, so a first prefix save
+ * and a first create of an organization cannot both insert its row; the risk, asset
+ * and evidence prefixes are optional and, when given, updated on that row afterwards.
+ * Each old prefix is read before its write only for the log line. The organization
+ * ADMIN role for a prefix change is checked by the access interceptor before these
  * methods run.
  */
 @Service
@@ -95,20 +97,27 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
                 savedPrefix);
 
+        // A null prefix keeps the saved one.
         if (request.riskKeyPrefix() != null) {
+            String oldRiskPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
+                    .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);
             settingRepository.updateRiskKeyPrefix(organizationId, request.riskKeyPrefix());
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_CHANGED, organizationId,
-                    request.riskKeyPrefix());
+                    oldRiskPrefix, request.riskKeyPrefix());
         }
         if (request.assetKeyPrefix() != null) {
+            String oldAssetPrefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
+                    .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
             settingRepository.updateAssetKeyPrefix(organizationId, request.assetKeyPrefix());
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_CHANGED, organizationId,
-                    request.assetKeyPrefix());
+                    oldAssetPrefix, request.assetKeyPrefix());
         }
         if (request.evidenceKeyPrefix() != null) {
+            String oldEvidencePrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
+                    .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
             settingRepository.updateEvidenceKeyPrefix(organizationId, request.evidenceKeyPrefix());
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_CHANGED, organizationId,
-                    request.evidenceKeyPrefix());
+                    oldEvidencePrefix, request.evidenceKeyPrefix());
         }
         String riskPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);

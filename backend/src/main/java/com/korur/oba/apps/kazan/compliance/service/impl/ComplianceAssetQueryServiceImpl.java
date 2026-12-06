@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
@@ -48,6 +49,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     private final ComplianceAssetMapper assetMapper;
     private final ComplianceAssetCriticalityCalculator criticalityCalculator;
     private final ComplianceRiskLevelCalculator levelCalculator;
+    private final ComplianceLinkGrouper linkGrouper;
     private final SortResolver sortResolver;
 
     @Override
@@ -79,44 +81,21 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         Map<UUID, List<ComplianceRiskSummaryResponse>> risks = new HashMap<>();
         for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds)) {
-            addTo(risks, link.getAssetId(),
+            linkGrouper.addTo(risks, link.getAssetId(),
                     assetMapper.toRiskSummary(link, levelCalculator.levelOf(link.getRiskScore())));
         }
 
         Map<UUID, List<ComplianceControlLinkProjection>> controls = new HashMap<>();
         for (ComplianceControlLinkProjection link : controlRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds)) {
-            addTo(controls, link.getOwnerId(), link);
+            linkGrouper.addTo(controls, link.getOwnerId(), link);
         }
 
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toResponse(asset, criticalityCalculator.criticalityOf(
                             asset.getConfidentiality(), asset.getIntegrity(), asset.getAvailability()),
-                    linksOf(risks, asset.getId()), linksOf(controls, asset.getId())));
+                    linkGrouper.linksOf(risks, asset.getId()), linkGrouper.linksOf(controls, asset.getId())));
         }
         return responses;
-    }
-
-    /**
-     * Adds the value to the list of its key, starting the list on the first value.
-     */
-    private static <T> void addTo(Map<UUID, List<T>> groups, UUID key, T value) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            group = new ArrayList<>();
-            groups.put(key, group);
-        }
-        group.add(value);
-    }
-
-    /**
-     * Returns the list of the key, or an empty list when the key has no values.
-     */
-    private static <T> List<T> linksOf(Map<UUID, List<T>> groups, UUID key) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            return new ArrayList<>();
-        }
-        return group;
     }
 }

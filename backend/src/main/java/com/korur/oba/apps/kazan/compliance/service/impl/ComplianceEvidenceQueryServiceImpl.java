@@ -19,6 +19,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
@@ -40,6 +41,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     private final ComplianceEvidenceRepository evidenceRepository;
     private final ComplianceEvidenceMapper evidenceMapper;
     private final ComplianceEvidenceValidator evidenceValidator;
+    private final ComplianceLinkGrouper linkGrouper;
     private final SortResolver sortResolver;
 
     @Override
@@ -81,35 +83,12 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         Map<UUID, List<ComplianceControlLinkProjection>> controls = new HashMap<>();
         for (ComplianceControlLinkProjection link : evidenceRepository.findControlLinksByEvidenceIds(organizationId,
                 evidenceIds)) {
-            addTo(controls, link.getOwnerId(), link);
+            linkGrouper.addTo(controls, link.getOwnerId(), link);
         }
 
         for (ComplianceEvidence item : evidence) {
-            responses.add(evidenceMapper.toResponse(item, linksOf(controls, item.getId())));
+            responses.add(evidenceMapper.toResponse(item, linkGrouper.linksOf(controls, item.getId())));
         }
         return responses;
-    }
-
-    /**
-     * Adds the value to the list of its key, starting the list on the first value.
-     */
-    private static <T> void addTo(Map<UUID, List<T>> groups, UUID key, T value) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            group = new ArrayList<>();
-            groups.put(key, group);
-        }
-        group.add(value);
-    }
-
-    /**
-     * Returns the list of the key, or an empty list when the key has no values.
-     */
-    private static <T> List<T> linksOf(Map<UUID, List<T>> groups, UUID key) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            return new ArrayList<>();
-        }
-        return group;
     }
 }

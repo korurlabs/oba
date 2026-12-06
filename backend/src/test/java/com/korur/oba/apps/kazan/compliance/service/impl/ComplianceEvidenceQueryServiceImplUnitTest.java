@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
@@ -57,7 +58,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceEvidenceQueryServiceImpl(evidenceRepository,
-                Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator,
+                Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator, new ComplianceLinkGrouper(),
                 new SortResolver(new LoggingService()));
     }
 

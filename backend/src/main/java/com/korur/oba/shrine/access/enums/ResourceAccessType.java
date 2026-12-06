@@ -16,7 +16,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Each type belongs to one app and carries the organization role a write needs. A read needs the app's
  * {@link App#getMinimumRole()}, so a guest who may open the app can read what the type's own rules let the
- * guest see, unless the type names a higher read role, as evidence does to keep it from guests. A new constant does not compile until the switch of
+ * guest see, unless the type names a higher read role, as evidence does to keep it from guests. A new
+ * constant does not compile until the switch of
  * {@link com.korur.oba.shrine.access.service.impl.ResourceAccessQueryServiceImpl} handles it, so no type is
  * reachable without access rules.
  */
