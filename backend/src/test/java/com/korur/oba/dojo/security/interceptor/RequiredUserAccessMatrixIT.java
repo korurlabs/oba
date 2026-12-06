@@ -511,7 +511,10 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
             if (controller.equals("ComplianceScoreController") || controller.equals("ComplianceControlController")
                     || controller.equals("ComplianceSettingController")
                     || controller.equals("ComplianceFrameworkController")
-                    || controller.equals("ComplianceRequirementController")) {
+                    || controller.equals("ComplianceRequirementController")
+                    || controller.equals("ComplianceAssetController")
+                    || controller.equals("ComplianceRiskController")
+                    || controller.equals("ComplianceEvidenceController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
@@ -526,12 +529,72 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceControlController#setControlStatus", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#deleteControl", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#setControlRequirements", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceControlController#setControlAssets", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#listAssets", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceAssetController#createAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#updateAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#deleteAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#listRisks", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceRiskController#createRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#updateRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#deleteRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#setRiskAssets", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#setRiskRequirements", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#setRiskVulnerabilities", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#listEvidence", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceEvidenceController#createEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#updateEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#deleteEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#setEvidenceControls", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceFrameworkController#listFrameworks", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceSettingController#getComplianceSetting", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
                 "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Whether the handler belongs to the asset, risk and evidence endpoints whose services are not
+     * implemented yet.
+     */
+    private static boolean isNotImplementedYet(Target target) {
+        String controller = target.handler().getBeanType().getSimpleName();
+        if (controller.equals("ComplianceAssetController") || controller.equals("ComplianceRiskController")
+                || controller.equals("ComplianceEvidenceController")) {
+            return true;
+        }
+        return controller.equals("ComplianceControlController")
+                && target.handler().getMethod().getName().equals("setControlAssets");
+    }
+
+    @Test
+    void notImplementedComplianceHandlers_answerNotImplementedOrInvalidForAllowedRoles() throws Exception {
+        List<String> failures = new ArrayList<>();
+        int checked = 0;
+        Tenant tenant = tenantWithGuest();
+        List<Caller> callers = rolesOf(tenant);
+
+        for (Target target : annotatedHandlers()) {
+            if (!isNotImplementedYet(target)) {
+                continue;
+            }
+            for (Caller caller : callers) {
+                if (!roleOf(caller.name()).isAtLeast(target.required())) {
+                    continue;
+                }
+                checked++;
+                Result result = call(target, tenant, caller.user());
+                // The empty body of a write fails its validation before the service is reached.
+                if (!result.is(501, "GEN_INT_006") && !result.is(422, "GEN_VAL_001")) {
+                    failures.add(caller.name() + " on " + target.label() + " answered " + result);
+                }
+            }
+        }
+
+        assertTrue(checked > 0, "No handler of the not implemented compliance endpoints was found");
+        assertTrue(failures.isEmpty(), "Not implemented compliance handlers that answered otherwise:\n"
+                + String.join("\n", failures));
     }
 
     @Test

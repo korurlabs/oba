@@ -31,13 +31,16 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerResponseConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlAssetsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlAssetService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
@@ -68,6 +71,7 @@ public class ComplianceControlController {
     private final ComplianceControlService controlService;
     private final ComplianceControlQueryService controlQueryService;
     private final ComplianceControlRequirementService controlRequirementService;
+    private final ComplianceControlAssetService controlAssetService;
     private final LoggingService loggingService;
 
     /**
@@ -271,6 +275,42 @@ public class ComplianceControlController {
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_REQUIREMENTS_UPDATED,
                 response);
+    }
+
+    /**
+     * Replaces the assets a control protects.
+     */
+    @PutMapping("/{controlId}/assets")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Set control assets", description = "Replaces the assets the control protects with the "
+            + "given IDs; an empty list unlinks them all and duplicate IDs collapse; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
+                    + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an asset of no or "
+                    + "another organization (KAZ_VAL_072)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ComplianceAssetSummaryResponse>>> setControlAssets(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID controlId,
+            @RequestBody @Valid ComplianceControlAssetsRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_ASSETS_REQUEST);
+
+        List<ComplianceAssetSummaryResponse> response = controlAssetService.setControlAssets(user, organizationId,
+                controlId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_ASSETS_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_ASSETS_UPDATED, response);
     }
 
     /**

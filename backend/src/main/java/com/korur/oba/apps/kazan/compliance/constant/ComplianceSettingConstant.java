@@ -19,6 +19,21 @@ public final class ComplianceSettingConstant {
     public static final String DEFAULT_CONTROL_KEY_PREFIX = "KCTL";
 
     /**
+     * Risk key prefix of an organization that has set none, the column default.
+     */
+    public static final String DEFAULT_RISK_KEY_PREFIX = "RSK";
+
+    /**
+     * Asset key prefix of an organization that has set none, the column default.
+     */
+    public static final String DEFAULT_ASSET_KEY_PREFIX = "BM";
+
+    /**
+     * Evidence key prefix of an organization that has set none, the column default.
+     */
+    public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "BW";
+
+    /**
      * Control key counter of an organization without a settings row, the column
      * default.
      */
@@ -33,5 +48,11 @@ public final class ComplianceSettingConstant {
 
     public static final String CONTROL_KEY_PREFIX_REQUIRED_MESSAGE = "Control key prefix is required";
     public static final String CONTROL_KEY_PREFIX_PATTERN_MESSAGE = "Control key prefix must be 2 to 10 upper-case "
+            + "letters and digits, starting with a letter";
+    public static final String RISK_KEY_PREFIX_PATTERN_MESSAGE = "Risk key prefix must be 2 to 10 upper-case "
+            + "letters and digits, starting with a letter";
+    public static final String EVIDENCE_KEY_PREFIX_PATTERN_MESSAGE = "Evidence key prefix must be 2 to 10 "
+            + "upper-case letters and digits, starting with a letter";
+    public static final String ASSET_KEY_PREFIX_PATTERN_MESSAGE = "Asset key prefix must be 2 to 10 upper-case "
             + "letters and digits, starting with a letter";
 }

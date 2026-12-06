@@ -16,5 +16,6 @@ public final class ComplianceControlControllerResponseConstant {
     public static final String RESPONSE_CONTROL_OUTCOME_UPDATED = "Control outcome updated successfully";
     public static final String RESPONSE_CONTROL_STATUS_UPDATED = "Control status updated successfully";
     public static final String RESPONSE_CONTROL_REQUIREMENTS_UPDATED = "Control requirements updated successfully";
+    public static final String RESPONSE_CONTROL_ASSETS_UPDATED = "Control assets updated successfully";
     public static final String RESPONSE_CONTROL_DELETED = "Control deleted successfully";
 }

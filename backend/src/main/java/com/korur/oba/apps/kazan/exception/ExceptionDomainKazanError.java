@@ -93,6 +93,14 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND("KAZ_VAL_071", "Every vulnerability must be a vulnerability of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_NOT_FOUND("KAZ_VAL_072", "Every asset must be an asset of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_RETIREMENT_INCONSISTENT("KAZ_VAL_073", "A retired asset needs a retirement reason; an active asset has none.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID("KAZ_VAL_074", "Evidence needs exactly the source of its type, of this organization; a file has none.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_EVIDENCE_VALIDITY_INVALID("KAZ_VAL_075", "Valid until must not be before the collection date.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -120,6 +128,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_REQUIREMENT_FOUND("KAZ_NOT_024", "Compliance requirement not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_FRAMEWORK_FOUND("KAZ_NOT_025", "Compliance framework not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_RISK_FOUND("KAZ_NOT_026", "Compliance risk not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_ASSET_FOUND("KAZ_NOT_027", "Compliance asset not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -145,6 +156,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

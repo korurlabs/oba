@@ -126,4 +126,17 @@ public class ComplianceControl extends BaseEntity {
             joinColumns = @JoinColumn(name = "control_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "requirement_id", nullable = false))
     private Set<ComplianceRequirement> requirements = new HashSet<>();
+
+    /**
+     * Assets of the organization the control protects. Unidirectional: the asset
+     * side reads its controls through repository queries. No cascade, since an
+     * asset is written through its own service; deleting the control deletes its
+     * join rows.
+     */
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "compliance_control_assets", schema = "kazan",
+            joinColumns = @JoinColumn(name = "control_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
+    private Set<ComplianceAsset> assets = new HashSet<>();
 }

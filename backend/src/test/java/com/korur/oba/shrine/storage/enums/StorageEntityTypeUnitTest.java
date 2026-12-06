@@ -36,6 +36,7 @@ class StorageEntityTypeUnitTest {
         assertTrue(StorageEntityType.CAMPAIGN_CONTENT.isUniqueContentPerEntity());
         assertTrue(StorageEntityType.RELATION.isUniqueContentPerEntity());
         assertTrue(StorageEntityType.KALKAN_PAGE.isUniqueContentPerEntity());
+        assertTrue(StorageEntityType.EVIDENCE.isUniqueContentPerEntity());
         assertFalse(StorageEntityType.TICKET.isUniqueContentPerEntity());
         assertFalse(StorageEntityType.CHAT_MESSAGE.isUniqueContentPerEntity());
     }
@@ -45,20 +46,28 @@ class StorageEntityTypeUnitTest {
         assertFalse(StorageEntityType.MAIL.isUniqueContentAcrossType());
         assertFalse(StorageEntityType.CAMPAIGN_CONTENT.isUniqueContentAcrossType());
         assertFalse(StorageEntityType.RELATION.isUniqueContentAcrossType());
+        assertFalse(StorageEntityType.EVIDENCE.isUniqueContentAcrossType());
     }
 
     @Test
-    void values_areTheSixAttachableTypes() {
+    void values_areTheSevenEntityTypes() {
         assertArrayEquals(new StorageEntityType[] {StorageEntityType.TICKET, StorageEntityType.CHAT_MESSAGE,
                         StorageEntityType.KALKAN_PAGE, StorageEntityType.MAIL, StorageEntityType.RELATION,
-                        StorageEntityType.CAMPAIGN_CONTENT},
+                        StorageEntityType.CAMPAIGN_CONTENT, StorageEntityType.EVIDENCE},
                 StorageEntityType.values());
     }
 
     @Test
-    void findResourceAccessType_everyType_isPresent() {
+    void findResourceAccessType_everyTypeButEvidence_isPresent() {
         for (StorageEntityType type : StorageEntityType.values()) {
-            assertTrue(type.findResourceAccessType().isPresent(), type.name());
+            if (type != StorageEntityType.EVIDENCE) {
+                assertTrue(type.findResourceAccessType().isPresent(), type.name());
+            }
         }
+    }
+
+    @Test
+    void findResourceAccessType_evidence_isEmptySoItsUploadsAreRefused() {
+        assertFalse(StorageEntityType.EVIDENCE.findResourceAccessType().isPresent());
     }
 }
