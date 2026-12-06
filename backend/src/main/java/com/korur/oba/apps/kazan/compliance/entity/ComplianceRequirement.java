@@ -71,12 +71,6 @@ public class ComplianceRequirement extends BaseEntity {
     @Column(name = "guidance", columnDefinition = "TEXT", nullable = false)
     private String guidance;
 
-    /**
-     * Position in the framework's document order, from 1, unique within the framework.
-     */
-    @Column(name = "sort_order", nullable = false)
-    private int sortOrder;
-
     // -------------Enums-----------//
 
     // Null for a framework whose requirements have no themes.

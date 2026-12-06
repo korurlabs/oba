@@ -13,9 +13,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ComplianceRequirementQueryRequestUnitTest {
 
     @Test
-    void requirementSort_default_isFrameworkKeyThenSortOrderThenId() {
+    void requirementSort_default_isFrameworkKeyThenCodeThenId() {
         assertThat(new ComplianceRequirementQueryRequest().toSort())
-                .isEqualTo(Sort.by("framework.key", "sortOrder", "id"));
+                .isEqualTo(Sort.by("framework.key", "code", "id"));
+    }
+
+    @Test
+    void requirementSort_code_isApplied() {
+        ComplianceRequirementQueryRequest query = new ComplianceRequirementQueryRequest();
+        query.setSortBy("code");
+        query.setSortDirection("desc");
+
+        assertThat(query.toSort()).isEqualTo(Sort.by(Sort.Order.desc("code"), Sort.Order.asc("id")));
     }
 
     @Test
@@ -30,10 +39,10 @@ class ComplianceRequirementQueryRequestUnitTest {
     @Test
     void requirementSort_unofferedField_fallsBackAndIsReportedDropped() {
         ComplianceRequirementQueryRequest query = new ComplianceRequirementQueryRequest();
-        query.setSortBy("code");
+        query.setSortBy("theme");
 
-        assertThat(query.toSort()).isEqualTo(Sort.by("framework.key", "sortOrder", "id"));
-        assertThat(query.resolveDroppedSortField()).contains("code");
+        assertThat(query.toSort()).isEqualTo(Sort.by("framework.key", "code", "id"));
+        assertThat(query.resolveDroppedSortField()).contains("theme");
     }
 
     @Test

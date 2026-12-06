@@ -19,7 +19,6 @@ public final class ComplianceFrameworkConstant {
     public static final String FIELD_CODE = "code";
     public static final String FIELD_TITLE = "title";
     public static final String FIELD_DESCRIPTION = "description";
-    public static final String FIELD_SORT_ORDER = "sortOrder";
     public static final String FIELD_FRAMEWORK = "framework";
     public static final String FIELD_FRAMEWORK_KEY = "framework.key";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";

@@ -37,7 +37,7 @@ class ComplianceFrameworkMapperUnitTest {
         requirement = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework)
                 .key("ISO27001:2022/A.8.13").code("A.8.13").title("Information backup")
                 .description("Backups are made and tested.").guidance("Automated backups and test restores.")
-                .theme(ComplianceRequirementTheme.TECHNOLOGICAL).sortOrder(72).build();
+                .theme(ComplianceRequirementTheme.TECHNOLOGICAL).build();
     }
 
     @Test
@@ -51,7 +51,6 @@ class ComplianceFrameworkMapperUnitTest {
         assertThat(response.description()).isEqualTo("Backups are made and tested.");
         assertThat(response.guidance()).isEqualTo("Automated backups and test restores.");
         assertThat(response.theme()).isEqualTo(ComplianceRequirementTheme.TECHNOLOGICAL);
-        assertThat(response.sortOrder()).isEqualTo(72);
         assertThat(response.applicable()).isTrue();
         assertThat(response.justification()).isNull();
         assertThat(response.applicabilityUpdatedAt()).isNull();

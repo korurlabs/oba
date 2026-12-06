@@ -15,7 +15,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * The seed of ISO/IEC 27001:2022 (V1_2_166) against the migrated database: one framework and the 93 Annex A
- * controls as requirements, 37/8/14/34 per theme, keyed by framework key and code, in document order, with
+ * controls as requirements, 37/8/14/34 per theme, keyed by framework key and code, whose natural order is the
+ * document order, with
  * short titles and a description and guidance of our own for every requirement.
  */
 class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
@@ -66,28 +67,19 @@ class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void seed_sortOrderIsOneTo93InDocumentOrder() {
+    void seed_orderByCodeIsNaturalAndMatchesTheDocumentOrder() {
         List<String> codes = jdbcTemplate.queryForList("""
                 SELECT r.code FROM kazan.compliance_requirements r
                 JOIN kazan.compliance_frameworks f ON f.id = r.framework_id
-                WHERE f.key = ? ORDER BY r.sort_order
+                WHERE f.key = ? ORDER BY r.code
                 """, String.class, FRAMEWORK);
-        List<Integer> orders = jdbcTemplate.queryForList("""
-                SELECT r.sort_order FROM kazan.compliance_requirements r
-                JOIN kazan.compliance_frameworks f ON f.id = r.framework_id
-                WHERE f.key = ? ORDER BY r.sort_order
-                """, Integer.class, FRAMEWORK);
 
-        List<Integer> expectedOrders = new ArrayList<>();
-        for (int order = 1; order <= 93; order++) {
-            expectedOrders.add(order);
-        }
-        assertThat(orders).isEqualTo(expectedOrders);
-        assertThat(codes.getFirst()).isEqualTo("A.5.1");
-        assertThat(codes.get(36)).isEqualTo("A.5.37");
-        assertThat(codes.get(37)).isEqualTo("A.6.1");
-        assertThat(codes.get(71)).isEqualTo("A.8.13");
-        assertThat(codes.getLast()).isEqualTo("A.8.34");
+        List<String> expected = new ArrayList<>();
+        addCodes(expected, "A.5.", 37);
+        addCodes(expected, "A.6.", 8);
+        addCodes(expected, "A.7.", 14);
+        addCodes(expected, "A.8.", 34);
+        assertThat(codes).isEqualTo(expected);
     }
 
     @Test
@@ -114,6 +106,12 @@ class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
                 JOIN kazan.compliance_frameworks f ON f.id = r.framework_id
                 WHERE f.key = ?
                 """, FRAMEWORK)).isEqualTo(93);
+    }
+
+    private static void addCodes(List<String> codes, String prefix, int last) {
+        for (int number = 1; number <= last; number++) {
+            codes.add(prefix + number);
+        }
     }
 
     private long countOf(String theme) {

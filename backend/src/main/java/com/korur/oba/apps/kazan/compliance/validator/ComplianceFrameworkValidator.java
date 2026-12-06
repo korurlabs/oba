@@ -102,13 +102,13 @@ public class ComplianceFrameworkValidator {
 
     /**
      * Ensures every ID is a requirement of the framework and returns those
-     * requirements in document order.
+     * requirements in natural code order.
      *
      * @param framework      the framework the IDs must belong to
      * @param requirementIds the requirement IDs, without duplicates
      * @param controlId      ID of the control being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in document order; empty for no IDs
+     * @return the requirements, in natural code order; empty for no IDs
      * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
      */
     public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
@@ -118,7 +118,7 @@ public class ComplianceFrameworkValidator {
         if (requirementIds.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(),
+        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(),
                 requirementIds);
         if (requirements.size() == requirementIds.size()) {
             return requirements;

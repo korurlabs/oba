@@ -51,9 +51,6 @@ public record ComplianceRequirementResponse(
                 example = "TECHNOLOGICAL")
         ComplianceRequirementTheme theme,
 
-        @Schema(description = "Position in the framework's document order, from 1", example = "72")
-        int sortOrder,
-
         @Schema(description = "Whether the requirement applies to the organization; true without a decision",
                 example = "true")
         boolean applicable,

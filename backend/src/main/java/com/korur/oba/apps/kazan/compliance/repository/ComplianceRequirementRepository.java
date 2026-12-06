@@ -39,7 +39,7 @@ public interface ComplianceRequirementRepository
      *
      * @param frameworkId ID of the framework
      * @param ids         IDs of the requirements
-     * @return the requirements of the framework among the IDs, in document order
+     * @return the requirements of the framework among the IDs, in natural code order
      */
-    List<ComplianceRequirement> findByFramework_IdAndIdInOrderBySortOrderAsc(UUID frameworkId, Collection<UUID> ids);
+    List<ComplianceRequirement> findByFramework_IdAndIdInOrderByCodeAsc(UUID frameworkId, Collection<UUID> ids);
 }

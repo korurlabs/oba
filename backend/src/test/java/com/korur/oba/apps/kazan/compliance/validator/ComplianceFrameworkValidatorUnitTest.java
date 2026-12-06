@@ -127,14 +127,14 @@ class ComplianceFrameworkValidatorUnitTest {
         void noIds_returnsEmptyWithoutAQuery() {
             assertThat(validator.ensureRequirementsInFramework(framework, Set.of(), controlId, organizationId)).isEmpty();
 
-            verify(requirementRepository, never()).findByFramework_IdAndIdInOrderBySortOrderAsc(any(), anyCollection());
+            verify(requirementRepository, never()).findByFramework_IdAndIdInOrderByCodeAsc(any(), anyCollection());
         }
 
         @Test
         void everyIdInTheFramework_returnsTheRequirements() {
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(requirementId).build();
             Set<UUID> ids = Set.of(requirementId);
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(), ids))
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(), ids))
                     .thenReturn(List.of(requirement));
 
             assertThat(validator.ensureRequirementsInFramework(framework, ids, controlId, organizationId))
@@ -145,7 +145,7 @@ class ComplianceFrameworkValidatorUnitTest {
         void anIdOutsideTheFramework_throwsValidationNamingIt() {
             UUID outside = UUID.randomUUID();
             Set<UUID> ids = new LinkedHashSet<>(List.of(requirementId, outside));
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(), ids))
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(), ids))
                     .thenReturn(List.of(ComplianceRequirement.builder().id(requirementId).build()));
 
             assertThatThrownBy(() -> validator.ensureRequirementsInFramework(framework, ids, controlId, organizationId))

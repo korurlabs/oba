@@ -73,7 +73,7 @@ public class ComplianceRequirementController {
             + "derived status and linked controls; not paged. Optional filters, combined: frameworkKey exact, case "
             + "ignored; key exact, case ignored; search matches the key, code, title or description, partial and case "
             + "ignored; applicable true or false. "
-            + "sortBy sortOrder or title; default framework key, then document order")
+            + "sortBy code or title; default framework key, then code in natural order (A.5.2 before A.5.10)")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

@@ -114,7 +114,6 @@ public interface ComplianceFrameworkMapper {
                 requirement.getDescription(),
                 requirement.getGuidance(),
                 requirement.getTheme(),
-                requirement.getSortOrder(),
                 applicable,
                 justification,
                 applicabilityUpdatedAt,

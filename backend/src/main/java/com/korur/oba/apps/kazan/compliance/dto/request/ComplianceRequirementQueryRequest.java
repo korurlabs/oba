@@ -23,15 +23,16 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Statement of Applicability. Not paged: a framework has about a hundred
  * requirements.
  *
- * sortBy takes sortOrder (document order) or title; the default is framework key,
- * then document order. Any other sortBy falls back to the default.
+ * sortBy takes code or title; the default is framework key, then code. Codes
+ * compare in natural order (A.5.2 before A.5.10) through the column's collation.
+ * Any other sortBy falls back to the default.
  */
 @Getter
 @Setter
 @NoArgsConstructor
 public class ComplianceRequirementQueryRequest extends QuerySortRequest {
 
-    private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceFrameworkConstant.FIELD_SORT_ORDER,
+    private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceFrameworkConstant.FIELD_CODE,
             ComplianceFrameworkConstant.FIELD_TITLE);
 
     /**
@@ -78,11 +79,11 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
 
     @Override
     protected Sort defaultSort() {
-        return Sort.by(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY, ComplianceFrameworkConstant.FIELD_SORT_ORDER);
+        return Sort.by(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY, ComplianceFrameworkConstant.FIELD_CODE);
     }
 
     /**
-     * Offers sortOrder and title only.
+     * Offers code and title only.
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {

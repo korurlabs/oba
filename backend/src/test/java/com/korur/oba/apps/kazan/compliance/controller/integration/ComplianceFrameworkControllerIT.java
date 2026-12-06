@@ -95,9 +95,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 VALUES (?, 'Test framework', '1', 'Test') RETURNING id
                 """, UUID.class, key);
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kazan.compliance_requirements (framework_id, key, code, title, description, guidance,
-                    sort_order)
-                VALUES (?, ? || '/1.1', '1.1', 'Test requirement', 'Asks a test.', 'Meet the test.', 1)
+                INSERT INTO kazan.compliance_requirements (framework_id, key, code, title, description, guidance)
+                VALUES (?, ? || '/1.1', '1.1', 'Test requirement', 'Asks a test.', 'Meet the test.')
                 RETURNING id::text
                 """, String.class, frameworkId, key);
     }
@@ -126,7 +125,6 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(JsonPath.<String>read(json, "$.data[71].theme")).isEqualTo("TECHNOLOGICAL");
         assertThat(JsonPath.<String>read(json, "$.data[71].description")).startsWith("Backups of information");
         assertThat(JsonPath.<String>read(json, "$.data[71].guidance")).isNotBlank();
-        assertThat(JsonPath.<Integer>read(json, "$.data[71].sortOrder")).isEqualTo(72);
         assertThat(JsonPath.<List<Object>>read(json, "$.data[71].controls")).isEmpty();
         assertThat(JsonPath.<Object>read(json, "$.data[71].justification")).isNull();
         assertThat(JsonPath.<Object>read(json, "$.data[71].applicabilityUpdatedAt")).isNull();
@@ -172,6 +170,27 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(listCodes(tenant, "?key=A.8.13")).isEmpty();
         assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=LEAST")).containsExactly("A.5.15");
         assertThat(listCodes(tenant, "?search=27001:2022/A.8.13")).containsExactly("A.8.13");
+    }
+
+    @Test
+    void listRequirements_noSortBy_ordersCodesNaturally() throws Exception {
+        Tenant tenant = newTenant();
+
+        List<String> codes = listCodes(tenant, "?frameworkKey=" + ISO);
+
+        assertThat(codes.subList(0, 11)).containsExactly("A.5.1", "A.5.2", "A.5.3", "A.5.4", "A.5.5", "A.5.6",
+                "A.5.7", "A.5.8", "A.5.9", "A.5.10", "A.5.11");
+    }
+
+    @Test
+    void listRequirements_sortByCodeDescending_reversesTheNaturalOrder() throws Exception {
+        Tenant tenant = newTenant();
+
+        List<String> codes = listCodes(tenant, "?frameworkKey=" + ISO + "&sortBy=code&sortDirection=desc");
+
+        assertThat(codes.subList(0, 3)).containsExactly("A.8.34", "A.8.33", "A.8.32");
+        assertThat(codes.subList(codes.size() - 11, codes.size())).containsExactly("A.5.11", "A.5.10", "A.5.9",
+                "A.5.8", "A.5.7", "A.5.6", "A.5.5", "A.5.4", "A.5.3", "A.5.2", "A.5.1");
     }
 
     @Test
