@@ -63,13 +63,14 @@ class PathMappingsUnitTest {
             new Example(".claude/skills/kazan", FileMode.SYMLINK, null),
             new Example("AGENTS.md", FileMode.SYMLINK, null),
             new Example(".claude/rules", FileMode.SYMLINK, null),
-            new Example(".claude/templates", FileMode.SYMLINK, null));
+            new Example(".codex/hooks.json", FileMode.FILE, null),
+            new Example(".codex/rules/permissions.rules", FileMode.FILE, null));
 
     @Test
     void mappings_examplePathOfEveryRow_classifiesToThatRow() {
         List<PathMapping> mappings = DeliveryPaths.mappings();
 
-        assertEquals(22, mappings.size());
+        assertEquals(23, mappings.size());
         assertEquals(EXAMPLES.size(), mappings.size());
         for (int i = 0; i < mappings.size(); i++) {
             Example example = EXAMPLES.get(i);
@@ -117,7 +118,7 @@ class PathMappingsUnitTest {
         List<PathMapping> rows = DeliveryPaths.mappings().stream().filter(mapping -> mapping.kind() == FileKind.TOOL_LINK).toList();
 
         // Assert
-        assertEquals(List.of("AGENTS.md", ".claude/rules", ".claude/templates"), rows.stream().map(PathMapping::pathPattern).toList());
+        assertEquals(List.of("AGENTS.md", ".claude/rules"), rows.stream().map(PathMapping::pathPattern).toList());
         for (PathMapping row : rows) {
             assertEquals(List.of(FileFormat.SYMLINK), row.formats(), row.pathPattern());
             assertFalse(row.executable(), row.pathPattern());
