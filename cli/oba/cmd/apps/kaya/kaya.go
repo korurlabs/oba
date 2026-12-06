@@ -8,6 +8,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/githook"
+	"github.com/korurlabs/oba-cli/cmd/apps/kaya/guardrail"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/hook"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/lessons"
@@ -53,6 +54,7 @@ func NewCmd() *cobra.Command {
 		pack.NewCmd(),
 		propose.NewCmd(),
 		lessons.NewCmd(),
+		guardrail.NewCmd(),
 		sender.NewCmd(),
 		signingkey.NewCmd(),
 		agentrun.NewCmd(),
