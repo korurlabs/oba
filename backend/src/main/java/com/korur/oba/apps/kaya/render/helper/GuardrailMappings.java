@@ -16,13 +16,15 @@ import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailProvider
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 /**
  * The table the Guardrails page shows for one guardrail: per pattern, what Claude Code and Codex get. Each
  * cell comes from the renderer that writes the release, {@link ClaudeSettingsFile} and {@link CodexFiles},
  * so the page never shows a spelling a release does not write.
  *
- * Used by {@link com.korur.oba.apps.kaya.guardrail.service.impl.GuardrailQueryServiceImpl}.
+ * Used by {@link com.korur.oba.apps.kaya.guardrail.service.impl.GuardrailQueryServiceImpl}, for the detail's
+ * rows and the list's hook providers.
  */
 @Component
 @RequiredArgsConstructor
@@ -52,6 +54,30 @@ public class GuardrailMappings {
             rows.add(row(guardrail, pattern));
         }
         return rows;
+    }
+
+    /**
+     * The providers that run a guardrail's script, asked of the same renderer calls as {@link #of} and the
+     * release, so the Rules page's Hooks tab never names a provider the release leaves out. No file is
+     * rendered: a HOOK costs one matcher split, a PERMISSION nothing.
+     *
+     * @param guardrail the guardrail
+     * @return for a HOOK, {@link AgentProvider#CLAUDE_CODE} when {@link ClaudeSettingsFile#entries} spells it
+     *         and {@link AgentProvider#CODEX} when {@link CodexFiles#entries} spells it, in that order; empty for
+     *         a PERMISSION, whose patterns each provider spells on its own
+     */
+    public List<AgentProvider> providersOf(GuardrailSource guardrail) {
+        List<AgentProvider> providers = new ArrayList<>();
+        if (guardrail.type() != GuardrailType.HOOK) {
+            return providers;
+        }
+        if (!claudeSettingsFile.entries(guardrail, null).isEmpty()) {
+            providers.add(AgentProvider.CLAUDE_CODE);
+        }
+        if (!codexFiles.entries(guardrail, null).isEmpty()) {
+            providers.add(AgentProvider.CODEX);
+        }
+        return providers;
     }
 
     private GuardrailPatternMapping row(GuardrailSource guardrail, String pattern) {

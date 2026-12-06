@@ -14,9 +14,10 @@ import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailDetailResponse;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailListResponse;
 import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailPatternMapping;
 import com.korur.oba.apps.kaya.guardrail.entity.Guardrail;
+import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 /**
- * Maps {@link Guardrail}s with their path and size to {@link GuardrailListResponse}s, and with their path,
+ * Maps {@link Guardrail}s with their path, {@link AgentProvider}s and size to {@link GuardrailListResponse}s, and with their path,
  * {@link GuardrailPatternMapping}s, size and content to {@link GuardrailDetailResponse}s.
  */
 @Mapper(componentModel = "spring")
@@ -35,8 +36,9 @@ public interface GuardrailMapper {
     @Mapping(target = "event", source = "guardrail.event")
     @Mapping(target = "matcher", source = "guardrail.matcher")
     @Mapping(target = "script", source = "guardrail.script")
+    @Mapping(target = "providers", source = "providers")
     @Mapping(target = "sizeBytes", source = "sizeBytes")
-    GuardrailListResponse toListResponse(Guardrail guardrail, String path, Integer sizeBytes);
+    GuardrailListResponse toListResponse(Guardrail guardrail, String path, List<AgentProvider> providers, Integer sizeBytes);
 
     @Mapping(target = "id", source = "guardrail.id")
     @Mapping(target = "versionId", source = "guardrail.versionId")

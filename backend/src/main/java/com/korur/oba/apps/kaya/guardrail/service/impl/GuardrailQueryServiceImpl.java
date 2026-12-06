@@ -75,10 +75,10 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         }
         Map<UUID, Integer> sizes = blobQueryService.getSizesByIds(organizationId, blobIds);
         List<GuardrailListResponse> responses = new ArrayList<>();
-        // Map each guardrail in list order with its path and size.
+        // Map each guardrail in list order with its path, the providers that run it and its size.
         for (Guardrail guardrail : guardrails) {
             responses.add(guardrailMapper.toListResponse(guardrail, pathOf(guardrail),
-                    sizes.get(guardrail.getContentBlobId())));
+                    guardrailMappings.providersOf(sourceOf(guardrail)), sizes.get(guardrail.getContentBlobId())));
         }
         return responses;
     }
@@ -118,9 +118,14 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
     // What each provider gets per pattern is derived from the stored fields on every read by the release
     // renderers, so it always agrees with what the current release code writes.
     private List<GuardrailPatternMapping> mappingsOf(Guardrail guardrail) {
-        GuardrailSource source = new GuardrailSource(GuardrailSource.pathOf(guardrail.getName()), guardrail.getType(),
+        return guardrailMappings.of(sourceOf(guardrail));
+    }
+
+    // The stored guardrail in the shape the release renderers read, so the list and the detail ask them
+    // about the same fields a release composes.
+    private static GuardrailSource sourceOf(Guardrail guardrail) {
+        return new GuardrailSource(GuardrailSource.pathOf(guardrail.getName()), guardrail.getType(),
                 guardrail.getGuardType(), guardrail.getDecision(), List.copyOf(guardrail.getPatterns()), guardrail.getEvent(),
                 guardrail.getMatcher(), guardrail.getScript());
-        return guardrailMappings.of(source);
     }
 }

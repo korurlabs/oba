@@ -15,9 +15,11 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
+import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 /**
- * A row of the guardrail list: a guardrail's index fields and size, without its content.
+ * A row of the guardrail list: a guardrail's index fields, the providers that run a HOOK, and its size,
+ * without its content.
  */
 @Schema(description = "A guardrail of a version with its index fields, without its content")
 public record GuardrailListResponse(
@@ -65,6 +67,9 @@ public record GuardrailListResponse(
         @Schema(description = "Script of a HOOK, relative to .agents/hooks/; null for a PERMISSION", nullable = true,
                 example = "pre-bash-attribution.sh")
         String script,
+
+        @Schema(description = "Providers that run a HOOK; empty for a PERMISSION", example = "[\"CLAUDE_CODE\"]")
+        List<AgentProvider> providers,
 
         @Schema(description = "Byte length of the file", example = "512")
         Integer sizeBytes
