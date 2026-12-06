@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 )
@@ -41,6 +43,38 @@ func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *test
 	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
 		strings.Contains(out, "oba kaya sync") {
 		t.Fatalf("out = %s, err = %v", out, err)
+	}
+}
+
+// TestSessionStartBudget_endsBeforeClaudeCodeCancelsTheHook checks the budget of the whole session
+// start against the timeout the managed drop-in gives the hook, past which Claude Code cancels it
+// and discards its answer.
+func TestSessionStartBudget_endsBeforeClaudeCodeCancelsTheHook(t *testing.T) {
+	data, err := install.RenderManaged("/opt/oba/oba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dropIn struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string `json:"command"`
+				Timeout int    `json:"timeout"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &dropIn); err != nil {
+		t.Fatal(err)
+	}
+	var timeout time.Duration
+	for _, group := range dropIn.Hooks["SessionStart"] {
+		for _, hook := range group.Hooks {
+			if strings.HasSuffix(hook.Command, " session-start") {
+				timeout = time.Duration(hook.Timeout) * time.Second
+			}
+		}
+	}
+	if sessionStartBudget <= 0 || sessionStartBudget >= timeout {
+		t.Fatalf("budget %s, hook timeout %s; want the budget below the timeout", sessionStartBudget, timeout)
 	}
 }
 
