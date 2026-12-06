@@ -19,15 +19,15 @@ import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 
 /**
- * Checks the tool-neutral patterns of a PERMISSION guardrail against the value rule of its
- * {@link PermissionGuardType}. Kaya spells each pattern per tool when it renders a release, so a
- * pattern already written in a tool's spelling (Bash(git push), an mcp__ tool) would be spelled twice,
+ * Checks the provider-neutral patterns of a PERMISSION guardrail against the value rule of its
+ * {@link PermissionGuardType}. Kaya spells each pattern per provider when it renders a release, so a
+ * pattern already written in a provider's spelling (Bash(git push), an mcp__ tool) would be spelled twice,
  * and a value its guard type cannot hold would guard nothing while the pack owner believes it does.
  * The rules are the ones the oba CLI applies before it writes a guardrail file, so a file the CLI
  * writes is never refused here.
  *
  * Every pattern: not empty, no surrounding whitespace, no control character, given once, and not a
- * tool's spelling ({@link GuardrailConstant#TOOL_SPELLING_PATTERN}). COMMAND: :* only at the end.
+ * provider's spelling ({@link GuardrailConstant#PROVIDER_SPELLING_PATTERN}). COMMAND: :* only at the end.
  * FILE: no :// and no domain: prefix. DOMAIN: an exact lower-case host
  * ({@link GuardrailConstant#DOMAIN_PATTERN}) of at most {@link GuardrailConstant#DOMAIN_MAX_LENGTH}
  * characters. The length limit of every pattern is the caller's check.
@@ -38,7 +38,7 @@ import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
  */
 public final class PermissionRules {
 
-    private static final Pattern TOOL_SPELLING = Pattern.compile(GuardrailConstant.TOOL_SPELLING_PATTERN);
+    private static final Pattern PROVIDER_SPELLING = Pattern.compile(GuardrailConstant.PROVIDER_SPELLING_PATTERN);
     private static final Pattern DOMAIN = Pattern.compile(GuardrailConstant.DOMAIN_PATTERN);
 
     private PermissionRules() {
@@ -51,7 +51,7 @@ public final class PermissionRules {
      * @param patterns  the patterns of one guardrail, not null
      * @return one entry per refused pattern ({rule, problem}), the problem one of
      *         {@link ValidationConstant#RULE_PROBLEM_DUPLICATE}, {@link ValidationConstant#RULE_PROBLEM_INVALID_VALUE}
-     *         or {@link ValidationConstant#RULE_PROBLEM_TOOL_SPELLING}; empty when all are accepted
+     *         or {@link ValidationConstant#RULE_PROBLEM_PROVIDER_SPELLING}; empty when all are accepted
      */
     public static List<Map<String, Object>> findProblems(PermissionGuardType guardType, List<String> patterns) {
         List<Map<String, Object>> problems = new ArrayList<>();
@@ -61,12 +61,12 @@ public final class PermissionRules {
             // A pattern given twice would be rendered twice into the same list.
             if (!seen.add(pattern)) {
                 problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_DUPLICATE));
-            // A value no tool reads as written, or one its guard type cannot hold, guards nothing.
+            // A value no provider reads as written, or one its guard type cannot hold, guards nothing.
             } else if (!isValue(pattern)) {
                 problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_INVALID_VALUE));
-            // A tool's spelling would be spelled a second time by the release.
-            } else if (TOOL_SPELLING.matcher(pattern).matches()) {
-                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_TOOL_SPELLING));
+            // A provider's spelling would be spelled a second time by the release.
+            } else if (PROVIDER_SPELLING.matcher(pattern).matches()) {
+                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_PROVIDER_SPELLING));
             // The guard type's own rule is read last, as the CLI does.
             } else if (!fitsGuardType(guardType, pattern)) {
                 problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_INVALID_VALUE));

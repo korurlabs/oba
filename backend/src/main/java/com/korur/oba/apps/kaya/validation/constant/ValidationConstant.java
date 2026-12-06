@@ -38,7 +38,7 @@ public final class ValidationConstant {
     // --- Why a guardrail pattern was refused, in the problem of each refused pattern ---
     public static final String RULE_PROBLEM_DUPLICATE = "DUPLICATE";
     public static final String RULE_PROBLEM_INVALID_VALUE = "INVALID_VALUE";
-    public static final String RULE_PROBLEM_TOOL_SPELLING = "TOOL_SPELLING";
+    public static final String RULE_PROBLEM_PROVIDER_SPELLING = "PROVIDER_SPELLING";
 
     // --- Delivered paths ---
     public static final String AGENTS_FILE = "AGENTS.md";

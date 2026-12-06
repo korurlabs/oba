@@ -47,7 +47,7 @@ public final class ClaudeCodePathConstant {
     public static final String COMPARE_NOTE_GUARDRAIL_PERMISSION = "Kaya writes each pattern into permissions.allow, ask or deny";
     public static final String COMPARE_NOTE_GUARDRAIL_HOOK = "Kaya registers each HOOK under hooks.<Event>";
 
-    // --- PERMISSION guardrails: the spelling of a tool-neutral pattern per guard type ---
+    // --- PERMISSION guardrails: the spelling of a provider-neutral pattern per guard type ---
     public static final String PERMISSION_COMMAND = "Bash(%s)";
     public static final String PERMISSION_FILE_READ = "Read(%s)";
     public static final String PERMISSION_FILE_EDIT = "Edit(%s)";

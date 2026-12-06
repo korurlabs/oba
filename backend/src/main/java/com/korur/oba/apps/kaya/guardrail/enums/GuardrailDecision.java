@@ -9,7 +9,7 @@ package com.korur.oba.apps.kaya.guardrail.enums;
 // 4. Internal
 
 /**
- * What a {@link GuardrailType#PERMISSION} guardrail decides for the calls its patterns match. Both tools
+ * What a {@link GuardrailType#PERMISSION} guardrail decides for the calls its patterns match. Both providers
  * apply the most restrictive match, deny before ask before allow, so the order the rules are written in
  * never changes a result.
  *

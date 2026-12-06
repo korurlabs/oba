@@ -12,7 +12,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailPatternMapping;
-import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailToolSpelling;
+import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailProviderSpelling;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
@@ -55,18 +55,18 @@ public class GuardrailMappings {
     }
 
     private GuardrailPatternMapping row(GuardrailSource guardrail, String pattern) {
-        GuardrailToolSpelling claudeCode = new GuardrailToolSpelling(claudeSettingsFile.entries(guardrail, pattern),
+        GuardrailProviderSpelling claudeCode = new GuardrailProviderSpelling(claudeSettingsFile.entries(guardrail, pattern),
                 RenderConstant.SETTINGS_FILE, ClaudeSettingsFile.section(guardrail), null);
         return new GuardrailPatternMapping(pattern, claudeCode, codexSpelling(guardrail, pattern));
     }
 
-    private GuardrailToolSpelling codexSpelling(GuardrailSource guardrail, String pattern) {
+    private GuardrailProviderSpelling codexSpelling(GuardrailSource guardrail, String pattern) {
         String reason = codexFiles.notMappedReason(guardrail, pattern);
         // A pattern Codex does not enforce has no file or section; the reason says why.
         if (reason != null) {
-            return new GuardrailToolSpelling(List.of(), null, null, reason);
+            return new GuardrailProviderSpelling(List.of(), null, null, reason);
         }
-        return new GuardrailToolSpelling(codexFiles.entries(guardrail, pattern), CodexFiles.file(guardrail),
+        return new GuardrailProviderSpelling(codexFiles.entries(guardrail, pattern), CodexFiles.file(guardrail),
                 CodexFiles.section(guardrail), null);
     }
 }

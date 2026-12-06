@@ -115,7 +115,7 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         return guardrail.getName() + GuardrailConstant.FILE_SUFFIX;
     }
 
-    // What each tool gets per pattern is derived from the stored fields on every read by the release
+    // What each provider gets per pattern is derived from the stored fields on every read by the release
     // renderers, so it always agrees with what the current release code writes.
     private List<GuardrailPatternMapping> mappingsOf(Guardrail guardrail) {
         GuardrailSource source = new GuardrailSource(GuardrailSource.pathOf(guardrail.getName()), guardrail.getType(),

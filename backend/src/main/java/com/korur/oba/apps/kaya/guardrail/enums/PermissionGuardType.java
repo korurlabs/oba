@@ -10,7 +10,7 @@ package com.korur.oba.apps.kaya.guardrail.enums;
 
 /**
  * What the patterns of a {@link GuardrailType#PERMISSION} guardrail guard. The patterns are written
- * tool-neutral, and each AI tool's spelling of them follows from this type, so one guardrail guards one
+ * provider-neutral, and each provider's spelling of them follows from this type, so one guardrail guards one
  * kind of access.
  *
  * - COMMAND: shell commands, in Claude Code's Bash pattern language.

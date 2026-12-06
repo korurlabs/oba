@@ -51,7 +51,7 @@ public record GuardrailListResponse(
         @Schema(description = "Decision of a PERMISSION; null for a HOOK", nullable = true, example = "DENY")
         GuardrailDecision decision,
 
-        @Schema(description = "Tool-neutral patterns of a PERMISSION, as written; empty for a HOOK",
+        @Schema(description = "Provider-neutral patterns of a PERMISSION, as written; empty for a HOOK",
                 example = "[\"**/.env\", \"**/*.pem\"]")
         List<String> patterns,
 

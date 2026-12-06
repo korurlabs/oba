@@ -39,10 +39,10 @@ import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
  *
  * The whole file is the blob named by contentBlobId and is delivered byte-exact, so its body loads as an
  * always-on rule that gives the reason; the other fields are an index extracted from its frontmatter, from
- * which a release renders each tool's permissions and hooks.
+ * which a release renders each provider's permissions and hooks.
  *
  * A {@link GuardrailType#PERMISSION} has a {@link PermissionGuardType}, a {@link GuardrailDecision} and 1 to
- * 20 tool-neutral patterns, and no event, matcher or script. A {@link GuardrailType#HOOK} has a
+ * 20 provider-neutral patterns, and no event, matcher or script. A {@link GuardrailType#HOOK} has a
  * {@link GuardrailHookEvent}, an optional matcher and a script below .agents/hooks/, and no guard type,
  * decision or patterns. The database checks both shapes. The name is the file name without .md and is unique within its version.
  *
@@ -103,7 +103,7 @@ public class Guardrail extends BaseEntity {
     @Column(name = "decision")
     private GuardrailDecision decision;
 
-    // The tool-neutral patterns of a PERMISSION, in file order; empty for a HOOK.
+    // The provider-neutral patterns of a PERMISSION, in file order; empty for a HOOK.
     @Builder.Default
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "patterns", columnDefinition = "jsonb", nullable = false)

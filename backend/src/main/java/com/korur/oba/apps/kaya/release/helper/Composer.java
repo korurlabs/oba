@@ -77,9 +77,9 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
  * stores a link, and deriving it for the whole release gives one link even when several packs
  * deliver rules. Then every guardrail the release delivers, read as a {@link GuardrailSource}, is rendered
- * per tool: {@link ClaudeSettingsFile} writes its permissions and hooks into .claude/settings.json over the
+ * per provider: {@link ClaudeSettingsFile} writes its permissions and hooks into .claude/settings.json over the
  * pack's settings source, and {@link CodexFiles} into .codex/hooks.json and .codex/rules/permissions.rules, so
- * both tools enforce what the guardrails say. The generated files are owned by the settings source's pack,
+ * both providers enforce what the guardrails say. The generated files are owned by the settings source's pack,
  * or by the first guardrail's pack when no pack delivers a settings source.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
@@ -385,7 +385,7 @@ public class Composer {
         Map<String, byte[]> generated = new LinkedHashMap<>();
         generated.put(ValidationConstant.SETTINGS_PATH, claudeSettingsFile.render(source, guardrails));
         generated.putAll(codexFiles.render(guardrails));
-        // Add each generated file under its fixed path, so the CLI writes it where each tool looks.
+        // Add each generated file under its fixed path, so the CLI writes it where each provider looks.
         for (Map.Entry<String, byte[]> file : generated.entrySet()) {
             byte[] bytes = file.getValue();
             String sha256 = sha256Of(bytes);
@@ -431,7 +431,7 @@ public class Composer {
 
     /**
      * The HOOK guardrails the composition rules check, in path order, each with whether the composition
-     * delivers its script as an executable file, as both tools run it directly.
+     * delivers its script as an executable file, as both providers run it directly.
      */
     private static List<HookRegistration> hookRegistrations(List<GuardrailSource> guardrails, Map<String, ComposedFile> byPath) {
         List<HookRegistration> registrations = new ArrayList<>();

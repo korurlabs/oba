@@ -202,8 +202,8 @@ public final class RenderConstant {
     public static final String GUARDRAIL_PATTERNS_TOO_MANY_REASON = "the guardrail has %d patterns; it holds at most %d";
     public static final String GUARDRAIL_PATTERN_TOO_LONG_REASON = "a pattern is longer than %d characters";
     public static final String GUARDRAIL_PATTERN_DUPLICATE_REASON = "the pattern %s appears twice";
-    public static final String GUARDRAIL_PATTERN_TOOL_SPELLING_REASON = "the pattern %s is a tool's spelling; write the plain "
-            + "value, such as git push * for Bash(git push *), and Kaya spells it per tool";
+    public static final String GUARDRAIL_PATTERN_PROVIDER_SPELLING_REASON = "the pattern %s is a provider's spelling; write the plain "
+            + "value, such as git push * for Bash(git push *), and Kaya spells it per provider";
     public static final String GUARDRAIL_PATTERN_INVALID_REASON = "the %s pattern %s is refused: %s";
     // The value rule of each guard type, completing GUARDRAIL_PATTERN_INVALID_REASON.
     public static final String GUARDRAIL_COMMAND_RULE = "a command has no surrounding whitespace or control character, "

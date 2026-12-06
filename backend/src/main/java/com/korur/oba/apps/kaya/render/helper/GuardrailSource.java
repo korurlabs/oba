@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
  * @param type      PERMISSION or HOOK
  * @param guardType what the patterns name; null for a HOOK
  * @param decision  what the patterns decide; null for a HOOK
- * @param patterns  the tool-neutral patterns as written; empty for a HOOK
+ * @param patterns  the provider-neutral patterns as written; empty for a HOOK
  * @param event     the event a HOOK runs on; null for a PERMISSION
  * @param matcher   the tools a HOOK runs for; null when it runs for every tool, and for a PERMISSION
  * @param script    the script below .agents/hooks/ a HOOK runs; null for a PERMISSION

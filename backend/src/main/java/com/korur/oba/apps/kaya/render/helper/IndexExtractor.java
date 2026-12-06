@@ -79,8 +79,8 @@ public final class IndexExtractor {
      * characters, not counting surrounding whitespace, since it loads in every session.
      *
      * A PERMISSION guardrail names a {@link PermissionGuardType}, a {@link GuardrailDecision} and 1 to
-     * 20 tool-neutral patterns, each held by {@link PermissionRules} to the value rule of its guard type
-     * and none twice, because Kaya spells each pattern per tool in every release. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
+     * 20 provider-neutral patterns, each held by {@link PermissionRules} to the value rule of its guard type
+     * and none twice, because Kaya spells each pattern per provider in every release. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
      * of {@link GuardrailConstant#MATCHER_PATTERN} and a script below .agents/hooks/ of
      * {@link GuardrailConstant#SCRIPT_PATTERN}.
      */
@@ -224,8 +224,8 @@ public final class IndexExtractor {
         if (ValidationConstant.RULE_PROBLEM_DUPLICATE.equals(problem)) {
             return String.format(RenderConstant.GUARDRAIL_PATTERN_DUPLICATE_REASON, pattern);
         }
-        if (ValidationConstant.RULE_PROBLEM_TOOL_SPELLING.equals(problem)) {
-            return String.format(RenderConstant.GUARDRAIL_PATTERN_TOOL_SPELLING_REASON, pattern);
+        if (ValidationConstant.RULE_PROBLEM_PROVIDER_SPELLING.equals(problem)) {
+            return String.format(RenderConstant.GUARDRAIL_PATTERN_PROVIDER_SPELLING_REASON, pattern);
         }
         return String.format(RenderConstant.GUARDRAIL_PATTERN_INVALID_REASON, guardType.name(), pattern, guardTypeRule(guardType));
     }

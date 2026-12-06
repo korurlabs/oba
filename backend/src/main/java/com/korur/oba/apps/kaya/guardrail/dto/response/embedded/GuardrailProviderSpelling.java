@@ -11,13 +11,13 @@ import java.util.List;
 // 4. Internal
 
 /**
- * What one AI tool gets for one pattern of a guardrail: the entries a release writes, and the file and
- * section that hold them, or the reason the tool gets nothing. A cell of the mapping table in
+ * What one provider gets for one pattern of a guardrail: the entries a release writes, and the file and
+ * section that hold them, or the reason the provider gets nothing. A cell of the mapping table in
  * {@link GuardrailPatternMapping}.
  */
-@Schema(description = "What one AI tool gets for one pattern of a guardrail")
-public record GuardrailToolSpelling(
-        @Schema(description = "The tool's spelling of the pattern; empty when it is not mapped",
+@Schema(description = "What one provider gets for one pattern of a guardrail")
+public record GuardrailProviderSpelling(
+        @Schema(description = "The provider's spelling of the pattern; empty when it is not mapped",
                 example = "[\"Read(**/.env)\", \"Edit(**/.env)\"]")
         List<String> entries,
 
@@ -29,7 +29,7 @@ public record GuardrailToolSpelling(
                 + "mapped", nullable = true, example = "permissions.deny")
         String section,
 
-        @Schema(description = "Why the tool gets nothing; null when mapped", nullable = true,
+        @Schema(description = "Why the provider gets nothing; null when mapped", nullable = true,
                 example = "Codex limits files by sandbox profile in config.toml")
         String reason
 ) {

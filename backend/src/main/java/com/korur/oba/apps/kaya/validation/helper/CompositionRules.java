@@ -61,7 +61,7 @@ public class CompositionRules {
             }
         }
 
-        // Both tools run a HOOK guardrail's script directly, so a script the release does not deliver, or
+        // Both providers run a HOOK guardrail's script directly, so a script the release does not deliver, or
         // delivers without the executable bit, fails on every matching call.
         for (HookRegistration hook : composition.hookGuardrails()) {
             // A script delivered as an executable file runs; only a missing or plain one is reported.

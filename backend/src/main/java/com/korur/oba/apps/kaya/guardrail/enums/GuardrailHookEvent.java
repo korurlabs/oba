@@ -10,9 +10,9 @@ package com.korur.oba.apps.kaya.guardrail.enums;
 
 /**
  * The event a {@link GuardrailType#HOOK} guardrail runs on: only the events that Claude Code and Codex
- * both raise under the same name, so one guardrail renders to both tools.
+ * both raise under the same name, so one guardrail renders to both providers.
  *
- * Each constant carries the event name both tools use as the key below hooks.
+ * Each constant carries the event name both providers use as the key below hooks.
  */
 public enum GuardrailHookEvent {
     // Before a tool call; the matcher names the tools.
