@@ -1264,13 +1264,9 @@ func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput,
 		if stateErr != nil {
 			_, _ = fmt.Fprintln(stderr, "oba kaya hook:", stateErr)
 		}
-		reason := fmt.Sprintf("No Kaya config on this machine for %s. Run `oba kaya sync` online once.", checkout.Name(state))
-		if machine.Cloud() {
-			// This guard refuses oba kaya sync too, and a cloud session has no terminal of a person
-			// to run it in; only the start of a new session fetches the config there.
-			reason = fmt.Sprintf("No Kaya config on this machine for %s: the session start could not fetch it from Kaya. "+
-				"Start a new session.", checkout.Name(state))
-		}
+		// Summary advises oba kaya sync on a laptop and a new session in a cloud run, where this
+		// guard refuses oba kaya sync too.
+		reason := delivery.Summary(checkout, delivery.Outcome{State: delivery.StateNone}, state)
 		if err != nil {
 			reason += " (" + err.Error() + ")"
 		}
