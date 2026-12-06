@@ -30,6 +30,7 @@ const NOT_CHECKED = "not checked for this tool";
 const RULES_FILE = ".codex/rules/permissions.rules";
 const SETTINGS = ".claude/settings.json";
 const SKILL_FILE = ".claude/skills/<name>/SKILL.md";
+const HOOK_SCRIPT = ".agents/hooks/<script>";
 const REFERENCED = ".agents/roles/ .agents/workflows/ .agents/templates/";
 
 function row(
@@ -64,10 +65,18 @@ export const TOOL_COMPARISON_ROWS: ToolComparisonResponse[] = [
     itself("GEMINI_CLI", ".agents/rules/<path>.md", "when AGENTS.md names it")
   ),
   row(
-    ".agents/rules/guardrails/<name>.md deny",
+    ".agents/rules/guardrails/<name>.md PERMISSION",
     "GUARDRAIL",
-    itself("CLAUDE_CODE", SETTINGS, "the oba CLI merges the deny rules into permissions.deny"),
-    generated("CODEX", RULES_FILE),
+    generated("CLAUDE_CODE", SETTINGS, "permissions.allow, ask or deny"),
+    generated("CODEX", RULES_FILE, "partly: COMMAND patterns that ask or deny"),
+    itself("CURSOR", ".agents/rules/guardrails/<name>.md", "when AGENTS.md names it"),
+    itself("GEMINI_CLI", ".agents/rules/guardrails/<name>.md", "when AGENTS.md names it")
+  ),
+  row(
+    ".agents/rules/guardrails/<name>.md HOOK",
+    "GUARDRAIL",
+    generated("CLAUDE_CODE", SETTINGS, "hooks.<event>"),
+    generated("CODEX", ".codex/hooks.json"),
     itself("CURSOR", ".agents/rules/guardrails/<name>.md", "when AGENTS.md names it"),
     itself("GEMINI_CLI", ".agents/rules/guardrails/<name>.md", "when AGENTS.md names it")
   ),
@@ -112,20 +121,8 @@ export const TOOL_COMPARISON_ROWS: ToolComparisonResponse[] = [
   row(
     ".agents/hooks/",
     "HOOK",
-    itself("CLAUDE_CODE", SETTINGS, "runs when .claude/settings.json registers it"),
-    generated("CODEX", ".codex/hooks.json")
-  ),
-  row(
-    ".claude/settings.json Bash permissions",
-    "SETTINGS",
-    itself("CLAUDE_CODE", SETTINGS),
-    generated("CODEX", RULES_FILE)
-  ),
-  row(
-    ".claude/settings.json Read and Edit denies",
-    "SETTINGS",
-    itself("CLAUDE_CODE", SETTINGS),
-    notRead("CODEX", "Codex limits files per sandbox profile in its own config")
+    itself("CLAUDE_CODE", HOOK_SCRIPT, "scripts the HOOK guardrails run"),
+    itself("CODEX", HOOK_SCRIPT, "scripts the HOOK guardrails run")
   ),
   row(
     ".claude/settings.json other keys",

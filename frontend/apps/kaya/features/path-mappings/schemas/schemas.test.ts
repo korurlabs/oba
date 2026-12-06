@@ -6,7 +6,7 @@ import { TOOL_COMPARISON_ROWS, withCounts } from "./tool-comparison.fixture";
 describe("path mapping schemas", () => {
   test("every comparison row parses, with and without a count", () => {
     const parsed = toolComparisonResponseSchema.array().parse(TOOL_COMPARISON_ROWS);
-    expect(parsed).toHaveLength(14);
+    expect(parsed).toHaveLength(13);
     expect(parsed[0]?.tools.map((cell) => cell.tool)).toEqual([
       "CLAUDE_CODE",
       "CODEX",

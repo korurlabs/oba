@@ -29,9 +29,8 @@ describe("filterComparisonRows", () => {
 
   test("a delivery keeps the rows a shown tool gets that way", () => {
     expect(sources({ delivery: ["GENERATED"] })).toEqual([
-      ".agents/rules/guardrails/<name>.md deny",
-      ".agents/hooks/",
-      ".claude/settings.json Bash permissions",
+      ".agents/rules/guardrails/<name>.md PERMISSION",
+      ".agents/rules/guardrails/<name>.md HOOK",
     ]);
   });
 
@@ -50,13 +49,12 @@ describe("filterComparisonRows", () => {
   });
 
   test("the search matches the source or a shown path, ignoring case", () => {
-    expect(sources({ search: "HOOKS.JSON" })).toEqual([".agents/hooks/"]);
+    expect(sources({ search: "HOOKS.JSON" })).toEqual([".agents/rules/guardrails/<name>.md HOOK"]);
     expect(sources({ search: "openai" })).toEqual([".agents/skills/<name>/agents/openai.yaml"]);
   });
 
   test("filters combine", () => {
     expect(sources({ kinds: ["SETTINGS"], delivery: ["NOT_READ"] })).toEqual([
-      ".claude/settings.json Read and Edit denies",
       ".claude/settings.json other keys",
     ]);
   });

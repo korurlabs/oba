@@ -33,7 +33,7 @@ export const SOURCE_KIND_LABELS: Readonly<Record<SourceKind, string>> = {
   SKILL: "Skills",
   SKILL_EXTRA: "Skill extras",
   SUBAGENT: "Subagents",
-  HOOK: "Hooks",
+  HOOK: "Hook scripts",
   SETTINGS: "Settings",
   REFERENCED: "Roles, workflows and templates",
 };

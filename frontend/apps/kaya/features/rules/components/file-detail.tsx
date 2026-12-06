@@ -466,6 +466,12 @@ export type FileDetailProps = {
   /** A save moved the file to another path. */
   onRenamed: (path: string) => void;
   onDeleted: () => void;
+  /**
+   * What the file's kind adds to its page, such as what each tool gets for a
+   * guardrail; shown over the read view and hidden while the file is edited,
+   * as it describes the stored file and not the edit.
+   */
+  children?: ReactNode;
 };
 
 /**
@@ -485,6 +491,7 @@ export function FileDetail({
   mainPath,
   onRenamed,
   onDeleted,
+  children,
 }: FileDetailProps) {
   const [{ at, view }, setEditor] = useEditorParams();
   const session = useDraftSession(ready.scope, ready.owners);
@@ -603,6 +610,7 @@ export function FileDetail({
         ) : (
           <OverrideNote file={file} ready={ready} />
         ))}
+      {!editing && children}
       {!editing ? (
         <ReadTabs
           file={file}
