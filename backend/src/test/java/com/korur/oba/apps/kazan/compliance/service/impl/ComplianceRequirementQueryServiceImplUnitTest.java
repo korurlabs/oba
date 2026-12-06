@@ -1,0 +1,279 @@
+package com.korur.oba.apps.kazan.compliance.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Purpose:
+ * Pins how {@link ComplianceRequirementQueryServiceImpl} derives requirement statuses
+ * and builds requirement rows from the organization's applicability rows and control links.
+ *
+ * Bigger picture:
+ * Requirement status is never stored: every read derives it from the organization's
+ * own decisions and control outcomes. These tests keep the statuses in request order,
+ * pass the right row and links to the mapper, and skip the organization queries when
+ * nothing matches.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+@ExtendWith(MockitoExtension.class)
+class ComplianceRequirementQueryServiceImplUnitTest {
+
+    // The organization whose decisions and links are read.
+    private final UUID organizationId = UUID.randomUUID();
+
+    // Supplies the requirements a list matches.
+    @Mock
+    private ComplianceRequirementRepository requirementRepository;
+
+    // Supplies the organization's applicability rows.
+    @Mock
+    private ComplianceApplicabilityRepository applicabilityRepository;
+
+    // Supplies the organization's control links with their outcomes.
+    @Mock
+    private ComplianceControlRepository controlRepository;
+
+    // Verified to receive the row, the derived status and the links.
+    @Mock
+    private ComplianceFrameworkMapper frameworkMapper;
+
+    // Turns the list query into a sort.
+    @Mock
+    private SortResolver sortResolver;
+
+    // Built by hand so the real readiness calculator can be passed in.
+    private ComplianceRequirementQueryServiceImpl service;
+
+    /**
+     * Purpose:
+     * Builds the service with mocks and the real readiness calculator.
+     *
+     * Bigger picture:
+     * Only the status rules run for real; every data source is a mock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @BeforeEach
+    void setUp() {
+        // The real calculator, so the statuses checked here are the production rules.
+        service = new ComplianceRequirementQueryServiceImpl(requirementRepository, applicabilityRepository,
+                controlRepository, frameworkMapper, new ComplianceReadinessCalculator(), sortResolver);
+    }
+
+    /**
+     * Purpose:
+     * Checks that statuses combine each requirement's applicability and linked outcomes
+     * and come back in the order of the requirements given.
+     *
+     * Bigger picture:
+     * Callers pair each status with its requirement by position, so the order is part of the contract.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void deriveStatuses_combinesApplicabilityAndLinkedOutcomesInRequestOrder() {
+        ComplianceRequirement undecided = requirement();
+        ComplianceRequirement excluded = requirement();
+        ComplianceRequirement passed = requirement();
+        ComplianceRequirement mixed = requirement();
+        List<ComplianceRequirement> requirements = List.of(undecided, excluded, passed, mixed);
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection()))
+                .thenReturn(List.of(applicability(excluded, false, null)));
+
+        // Built before the stubbing below, since each link is a stubbed mock itself.
+        List<ComplianceRequirementControlLinkProjection> links = List.of(
+                link(passed, ComplianceControlOutcome.PASS),
+                link(mixed, ComplianceControlOutcome.PASS),
+                link(mixed, ComplianceControlOutcome.PARTIAL));
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(links);
+
+        assertThat(service.deriveStatuses(organizationId, requirements)).containsExactly(
+                ComplianceRequirementStatus.NOT_IMPLEMENTED,
+                ComplianceRequirementStatus.NOT_APPLICABLE,
+                ComplianceRequirementStatus.IMPLEMENTED,
+                ComplianceRequirementStatus.PARTIALLY_IMPLEMENTED);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a single row passes the requirement's applicability row, derived status and links to the mapper.
+     *
+     * Bigger picture:
+     * The row returned after an applicability change must match the row the list shows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toRow_passesTheRowAndTheLinksToTheMapper() {
+        ComplianceRequirement requirement = requirement();
+        User decider = User.builder().id(UUID.randomUUID()).build();
+        ComplianceApplicability row = applicability(requirement, false, decider);
+        ComplianceRequirementControlLinkProjection link = link(requirement, ComplianceControlOutcome.FAIL);
+        ComplianceRequirementResponse response = mock(ComplianceRequirementResponse.class);
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of(row));
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of(link));
+        when(frameworkMapper.toRequirementResponse(requirement, row, ComplianceRequirementStatus.NOT_APPLICABLE,
+                List.of(link))).thenReturn(response);
+
+        assertThat(service.toRow(organizationId, requirement)).isSameAs(response);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a requirement without an applicability row and without links maps as not implemented.
+     *
+     * Bigger picture:
+     * An untouched requirement applies and has no control yet, which is open work.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toRow_noRowAndNoLinks_isNotImplemented() {
+        ComplianceRequirement requirement = requirement();
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
+
+        service.toRow(organizationId, requirement);
+
+        verify(frameworkMapper).toRequirementResponse(requirement, null, ComplianceRequirementStatus.NOT_IMPLEMENTED,
+                List.of());
+    }
+
+    /**
+     * Purpose:
+     * Checks that a list with no matching requirement returns empty without the applicability and link queries.
+     *
+     * Bigger picture:
+     * A filter that matches nothing must not cost the organization queries.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void listRequirements_noMatch_skipsTheOrganizationQueries() {
+        ComplianceRequirementQueryRequest query = new ComplianceRequirementQueryRequest();
+        when(sortResolver.toSort(query)).thenReturn(Sort.unsorted());
+        when(requirementRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
+
+        assertThat(service.listRequirements(organizationId, query)).isEmpty();
+
+        verify(applicabilityRepository, never()).findRows(any(), anyCollection());
+        verify(controlRepository, never()).findRequirementLinks(any(), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Builds a requirement with a random id.
+     *
+     * Bigger picture:
+     * Statuses and rows are keyed by requirement id only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a requirement with only an id
+     */
+    private static ComplianceRequirement requirement() {
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds the organization's applicability row of a requirement.
+     *
+     * Bigger picture:
+     * Gives the tests a decision with a justification and an optional decider.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirement the requirement the decision is about
+     * @param applicable whether the requirement applies
+     * @param updatedBy the user who decided, or null
+     * @return the applicability row
+     */
+    private ComplianceApplicability applicability(ComplianceRequirement requirement, boolean applicable,
+                                                  User updatedBy) {
+        return ComplianceApplicability.builder().organizationId(organizationId).requirement(requirement)
+                .applicable(applicable).justification("No premises").updatedBy(updatedBy).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds a mocked link from a requirement to a control with the given outcome.
+     *
+     * Bigger picture:
+     * The status rules read only the requirement id and the outcome of each link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirement the requirement the control serves
+     * @param outcome the outcome of the linked control
+     * @return the stubbed link projection
+     */
+    private static ComplianceRequirementControlLinkProjection link(ComplianceRequirement requirement,
+                                                                   ComplianceControlOutcome outcome) {
+        ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
+        when(link.getRequirementId()).thenReturn(requirement.getId());
+        when(link.getOutcome()).thenReturn(outcome);
+        return link;
+    }
+}

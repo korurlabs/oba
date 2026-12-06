@@ -13,17 +13,37 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryReq
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 
 /**
+ * Purpose:
  * Read service of an organization's controls.
+ *
+ * Bigger picture:
+ * Feeds the Controls page and the CLI control list, where admins see what the
+ * organization does to meet its requirements and how each control scored. Writes go
+ * through {@link ComplianceControlService}; the implementation is
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public interface ComplianceControlQueryService {
 
     /**
-     * Lists the organization's controls in display order: category in declaration
-     * order with uncategorized controls last, then number. The list
-     * is not paged, because an organization has tens of controls.
+     * Purpose:
+     * Lists the organization's controls that match the query.
      *
+     * Bigger picture:
+     * The default display order is category in declaration order with uncategorized
+     * controls last, then number; the request's sortBy and sortDirection can change it.
+     * The list is not paged, because an organization has tens of controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
-     * @param query          the optional status and key filters and search
+     * @param query          the optional status and key filters, search and sort
      * @return the matching controls
      */
     List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);

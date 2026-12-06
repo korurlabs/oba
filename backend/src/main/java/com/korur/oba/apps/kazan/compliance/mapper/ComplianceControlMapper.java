@@ -12,23 +12,51 @@ import org.mapstruct.MappingTarget;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
- * Maps control requests to entities and controls to their response DTOs.
+ * Purpose:
+ * Maps control requests ({@link ComplianceControlCreateRequest},
+ * {@link ComplianceControlUpdateRequest}) to {@link ComplianceControl} entities and
+ * controls to their {@link ComplianceControlResponse}.
  *
- * Outcome and status are left to the service, which defaults the outcome and
- * derives the status from it; the organization comes from the checked request
- * header, and number and key from the organization's counter and prefix, never
- * from a body. An update leaves number and key as they are.
+ * Bigger picture:
+ * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl} and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}.
+ * Outcome and status are left to the service, which defaults the outcome and derives
+ * the status from it; the organization comes from the checked request header, and
+ * number and key from the organization's counter and prefix, never from a body. An
+ * update leaves number and key as they are, and requirement links are written only
+ * through their own endpoint. The version is Hibernate's optimistic lock: it is
+ * never copied from a request, which only names the version it read for
+ * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceControlMapper {
 
     /**
-     * Maps a create request to a new control.
+     * Purpose:
+     * Maps a {@link ComplianceControlCreateRequest} to a new control.
+     *
+     * Bigger picture:
+     * Fills only the fields a client may set; {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}
+     * adds organization, number, key, outcome and status before the insert.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param request the create request
+     * @return the new, unsaved control
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -38,11 +66,26 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
-    ComplianceControl toEntity(ComplianceControlRequest request);
+    @Mapping(target = "requirements", ignore = true)
+    @Mapping(target = "version", ignore = true)
+    ComplianceControl toEntity(ComplianceControlCreateRequest request);
 
     /**
-     * Replaces the descriptive and scoring fields of a control. A null description
-     * or category clears it.
+     * Purpose:
+     * Replaces the descriptive and scoring fields of a control. A null description or category clears it.
+     *
+     * Bigger picture:
+     * An edit is a full replace of what the client owns, so absent optional fields
+     * clear instead of keeping their old value. The version of the
+     * {@link ComplianceControlUpdateRequest} is left out: Hibernate bumps the stored
+     * one on the write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param control the control to change in place
+     * @param request the update request
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -52,15 +95,41 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
-    void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlRequest request);
+    @Mapping(target = "requirements", ignore = true)
+    @Mapping(target = "version", ignore = true)
+    void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlUpdateRequest request);
 
     /**
-     * Maps a control to its response.
+     * Purpose:
+     * Maps a control to its {@link ComplianceControlResponse}, including its version.
+     *
+     * Bigger picture:
+     * Shapes every control the controls API returns. The version in the response is the
+     * one a client sends back on its next write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param control the control
+     * @return the response
      */
     ComplianceControlResponse toResponse(ComplianceControl control);
 
     /**
+     * Purpose:
      * Maps controls to their responses, keeping their order.
+     *
+     * Bigger picture:
+     * Keeps the display order the query chose for the control list. MapStruct calls
+     * {@link #toResponse} for each control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param controls the controls, in display order
+     * @return the responses, in the same order
      */
     List<ComplianceControlResponse> toResponses(List<ComplianceControl> controls);
 }

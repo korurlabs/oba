@@ -92,6 +92,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
 
+    // A Statement of Applicability must justify every excluded requirement.
+    VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
+
+    // Control links are replaced per framework, so a foreign requirement is refused.
+    VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -117,6 +123,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
     NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
 
+    // A requirement ID that matches no seeded requirement.
+    NOT_COMPLIANCE_REQUIREMENT_FOUND("KAZ_NOT_024", "Compliance requirement not found.", ExceptionCategory.NOT),
+
+    // A framework key that matches no seeded framework.
+    NOT_COMPLIANCE_FRAMEWORK_FOUND("KAZ_NOT_025", "Compliance framework not found.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),
@@ -141,6 +153,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
+
+    // A write of a compliance control names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_031", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

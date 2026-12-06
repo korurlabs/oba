@@ -27,14 +27,25 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
- * Entity representing the compliance settings of one organization: the key prefix
- * of new controls and the counter their numbers come from. Named for the whole
- * Compliance area, so later settings of the area join the same row.
+ * Purpose:
+ * Holds the compliance settings of one organization: the key prefix of new controls
+ * and the counter their numbers come from.
  *
- * The organization ID is the key, so the entity does not extend
+ * Bigger picture:
+ * Named for the whole compliance area, so later settings of the area join the same
+ * row. The organization ID is the key, so the entity does not extend
  * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries
  * the same audit annotations instead. No row reads as prefix
  * {@link ComplianceSettingConstant#DEFAULT_CONTROL_KEY_PREFIX} and counter 0.
+ *
+ * The counter is read-only in this entity: only the atomic upsert of
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetControlKeyCounter}
+ * raises it, so a prefix save never writes back a stale counter.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-29
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_settings", schema = "kazan")
@@ -48,37 +59,29 @@ public class ComplianceSetting {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization the settings belong to, set once from the request's checked
-     * organization.
-     */
+    // Organization the settings belong to, set once from the request's checked organization.
     @Id
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * Prefix of the keys of new controls; existing keys keep the prefix they were
-     * created with. The database checks the shape.
-     */
+    // Prefix of the keys of new controls; existing keys keep theirs, and the database checks the shape.
     @Builder.Default
     @Column(name = "control_key_prefix", length = 10, nullable = false)
     private String controlKeyPrefix = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_PREFIX;
 
-    /**
-     * Last control number handed out. Read-only here: only the atomic upsert of
-     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetControlKeyCounter}
-     * raises it, so a prefix save never writes back a stale counter.
-     */
+    // Last control number handed out; read-only here, only the repository's atomic upsert raises it.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "control_key_counter", nullable = false, insertable = false, updatable = false)
     private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
 
+    // Moment the row was created, set by the auditing listener.
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "created_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // Moment of the last change, set by the auditing listener.
     @LastModifiedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false)
