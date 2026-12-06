@@ -20,7 +20,7 @@ public record ComplianceAssetRiskResponse(
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
         UUID id,
 
-        @Schema(description = "Risk key", example = "RSK-07")
+        @Schema(description = "Risk key", example = "KRSK-07")
         String key,
 
         @Schema(description = "Risk title", example = "No single source of truth for critical infrastructure")

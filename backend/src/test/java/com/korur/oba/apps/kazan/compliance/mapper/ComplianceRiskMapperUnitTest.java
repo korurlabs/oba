@@ -130,11 +130,11 @@ class ComplianceRiskMapperUnitTest {
         UUID otherRequirementId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
         UUID vulnerabilityId = UUID.randomUUID();
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("RSK-07")
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("KRSK-07")
                 .title("Token leak").ownerRole("CTO").likelihood(3).impact(4).score(12)
                 .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                 .approval(ComplianceRiskApproval.DRAFT).build();
-        ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "BM-03", "Oba",
+        ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "KAST-03", "Oba",
                 ComplianceAssetLevel.HIGH);
         ComplianceRequirementControlLinkProjection controlLink = controlLink(requirementId, controlId,
                 "KCTL-01", "MFA", ComplianceControlOutcome.PASS);

@@ -90,7 +90,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
     private ComplianceAsset saveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
-                .number(number).key("BM-" + number).name("Asset " + number)
+                .number(number).key("KAST-" + number).name("Asset " + number)
                 .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.MEDIUM)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build());
@@ -98,7 +98,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
     private ComplianceRisk saveRisk(int number, int likelihood, int impact) {
         return riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId)
-                .number(number).key("RSK-" + number).title("Risk " + number).ownerRole("CTO")
+                .number(number).key("KRSK-" + number).title("Risk " + number).ownerRole("CTO")
                 .likelihood(likelihood).impact(impact).treatment(ComplianceRiskTreatment.REDUCTION)
                 .status(ComplianceRiskStatus.OPEN).approval(ComplianceRiskApproval.DRAFT).build());
     }
@@ -174,7 +174,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     void risk_draftWithApprovalDate_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("RSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
                         .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                         .approval(ComplianceRiskApproval.DRAFT).approvedOn(LocalDate.of(2026, 12, 1)).build())));
     }
@@ -183,7 +183,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     void risk_approvedWithoutDate_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("RSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
                         .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                         .approval(ComplianceRiskApproval.APPROVED).approvedBy("CEO").build())));
     }
@@ -192,7 +192,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     void risk_acceptedWithoutJustification_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("RSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
                         .treatment(ComplianceRiskTreatment.ACCEPTANCE).status(ComplianceRiskStatus.ACCEPTED)
                         .approval(ComplianceRiskApproval.DRAFT).build())));
     }
@@ -210,7 +210,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
         assertEquals(1, byRisk.size());
         assertEquals(asset.getId(), byRisk.get(0).getAssetId());
-        assertEquals("BM-1", byRisk.get(0).getAssetKey());
+        assertEquals("KAST-1", byRisk.get(0).getAssetKey());
         assertEquals(12, byRisk.get(0).getRiskScore());
         assertEquals(ComplianceAssetLevel.HIGH, byRisk.get(0).getConfidentiality());
         assertEquals(1, byAsset.size());
@@ -291,7 +291,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         assertEquals(0, new BigDecimal("7.5").compareTo(byRisk.get(0).getImpactScore()));
         assertEquals(VulnerabilityStatus.OPEN, byRisk.get(0).getStatus());
         assertEquals(1, byVulnerability.size());
-        assertEquals("RSK-1", byVulnerability.get(0).getRiskKey());
+        assertEquals("KRSK-1", byVulnerability.get(0).getRiskKey());
         assertEquals(1, riskRepository.findByOrganizationIdAndVulnerabilities_Id(organizationId, vulnerabilityId)
                 .size());
     }

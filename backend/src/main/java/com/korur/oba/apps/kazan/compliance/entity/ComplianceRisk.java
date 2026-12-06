@@ -43,7 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Entity representing one risk in an organization's register, known by a key such
- * as RSK-07: a scenario on one or more assets, assessed before the organization's
+ * as KRSK-07: a scenario on one or more assets, assessed before the organization's
  * own controls.
  *
  * The score is a generated column, likelihood x impact, which Hibernate reads back
@@ -78,7 +78,7 @@ public class ComplianceRisk extends BaseEntity {
     private int number;
 
     /**
-     * Key as prefix, hyphen and number with at least two digits (RSK-07), fixed at creation.
+     * Key as prefix, hyphen and number with at least two digits (KRSK-07), fixed at creation.
      */
     @Column(name = "key", length = ComplianceRiskConstant.KEY_MAX_LENGTH, nullable = false, updatable = false)
     private String key;

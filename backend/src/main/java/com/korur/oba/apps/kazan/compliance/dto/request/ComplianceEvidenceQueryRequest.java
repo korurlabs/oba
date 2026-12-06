@@ -53,7 +53,7 @@ public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
     /**
      * Filter by key, exact and case ignored, so the list holds at most one item.
      */
-    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "BW-07")
+    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KEVD-07")
     @Size(max = ComplianceEvidenceConstant.KEY_MAX_LENGTH, message = ComplianceEvidenceConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
 

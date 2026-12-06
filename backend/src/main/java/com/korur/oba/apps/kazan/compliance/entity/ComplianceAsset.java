@@ -33,7 +33,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Entity representing one asset in an organization's inventory, known by a key
- * such as BM-03.
+ * such as KAST-03.
  *
  * The criticality is not stored: it is the median of confidentiality, integrity and
  * availability, derived on every read by the asset criticality calculator.
@@ -68,7 +68,7 @@ public class ComplianceAsset extends BaseEntity {
     private int number;
 
     /**
-     * Key as prefix, hyphen and number with at least two digits (BM-03), fixed at creation.
+     * Key as prefix, hyphen and number with at least two digits (KAST-03), fixed at creation.
      */
     @Column(name = "key", length = ComplianceAssetConstant.KEY_MAX_LENGTH, nullable = false, updatable = false)
     private String key;

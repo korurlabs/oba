@@ -11,7 +11,7 @@
 -- a check enforces. The treatment ACCEPTANCE needs a justification, which a check
 -- also enforces; a justification is kept when the treatment changes.
 --
--- Every risk gets a number and a key such as RSK-07 from the risk key counter of its
+-- Every risk gets a number and a key such as KRSK-07 from the risk key counter of its
 -- organization in kazan.compliance_settings, as controls and assets do. Rows are hard
 -- deleted; the counter never goes down, so a number or a key that was handed out is
 -- never handed out again.
@@ -65,7 +65,7 @@ CREATE TYPE kazan_compliance_risk_approval_enum AS ENUM ('DRAFT', 'APPROVED');
 -- risk_key_counter is the last risk number handed out; the application increments it
 -- under the settings row lock when it creates a risk.
 ALTER TABLE kazan.compliance_settings
-    ADD COLUMN risk_key_prefix VARCHAR(10) NOT NULL DEFAULT 'RSK',
+    ADD COLUMN risk_key_prefix VARCHAR(10) NOT NULL DEFAULT 'KRSK',
     ADD COLUMN risk_key_counter INTEGER NOT NULL DEFAULT 0,
     ADD CONSTRAINT compliance_settings_risk_key_prefix_ck CHECK (risk_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
     ADD CONSTRAINT compliance_settings_risk_key_counter_ck CHECK (risk_key_counter >= 0);

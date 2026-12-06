@@ -34,8 +34,8 @@ public final class ComplianceAssetConstant {
     public static final String FIELD_RISK_KEYS = "riskKeys";
 
     /**
-     * The name of sortBy that sorts by number, since the text of a key puts BM-100
-     * before BM-99.
+     * The name of sortBy that sorts by number, since the text of a key puts KAST-100
+     * before KAST-99.
      */
     public static final String SORT_BY_KEY = FIELD_KEY;
 

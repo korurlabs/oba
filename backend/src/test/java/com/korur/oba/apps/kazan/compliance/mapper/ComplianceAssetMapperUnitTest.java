@@ -52,10 +52,10 @@ class ComplianceAssetMapperUnitTest {
     private static ComplianceRiskAssetLinkProjection riskLink(UUID riskId, UUID assetId) {
         ComplianceRiskAssetLinkProjection link = mock(ComplianceRiskAssetLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
-        when(link.getRiskKey()).thenReturn("RSK-07");
+        when(link.getRiskKey()).thenReturn("KRSK-07");
         when(link.getRiskTitle()).thenReturn("Token leak");
         when(link.getAssetId()).thenReturn(assetId);
-        when(link.getAssetKey()).thenReturn("BM-03");
+        when(link.getAssetKey()).thenReturn("KAST-03");
         when(link.getAssetName()).thenReturn("Oba");
         return link;
     }
@@ -97,20 +97,20 @@ class ComplianceAssetMapperUnitTest {
 
     @Test
     void updateEntity_nullOptional_clearsItAndKeepsTheKey() {
-        ComplianceAsset asset = ComplianceAsset.builder().key("BM-03").name("old").location("Azure").build();
+        ComplianceAsset asset = ComplianceAsset.builder().key("KAST-03").name("old").location("Azure").build();
 
         assetMapper.updateEntity(asset, assetRequest("new", null, null));
 
         assertThat(asset.getName()).isEqualTo("new");
         assertThat(asset.getLocation()).isNull();
-        assertThat(asset.getKey()).isEqualTo("BM-03");
+        assertThat(asset.getKey()).isEqualTo("KAST-03");
     }
 
     @Test
     void toResponse_links_carriesCriticalityRisksControlsAndEditor() {
         UUID riskId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("BM-03").name("Oba")
+        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
                 .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
@@ -123,7 +123,7 @@ class ComplianceAssetMapperUnitTest {
         assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
         assertThat(response.risks()).hasSize(1);
         assertThat(response.risks().get(0).id()).isEqualTo(riskId);
-        assertThat(response.risks().get(0).key()).isEqualTo("RSK-07");
+        assertThat(response.risks().get(0).key()).isEqualTo("KRSK-07");
         assertThat(response.risks().get(0).level()).isEqualTo(ComplianceRiskLevel.CRITICAL);
         assertThat(response.controls()).hasSize(1);
         assertThat(response.controls().get(0).id()).isEqualTo(controlId);
@@ -166,21 +166,21 @@ class ComplianceAssetMapperUnitTest {
                 ComplianceAssetLevel.HIGH);
 
         assertThat(summary.id()).isEqualTo(assetId);
-        assertThat(summary.key()).isEqualTo("BM-03");
+        assertThat(summary.key()).isEqualTo("KAST-03");
         assertThat(summary.name()).isEqualTo("Oba");
         assertThat(summary.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
     }
 
     @Test
     void toAssetSummary_ofAnAsset_carriesItsCriticality() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("BM-01").name("Laptop")
+        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").name("Laptop")
                 .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                 .availability(ComplianceAssetLevel.MEDIUM).build();
 
         ComplianceAssetSummaryResponse summary = assetMapper.toAssetSummary(asset, ComplianceAssetLevel.LOW);
 
         assertThat(summary.id()).isEqualTo(asset.getId());
-        assertThat(summary.key()).isEqualTo("BM-01");
+        assertThat(summary.key()).isEqualTo("KAST-01");
         assertThat(summary.name()).isEqualTo("Laptop");
         assertThat(summary.criticality()).isEqualTo(ComplianceAssetLevel.LOW);
     }

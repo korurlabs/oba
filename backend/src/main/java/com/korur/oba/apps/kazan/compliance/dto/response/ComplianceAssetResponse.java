@@ -26,7 +26,7 @@ public record ComplianceAssetResponse(
         @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
         UUID id,
 
-        @Schema(description = "Key, unique in the organization and never reused", example = "BM-03")
+        @Schema(description = "Key, unique in the organization and never reused", example = "KAST-03")
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "3")

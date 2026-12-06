@@ -17,7 +17,7 @@
 -- the only one without organization_id, and the application checks that a ticket
 -- belongs to the organization.
 --
--- Every item gets a number and a key such as BW-07 from the evidence key counter of
+-- Every item gets a number and a key such as KEVD-07 from the evidence key counter of
 -- its organization in kazan.compliance_settings, as controls, assets and risks do.
 -- Rows are hard deleted; the counter never goes down, so a number or a key that was
 -- handed out is never handed out again.
@@ -76,7 +76,7 @@ CREATE TYPE kazan_compliance_evidence_type_enum AS ENUM ('PULL_REQUEST', 'TICKET
 -- evidence_key_counter is the last evidence number handed out; the application
 -- increments it under the settings row lock when it creates evidence.
 ALTER TABLE kazan.compliance_settings
-    ADD COLUMN evidence_key_prefix VARCHAR(10) NOT NULL DEFAULT 'BW',
+    ADD COLUMN evidence_key_prefix VARCHAR(10) NOT NULL DEFAULT 'KEVD',
     ADD COLUMN evidence_key_counter INTEGER NOT NULL DEFAULT 0,
     ADD CONSTRAINT compliance_settings_evidence_key_prefix_ck CHECK (evidence_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
     ADD CONSTRAINT compliance_settings_evidence_key_counter_ck CHECK (evidence_key_counter >= 0);

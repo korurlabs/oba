@@ -34,8 +34,8 @@ public final class ComplianceEvidenceConstant {
     public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
 
     /**
-     * The name of sortBy that sorts by number, since the text of a key puts BW-100
-     * before BW-99.
+     * The name of sortBy that sorts by number, since the text of a key puts KEVD-100
+     * before KEVD-99.
      */
     public static final String SORT_BY_KEY = FIELD_KEY;
 

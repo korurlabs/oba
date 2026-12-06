@@ -20,7 +20,7 @@ public record ComplianceAssetSummaryResponse(
         @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
         UUID id,
 
-        @Schema(description = "Asset key", example = "BM-03")
+        @Schema(description = "Asset key", example = "KAST-03")
         String key,
 
         @Schema(description = "Asset name", example = "AKS production cluster (Azure Kubernetes Service)")

@@ -21,17 +21,17 @@ public final class ComplianceSettingConstant {
     /**
      * Risk key prefix of an organization that has set none, the column default.
      */
-    public static final String DEFAULT_RISK_KEY_PREFIX = "RSK";
+    public static final String DEFAULT_RISK_KEY_PREFIX = "KRSK";
 
     /**
      * Asset key prefix of an organization that has set none, the column default.
      */
-    public static final String DEFAULT_ASSET_KEY_PREFIX = "BM";
+    public static final String DEFAULT_ASSET_KEY_PREFIX = "KAST";
 
     /**
      * Evidence key prefix of an organization that has set none, the column default.
      */
-    public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "BW";
+    public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
 
     /**
      * Key counter of an organization without a settings row, the column default of

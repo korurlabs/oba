@@ -47,8 +47,8 @@ public final class ComplianceRiskConstant {
     public static final String FIELD_TREATMENT_VALUE = "treatment";
 
     /**
-     * The name of sortBy that sorts by number, since the text of a key puts RSK-100
-     * before RSK-99.
+     * The name of sortBy that sorts by number, since the text of a key puts KRSK-100
+     * before KRSK-99.
      */
     public static final String SORT_BY_KEY = FIELD_KEY;
 

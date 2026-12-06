@@ -26,7 +26,7 @@ public record ComplianceEvidenceResponse(
         @Schema(description = "Evidence id", example = "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b")
         UUID id,
 
-        @Schema(description = "Key, unique in the organization and never reused", example = "BW-07")
+        @Schema(description = "Key, unique in the organization and never reused", example = "KEVD-07")
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "7")

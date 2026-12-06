@@ -56,7 +56,7 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
     /**
      * Filter by key, exact and case ignored, so the list holds at most one risk.
      */
-    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "RSK-07")
+    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KRSK-07")
     @Size(max = ComplianceRiskConstant.KEY_MAX_LENGTH, message = ComplianceRiskConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
 
@@ -102,7 +102,7 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
 
     /**
      * Only the offered fields sort; key sorts by number, since the text of a key puts
-     * RSK-100 before RSK-99 and a prefix change would mix the order.
+     * KRSK-100 before KRSK-99 and a prefix change would mix the order.
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {

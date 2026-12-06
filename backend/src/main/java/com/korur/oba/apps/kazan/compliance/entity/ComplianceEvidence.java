@@ -39,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Entity representing one piece of evidence of an organization, known by a key such
- * as BW-07: proof that its controls work.
+ * as KEVD-07: proof that its controls work.
  *
  * The type names the one source of the evidence: the matching source column is set
  * and the others are null, which the database checks. A FILE item has no source
@@ -74,7 +74,7 @@ public class ComplianceEvidence extends BaseEntity {
     private int number;
 
     /**
-     * Key as prefix, hyphen and number with at least two digits (BW-07), fixed at creation.
+     * Key as prefix, hyphen and number with at least two digits (KEVD-07), fixed at creation.
      */
     @Column(name = "key", length = ComplianceEvidenceConstant.KEY_MAX_LENGTH, nullable = false, updatable = false)
     private String key;

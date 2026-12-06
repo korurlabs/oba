@@ -53,7 +53,7 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
     /**
      * Filter by key, exact and case ignored, so the list holds at most one asset.
      */
-    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "BM-03")
+    @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KAST-03")
     @Size(max = ComplianceAssetConstant.KEY_MAX_LENGTH, message = ComplianceAssetConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
 

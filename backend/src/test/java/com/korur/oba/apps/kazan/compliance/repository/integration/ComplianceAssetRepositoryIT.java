@@ -77,7 +77,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
 
     private ComplianceAsset saveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
-                .number(number).key("BM-" + number).name("Asset " + number)
+                .number(number).key("KAST-" + number).name("Asset " + number)
                 .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO").location("Azure")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.MEDIUM)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build());
@@ -96,7 +96,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
         Optional<ComplianceAsset> loaded = assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId);
 
         assertTrue(loaded.isPresent());
-        assertEquals("BM-1", loaded.get().getKey());
+        assertEquals("KAST-1", loaded.get().getKey());
         assertEquals(ComplianceAssetCategory.THIRD_PARTY_SERVICE, loaded.get().getCategory());
         assertEquals(ComplianceAssetLevel.HIGH, loaded.get().getConfidentiality());
         assertEquals(ComplianceAssetLevel.MEDIUM, loaded.get().getIntegrity());
@@ -112,7 +112,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     void asset_activeWithReason_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("BM-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .key("KAST-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
                         .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                         .retirementReason("Still in use").build())));
@@ -122,12 +122,12 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     void asset_blankNameOrNumberZero_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("BM-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .key("KAST-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
                         .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(0)
-                        .key("BM-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .key("KAST-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
                         .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
     }
@@ -136,7 +136,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     void asset_retiredWithoutReason_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("BM-1").name("Old laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .key("KAST-1").name("Old laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
                         .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.RETIRED).build())));
     }

@@ -92,12 +92,12 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
 
     private ComplianceEvidence saveEvidence(int number) {
         return evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                .number(number).key("BW-" + number).title("Evidence " + number).type(ComplianceEvidenceType.FILE)
+                .number(number).key("KEVD-" + number).title("Evidence " + number).type(ComplianceEvidenceType.FILE)
                 .collectedAt(LocalDate.of(2026, 12, 1)).validUntil(LocalDate.of(2027, 12, 1)).build());
     }
 
     private ComplianceEvidence backupRunEvidence(UUID runId) {
-        return ComplianceEvidence.builder().organizationId(organizationId).number(1).key("BW-1").title("Backup")
+        return ComplianceEvidence.builder().organizationId(organizationId).number(1).key("KEVD-1").title("Backup")
                 .type(ComplianceEvidenceType.BACKUP_RUN).backupRun(backupRunRepository.getReferenceById(runId))
                 .collectedAt(LocalDate.of(2026, 12, 1)).build();
     }
@@ -171,7 +171,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
                 organizationId);
 
         assertTrue(loaded.isPresent());
-        assertEquals("BW-1", loaded.get().getKey());
+        assertEquals("KEVD-1", loaded.get().getKey());
         assertEquals(ComplianceEvidenceType.FILE, loaded.get().getType());
         assertEquals(LocalDate.of(2026, 12, 1), loaded.get().getCollectedAt());
         assertEquals(LocalDate.of(2027, 12, 1), loaded.get().getValidUntil());
@@ -213,7 +213,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         UUID shareId = insertShare(organizationId);
 
         ComplianceEvidence saved = inTransaction(() -> evidenceRepository.saveAndFlush(ComplianceEvidence.builder()
-                .organizationId(organizationId).number(1).key("BW-1").title("Pull request")
+                .organizationId(organizationId).number(1).key("KEVD-1").title("Pull request")
                 .type(ComplianceEvidenceType.PULL_REQUEST).pullRequest(shareRepository.getReferenceById(shareId))
                 .collectedAt(LocalDate.of(2026, 12, 1)).build()));
 
@@ -237,7 +237,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
                 INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
                     collected_at)
-                VALUES (?, 1, 'BW-1', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
+                VALUES (?, 1, 'KEVD-1', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
                 """, organizationId, shareId));
     }
 
@@ -247,7 +247,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
 
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("BW-1").title("File").type(ComplianceEvidenceType.FILE)
+                        .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
                         .backupRun(backupRunRepository.getReferenceById(runId))
                         .collectedAt(LocalDate.of(2026, 12, 1)).build())));
     }
@@ -271,7 +271,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         jdbc.update("""
                 INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
                     collected_at)
-                VALUES (?, 2, 'BW-2', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
+                VALUES (?, 2, 'KEVD-2', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
                 """, organizationId, shareId);
 
         jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
@@ -288,7 +288,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
     void evidence_ticketTypeWithoutTicket_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("BW-1").title("Ticket").type(ComplianceEvidenceType.TICKET)
+                        .number(1).key("KEVD-1").title("Ticket").type(ComplianceEvidenceType.TICKET)
                         .collectedAt(LocalDate.of(2026, 12, 1)).build())));
     }
 
@@ -296,7 +296,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
     void evidence_validUntilBeforeCollectedAt_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("BW-1").title("File").type(ComplianceEvidenceType.FILE)
+                        .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
                         .collectedAt(LocalDate.of(2026, 12, 1)).validUntil(LocalDate.of(2026, 11, 30)).build())));
     }
 

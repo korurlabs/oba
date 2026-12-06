@@ -67,9 +67,9 @@ class ComplianceSettingRepositoryIT extends ObaIntegrationTest {
         assertEquals(1, inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId)));
         assertEquals(1, inTransaction(() -> settingRepository.incrementAndGetEvidenceKeyCounter(organizationId)));
 
-        assertEquals(Optional.of("BM"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("RSK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("BW"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
+        assertEquals(Optional.of("KAST"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
+        assertEquals(Optional.of("KRSK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
+        assertEquals(Optional.of("KEVD"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
     }
 
     @Test

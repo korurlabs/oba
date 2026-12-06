@@ -29,7 +29,7 @@ public record ComplianceRiskResponse(
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
         UUID id,
 
-        @Schema(description = "Key, unique in the organization and never reused", example = "RSK-07")
+        @Schema(description = "Key, unique in the organization and never reused", example = "KRSK-07")
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "7")
