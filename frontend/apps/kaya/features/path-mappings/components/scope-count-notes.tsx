@@ -1,4 +1,4 @@
-import { PATH_MAPPING_VERSIONS_MAX } from "../hooks/use-path-mappings";
+import { PATH_MAPPING_VERSIONS_MAX } from "../hooks/use-tool-comparison";
 
 export type ScopeCountNotesProps = {
   scope: string | null;

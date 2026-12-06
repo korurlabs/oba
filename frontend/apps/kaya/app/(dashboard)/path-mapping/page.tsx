@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Path mapping",
 };
 
-/** Where every kind lives in a repository; the scope lives in the URL. */
+/** How every source in .agents/ reaches each AI tool; the scope and the filters live in the URL. */
 export default function PathMappingRoute() {
   return (
     <Suspense>

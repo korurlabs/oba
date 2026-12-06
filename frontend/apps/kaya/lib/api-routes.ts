@@ -139,7 +139,6 @@ export const API_ROUTES = {
     list: "/kaya/settings",
   },
   pathMappings: {
-    list: "/kaya/path-mappings",
-    tools: "/kaya/path-mappings/tools",
+    comparison: "/kaya/path-mappings/comparison",
   },
 } as const;
