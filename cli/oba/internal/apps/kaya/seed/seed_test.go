@@ -226,8 +226,8 @@ func TestBuild_repositoryFilesFoldIntoItsFamilyPack(t *testing.T) {
 	}
 	// The pack's own plugin from the clone, then the repository's own files.
 	want := []string{
-		".agents/AGENTS.md", ".agents/rules/00-project-registry.md", ".claude/rules", ".claude/settings.json",
-		".claude/skills/mod/plugin.json", ".claude/templates", "AGENTS.md",
+		".agents/AGENTS.md", ".agents/rules/00-project-registry.md", ".claude/settings.json",
+		".claude/skills/mod/plugin.json",
 	}
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("village files = %v, want %v", paths, want)
@@ -235,12 +235,13 @@ func TestBuild_repositoryFilesFoldIntoItsFamilyPack(t *testing.T) {
 	if _, ok := fileOf(findSet(t, plan, client.KindPack, "org"), ".agents/rules/00-project-registry.md"); ok {
 		t.Error("org received a file of the repository")
 	}
-	if agentsLink, _ := fileOf(ws, "AGENTS.md"); agentsLink.Mode != client.ModeSymlink || agentsLink.SymlinkTarget != ".agents/AGENTS.md" {
-		t.Errorf("AGENTS.md = %+v, want a link to .agents/AGENTS.md", agentsLink)
-	}
-	for path, target := range map[string]string{".claude/rules": "../.agents/rules", ".claude/templates": "../.agents/templates"} {
-		if toolLink, _ := fileOf(ws, path); toolLink.Mode != client.ModeSymlink || toolLink.SymlinkTarget != target {
-			t.Errorf("%s = %+v, want a link to %s in the family pack", path, toolLink, target)
+	for path, reason := range map[string]string{
+		"village:AGENTS.md":         ReasonDerivedLink,
+		"village:.claude/rules":     ReasonDerivedLink,
+		"village:.claude/templates": ReasonDroppedLink,
+	} {
+		if got := reasonOf(plan.Request.NotImported, path); got != reason {
+			t.Errorf("reason of %s = %q, want %q", path, got, reason)
 		}
 	}
 	for path, reason := range map[string]string{
@@ -569,7 +570,7 @@ func TestIsAllowedPath(t *testing.T) {
 		".agents/rules/../secrets":                         false,
 		".agents/rules//x":                                 false,
 		".claude/rules":                                    true,
-		".claude/templates":                                true,
+		".claude/templates":                                false,
 		".claude/rules/x":                                  false,
 		".claude/rules/x.md":                               false,
 		".claude/templates/handoff.md":                     false,

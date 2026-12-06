@@ -93,13 +93,32 @@ func answer(w http.ResponseWriter, status int, data any, failure *errorBody) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": failure == nil, "message": "", "data": data, "error": failure})
 }
 
-// releaseOf is the release the server would compose from the plan: every set's files.
+// releaseOf is the release the server would compose from the plan: every set's files and the
+// tool links it derives from them.
 func releaseOf(plan Plan) client.Release {
 	release := client.Release{Number: 1, RepositoryID: "repo-1"}
 	for _, set := range plan.Request.Sets {
 		for _, file := range set.Files {
 			release.Files = append(release.Files, client.ReleaseEntry{Path: file.Path, SHA256: file.SHA256, Mode: file.Mode, Target: file.SymlinkTarget})
 		}
+	}
+	return withDerivedLinks(release)
+}
+
+// withDerivedLinks adds the tool links the server derives: AGENTS.md when the release delivers
+// .agents/AGENTS.md and no root AGENTS.md, .claude/rules when it delivers a rule.
+func withDerivedLinks(release client.Release) client.Release {
+	agentsFile, rootFile, rules := false, false, false
+	for _, file := range release.Files {
+		agentsFile = agentsFile || file.Path == ".agents/AGENTS.md"
+		rootFile = rootFile || file.Path == RootAgentsLink
+		rules = rules || strings.HasPrefix(file.Path, ".agents/rules/")
+	}
+	if agentsFile && !rootFile {
+		release.Files = append(release.Files, client.ReleaseEntry{Path: RootAgentsLink, Mode: client.ModeSymlink, Target: ".agents/AGENTS.md"})
+	}
+	if rules {
+		release.Files = append(release.Files, client.ReleaseEntry{Path: ClaudeRulesLink, Mode: client.ModeSymlink, Target: "../.agents/rules"})
 	}
 	return release
 }
@@ -322,7 +341,7 @@ func TestCheck_mountedAgentsFileIsComparedInItsFolder(t *testing.T) {
 			release.Files = append(release.Files, client.ReleaseEntry{Path: path, SHA256: file.SHA256, Mode: file.Mode, Target: file.SymlinkTarget})
 		}
 	}
-	fake := &fakeKaya{blobs: map[string]bool{}, release: release}
+	fake := &fakeKaya{blobs: map[string]bool{}, release: withDerivedLinks(release)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })

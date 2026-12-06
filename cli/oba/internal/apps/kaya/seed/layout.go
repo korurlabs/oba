@@ -410,6 +410,8 @@ func readContentPack(dir, pack string) (map[string]Entry, []string, error) {
 			return err
 		case !ok:
 			problems = append(problems, name+": "+ReasonNotRegular)
+		case WrittenByKaya(rel, entry.Mode == client.ModeSymlink) != "":
+			problems = append(problems, name+": "+WrittenByKaya(rel, entry.Mode == client.ModeSymlink))
 		case !IsAllowedPath(rel):
 			problems = append(problems, name+": "+ReasonNotDelivered)
 		case entry.Mode != client.ModeSymlink && entry.SHA256 == "":

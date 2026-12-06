@@ -604,13 +604,14 @@ func TestManifestProblems_toolLinkToADeliveredDirectory(t *testing.T) {
 	ok := Manifest{Files: []ManifestFile{
 		file(".agents/AGENTS.md"), file(".agents/rules/core.md"), file(".agents/templates/handoff.md"),
 		{Path: "AGENTS.md", Mode: ModeSymlink, Target: ".agents/AGENTS.md", AlwaysOn: true},
-		link(".claude/rules", "../.agents/rules"), link(".claude/templates", "../.agents/templates"),
+		link(".claude/rules", "../.agents/rules"),
 	}}
 	if problems := ManifestProblems(ok); len(problems) != 0 {
 		t.Fatalf("refused the tool links: %v", problems)
 	}
 	cases := map[string][]ManifestFile{
 		"link to .git":               {link(".claude/rules", "../.git")},
+		"templates link":             {file(".agents/templates/handoff.md"), link(".claude/templates", "../.agents/templates")},
 		"link to an empty dir":       {file(".agents/AGENTS.md"), link(".claude/rules", "../.agents/rules")},
 		"link to an undelivered dir": {link(".claude/rules", "../.agents/memory")},
 		"path below a tool link":     {file(".agents/rules/core.md"), link(".claude/rules", "../.agents/rules"), file(".claude/rules/x.md")},
@@ -634,7 +635,6 @@ func TestSync_writesTheToolLinksAndRemovesOneALaterReleaseDrops(t *testing.T) {
 		{path: ".agents/templates/handoff.md", content: "handoff v1\n"},
 		{path: "AGENTS.md", mode: ModeSymlink, target: ".agents/AGENTS.md", alwaysOn: true},
 		{path: ".claude/rules", mode: ModeSymlink, target: "../.agents/rules"},
-		{path: ".claude/templates", mode: ModeSymlink, target: "../.agents/templates"},
 	}
 	f.release(1, links)
 
@@ -643,7 +643,7 @@ func TestSync_writesTheToolLinksAndRemovesOneALaterReleaseDrops(t *testing.T) {
 		t.Fatalf("outcome = %+v", out)
 	}
 	for path, target := range map[string]string{
-		"AGENTS.md": ".agents/AGENTS.md", ".claude/rules": "../.agents/rules", ".claude/templates": "../.agents/templates",
+		"AGENTS.md": ".agents/AGENTS.md", ".claude/rules": "../.agents/rules",
 	} {
 		if got, err := os.Readlink(filepath.Join(f.root, path)); err != nil || got != target {
 			t.Fatalf("%s links to %q (%v), want %q", path, got, err, target)
@@ -659,14 +659,14 @@ func TestSync_writesTheToolLinksAndRemovesOneALaterReleaseDrops(t *testing.T) {
 		t.Fatalf("the placed tool links do not match the release: %v", problems)
 	}
 
-	f.release(2, links[:5])
+	f.release(2, links[:4])
 	if out = f.sync(Pin); !out.Switched || out.Active != 2 {
 		t.Fatalf("outcome = %+v", out)
 	}
-	if _, err := os.Lstat(filepath.Join(f.root, ".claude/templates")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf(".claude/templates outlived the release that dropped it: %v", err)
+	if _, err := os.Lstat(filepath.Join(f.root, ".claude/rules")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf(".claude/rules outlived the release that dropped it: %v", err)
 	}
-	if got := f.read(".agents/templates/handoff.md"); got != "handoff v1\n" {
+	if got := f.read(".agents/rules/core.md"); got != "core v1\n" {
 		t.Fatalf("the link's removal touched its target: %q", got)
 	}
 }
@@ -781,14 +781,14 @@ func TestFileProblem_refusesPipelineFilesAndMcpConfig(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	for _, file := range []ManifestFile{
 		{Path: ".agents/pipelines/x.yaml", SHA256: sha, Mode: ModeFile},
+		{Path: ".claude/templates", Mode: ModeSymlink, Target: "../.agents/templates"},
 	} {
 		if problem := fileProblem(file); problem == "" {
-			t.Errorf("fileProblem(%s) = none, want the pipeline file refused", file.Path)
+			t.Errorf("fileProblem(%s) = none, want it refused", file.Path)
 		}
 	}
 	for _, link := range []ManifestFile{
 		{Path: ".claude/rules", Mode: ModeSymlink, Target: "../.agents/rules"},
-		{Path: ".claude/templates", Mode: ModeSymlink, Target: "../.agents/templates"},
 	} {
 		if problem := fileProblem(link); problem != "" {
 			t.Errorf("fileProblem(%s) = %q, want none", link.Path, problem)

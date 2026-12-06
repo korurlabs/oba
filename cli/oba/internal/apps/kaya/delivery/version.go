@@ -158,8 +158,9 @@ func (c *Checkout) activate(manifest Manifest, prev *Manifest, release client.De
 	return c.writeReleaseRecord(manifest, release)
 }
 
-// removeStale removes the paths prev delivered and next does not: only links and the settings
-// file the CLI wrote, never a regular file or directory someone else put there.
+// removeStale removes the paths prev delivered and next does not: only links and the regular
+// files the CLI wrote (IsRegularPath), never another regular file or directory someone else put
+// there.
 func (c *Checkout) removeStale(prev, next Manifest) error {
 	keep := next.ByPath()
 	for _, file := range prev.Files {
@@ -174,7 +175,7 @@ func (c *Checkout) removeStale(prev, next Manifest) error {
 		if err != nil {
 			return fmt.Errorf("inspect %s: %w", file.Path, err)
 		}
-		if info.Mode()&fs.ModeSymlink == 0 && file.Path != SettingsPath {
+		if info.Mode()&fs.ModeSymlink == 0 && !IsRegularPath(file.Path) {
 			continue
 		}
 		if err := os.Remove(abs); err != nil {
@@ -197,8 +198,8 @@ func removeEmptyParents(root, dir string) {
 }
 
 // place writes every delivered path into the checkout: a file as a link into .kaya/current, a
-// link as the link the manifest names, and .claude/settings.json as a regular file with the
-// guardrail deny rules merged in. It refuses a path whose directory in the checkout is a link
+// link as the link the manifest names, .claude/settings.json as a regular file with the
+// guardrail deny rules merged in, and the generated Codex files as regular files. It refuses a path whose directory in the checkout is a link
 // (for example a link committed in git), because writing there would follow the link. Its only
 // caller, activate, has refused a path git tracks and written the exclude block first.
 func (c *Checkout) place(manifest Manifest, cache Cache) error {
@@ -214,8 +215,8 @@ func (c *Checkout) place(manifest Manifest, cache Cache) error {
 			return fmt.Errorf("%s is a directory in the checkout; Kaya delivers a file there", file.Path)
 		}
 		switch {
-		case file.Path == SettingsPath:
-			content, err := c.expectedSettings(manifest, file, cache)
+		case IsRegularPath(file.Path):
+			content, err := c.expectedContent(manifest, file, cache)
 			if err != nil {
 				return err
 			}
@@ -287,6 +288,19 @@ func (c *Checkout) linkTarget(path string) (string, error) {
 		return "", fmt.Errorf("link %s: %w", path, err)
 	}
 	return target, nil
+}
+
+// expectedContent is the exact content a file written as a regular file must have: the
+// settings file with the guardrail deny rules merged in, any other one as the release holds it.
+func (c *Checkout) expectedContent(manifest Manifest, file ManifestFile, cache Cache) ([]byte, error) {
+	if file.Path == SettingsPath {
+		return c.expectedSettings(manifest, file, cache)
+	}
+	content, err := cache.Get(file.SHA256)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", file.Path, err)
+	}
+	return content, nil
 }
 
 // expectedSettings is the exact content .claude/settings.json must have: the release's file,
