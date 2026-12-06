@@ -37,4 +37,23 @@ public interface ComplianceEvidenceQueryService {
      * @return the response
      */
     ComplianceEvidenceResponse toResponse(UUID organizationId, ComplianceEvidence evidence);
+
+    /**
+     * Loads evidence of any organization by ID, for the attachment access check, which
+     * compares its organization with the request's afterwards.
+     *
+     * @param evidenceId the evidence
+     * @return the evidence
+     */
+    ComplianceEvidence getEntityById(UUID evidenceId);
+
+    /**
+     * Checks whether evidence of the organization refers to a run of the backup source,
+     * so the backup domain can refuse to delete the source, whose runs go with it.
+     *
+     * @param organizationId the organization of the request
+     * @param sourceId       the backup source
+     * @return true when at least one evidence item refers to one of its runs
+     */
+    boolean isBackupSourceInUse(UUID organizationId, UUID sourceId);
 }

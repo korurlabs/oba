@@ -60,6 +60,30 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextRiskNumber(UUID organizationId) {
+        int number = settingRepository.incrementAndGetRiskKeyCounter(organizationId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_NUMBER_ISSUED, organizationId, number);
+        return number;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextAssetNumber(UUID organizationId) {
+        int number = settingRepository.incrementAndGetAssetKeyCounter(organizationId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_NUMBER_ISSUED, organizationId, number);
+        return number;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextEvidenceNumber(UUID organizationId) {
+        int number = settingRepository.incrementAndGetEvidenceKeyCounter(organizationId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_NUMBER_ISSUED, organizationId, number);
+        return number;
+    }
+
+    @Override
     @Transactional
     public ComplianceSettingResponse updateComplianceSetting(User user, UUID organizationId,
             ComplianceSettingUpdateRequest request) {
@@ -68,13 +92,38 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
 
         String savedPrefix = settingRepository.upsertControlKeyPrefix(organizationId, request.controlKeyPrefix(),
                 user.getId());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
+                savedPrefix);
+
+        if (request.riskKeyPrefix() != null) {
+            settingRepository.updateRiskKeyPrefix(organizationId, request.riskKeyPrefix());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_CHANGED, organizationId,
+                    request.riskKeyPrefix());
+        }
+        if (request.assetKeyPrefix() != null) {
+            settingRepository.updateAssetKeyPrefix(organizationId, request.assetKeyPrefix());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_CHANGED, organizationId,
+                    request.assetKeyPrefix());
+        }
+        if (request.evidenceKeyPrefix() != null) {
+            settingRepository.updateEvidenceKeyPrefix(organizationId, request.evidenceKeyPrefix());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_CHANGED, organizationId,
+                    request.evidenceKeyPrefix());
+        }
+        String riskPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);
+        String assetPrefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
+        String evidencePrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
+
         ComplianceSetting setting = ComplianceSetting.builder()
                 .organizationId(organizationId)
                 .controlKeyPrefix(savedPrefix)
+                .riskKeyPrefix(riskPrefix)
+                .assetKeyPrefix(assetPrefix)
+                .evidenceKeyPrefix(evidencePrefix)
                 .build();
-
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
-                savedPrefix);
 
         return settingMapper.toResponse(setting);
     }

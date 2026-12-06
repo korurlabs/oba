@@ -12,19 +12,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ResourceAccessTypeUnitTest {
 
     @Test
-    void minimumRole_read_isTheMinimumRoleOfTheApp() {
+    void minimumRole_read_isTheMinimumRoleOfTheAppButForEvidence() {
         for (ResourceAccessType type : ResourceAccessType.values()) {
-            assertEquals(type.getApp().getMinimumRole(), type.minimumRole(ResourceAccessAction.READ),
-                    "READ of " + type);
+            if (type != ResourceAccessType.EVIDENCE) {
+                assertEquals(type.getApp().getMinimumRole(), type.minimumRole(ResourceAccessAction.READ),
+                        "READ of " + type);
+            }
         }
+    }
+
+    @Test
+    void minimumRole_evidence_keepsGuestsOutAndLetsOnlyAdminsWrite() {
+        assertEquals(OrganizationMemberRole.MEMBER, ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.READ));
+        assertEquals(OrganizationMemberRole.ADMIN, ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.WRITE));
+        assertEquals(OrganizationMemberRole.ADMIN,
+                ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.DELETE));
     }
 
     @Test
     void minimumRole_writeAndDelete_isTheWriteRole() {
         for (ResourceAccessType type : ResourceAccessType.values()) {
-            OrganizationMemberRole writeRole = type == ResourceAccessType.MAIL
-                    ? OrganizationMemberRole.ADMIN
-                    : OrganizationMemberRole.MEMBER;
+            OrganizationMemberRole writeRole = OrganizationMemberRole.MEMBER;
+            if (type == ResourceAccessType.MAIL || type == ResourceAccessType.EVIDENCE) {
+                writeRole = OrganizationMemberRole.ADMIN;
+            }
             assertEquals(writeRole, type.minimumRole(ResourceAccessAction.WRITE), "WRITE of " + type);
             assertEquals(type.minimumRole(ResourceAccessAction.WRITE), type.minimumRole(ResourceAccessAction.DELETE),
                     "DELETE of " + type);
@@ -59,5 +70,6 @@ class ResourceAccessTypeUnitTest {
         assertEquals(App.OTAK, ResourceAccessType.MAIL.getApp());
         assertEquals(App.OTAK, ResourceAccessType.RELATION.getApp());
         assertEquals(App.OTAK, ResourceAccessType.CAMPAIGN_CONTENT.getApp());
+        assertEquals(App.KAZAN, ResourceAccessType.EVIDENCE.getApp());
     }
 }

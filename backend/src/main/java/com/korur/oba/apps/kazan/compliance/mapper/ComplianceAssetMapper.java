@@ -19,7 +19,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
@@ -89,7 +89,7 @@ public interface ComplianceAssetMapper {
      * @return the response
      */
     default ComplianceAssetResponse toResponse(ComplianceAsset asset, ComplianceAssetLevel criticality,
-                                               List<ComplianceAssetRiskResponse> risks,
+                                               List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls) {
         User updatedBy = asset.getUpdatedBy();
         UUID updatedById = null;
@@ -134,8 +134,8 @@ public interface ComplianceAssetMapper {
      * @param level the level of the risk's score
      * @return the risk summary
      */
-    default ComplianceAssetRiskResponse toAssetRisk(ComplianceRiskAssetLinkProjection link, ComplianceRiskLevel level) {
-        return new ComplianceAssetRiskResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
+    default ComplianceRiskSummaryResponse toRiskSummary(ComplianceRiskAssetLinkProjection link, ComplianceRiskLevel level) {
+        return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
     }
 
     /**

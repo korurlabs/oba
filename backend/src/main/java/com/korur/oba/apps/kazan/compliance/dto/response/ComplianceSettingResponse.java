@@ -11,12 +11,21 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Response payload for the compliance settings of an organization. An
- * organization that has saved none answers the default prefix.
+ * organization that has saved none answers the default prefixes.
  */
 @Schema(description = "Compliance settings response")
 public record ComplianceSettingResponse(
 
         @Schema(description = "Key prefix of new controls", example = "KCTL")
-        String controlKeyPrefix
+        String controlKeyPrefix,
+
+        @Schema(description = "Key prefix of new risks", example = "RSK")
+        String riskKeyPrefix,
+
+        @Schema(description = "Key prefix of new assets", example = "BM")
+        String assetKeyPrefix,
+
+        @Schema(description = "Key prefix of new evidence", example = "BW")
+        String evidenceKeyPrefix
 ) {
 }

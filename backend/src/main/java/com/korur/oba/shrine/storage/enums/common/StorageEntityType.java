@@ -26,9 +26,9 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
  * hold the same content.
  *
  * resourceAccessType names the {@link ResourceAccessType} whose access rules
- * guard the attachments of the type. A type without one has no rule that could
- * tie its files to an organization, so its attachments are refused; evidence
- * has none until its access rules exist.
+ * guard the attachments of the type. Every current type has one; a type added
+ * without one would have no rule that could tie its files to an organization,
+ * so its attachments are refused.
  */
 @AllArgsConstructor
 public enum StorageEntityType {
@@ -38,7 +38,7 @@ public enum StorageEntityType {
     MAIL("MAIL", false, true, ResourceAccessType.MAIL),
     RELATION("RELATION", false, true, ResourceAccessType.RELATION),
     CAMPAIGN_CONTENT("CAMPAIGN_CONTENT", false, true, ResourceAccessType.CAMPAIGN_CONTENT),
-    EVIDENCE("EVIDENCE", false, true, null);
+    EVIDENCE("EVIDENCE", false, true, ResourceAccessType.EVIDENCE);
 
     @Getter
     private final String type;

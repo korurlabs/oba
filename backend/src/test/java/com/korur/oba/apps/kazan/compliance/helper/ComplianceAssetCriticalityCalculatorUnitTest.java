@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.helper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -51,5 +52,12 @@ class ComplianceAssetCriticalityCalculatorUnitTest {
     void criticalityOf_everyCombination_isTheMedian(ComplianceAssetLevel confidentiality, ComplianceAssetLevel integrity,
                                                    ComplianceAssetLevel availability, ComplianceAssetLevel expected) {
         assertThat(calculator.criticalityOf(confidentiality, integrity, availability)).isEqualTo(expected);
+    }
+
+    @Test
+    void criticalityOf_anUnsetLevel_isNull() {
+        assertThat(calculator.criticalityOf(null, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH)).isNull();
+        assertThat(calculator.criticalityOf(ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.HIGH)).isNull();
+        assertThat(calculator.criticalityOf(ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, null)).isNull();
     }
 }

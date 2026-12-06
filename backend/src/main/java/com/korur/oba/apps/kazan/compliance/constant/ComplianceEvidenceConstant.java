@@ -27,6 +27,12 @@ public final class ComplianceEvidenceConstant {
     // Many-to-many association of the evidence, for the control filter.
     public static final String FIELD_CONTROLS = "controls";
 
+    // --- Error values ---
+
+    public static final String FIELD_EVIDENCE_ID = "evidenceId";
+    public static final String FIELD_CONTROL_IDS = "controlIds";
+    public static final String FIELD_SOURCE_ID = "sourceId";
+
     // LIKE pattern pieces of the search filter.
     public static final String LIKE_WILDCARD = "%";
     public static final char LIKE_ESCAPE = '\\';

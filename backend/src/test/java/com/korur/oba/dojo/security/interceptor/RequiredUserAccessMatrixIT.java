@@ -554,49 +554,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 "The compliance handlers in the matrix differ from the expected roles: " + pinned);
     }
 
-    /**
-     * Whether the handler belongs to the asset, risk and evidence endpoints whose services are not
-     * implemented yet.
-     */
-    private static boolean isNotImplementedYet(Target target) {
-        String controller = target.handler().getBeanType().getSimpleName();
-        if (controller.equals("ComplianceAssetController") || controller.equals("ComplianceRiskController")
-                || controller.equals("ComplianceEvidenceController")) {
-            return true;
-        }
-        return controller.equals("ComplianceControlController")
-                && target.handler().getMethod().getName().equals("setControlAssets");
-    }
-
-    @Test
-    void notImplementedComplianceHandlers_answerNotImplementedOrInvalidForAllowedRoles() throws Exception {
-        List<String> failures = new ArrayList<>();
-        int checked = 0;
-        Tenant tenant = tenantWithGuest();
-        List<Caller> callers = rolesOf(tenant);
-
-        for (Target target : annotatedHandlers()) {
-            if (!isNotImplementedYet(target)) {
-                continue;
-            }
-            for (Caller caller : callers) {
-                if (!roleOf(caller.name()).isAtLeast(target.required())) {
-                    continue;
-                }
-                checked++;
-                Result result = call(target, tenant, caller.user());
-                // The empty body of a write fails its validation before the service is reached.
-                if (!result.is(501, "GEN_INT_006") && !result.is(422, "GEN_VAL_001")) {
-                    failures.add(caller.name() + " on " + target.label() + " answered " + result);
-                }
-            }
-        }
-
-        assertTrue(checked > 0, "No handler of the not implemented compliance endpoints was found");
-        assertTrue(failures.isEmpty(), "Not implemented compliance handlers that answered otherwise:\n"
-                + String.join("\n", failures));
-    }
-
     @Test
     void complianceFrameworksAndRequirements_stayReadOnly() {
         Set<String> mapped = new HashSet<>();

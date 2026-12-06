@@ -45,4 +45,13 @@ public interface BackupRunRepository extends JpaRepository<BackupRun, UUID>, Jpa
      */
     @Query("SELECT max(r.completedAt) FROM BackupRun r WHERE r.sourceId = :sourceId")
     Optional<Instant> findLatestCompletedAtBySourceId(@Param("sourceId") UUID sourceId);
+
+    /**
+     * Finds a run of the organization by ID.
+     *
+     * @param id             ID of the run
+     * @param organizationId ID of the organization of the request
+     * @return the run, or empty when the organization has no such run
+     */
+    Optional<BackupRun> findByIdAndOrganizationId(UUID id, UUID organizationId);
 }

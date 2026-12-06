@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
@@ -69,6 +71,8 @@ class ResourceAccessQueryServiceImplUnitTest {
     @Mock
     private CampaignContentQueryService campaignContentQueryService;
     @Mock
+    private ComplianceEvidenceQueryService evidenceQueryService;
+    @Mock
     private ResourceAccessValidator resourceAccessValidator;
 
     private ResourceAccessQueryServiceImpl service;
@@ -82,7 +86,7 @@ class ResourceAccessQueryServiceImplUnitTest {
     void setUp() {
         service = new ResourceAccessQueryServiceImpl(organizationAccessService, ticketQueryService,
                 chatChannelQueryService, kalkanPageQueryService, mailQueryService, relationQueryService,
-                campaignContentQueryService, resourceAccessValidator);
+                campaignContentQueryService, evidenceQueryService, resourceAccessValidator);
         userId = UUID.randomUUID();
         user = User.builder().id(userId).build();
         organizationId = UUID.randomUUID();
@@ -325,6 +329,48 @@ class ResourceAccessQueryServiceImplUnitTest {
 
         private CampaignContent campaignContentOf(UUID contentOrganizationId) {
             return CampaignContent.builder().id(resourceId).organizationId(contentOrganizationId).build();
+        }
+
+        private ComplianceEvidence evidenceOf(UUID evidenceOrganizationId) {
+            return ComplianceEvidence.builder().id(resourceId).organizationId(evidenceOrganizationId).build();
+        }
+
+        @Test
+        void evidenceMissing_throwsNotFoundBeforeAnyOrganizationCheck() {
+            when(evidenceQueryService.getEntityById(resourceId)).thenThrow(mock(NotFoundException.class));
+
+            assertThrows(NotFoundException.class, () -> service.verifyResourceAccess(user, organizationId,
+                    ResourceAccessType.EVIDENCE, resourceId, ResourceAccessAction.READ));
+
+            verifyNoInteractions(organizationAccessService);
+        }
+
+        @Test
+        void evidenceOfAnotherOrganization_stopsBeforeMembership() {
+            UUID evidenceOrganizationId = UUID.randomUUID();
+            when(evidenceQueryService.getEntityById(resourceId)).thenReturn(evidenceOf(evidenceOrganizationId));
+            doThrow(mock(ForbiddenException.class)).when(resourceAccessValidator).verifySameOrganization(user,
+                    organizationId, ResourceAccessType.EVIDENCE, resourceId, evidenceOrganizationId);
+
+            assertThrows(ForbiddenException.class, () -> service.verifyResourceAccess(user, organizationId,
+                    ResourceAccessType.EVIDENCE, resourceId, ResourceAccessAction.READ));
+
+            verifyNoInteractions(organizationAccessService);
+        }
+
+        @Test
+        void evidenceRead_checksMemberOfKazanAndWrite_checksAdminOfKazan() {
+            when(evidenceQueryService.getEntityById(resourceId)).thenReturn(evidenceOf(organizationId));
+
+            service.verifyResourceAccess(user, organizationId, ResourceAccessType.EVIDENCE, resourceId,
+                    ResourceAccessAction.READ);
+            service.verifyResourceAccess(user, organizationId, ResourceAccessType.EVIDENCE, resourceId,
+                    ResourceAccessAction.WRITE);
+
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
+                    OrganizationMemberRole.MEMBER, App.KAZAN);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
+                    OrganizationMemberRole.ADMIN, App.KAZAN);
         }
 
         @Test

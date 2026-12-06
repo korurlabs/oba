@@ -53,7 +53,8 @@ public record ComplianceAssetResponse(
         @Schema(description = "Availability level", example = "HIGH")
         ComplianceAssetLevel availability,
 
-        @Schema(description = "Criticality, the median of the three levels; derived, never stored", example = "HIGH")
+        @Schema(description = "Criticality, the median of the three levels; derived, never stored; null "
+                + "while a level is", nullable = true, example = "HIGH")
         ComplianceAssetLevel criticality,
 
         @Schema(description = "Description, Markdown", nullable = true)
@@ -66,7 +67,7 @@ public record ComplianceAssetResponse(
         String retirementReason,
 
         @Schema(description = "Risks that are scenarios on the asset, by risk number")
-        List<ComplianceAssetRiskResponse> risks,
+        List<ComplianceRiskSummaryResponse> risks,
 
         @Schema(description = "Controls that protect the asset, by control number")
         List<ComplianceRequirementControlResponse> controls,

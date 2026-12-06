@@ -58,4 +58,13 @@ public interface ComplianceEvidenceRepository
             """)
     List<ComplianceControlLinkProjection> findControlLinksByEvidenceIds(@Param("organizationId") UUID organizationId,
                                                               @Param("evidenceIds") Collection<UUID> evidenceIds);
+
+    /**
+     * Checks whether evidence of the organization refers to a run of the backup source.
+     *
+     * @param organizationId ID of the organization of the request
+     * @param sourceId       ID of the backup source
+     * @return true when at least one evidence item refers to one of its runs
+     */
+    boolean existsByOrganizationIdAndBackupRun_SourceId(UUID organizationId, UUID sourceId);
 }

@@ -43,6 +43,21 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
         return findOrDefault(organizationId).getControlKeyPrefix();
     }
 
+    @Override
+    public String getRiskKeyPrefix(UUID organizationId) {
+        return findOrDefault(organizationId).getRiskKeyPrefix();
+    }
+
+    @Override
+    public String getAssetKeyPrefix(UUID organizationId) {
+        return findOrDefault(organizationId).getAssetKeyPrefix();
+    }
+
+    @Override
+    public String getEvidenceKeyPrefix(UUID organizationId) {
+        return findOrDefault(organizationId).getEvidenceKeyPrefix();
+    }
+
     /**
      * The organization's settings row, or an unsaved row with the defaults when it
      * has none.

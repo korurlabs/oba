@@ -15,4 +15,6 @@ public final class BackupSourceExceptionLogConstant {
     public static final String NAME_DUPLICATE = "Backup source name already taken: name={}, organizationId={}";
     public static final String UNIQUE_RACE_LOST = "Backup source taken by a concurrent write: constraint={}, "
             + "organizationId={}";
+    public static final String SOURCE_HAS_EVIDENCE = "Backup source delete refused, evidence refers to its runs: "
+            + "sourceId={}, organizationId={}";
 }

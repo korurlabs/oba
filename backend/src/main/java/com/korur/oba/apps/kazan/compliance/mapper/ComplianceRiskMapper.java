@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -194,6 +195,15 @@ public interface ComplianceRiskMapper {
     /**
      * Strips a required text before it is stored; validation already refused a blank one.
      */
+    /**
+     * Maps the risk side of a vulnerability link to the summary the vulnerability
+     * response lists.
+     */
+    default ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                            ComplianceRiskLevel level) {
+        return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
+    }
+
     @Named("riskStrip")
     default String strip(String value) {
         if (value == null) {

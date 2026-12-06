@@ -20,6 +20,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -34,6 +35,9 @@ class BackupSourceValidatorUnitTest {
 
     @Mock
     private BackupSourceRepository sourceRepository;
+
+    @Mock
+    private ComplianceEvidenceQueryService evidenceQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -102,6 +106,28 @@ class BackupSourceValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.STA_BACKUP_SOURCE_NAME_DUPLICATE));
+        }
+    }
+
+    @Nested
+    class EnsureSourceDeletable {
+
+        @Test
+        void noEvidenceOfItsRuns_passes() {
+            when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(false);
+
+            assertThatCode(() -> validator.ensureSourceDeletable(organizationId, sourceId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void evidenceOfItsRuns_throwsConflict() {
+            when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(true);
+
+            assertThatThrownBy(() -> validator.ensureSourceDeletable(organizationId, sourceId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.STA_BACKUP_SOURCE_HAS_EVIDENCE));
         }
     }
 }

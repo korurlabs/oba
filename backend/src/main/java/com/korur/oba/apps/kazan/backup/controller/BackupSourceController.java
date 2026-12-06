@@ -172,7 +172,8 @@ public class BackupSourceController {
     @DeleteMapping("/{sourceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete backup source", description = "Stops following the backups of the server and "
-            + "deletes the runs Oba stored; nothing changes in Azure. Organization admins only")
+            + "deletes the runs Oba stored; nothing changes in Azure. Refused while compliance evidence refers to "
+            + "one of its runs. Organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -181,6 +182,8 @@ public class BackupSourceController {
                     + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
                     + "(KAZ_NOT_023)"),
+            @ApiResponse(responseCode = "409", description = "Compliance evidence refers to a run of the source "
+                    + "(KAZ_STA_027)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteSource(

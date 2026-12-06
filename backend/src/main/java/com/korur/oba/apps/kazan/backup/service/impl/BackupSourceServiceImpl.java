@@ -101,6 +101,7 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     @Transactional
     public void deleteSource(UUID organizationId, UUID sourceId) {
         BackupSource source = sourceValidator.ensureSourceExists(organizationId, sourceId);
+        sourceValidator.ensureSourceDeletable(organizationId, sourceId);
 
         sourceRepository.delete(source);
         sourceRepository.flush();

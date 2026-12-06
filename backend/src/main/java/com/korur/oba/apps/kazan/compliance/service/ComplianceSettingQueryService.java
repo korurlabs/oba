@@ -31,4 +31,28 @@ public interface ComplianceSettingQueryService {
      * @return the prefix, the default one when the organization has no settings row
      */
     String getControlKeyPrefix(UUID organizationId);
+
+    /**
+     * Returns the key prefix in force for new risks of the organization.
+     *
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getRiskKeyPrefix(UUID organizationId);
+
+    /**
+     * Returns the key prefix in force for new assets of the organization.
+     *
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getAssetKeyPrefix(UUID organizationId);
+
+    /**
+     * Returns the key prefix in force for new evidence of the organization.
+     *
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getEvidenceKeyPrefix(UUID organizationId);
 }
