@@ -103,7 +103,7 @@ describe("GuardrailMappingTable", () => {
     expect(html).toContain("Edit(**/.env)");
   });
 
-  test("a pattern a tool cannot express says Not mapped with the reason", () => {
+  test("a pattern a provider cannot express says Not mapped with the reason", () => {
     const html = render();
     expect(html).toContain("Not mapped");
     expect(html).toContain("Codex limits files by sandbox profile in config.toml");
@@ -113,7 +113,7 @@ describe("GuardrailMappingTable", () => {
     detail = { data: { data: { mappings: [] } }, error: null };
     const html = render();
     reset();
-    expect(html).toContain("No tool mappings yet");
+    expect(html).toContain("No provider mappings yet");
     expect(html).not.toContain("<table");
   });
 
@@ -121,7 +121,7 @@ describe("GuardrailMappingTable", () => {
     list = { data: { data: [] }, error: null };
     const html = render();
     reset();
-    expect(html).toContain("Save the guardrail to see what each tool gets.");
+    expect(html).toContain("Save the guardrail to see what each provider gets.");
   });
 
   test("loading shows a skeleton and a failed load offers a retry", () => {
@@ -134,8 +134,8 @@ describe("GuardrailMappingTable", () => {
     const failedDetail = render();
     reset();
     expect(loading).toContain('aria-busy="true"');
-    expect(failedList).toContain("Could not load what each tool gets");
+    expect(failedList).toContain("Could not load what each provider gets");
     expect(failedList).toContain("Try again");
-    expect(failedDetail).toContain("Could not load what each tool gets");
+    expect(failedDetail).toContain("Could not load what each provider gets");
   });
 });

@@ -11,14 +11,14 @@ import { useGuardrail, useGuardrails } from "../hooks/use-guardrails";
 import type {
   GuardrailListResponse,
   GuardrailPatternMapping,
-  GuardrailToolSpelling,
+  GuardrailProviderSpelling,
 } from "../schemas";
 import { guardrailRepositoryPath } from "./guardrail-cards";
 
 const TITLE_ID = "guardrail-mapping-title";
 
-/** Where a tool's entries go, such as `.claude/settings.json` `permissions.deny`. */
-function Location({ spelling }: { spelling: GuardrailToolSpelling }) {
+/** Where a provider's entries go, such as `.claude/settings.json` `permissions.deny`. */
+function Location({ spelling }: { spelling: GuardrailProviderSpelling }) {
   if (!spelling.file) return null;
   return (
     <p className="text-muted-foreground text-xs">
@@ -33,8 +33,8 @@ function Location({ spelling }: { spelling: GuardrailToolSpelling }) {
   );
 }
 
-/** One tool's cell: its exact spelling and where it goes, or "Not mapped" and why. */
-function ToolCell({ spelling }: { spelling: GuardrailToolSpelling }) {
+/** One provider's cell: its exact spelling and where it goes, or "Not mapped" and why. */
+function ProviderCell({ spelling }: { spelling: GuardrailProviderSpelling }) {
   if (spelling.entries.length === 0) {
     return (
       <div className="flex flex-col gap-1">
@@ -62,7 +62,7 @@ export function MappingRows({ mappings }: { mappings: readonly GuardrailPatternM
   if (mappings.length === 0) {
     return (
       <EmptyState
-        title="No tool mappings yet"
+        title="No provider mappings yet"
         description="Kaya has not worked out what Claude Code and Codex get for this guardrail's patterns."
       />
     );
@@ -83,10 +83,10 @@ export function MappingRows({ mappings }: { mappings: readonly GuardrailPatternM
               <code className="font-mono text-xs break-all">{mapping.pattern}</code>
             </TableCell>
             <TableCell className="max-w-sm whitespace-normal">
-              <ToolCell spelling={mapping.claudeCode} />
+              <ProviderCell spelling={mapping.claudeCode} />
             </TableCell>
             <TableCell className="max-w-sm whitespace-normal">
-              <ToolCell spelling={mapping.codex} />
+              <ProviderCell spelling={mapping.codex} />
             </TableCell>
           </TableRow>
         ))}
@@ -107,7 +107,7 @@ function GuardrailMappings({ id }: { id: string }) {
   if (detail.error !== null) {
     return (
       <LoadError
-        title="Could not load what each tool gets"
+        title="Could not load what each provider gets"
         message={describeError(detail.error)}
         onRetry={() => void detail.refetch()}
       />
@@ -119,7 +119,7 @@ function GuardrailMappings({ id }: { id: string }) {
 }
 
 /**
- * What each tool enforces for the guardrail, one row per pattern (a hook has
+ * What each provider enforces for the guardrail, one row per pattern (a hook has
  * one). The id comes from the guardrails of the file's version, since the
  * page is addressed by path; a file the server has not parsed yet, such as a
  * new one in a draft, has none.
@@ -130,7 +130,7 @@ export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
   if (list.error !== null) {
     body = (
       <LoadError
-        title="Could not load what each tool gets"
+        title="Could not load what each provider gets"
         message={describeError(list.error)}
         onRetry={() => void list.refetch()}
       />
@@ -145,7 +145,7 @@ export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
     body =
       guardrail === undefined ? (
         <p className="text-muted-foreground text-sm">
-          Save the guardrail to see what each tool gets.
+          Save the guardrail to see what each provider gets.
         </p>
       ) : (
         <GuardrailMappings id={guardrail.id} />
@@ -154,7 +154,7 @@ export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-labelledby={TITLE_ID}>
       <h2 id={TITLE_ID} className="text-base font-semibold">
-        What each tool gets
+        What each provider gets
       </h2>
       {body}
     </section>

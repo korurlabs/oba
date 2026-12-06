@@ -467,7 +467,7 @@ export type FileDetailProps = {
   onRenamed: (path: string) => void;
   onDeleted: () => void;
   /**
-   * What the file's kind adds to its page, such as what each tool gets for a
+   * What the file's kind adds to its page, such as what each provider gets for a
    * guardrail; shown over the read view and hidden while the file is edited,
    * as it describes the stored file and not the edit.
    */

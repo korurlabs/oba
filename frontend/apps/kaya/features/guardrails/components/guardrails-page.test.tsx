@@ -137,7 +137,7 @@ describe("GuardrailsPage", () => {
     expect(html).not.toContain("<table");
   });
 
-  test("a card shows type, guard type, decision and at most 5 patterns as written, never a tool spelling", () => {
+  test("a card shows type, guard type, decision and at most 5 patterns as written, never a provider spelling", () => {
     const html = renderToStaticMarkup(
       <NuqsTestingAdapter>
         <GuardrailsPage />

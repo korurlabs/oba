@@ -28,7 +28,7 @@ import {
 import { GUARDRAILS_SECTION, guardrailDetailHref, guardrailNewHref } from "./guardrail-links";
 
 const GUARDRAILS_HELP =
-  "A guardrail is a permission or a hook that every tool Kaya delivers to enforces where it can.";
+  "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.";
 
 /** The session wall's grid. */
 const GRID = "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3";

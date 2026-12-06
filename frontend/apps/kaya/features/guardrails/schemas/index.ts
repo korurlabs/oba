@@ -70,11 +70,11 @@ export const guardrailListResponseSchema = z.object({
 });
 
 /**
- * What one tool gets for one pattern: its spelling in `entries` and the file
- * and section that hold them, or no entries and the `reason` when the tool
+ * What one provider gets for one pattern: its spelling in `entries` and the file
+ * and section that hold them, or no entries and the `reason` when the provider
  * cannot express the pattern.
  */
-export const guardrailToolSpellingSchema = z.object({
+export const guardrailProviderSpellingSchema = z.object({
   entries: z.array(z.string()),
   file: z.string().nullish(),
   /** Such as `permissions.deny`; null for Codex rules and when not mapped. */
@@ -82,11 +82,11 @@ export const guardrailToolSpellingSchema = z.object({
   reason: z.string().nullish(),
 });
 
-/** One pattern as written (a HOOK's matcher, `*` without one) and what each tool gets for it. */
+/** One pattern as written (a HOOK's matcher, `*` without one) and what each provider gets for it. */
 export const guardrailPatternMappingSchema = z.object({
   pattern: z.string(),
-  claudeCode: guardrailToolSpellingSchema,
-  codex: guardrailToolSpellingSchema,
+  claudeCode: guardrailProviderSpellingSchema,
+  codex: guardrailProviderSpellingSchema,
 });
 
 /** A guardrail in full: the list fields, the per-pattern mappings and the file as stored. */
@@ -100,6 +100,6 @@ export const guardrailDetailResponseSchema = guardrailListResponseSchema.extend(
 // ── Inferred Types ──────────────────────────────────────────────────
 export type GuardrailQueryRequest = z.infer<typeof guardrailQueryRequestSchema>;
 export type GuardrailListResponse = z.infer<typeof guardrailListResponseSchema>;
-export type GuardrailToolSpelling = z.infer<typeof guardrailToolSpellingSchema>;
+export type GuardrailProviderSpelling = z.infer<typeof guardrailProviderSpellingSchema>;
 export type GuardrailPatternMapping = z.infer<typeof guardrailPatternMappingSchema>;
 export type GuardrailDetailResponse = z.infer<typeof guardrailDetailResponseSchema>;
