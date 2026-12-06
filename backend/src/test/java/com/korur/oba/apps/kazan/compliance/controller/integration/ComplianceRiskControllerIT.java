@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -206,8 +205,8 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String a813 = requirementId(tenant, "A.8.13");
         String vulnerability = createVulnerability(tenant, "Open port");
         String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + ",\"version\":0}"))
+        putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5,"
+                + "\"requirementIds\":" + idArray(a813) + ",\"assetIds\":[],\"version\":0}")
                 .andExpect(status().isOk());
 
         putAsAdmin(tenant, RISKS + "/" + risk,

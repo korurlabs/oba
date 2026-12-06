@@ -23,7 +23,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkRepository;
@@ -132,12 +132,12 @@ class ComplianceApplicabilityServiceImplUnitTest {
      */
     @Test
     void save_upsertsTheStrippedTextAndReturnsTheRow() {
-        ComplianceRequirementResponse row = mock(ComplianceRequirementResponse.class);
+        ComplianceRequirementDetailResponse row = mock(ComplianceRequirementDetailResponse.class);
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
         when(applicabilityRepository.upsert(organizationId, requirementId, false, "No premises", userId)).thenReturn(1);
-        when(requirementQueryService.toRow(organizationId, requirement)).thenReturn(row);
+        when(requirementQueryService.toDetail(organizationId, requirement)).thenReturn(row);
 
-        ComplianceRequirementResponse response = service.setApplicability(user, organizationId, requirementId,
+        ComplianceRequirementDetailResponse response = service.setApplicability(user, organizationId, requirementId,
                 new ComplianceApplicabilityUpdateRequest(false, "  No premises  "));
 
         assertThat(response).isSameAs(row);

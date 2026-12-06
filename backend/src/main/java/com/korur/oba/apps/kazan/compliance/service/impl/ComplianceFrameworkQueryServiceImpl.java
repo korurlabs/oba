@@ -16,7 +16,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -92,7 +92,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
      * Step 4 - Compute each framework's readiness and map the responses:
      * Each framework's readiness is computed from its statuses by
      * {@link ComplianceReadinessCalculator#readiness}, a framework without requirements
-     * giving 0, and {@link ComplianceFrameworkMapper#toResponse} maps each response in
+     * giving 0, and {@link ComplianceFrameworkMapper#toListResponse} maps each response in
      * the order of step 1.
      *
      * @docType GUIDE
@@ -104,11 +104,12 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
      * @return the matching frameworks
      */
     @Override
-    public List<ComplianceFrameworkResponse> listFrameworks(UUID organizationId, ComplianceFrameworkQueryRequest query) {
+    public List<ComplianceFrameworkListResponse> listFrameworks(UUID organizationId,
+                                                                ComplianceFrameworkQueryRequest query) {
         // 1. Read the matching frameworks
         List<ComplianceFramework> frameworks = frameworkRepository.findAll(
                 ComplianceFrameworkSpecification.filterBy(query), sortResolver.toSort(query));
-        List<ComplianceFrameworkResponse> responses = new ArrayList<>();
+        List<ComplianceFrameworkListResponse> responses = new ArrayList<>();
         // No framework matches the search, so there is no readiness to compute and we skip the other queries.
         if (frameworks.isEmpty()) {
             return responses;
@@ -153,7 +154,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
                 frameworkStatuses = new ArrayList<>();
             }
             ComplianceReadinessResponse readiness = readinessCalculator.readiness(frameworkStatuses);
-            responses.add(frameworkMapper.toResponse(framework, readiness));
+            responses.add(frameworkMapper.toListResponse(framework, readiness));
         }
         return responses;
     }

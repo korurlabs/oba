@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -28,8 +30,10 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -38,11 +42,13 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -141,7 +147,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findControlLinksByEvidenceIds(organizationId, List.of(linked.getId(), bare.getId())))
                 .thenReturn(List.of(link));
 
-        List<ComplianceEvidenceResponse> responses = service.listEvidence(organizationId,
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
                 new ComplianceEvidenceQueryRequest());
 
         assertThat(responses.get(0).controls()).extracting(ComplianceRequirementControlResponse::key)
@@ -167,6 +173,60 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 
         assertThat(service.listEvidence(organizationId, new ComplianceEvidenceQueryRequest())).isEmpty();
+
+        verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Pins that reading one evidence item answers its detail with the IDs of its linked controls and its version.
+     *
+     * Bigger picture:
+     * An update replaces the control links with the IDs it sends, so the edit screen must read the real link set
+     * and the version the save sends back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void getEvidence_evidenceExists_returnsItsDetailWithControlIdsAndVersion() {
+        ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).key("KEVD-04")
+                .type(ComplianceEvidenceType.FILE).version(3).build();
+        evidence.getControls().add(control);
+        when(evidenceValidator.ensureEvidenceExists(organizationId, evidence.getId())).thenReturn(evidence);
+
+        ComplianceEvidenceDetailResponse response = service.getEvidence(organizationId, evidence.getId());
+
+        assertThat(response.id()).isEqualTo(evidence.getId());
+        assertThat(response.key()).isEqualTo("KEVD-04");
+        assertThat(response.controlIds()).containsExactly(control.getId());
+        assertThat(response.version()).isEqualTo(3);
+    }
+
+    /**
+     * Purpose:
+     * Pins that an evidence item the organization does not have answers not found and reads no links.
+     *
+     * Bigger picture:
+     * An item of another organization, a deleted one and a missing one answer the same, so a caller cannot probe
+     * IDs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void getEvidence_evidenceNotFound_throwsNotFoundException() {
+        UUID evidenceId = UUID.randomUUID();
+        when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenThrow(new NotFoundException(
+                ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND, Map.of("evidenceId", evidenceId)));
+
+        assertThatThrownBy(() -> service.getEvidence(organizationId, evidenceId))
+                .isInstanceOf(NotFoundException.class);
 
         verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
     }
@@ -246,14 +306,14 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(pullRequestShareQueryService.findSharesByIds(eq(organizationId), anyCollection()))
                 .thenReturn(List.<PullRequestShare>of());
 
-        List<ComplianceEvidenceResponse> responses = service.listEvidence(organizationId,
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
                 new ComplianceEvidenceQueryRequest());
 
         assertThat(responses.get(0).ticketKey()).isEqualTo("OPS-42");
         assertThat(responses.get(0).backupRunName()).isNull();
         assertThat(responses.get(1).backupRunName()).isEqualTo("vm-prod-01");
         assertThat(responses.get(1).ticketKey()).isNull();
-        assertThat(responses).extracting(ComplianceEvidenceResponse::collectedById)
+        assertThat(responses).extracting(ComplianceEvidenceListResponse::collectedById)
                 .containsExactly(collector.getId(), collector.getId());
         verify(userQueryService).getUserEntitiesByIds(List.of(collector.getId()));
         verify(ticketQueryService).findEntitiesByIds(anyCollection());

@@ -18,7 +18,7 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -125,8 +125,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      */
     @Override
     @Transactional
-    public ComplianceEvidenceResponse createEvidence(User user, UUID organizationId,
-                                                     ComplianceEvidenceCreateRequest request) {
+    public ComplianceEvidenceDetailResponse createEvidence(User user, UUID organizationId,
+                                                           ComplianceEvidenceCreateRequest request) {
         // 1. Validate the request and set the source
         evidenceValidator.validateSourceMatchesType(request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
@@ -155,7 +155,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_CREATED, evidence.getId(), organizationId, key,
                 evidence.getType());
 
-        return evidenceQueryService.toResponse(organizationId, evidence);
+        return evidenceQueryService.toDetailResponse(organizationId, evidence);
     }
 
     /**
@@ -199,8 +199,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      */
     @Override
     @Transactional
-    public ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
-                                                     ComplianceEvidenceUpdateRequest request) {
+    public ComplianceEvidenceDetailResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
+                                                           ComplianceEvidenceUpdateRequest request) {
         // 1. Load the evidence and check its version
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
@@ -224,7 +224,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_UPDATED, evidenceId, organizationId,
                 evidence.getType(), controls.linked().size(), controls.added(), controls.removed());
 
-        return evidenceQueryService.toResponse(organizationId, evidence);
+        return evidenceQueryService.toDetailResponse(organizationId, evidence);
     }
 
     /**

@@ -18,7 +18,8 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
@@ -37,8 +38,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * organization's counter and prefix, never from a body. Texts are stored stripped,
  * a blank optional text as null. The criticality and the risk levels are derived by
  * the calculators of the caller on every read, so they are never stored stale. The
- * version is never mapped from a request: Hibernate counts it, and the response
- * returns it for the client's next write.
+ * version is never mapped from a request: Hibernate counts it, and the detail
+ * response returns it for the client's next write.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -118,12 +119,14 @@ public interface ComplianceAssetMapper {
 
     /**
      * Purpose:
-     * Builds the response of an asset. A deleted editor leaves the editor fields null.
+     * Builds the {@link ComplianceAssetListResponse} of an asset, one row of the asset
+     * inventory. A deleted editor leaves the editor fields null.
      *
      * Bigger picture:
-     * The derived values come from the caller, which holds the calculators, so the
-     * mapper stays free of scoring rules and every read shows the current levels.
-     * The editor's id is the asset's own {@link ComplianceAsset#getUpdatedById()};
+     * Shapes the rows of GET /kazan/compliance/assets and the shared part of
+     * {@link #toDetailResponse}. The derived values come from the caller, which holds the
+     * calculators, so the mapper stays free of scoring rules and every read shows the
+     * current levels. The editor's id is the asset's own {@link ComplianceAsset#getUpdatedById()};
      * the caller resolves the user behind it, for a whole page at once, through
      * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
      * so a list never loads one user per row.
@@ -137,22 +140,24 @@ public interface ComplianceAssetMapper {
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
-     * @return the response
+     * @return the list row
      */
-    default ComplianceAssetResponse toResponse(ComplianceAsset asset, User updatedBy, ComplianceAssetLevel criticality,
-                                               List<ComplianceRiskSummaryResponse> risks,
-                                               List<ComplianceControlLinkProjection> controls) {
+    default ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy,
+                                                       ComplianceAssetLevel criticality,
+                                                       List<ComplianceRiskSummaryResponse> risks,
+                                                       List<ComplianceControlLinkProjection> controls) {
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the asset last. A member without a profile, or one the caller did not find,
+        // Fill the editor's name only when there is one to show.
+        // Goal: the row shows who saved the asset last. A member without a profile, or one the caller did not find,
         // has no name to show, so only the stored ID is filled.
         if (updatedBy != null && updatedBy.getProfile() != null) {
             updatedByFirstName = updatedBy.getProfile().getFirstName();
             updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
-        return new ComplianceAssetResponse(
+        return new ComplianceAssetListResponse(
                 asset.getId(),
                 asset.getKey(),
                 asset.getNumber(),
@@ -173,8 +178,54 @@ public interface ComplianceAssetMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 asset.getCreatedAt(),
-                asset.getVersion(),
                 asset.getUpdatedAt());
+    }
+
+    /**
+     * Purpose:
+     * Builds the {@link ComplianceAssetDetailResponse} of an asset: the fields of its list
+     * row and its version.
+     *
+     * Bigger picture:
+     * Shapes the single asset that GET and PUT /kazan/compliance/assets/{assetId} and
+     * POST /kazan/compliance/assets return. The row part is the asset's own
+     * {@link #toListResponse} row, so a row and a detail always show the same values. The
+     * version is the one a client sends back with its next write, so a write against an
+     * asset that changed since is refused instead of overwriting it. An asset update
+     * carries no link list, so the detail adds no ID list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param row   the asset's {@link ComplianceAssetListResponse}, built by {@link #toListResponse}
+     * @param asset the same asset, for its version
+     * @return the detail response
+     */
+    default ComplianceAssetDetailResponse toDetailResponse(ComplianceAssetListResponse row, ComplianceAsset asset) {
+        return new ComplianceAssetDetailResponse(
+                row.id(),
+                row.key(),
+                row.number(),
+                row.name(),
+                row.category(),
+                row.ownerRole(),
+                row.location(),
+                row.confidentiality(),
+                row.integrity(),
+                row.availability(),
+                row.criticality(),
+                row.description(),
+                row.status(),
+                row.retirementReason(),
+                row.risks(),
+                row.controls(),
+                row.updatedById(),
+                row.updatedByFirstName(),
+                row.updatedByLastName(),
+                row.createdAt(),
+                asset.getVersion(),
+                row.updatedAt());
     }
 
     /**

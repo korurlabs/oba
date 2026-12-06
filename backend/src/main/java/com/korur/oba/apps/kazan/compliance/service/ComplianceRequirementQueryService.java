@@ -11,7 +11,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 
@@ -51,16 +52,17 @@ public interface ComplianceRequirementQueryService {
      * @param query          the optional framework, search and applicable filters and sort
      * @return the matching rows
      */
-    List<ComplianceRequirementResponse> listRequirements(UUID organizationId, ComplianceRequirementQueryRequest query);
+    List<ComplianceRequirementListResponse> listRequirements(UUID organizationId,
+                                                             ComplianceRequirementQueryRequest query);
 
     /**
      * Purpose:
-     * Builds the row of one requirement for the organization.
+     * Builds the {@link ComplianceRequirementDetailResponse} of one requirement for the organization.
      *
      * Bigger picture:
      * Lets a write service such as {@link ComplianceApplicabilityService} answer with
-     * the same row shape {@link #listRequirements} returns, so the client can replace
-     * the row in place.
+     * the same values the {@link ComplianceRequirementListResponse} rows of
+     * {@link #listRequirements} carry, so the client can replace the row in place.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -68,9 +70,9 @@ public interface ComplianceRequirementQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param requirement    the requirement
-     * @return the row
+     * @return the requirement's detail, with the same values as its list row
      */
-    ComplianceRequirementResponse toRow(UUID organizationId, ComplianceRequirement requirement);
+    ComplianceRequirementDetailResponse toDetail(UUID organizationId, ComplianceRequirement requirement);
 
     /**
      * Purpose:

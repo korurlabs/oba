@@ -17,15 +17,18 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
  * Purpose:
- * Returns one asset with its derived criticality, the risks that are scenarios on it
- * and the controls that protect it.
+ * Returns one asset with everything its edit form needs: the fields of the list row
+ * ({@link ComplianceAssetListResponse}) and the version.
  *
  * Bigger picture:
- * Feeds the asset inventory and the asset detail. The last editor is sent as flat
- * fields, all null once that user is deleted, so a deleted user never breaks the read.
- * The version is the one a client sends back with its next write of the asset, so a
- * write against an asset that changed since is refused instead of overwriting it.
- *
+ * Returned by GET and PUT /kazan/compliance/assets/{assetId} and POST /kazan/compliance/assets,
+ * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper#toDetailResponse}.
+ * An edit screen sends the version back with its update
+ * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest}),
+ * so a write against an asset that changed since is refused instead of overwriting
+ * the newer change. An asset update carries no link list, so the detail carries no
+ * ID list either. The last editor is sent as flat fields, all null once that user is
+ * deleted, so a deleted user never breaks the read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -54,8 +57,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param version the version to send with the next write of the asset
  * @param updatedAt when the asset was last changed
  */
-@Schema(description = "Asset response")
-public record ComplianceAssetResponse(
+@Schema(description = "Asset detail response")
+public record ComplianceAssetDetailResponse(
 
         // The asset ID.
         @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
@@ -97,9 +100,8 @@ public record ComplianceAssetResponse(
         @Schema(description = "Availability level", example = "HIGH")
         ComplianceAssetLevel availability,
 
-        // The level derived from the three levels, or null while one of them is unset.
-        @Schema(description = "Criticality, the median of the three levels; derived, never stored; null "
-                + "while a level is", nullable = true, example = "HIGH")
+        // The level derived from the three levels.
+        @Schema(description = "Criticality, the median of the three levels; derived, never stored", example = "HIGH")
         ComplianceAssetLevel criticality,
 
         // The description in Markdown, or null.

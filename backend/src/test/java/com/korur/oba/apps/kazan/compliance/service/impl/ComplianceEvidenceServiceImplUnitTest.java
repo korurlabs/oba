@@ -262,7 +262,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             order.verify(evidenceValidator).ensurePullRequestShare(organizationId, sourceId);
             order.verify(settingService).nextEvidenceNumber(organizationId);
             order.verify(evidenceRepository).saveAndFlush(evidence);
-            order.verify(evidenceQueryService).toResponse(organizationId, evidence);
+            order.verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
         }
 
         /**
@@ -455,7 +455,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(saved().getControls()).containsExactly(control);
             assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
             verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
-            verify(evidenceQueryService).toResponse(organizationId, evidence);
+            verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
         }
     }
 

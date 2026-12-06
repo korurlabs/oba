@@ -18,7 +18,9 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -104,7 +106,7 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the ticket source as an id, the collector's name and the linked controls, with
+     * Checks that the list row carries the ticket source as an id, the collector's name and the linked controls, with
      * the other sources and the editor empty.
      *
      * Bigger picture:
@@ -116,24 +118,23 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_sourceUsersAndControls_mapsThemAll() {
+    void toListResponse_sourceUsersAndControls_mapsThemAll() {
         UUID controlId = UUID.randomUUID();
         Ticket ticket = Ticket.builder().id(UUID.randomUUID()).key("OPS-42").title("Quarterly restore test").build();
         User collector = user("Grace", "Hopper");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Restore test").type(ComplianceEvidenceType.TICKET).ticketId(ticket.getId())
-                .collectedAt(LocalDate.of(2026, 12, 1)).collectedById(collector.getId()).version(5).build();
+                .collectedAt(LocalDate.of(2026, 12, 1)).collectedById(collector.getId()).build();
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn("KCTL-04");
         when(link.getControlName()).thenReturn("Backups");
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, collector, null, null, ticket, null,
-                List.of(link));
+        ComplianceEvidenceListResponse response = evidenceMapper.toListResponse(evidence, collector, null, null,
+                ticket, null, List.of(link));
 
         assertThat(response.key()).isEqualTo("KEVD-02");
-        assertThat(response.version()).isEqualTo(5L);
         assertThat(response.ticketId()).isEqualTo(ticket.getId());
         assertThat(response.ticketKey()).isEqualTo("OPS-42");
         assertThat(response.ticketTitle()).isEqualTo("Quarterly restore test");
@@ -192,10 +193,11 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the id and name of the last editor.
+     * Checks that the detail response carries the id and name of the last editor and the version.
      *
      * Bigger picture:
-     * Auditors see who last changed a piece of evidence next to who collected it.
+     * Auditors see who last changed a piece of evidence next to who collected it, and the edit screen sends the
+     * version back with its update.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -203,17 +205,49 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_savedEditor_carriesTheEditorFields() {
+    void toDetailResponse_savedEditor_carriesTheEditorFieldsAndTheVersion() {
         User editor = user("Ada", "Lovelace");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .updatedById(editor.getId()).build();
+                .updatedById(editor.getId()).version(5).build();
+        ComplianceEvidenceListResponse row = evidenceMapper.toListResponse(evidence, null, editor, null, null, null,
+                List.of());
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, null, editor, null, null, null, List.of());
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(row, evidence);
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
         assertThat(response.collectedById()).isNull();
+        assertThat(response.controlIds()).isEmpty();
+        assertThat(response.version()).isEqualTo(5L);
+    }
+
+    /**
+     * Purpose:
+     * Checks that the detail response carries the IDs of the evidence's stored control links, sorted by text.
+     *
+     * Bigger picture:
+     * The edit screen sends the list back unchanged as the full control set of the update, so it must hold every
+     * stored link in a stable order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetailResponse_storedControls_carriesSortedControlIds() {
+        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
+                .build();
+        evidence.getControls().add(ComplianceControl.builder().id(high).build());
+        evidence.getControls().add(ComplianceControl.builder().id(low).build());
+
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(
+                evidenceMapper.toListResponse(evidence, null, null, null, null, null, List.of()), evidence);
+
+        assertThat(response.controlIds()).containsExactly(low, high);
     }
 
     /**
@@ -231,15 +265,15 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_pullRequest_mapsItsTitleNumberAndRepository() {
+    void toListResponse_pullRequest_mapsItsTitleNumberAndRepository() {
         PullRequestShare share = PullRequestShare.builder().id(UUID.randomUUID()).title("Collect audit logs")
                 .number(207).repositoryFullName("acme/infrastructure").build();
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(3).key("KEVD-03")
                 .title("Log shipping").type(ComplianceEvidenceType.PULL_REQUEST).pullRequestShareId(share.getId())
                 .collectedAt(LocalDate.of(2026, 12, 1)).build();
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, null, null, share, null, null,
-                List.of());
+        ComplianceEvidenceListResponse response = evidenceMapper.toListResponse(evidence, null, null, share, null,
+                null, List.of());
 
         assertThat(response.pullRequestId()).isEqualTo(share.getId());
         assertThat(response.pullRequestTitle()).isEqualTo("Collect audit logs");
@@ -264,7 +298,7 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_backupRun_mapsItsNameAndCompletion() {
+    void toListResponse_backupRun_mapsItsNameAndCompletion() {
         Instant completedAt = Instant.parse("2026-12-05T02:00:00Z");
         BackupRun run = BackupRun.builder().id(UUID.randomUUID()).externalName("vm-prod-01-2026-12-05")
                 .completedAt(completedAt).build();
@@ -272,8 +306,8 @@ class ComplianceEvidenceMapperUnitTest {
                 .title("Nightly backup").type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(run.getId())
                 .collectedAt(LocalDate.of(2026, 12, 5)).build();
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, null, null, null, null, run,
-                List.of());
+        ComplianceEvidenceListResponse response = evidenceMapper.toListResponse(evidence, null, null, null, null,
+                run, List.of());
 
         assertThat(response.backupRunId()).isEqualTo(run.getId());
         assertThat(response.backupRunName()).isEqualTo("vm-prod-01-2026-12-05");

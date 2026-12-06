@@ -16,6 +16,7 @@ import java.util.List;
  *
  * Bigger picture:
  * Returned by the public replace methods of {@link ComplianceRiskMapperHelper},
+ * {@link ComplianceControlMapperHelper#replaceRequirements},
  * {@link ComplianceControlMapperHelper#replaceAssets} and
  * {@link ComplianceEvidenceMapperHelper}, so a service makes one call for the whole
  * replace and still has what it logs for the audit trail and, where it answers with

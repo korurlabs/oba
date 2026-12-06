@@ -13,12 +13,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
@@ -45,8 +47,11 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
     // Reads the controls that match the filters.
     private final ComplianceControlRepository controlRepository;
 
-    // Maps the controls to the response rows.
+    // Maps the controls to the list rows and the single control to its detail.
     private final ComplianceControlMapper controlMapper;
+
+    // Loads one control of the organization and answers a missing or foreign one with 404.
+    private final ComplianceControlValidator controlValidator;
 
     // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
@@ -66,12 +71,39 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param query          the optional status and key filters, search and sort
-     * @return the matching controls
+     * @return the matching controls, as {@link ComplianceControlListResponse} rows
      */
     @Override
-    public List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
+    public List<ComplianceControlListResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
         List<ComplianceControl> controls = controlRepository.findAll(
                 ComplianceControlSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return controlMapper.toResponses(controls);
+        return controlMapper.toListResponses(controls);
+    }
+
+    /**
+     * Purpose:
+     * Reads one control of the organization with its version and requirement IDs.
+     *
+     * Bigger picture:
+     * Backs GET /kazan/compliance/controls/{controlId}, which an edit screen calls before
+     * it shows the form. {@link ComplianceControlValidator#ensureControlExists} scopes the
+     * read to the organization, and {@link ComplianceControlMapper#toDetailResponse} reads
+     * the requirement IDs from the control's own link set inside this read-only
+     * transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param controlId      the control
+     * @return the control's {@link ComplianceControlDetailResponse}
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     */
+    @Override
+    public ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId) {
+        ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
+        return controlMapper.toDetailResponse(control);
     }
 }

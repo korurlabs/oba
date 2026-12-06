@@ -21,7 +21,8 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
@@ -65,7 +66,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     // Builds the evidence responses with their flat source and user fields.
     private final ComplianceEvidenceMapper evidenceMapper;
 
-    // Looks up evidence by ID for the attachment checks of shrine.
+    // Looks up evidence by ID for the single read and the attachment checks of shrine.
     private final ComplianceEvidenceValidator evidenceValidator;
 
     // Groups the control link rows by evidence, keeping the order of the query.
@@ -104,19 +105,24 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @return the matching evidence
      */
     @Override
-    public List<ComplianceEvidenceResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query) {
+    public List<ComplianceEvidenceListResponse> listEvidence(UUID organizationId,
+                                                             ComplianceEvidenceQueryRequest query) {
         List<ComplianceEvidence> evidence = evidenceRepository.findAll(
                 ComplianceEvidenceSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toResponses(organizationId, evidence);
+        return toListResponses(organizationId, evidence);
     }
 
     /**
      * Purpose:
-     * Builds the response of one evidence item of the organization, with its controls.
+     * Builds the detail response of one evidence item of the organization, with its
+     * controls, the sorted IDs of its control set and its version.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the list, so the client
-     * can replace the row without reading the list again.
+     * Lets a write answer with everything the edit screen needs, so the client can send
+     * its next update without reading the item again. The row part is built by
+     * {@link #toListResponses}, so a row and a detail show the same values, and
+     * {@link ComplianceEvidenceMapper#toDetailResponse} adds the control IDs from the
+     * item's own link set inside this transaction.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -124,11 +130,39 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param evidence the evidence item
-     * @return the response
+     * @return the detail response
      */
     @Override
-    public ComplianceEvidenceResponse toResponse(UUID organizationId, ComplianceEvidence evidence) {
-        return toResponses(organizationId, List.of(evidence)).get(0);
+    public ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence) {
+        ComplianceEvidenceListResponse row = toListResponses(organizationId, List.of(evidence)).get(0);
+        return evidenceMapper.toDetailResponse(row, evidence);
+    }
+
+    /**
+     * Purpose:
+     * Reads one live evidence item of the organization with its controls, version and
+     * control IDs.
+     *
+     * Bigger picture:
+     * Backs GET /kazan/compliance/evidence/{evidenceId}, which an edit screen calls before
+     * it shows the form. {@link ComplianceEvidenceValidator#ensureEvidenceExists} scopes
+     * the read to the organization and leaves deleted items out, so another
+     * organization's item and a deleted one both read as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param evidenceId     the evidence item
+     * @return the item's {@link ComplianceEvidenceDetailResponse}
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no live evidence item with the ID
+     */
+    @Override
+    public ComplianceEvidenceDetailResponse getEvidence(UUID organizationId, UUID evidenceId) {
+        ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
+        return toDetailResponse(organizationId, evidence);
     }
 
     /**
@@ -174,7 +208,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     }
 
     /**
-     * Builds the responses of these items, in their order, with their controls, users
+     * Builds the list rows of these items, in their order, with their controls, users
      * and sources.
      *
      * Step 1 - Collect the IDs:
@@ -205,9 +239,10 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @param evidence the evidence items, in the order of the answer
      * @return one response per item
      */
-    private List<ComplianceEvidenceResponse> toResponses(UUID organizationId, List<ComplianceEvidence> evidence) {
+    private List<ComplianceEvidenceListResponse> toListResponses(UUID organizationId,
+                                                                 List<ComplianceEvidence> evidence) {
         // 1. Collect the IDs
-        List<ComplianceEvidenceResponse> responses = new ArrayList<>();
+        List<ComplianceEvidenceListResponse> responses = new ArrayList<>();
         // No items means nothing to show, so no query runs for nothing.
         if (evidence.isEmpty()) {
             return responses;
@@ -265,7 +300,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         // 4. Build one response per item
         // Goal: one response per item in the order of the input, each with its controls, users and source.
         for (ComplianceEvidence item : evidence) {
-            responses.add(evidenceMapper.toResponse(item, users.get(item.getCollectedById()),
+            responses.add(evidenceMapper.toListResponse(item, users.get(item.getCollectedById()),
                     users.get(item.getUpdatedById()), shares.get(item.getPullRequestShareId()),
                     tickets.get(item.getTicketId()), runs.get(item.getBackupRunId()),
                     linkGrouper.linksOf(controls, item.getId())));

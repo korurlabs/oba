@@ -17,7 +17,7 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAss
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
@@ -113,7 +113,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request) {
+    public ComplianceAssetDetailResponse createAsset(User user, UUID organizationId,
+                                                     ComplianceAssetCreateRequest request) {
         // 1. Resolve the status and validate the retirement
         ComplianceAssetStatus status = request.status();
         if (status == null) {
@@ -141,7 +142,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         // 4. Log the create and return the asset
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_CREATED, asset.getId(), organizationId, key, status);
 
-        return assetQueryService.toResponse(organizationId, asset);
+        return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
     /**
@@ -170,8 +171,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
-                                               ComplianceAssetUpdateRequest request) {
+    public ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
+                                                     ComplianceAssetUpdateRequest request) {
         // Load the asset of this organization and refuse the edit when someone saved the asset after this client read it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
         assetValidator.ensureVersion(organizationId, asset, request.version());
@@ -190,7 +191,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_UPDATED, assetId, organizationId, status);
 
-        return assetQueryService.toResponse(organizationId, asset);
+        return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
     /**

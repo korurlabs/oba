@@ -18,7 +18,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
@@ -31,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -81,6 +83,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
+    // Scopes the single read of an asset to the organization of the request.
+    private final ComplianceAssetValidator assetValidator;
+
     /**
      * Purpose:
      * Lists the organization's assets that match the filters, in the requested order,
@@ -99,20 +104,21 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @return the matching assets
      */
     @Override
-    public List<ComplianceAssetResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
+    public List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
         List<ComplianceAsset> assets = assetRepository.findAll(
                 ComplianceAssetSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toResponses(organizationId, assets);
+        return toListResponses(organizationId, assets);
     }
 
     /**
      * Purpose:
-     * Builds the response of one asset of the organization, with its criticality,
-     * risks and controls.
+     * Builds the detail response of one asset of the organization, with its criticality,
+     * risks, controls and version.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the list, so the client
-     * can replace the row without reading the list again.
+     * Lets a write answer with everything the edit screen needs, so the client can send
+     * its next update without reading the asset again. The row part is built by
+     * {@link #toListResponses}, so a row and a detail show the same values.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -120,15 +126,42 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param asset the asset
-     * @return the response
+     * @return the detail response
      */
     @Override
-    public ComplianceAssetResponse toResponse(UUID organizationId, ComplianceAsset asset) {
-        return toResponses(organizationId, List.of(asset)).get(0);
+    public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
+        ComplianceAssetListResponse row = toListResponses(organizationId, List.of(asset)).get(0);
+        return assetMapper.toDetailResponse(row, asset);
     }
 
     /**
-     * Builds the responses of these assets, in their order, with their risks and controls.
+     * Purpose:
+     * Reads one asset of the organization with its criticality, risks, controls and
+     * version.
+     *
+     * Bigger picture:
+     * Backs GET /kazan/compliance/assets/{assetId}, which an edit screen calls before it
+     * shows the form. {@link ComplianceAssetValidator#ensureAssetExists} scopes the read
+     * to the organization, so another organization's asset reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param assetId        the asset
+     * @return the asset's {@link ComplianceAssetDetailResponse}
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no asset with the ID
+     */
+    @Override
+    public ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId) {
+        ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
+        return toDetailResponse(organizationId, asset);
+    }
+
+    /**
+     * Builds the list rows of these assets, in their order, with their risks and controls.
      *
      * Step 1 - Collect the asset IDs:
      * An empty list answers at once, so no link query runs for nothing. Otherwise the
@@ -157,9 +190,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, in the order of the answer
      * @return one response per asset
      */
-    private List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets) {
+    private List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
-        List<ComplianceAssetResponse> responses = new ArrayList<>();
+        List<ComplianceAssetListResponse> responses = new ArrayList<>();
         // No assets means nothing to show, so no link query runs for nothing.
         if (assets.isEmpty()) {
             return responses;
@@ -198,7 +231,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         // 5. Build one response per asset
         // Goal: one response per asset in the order of the input, each with its editor, criticality and links.
         for (ComplianceAsset asset : assets) {
-            responses.add(assetMapper.toResponse(asset, users.get(asset.getUpdatedById()),
+            responses.add(assetMapper.toListResponse(asset, users.get(asset.getUpdatedById()),
                     criticalityCalculator.criticalityOf(
                             asset.getConfidentiality(), asset.getIntegrity(), asset.getAvailability()),
                     linkGrouper.linksOf(risks, asset.getId()), linkGrouper.linksOf(controls, asset.getId())));

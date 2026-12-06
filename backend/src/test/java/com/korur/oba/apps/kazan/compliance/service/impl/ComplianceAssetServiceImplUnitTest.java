@@ -246,7 +246,7 @@ class ComplianceAssetServiceImplUnitTest {
             order.verify(assetValidator).validateRetirement(ComplianceAssetStatus.ACTIVE, null);
             order.verify(settingService).nextAssetNumber(organizationId);
             order.verify(assetRepository).saveAndFlush(asset);
-            order.verify(assetQueryService).toResponse(organizationId, asset);
+            order.verify(assetQueryService).toDetailResponse(organizationId, asset);
         }
 
         /**

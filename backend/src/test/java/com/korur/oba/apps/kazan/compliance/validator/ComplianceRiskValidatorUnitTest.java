@@ -516,7 +516,7 @@ class ComplianceRiskValidatorUnitTest {
 
             assertThatThrownBy(() -> validator.ensureRequirementsExist(List.of(unknown), riskId, organizationId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK);
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND);
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
                                 ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, List.of(unknown)));
                     });

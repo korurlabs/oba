@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,9 +39,11 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryReques
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -54,6 +58,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -93,6 +98,10 @@ class ComplianceRiskQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Receives the not-found line of a risk read.
+    @Mock
+    private LoggingService loggingService;
+
     /**
      * Purpose:
      * Builds the service with mocked repositories and the real mappers, calculators, link grouper and sort resolver.
@@ -111,7 +120,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
                 new ComplianceRiskLevelCalculator(), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
-                new SortResolver(new LoggingService()));
+                new SortResolver(new LoggingService()), loggingService);
     }
 
     /**
@@ -211,10 +220,10 @@ class ComplianceRiskQueryServiceImplUnitTest {
             when(riskRepository.findVulnerabilityLinksByRiskIds(organizationId, riskIds))
                     .thenReturn(vulnerabilityLinks);
 
-            List<ComplianceRiskResponse> responses =
+            List<ComplianceRiskListResponse> responses =
                     service.listRisks(organizationId, new ComplianceRiskQueryRequest());
 
-            ComplianceRiskResponse first = responses.get(0);
+            ComplianceRiskListResponse first = responses.get(0);
             assertThat(first.level()).isEqualTo(ComplianceRiskLevel.CRITICAL);
             assertThat(first.assets()).extracting(ComplianceAssetSummaryResponse::key,
                     ComplianceAssetSummaryResponse::criticality).containsExactly(
@@ -225,7 +234,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
                     .containsExactly("KCTL-07");
             assertThat(first.vulnerabilities()).extracting(ComplianceRiskVulnerabilityResponse::id)
                     .containsExactly(vulnerabilityId);
-            ComplianceRiskResponse second = responses.get(1);
+            ComplianceRiskListResponse second = responses.get(1);
             assertThat(second.level()).isEqualTo(ComplianceRiskLevel.LOW);
             assertThat(second.assets()).isEmpty();
             assertThat(second.requirements()).isEmpty();
@@ -274,6 +283,76 @@ class ComplianceRiskQueryServiceImplUnitTest {
             when(riskRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 
             assertThat(service.listRisks(organizationId, new ComplianceRiskQueryRequest())).isEmpty();
+
+            verify(riskRepository, never()).findAssetLinksByRiskIds(any(), anyCollection());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of reading one risk.
+     *
+     * Bigger picture:
+     * The edit screen opens from this read, so it must carry the same links as the list, the link IDs the save
+     * sends back and the version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class GetRisk {
+
+        /**
+         * Purpose:
+         * Pins that a risk of the organization answers its detail with the IDs of its linked assets and its version.
+         *
+         * Bigger picture:
+         * An update replaces the links with the IDs it sends, so the read must hand out the real link set.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void riskExists_returnsItsDetailWithLinkIdsAndVersion() {
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-03").score(4).version(7)
+                    .build();
+            risk.getAssets().add(asset);
+            when(riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)).thenReturn(Optional.of(risk));
+
+            ComplianceRiskDetailResponse response = service.getRisk(organizationId, risk.getId());
+
+            assertThat(response.id()).isEqualTo(risk.getId());
+            assertThat(response.key()).isEqualTo("KRSK-03");
+            assertThat(response.assetIds()).containsExactly(asset.getId());
+            assertThat(response.requirementIds()).isEmpty();
+            assertThat(response.vulnerabilityIds()).isEmpty();
+            assertThat(response.version()).isEqualTo(7);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a risk the organization does not have answers not found and reads no links.
+         *
+         * Bigger picture:
+         * A risk of another organization, a deleted one and a missing one answer the same, so a caller cannot probe
+         * IDs.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void riskNotFound_throwsNotFoundException() {
+            UUID riskId = UUID.randomUUID();
+            when(riskRepository.findByIdAndOrganizationId(riskId, organizationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.getRisk(organizationId, riskId)).isInstanceOf(NotFoundException.class);
 
             verify(riskRepository, never()).findAssetLinksByRiskIds(any(), anyCollection());
         }

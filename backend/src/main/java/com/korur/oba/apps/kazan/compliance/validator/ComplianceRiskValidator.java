@@ -280,7 +280,7 @@ public class ComplianceRiskValidator {
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
                 Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
     }
 }

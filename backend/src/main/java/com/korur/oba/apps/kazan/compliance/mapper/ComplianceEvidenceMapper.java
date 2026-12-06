@@ -13,14 +13,20 @@ import org.mapstruct.Named;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -118,14 +124,15 @@ public interface ComplianceEvidenceMapper {
 
     /**
      * Purpose:
-     * Builds the response of evidence with its controls. A deleted user leaves its
-     * fields null.
+     * Builds the {@link ComplianceEvidenceListResponse} of evidence, one row of the
+     * evidence register, with its controls. A deleted user leaves its fields null.
      *
      * Bigger picture:
-     * Shows the source with a few display fields (pull request title, number and
-     * repository; ticket key and title; backup run name and completion time), so the
-     * register needs no second request, and the controls come from the caller's link
-     * query instead of a lazy load per row. The stored IDs are the evidence's own
+     * Shapes the rows of GET /kazan/compliance/evidence and the shared part of
+     * {@link #toDetailResponse}. Shows the source with a few display fields (pull request
+     * title, number and repository; ticket key and title; backup run name and completion
+     * time), so the register needs no second request, and the controls come from the
+     * caller's link query instead of a lazy load per row. The stored IDs are the evidence's own
      * {@link ComplianceEvidence#getPullRequestShareId()}, {@link ComplianceEvidence#getTicketId()},
      * {@link ComplianceEvidence#getBackupRunId()}, {@link ComplianceEvidence#getCollectedById()} and
      * {@link ComplianceEvidence#getUpdatedById()}; the caller resolves the users and sources
@@ -144,11 +151,12 @@ public interface ComplianceEvidenceMapper {
      * @param ticket      the {@link Ticket} behind the evidence's ticketId, or null
      * @param backupRun   the {@link BackupRun} behind the evidence's backupRunId, or null
      * @param controls    the organization's control links of the evidence, by control number
-     * @return the response
+     * @return the list row
      */
-    default ComplianceEvidenceResponse toResponse(ComplianceEvidence evidence, User collectedBy, User updatedBy,
-                                                  PullRequestShare pullRequestShare, Ticket ticket,
-                                                  BackupRun backupRun, List<ComplianceControlLinkProjection> controls) {
+    default ComplianceEvidenceListResponse toListResponse(ComplianceEvidence evidence, User collectedBy,
+                                                          User updatedBy, PullRequestShare pullRequestShare,
+                                                          Ticket ticket, BackupRun backupRun,
+                                                          List<ComplianceControlLinkProjection> controls) {
         String pullRequestTitle = null;
         Integer pullRequestNumber = null;
         String pullRequestRepository = null;
@@ -191,8 +199,9 @@ public interface ComplianceEvidenceMapper {
         String collectedByFirstName = null;
         String collectedByLastName = null;
 
-        // The detail shows who collected the evidence. A member without a profile, or one the caller did not find,
-        // has no name to show, so only the stored ID is filled.
+        // Fill the collector's name only when there is one to show.
+        // Goal: the row shows who collected the evidence. A member without a profile, or one the caller did not
+        // find, has no name to show, so only the stored ID is filled.
         if (collectedBy != null && collectedBy.getProfile() != null) {
             collectedByFirstName = collectedBy.getProfile().getFirstName();
             collectedByLastName = collectedBy.getProfile().getLastName();
@@ -201,14 +210,15 @@ public interface ComplianceEvidenceMapper {
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the evidence last. A member without a profile, or one the caller did not find,
-        // has no name to show, so only the stored ID is filled.
+        // Fill the editor's name only when there is one to show.
+        // Goal: the row shows who saved the evidence last. A member without a profile, or one the caller did not
+        // find, has no name to show, so only the stored ID is filled.
         if (updatedBy != null && updatedBy.getProfile() != null) {
             updatedByFirstName = updatedBy.getProfile().getFirstName();
             updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
-        return new ComplianceEvidenceResponse(
+        return new ComplianceEvidenceListResponse(
                 evidence.getId(),
                 evidence.getKey(),
                 evidence.getNumber(),
@@ -235,8 +245,99 @@ public interface ComplianceEvidenceMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 evidence.getCreatedAt(),
-                evidence.getVersion(),
                 evidence.getUpdatedAt());
+    }
+
+    /**
+     * Purpose:
+     * Builds the {@link ComplianceEvidenceDetailResponse} of evidence: the fields of its
+     * list row, the sorted IDs of the controls it proves and the version.
+     *
+     * Bigger picture:
+     * Shapes the single evidence item that GET and PUT /kazan/compliance/evidence/{evidenceId}
+     * and POST /kazan/compliance/evidence return. The row part is the item's own
+     * {@link #toListResponse} row, so a row and a detail always show the same values. The
+     * IDs come from the evidence's own link set through {@link #toControlIds}, so the caller
+     * must still be inside the transaction that loaded the evidence. The version is the
+     * one the client sends back with its next write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param row      the evidence's {@link ComplianceEvidenceListResponse}, built by {@link #toListResponse}
+     * @param evidence the same evidence, with its control set still loadable
+     * @return the detail response
+     */
+    default ComplianceEvidenceDetailResponse toDetailResponse(ComplianceEvidenceListResponse row,
+                                                              ComplianceEvidence evidence) {
+        return new ComplianceEvidenceDetailResponse(
+                row.id(),
+                row.key(),
+                row.number(),
+                row.title(),
+                row.description(),
+                row.type(),
+                row.pullRequestId(),
+                row.pullRequestTitle(),
+                row.pullRequestNumber(),
+                row.pullRequestRepository(),
+                row.ticketId(),
+                row.ticketKey(),
+                row.ticketTitle(),
+                row.backupRunId(),
+                row.backupRunName(),
+                row.backupRunCompletedAt(),
+                row.collectedAt(),
+                row.collectedById(),
+                row.collectedByFirstName(),
+                row.collectedByLastName(),
+                row.validUntil(),
+                row.controls(),
+                row.updatedById(),
+                row.updatedByFirstName(),
+                row.updatedByLastName(),
+                row.createdAt(),
+                toControlIds(evidence.getControls()),
+                evidence.getVersion(),
+                row.updatedAt());
+    }
+
+    /**
+     * Purpose:
+     * Turns the controls an evidence item proves into their IDs, sorted by their text form.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceEvidenceDetailResponse#controlIds()}, the list an edit screen
+     * sends back as {@link ComplianceEvidenceUpdateRequest#controlIds()}. The text order is
+     * the order PostgreSQL gives UUIDs, the same order
+     * {@link ComplianceControlMapper#toRequirementIds} uses. A missing set reads as no
+     * links, so the answer is never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param controls the controls the evidence proves; may be null
+     * @return the control IDs, sorted; empty when there are none
+     */
+    @Named("evidenceControlIds")
+    default List<UUID> toControlIds(Set<ComplianceControl> controls) {
+        // 1. Answer an empty list when there is no link set
+        // Goal: clients always get a list they can send back. Evidence built without its control set proves no
+        // control, so we answer an empty list instead of null.
+        if (controls == null) {
+            return new ArrayList<>();
+        }
+
+        // 2. Sort the IDs by their text form
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare. We file each linked control's ID under its text, and
+        // the tree map keeps the texts sorted.
+        for (ComplianceControl control : controls) {
+            sorted.put(control.getId().toString(), control.getId());
+        }
+        return new ArrayList<>(sorted.values());
     }
 
     /**

@@ -242,11 +242,12 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Builds a control update request named after the control, expected text "expected", weight 5, the full asset
-     * list and the version the edit is based on.
+     * Builds a control update request named after the control, expected text "expected", weight 5, no requirement
+     * links, the full asset list and the version the edit is based on.
      *
      * Bigger picture:
-     * The assets a control protects are replaced together with its fields, so every control edit names them all.
+     * The requirements and assets of a control are replaced together with its fields, so every control edit names
+     * both lists in full.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -258,8 +259,8 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @return the JSON body
      */
     protected static String controlUpdateBody(String name, String assetIds, long version) {
-        return "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5,\"assetIds\":%s,\"version\":%d}"
-                .formatted(name, assetIds, version);
+        return ("{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[],"
+                + "\"assetIds\":%s,\"version\":%d}").formatted(name, assetIds, version);
     }
 
     /**

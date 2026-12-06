@@ -49,24 +49,4 @@ public interface ComplianceRequirementRepository
      * @return their requirements, in no particular order
      */
     List<ComplianceRequirement> findByFrameworkIdIn(Collection<UUID> frameworkIds);
-
-    /**
-     * Purpose:
-     * Finds the requirements of one framework among these IDs.
-     *
-     * Bigger picture:
-     * Lets the link validation
-     * ({@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureRequirementsInFramework})
-     * spot the IDs of another framework or of no requirement: they are the ones missing
-     * from the result.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param frameworkId ID of the framework
-     * @param ids IDs of the requirements
-     * @return the requirements of the framework among the IDs, in natural code order
-     */
-    List<ComplianceRequirement> findByFrameworkIdAndIdInOrderByCodeAsc(UUID frameworkId, Collection<UUID> ids);
 }

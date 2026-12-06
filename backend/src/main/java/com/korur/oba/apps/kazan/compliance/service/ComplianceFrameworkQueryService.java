@@ -10,7 +10,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 
 /**
  * Purpose:
@@ -46,5 +46,6 @@ public interface ComplianceFrameworkQueryService {
      * @param query          the optional key filter, search and sort
      * @return the matching frameworks
      */
-    List<ComplianceFrameworkResponse> listFrameworks(UUID organizationId, ComplianceFrameworkQueryRequest query);
+    List<ComplianceFrameworkListResponse> listFrameworks(UUID organizationId,
+                                                         ComplianceFrameworkQueryRequest query);
 }

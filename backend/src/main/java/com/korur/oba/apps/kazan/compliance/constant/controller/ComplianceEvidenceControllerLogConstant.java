@@ -38,6 +38,12 @@ public final class ComplianceEvidenceControllerLogConstant {
     // Logged when an evidence list request completes.
     public static final String EVIDENCE_LIST_COMPLETED = "List evidence request completed";
 
+    // Logged when a request to read one evidence item arrives.
+    public static final String EVIDENCE_GET_REQUEST = "Received request to get evidence";
+
+    // Logged when a request to read one evidence item completes.
+    public static final String EVIDENCE_GET_COMPLETED = "Get evidence request completed";
+
     // Logged when an evidence create request arrives.
     public static final String EVIDENCE_CREATE_REQUEST = "Received request to create evidence";
 

@@ -19,15 +19,17 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
  * Purpose:
- * Returns one risk with its score and level, its assets, its requirements, the
- * controls derived from those requirements and its vulnerabilities.
+ * Returns one risk as a row of the risk register, with its score and level, its
+ * assets, its requirements, the controls derived from those requirements and its
+ * vulnerabilities.
  *
  * Bigger picture:
- * Feeds the risk register and the risk detail. The last editor is sent as flat
- * fields, all null once that user is deleted, so a deleted user never breaks the read.
- * The version is the one a client sends back with its next write of the risk or of
- * its links, so a write against a risk that changed since is refused instead of
- * overwriting it.
+ * Returned by GET /kazan/compliance/risks, built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper#toListResponse}.
+ * A row carries no version and no link ID lists: an edit screen reads the risk's
+ * {@link ComplianceRiskDetailResponse} first and sends its version and ID lists back
+ * with the update. The last editor is sent as flat fields, all null once that user is
+ * deleted, so a deleted user never breaks the read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -60,11 +62,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
- * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
  */
-@Schema(description = "Risk response")
-public record ComplianceRiskResponse(
+@Schema(description = "Risk list response")
+public record ComplianceRiskListResponse(
 
         // The risk ID.
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
@@ -175,10 +176,6 @@ public record ComplianceRiskResponse(
         // When the risk was created.
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
-
-        // The optimistic locking counter the client sends back with its next write.
-        @Schema(description = "Version to send with the next change", example = "3")
-        long version,
 
         // When the risk was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")

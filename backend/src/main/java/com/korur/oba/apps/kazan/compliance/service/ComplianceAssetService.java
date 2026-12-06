@@ -10,7 +10,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -48,7 +48,7 @@ public interface ComplianceAssetService {
      * @param request the fields of the asset
      * @return the created asset
      */
-    ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request);
+    ComplianceAssetDetailResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request);
 
     /**
      * Purpose:
@@ -71,7 +71,7 @@ public interface ComplianceAssetService {
      * @param request the new fields and the version they are based on
      * @return the updated asset with its new version
      */
-    ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
+    ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
                                         ComplianceAssetUpdateRequest request);
 
     /**

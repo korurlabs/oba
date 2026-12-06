@@ -16,14 +16,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementTheme;
 
 /**
  * Purpose:
- * Describes one requirement as a row of the organization's Statement of
- * Applicability: the requirement, whether it applies, its derived status and the
+ * Describes one requirement of the organization's Statement of Applicability right
+ * after a write: the requirement, whether it applies, its recomputed status and the
  * controls linked to it.
  *
  * Bigger picture:
- * The member who decided the applicability last is sent as flat fields, all null
- * without an applicability row or once that user is deleted. The status is derived
- * on every read and never stored.
+ * Returned by PUT /kazan/compliance/requirements/{requirementId}/applicability and built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper#toRequirementDetailResponse}.
+ * It carries the same fields as the list row ({@link ComplianceRequirementListResponse}),
+ * so the table can replace the row in place; it is a record of its own so the single
+ * answer can grow without widening every list row. The member who
+ * decided the applicability last is sent as flat fields, all null without an
+ * applicability row or once that user is deleted. The status is derived on every
+ * read and never stored.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,8 +51,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementTheme;
  * @param status the status derived from the applicability and the linked controls' outcomes
  * @param controls the controls of the organization linked to the requirement, by control number
  */
-@Schema(description = "Compliance requirement response")
-public record ComplianceRequirementResponse(
+@Schema(description = "Compliance requirement detail response")
+public record ComplianceRequirementDetailResponse(
 
         // Unique ID of the requirement.
         @Schema(description = "Requirement id", example = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")

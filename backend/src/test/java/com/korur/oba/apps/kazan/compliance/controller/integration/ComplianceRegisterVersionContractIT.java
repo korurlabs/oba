@@ -156,7 +156,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
             lists = new String[] {"controlIds"};
         } else {
             fields = "\"name\":\"Multi-factor sign-in\",\"expected\":\"expected\",\"weight\":5";
-            lists = new String[] {"assetIds"};
+            lists = new String[] {"requirementIds", "assetIds"};
         }
         StringBuilder body = new StringBuilder("{").append(fields);
         // Add every list but the missing one, so the 422 names exactly that list; a risk keeps one asset because
@@ -234,8 +234,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      *
      * Bigger picture:
      * The links now travel in the edit bodies; the old endpoints were removed outright, so a client still calling
-     * one learns it at once instead of believing a link changed. PUT /controls/{id}/requirements stays and is
-     * covered elsewhere.
+     * one learns it at once instead of believing a link changed.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -246,7 +245,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      */
     @ParameterizedTest
     @ValueSource(strings = {"risks/{id}/assets", "risks/{id}/requirements", "risks/{id}/vulnerabilities",
-            "evidence/{id}/controls", "controls/{id}/assets"})
+            "evidence/{id}/controls", "controls/{id}/assets", "controls/{id}/requirements"})
     void removedLinkEndpoints_answer404(String linkPath) throws Exception {
         Tenant tenant = newTenant();
 
@@ -275,7 +274,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      */
     @ParameterizedTest
     @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
-            "controls, assetIds"})
+            "controls, requirementIds", "controls, assetIds"})
     void update_withoutLinkList_answers422NamingTheList(String register, String missingList) throws Exception {
         Tenant tenant = newTenant();
 

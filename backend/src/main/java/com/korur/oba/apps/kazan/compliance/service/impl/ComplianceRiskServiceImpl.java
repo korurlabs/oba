@@ -17,7 +17,7 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRis
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
@@ -122,7 +122,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request) {
+    public ComplianceRiskDetailResponse createRisk(User user, UUID organizationId,
+                                                   ComplianceRiskCreateRequest request) {
         // 1. Validate the assessment and the assets
         ComplianceRisk risk = riskMapper.toEntity(request);
         validateAssessment(risk);
@@ -148,7 +149,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATED, risk.getId(), organizationId, key,
                 risk.getScore(), assets.linked().size());
 
-        return riskQueryService.toResponse(organizationId, risk);
+        return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
     /**
@@ -194,8 +195,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId,
-                                             ComplianceRiskUpdateRequest request) {
+    public ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
+                                                   ComplianceRiskUpdateRequest request) {
         // 1. Load the risk and check its version
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
         riskValidator.ensureVersion(organizationId, risk, request.version());
@@ -219,7 +220,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
                 assets.linked().size(), requirements.linked().size(), vulnerabilities.linked().size());
 
-        return riskQueryService.toResponse(organizationId, risk);
+        return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
     /**

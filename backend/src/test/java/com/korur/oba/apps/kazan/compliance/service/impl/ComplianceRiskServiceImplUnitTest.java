@@ -249,7 +249,7 @@ class ComplianceRiskServiceImplUnitTest {
             order.verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
             order.verify(settingService).nextRiskNumber(organizationId);
             order.verify(riskRepository).saveAndFlush(risk);
-            order.verify(riskQueryService).toResponse(organizationId, risk);
+            order.verify(riskQueryService).toDetailResponse(organizationId, risk);
         }
 
         /**

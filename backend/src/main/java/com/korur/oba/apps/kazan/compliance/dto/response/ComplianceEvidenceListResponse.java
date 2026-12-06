@@ -16,18 +16,20 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
  * Purpose:
- * Returns one piece of evidence with its one source, the controls it proves and who
- * collected it.
+ * Returns one piece of evidence as a row of the evidence register, with its one
+ * source, the controls it proves and who collected it.
  *
  * Bigger picture:
- * Feeds the evidence register and the control detail. The files of a FILE item are
- * read through the shrine attachments API with entity type EVIDENCE and the evidence
- * ID. The source, the collector and the last editor are sent as flat fields, so the
- * register shows the source without a second request. The fields of a source other
- * than the type's are null, and a user's fields are null once that user is deleted,
- * so a deleted user never breaks the read. The version is the one a client sends back
- * with its next write of the evidence or its controls, so a write against evidence that
- * changed since is refused instead of overwriting it.
+ * Returned by GET /kazan/compliance/evidence, built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper#toListResponse}.
+ * A row carries no control ID list: an edit screen reads the evidence's
+ * {@link ComplianceEvidenceDetailResponse} first and sends its IDs back with the update.
+ * The files of a FILE item are read through the shrine attachments API with entity
+ * type EVIDENCE and the evidence ID. The source, the collector and the last editor are
+ * sent as flat fields, so the register shows the source without a second request. The
+ * fields of a source other than the type's are null, and a user's fields are null once
+ * that user is deleted, so a deleted user never breaks the read. A row carries no
+ * version either: the edit screen takes it from the detail.
  *
  *
  * @docType STANDARD
@@ -60,11 +62,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the evidence was created
- * @param version the version to send with the next write of the evidence or its controls
  * @param updatedAt when the evidence was last changed
  */
-@Schema(description = "Evidence response")
-public record ComplianceEvidenceResponse(
+@Schema(description = "Evidence list response")
+public record ComplianceEvidenceListResponse(
 
         // The evidence ID.
         @Schema(description = "Evidence id", example = "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b")
@@ -144,15 +145,15 @@ public record ComplianceEvidenceResponse(
         @Schema(description = "User id of the member who collected it", nullable = true)
         UUID collectedById,
 
-        // The first name of the collector, or null.
+        // The first name of the collector, or null once that user is deleted.
         @Schema(description = "First name of the member who collected it", nullable = true, example = "Ada")
         String collectedByFirstName,
 
-        // The last name of the collector, or null.
+        // The last name of the collector, or null once that user is deleted.
         @Schema(description = "Last name of the member who collected it", nullable = true, example = "Lovelace")
         String collectedByLastName,
 
-        // The last date the evidence is valid, or null.
+        // The last date the evidence is valid, or null when it does not expire.
         @Schema(description = "Last date the evidence is valid, for periodic evidence", nullable = true,
                 example = "2027-03-05")
         LocalDate validUntil,
@@ -165,11 +166,11 @@ public record ComplianceEvidenceResponse(
         @Schema(description = "User id of the member who last saved it", nullable = true)
         UUID updatedById,
 
-        // The first name of the last editor, or null.
+        // The first name of the last editor, or null once that user is deleted.
         @Schema(description = "First name of the member who last saved it", nullable = true, example = "Ada")
         String updatedByFirstName,
 
-        // The last name of the last editor, or null.
+        // The last name of the last editor, or null once that user is deleted.
         @Schema(description = "Last name of the member who last saved it", nullable = true, example = "Lovelace")
         String updatedByLastName,
 
@@ -177,10 +178,7 @@ public record ComplianceEvidenceResponse(
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
 
-        // The optimistic locking counter the client sends back with its next write.
-        @Schema(description = "Version to send with the next change", example = "3")
-        long version,
-
+        // When the evidence was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
         Instant updatedAt
 ) {

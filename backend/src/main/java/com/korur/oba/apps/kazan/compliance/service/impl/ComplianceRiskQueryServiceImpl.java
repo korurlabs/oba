@@ -14,17 +14,21 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
@@ -37,7 +41,12 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -61,6 +70,8 @@ import com.korur.oba.shrine.identity.entity.User;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskQueryServiceImpl.class);
 
     // Reads the organization's risks and their asset, requirement and vulnerability links.
     private final ComplianceRiskRepository riskRepository;
@@ -89,6 +100,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
+    // Logs a single read of a risk the organization does not have.
+    private final LoggingService loggingService;
+
     /**
      * Purpose:
      * Lists the organization's risks that match the filters, in the requested order,
@@ -107,19 +121,23 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @return the matching risks
      */
     @Override
-    public List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
+    public List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         List<ComplianceRisk> risks = riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId, query),
                 sortResolver.toSort(query));
-        return toResponses(organizationId, risks);
+        return toListResponses(organizationId, risks);
     }
 
     /**
      * Purpose:
-     * Builds the response of one risk of the organization, with all its links.
+     * Builds the detail response of one risk of the organization, with all its links,
+     * the sorted IDs of its link sets and its version.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the register, so the client
-     * can replace the row without reading the list again.
+     * Lets a write answer with everything the edit screen needs, so the client can send
+     * its next update without reading the risk again. The row part is built by
+     * {@link #toListResponses}, so a row and a detail show the same values, and
+     * {@link ComplianceRiskMapper#toDetailResponse} adds the ID lists from the risk's own
+     * link sets inside this transaction.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -127,11 +145,48 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param risk the risk
-     * @return the response
+     * @return the detail response
      */
     @Override
-    public ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk) {
-        return toResponses(organizationId, List.of(risk)).get(0);
+    public ComplianceRiskDetailResponse toDetailResponse(UUID organizationId, ComplianceRisk risk) {
+        ComplianceRiskListResponse row = toListResponses(organizationId, List.of(risk)).get(0);
+        return riskMapper.toDetailResponse(row, risk);
+    }
+
+    /**
+     * Purpose:
+     * Reads one live risk of the organization with its version and the IDs of its
+     * assets, requirements and vulnerabilities.
+     *
+     * Bigger picture:
+     * Backs GET /kazan/compliance/risks/{riskId}, which an edit screen calls before it
+     * shows the form. The lookup is scoped by organization and leaves deleted risks out,
+     * so another organization's risk and a deleted one both read as missing. It reads the
+     * repository instead of calling
+     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator#ensureRiskExists}:
+     * that validator depends on the vulnerability query service, which depends on this
+     * service, so injecting it here would close a bean cycle.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param riskId         the risk
+     * @return the risk's {@link ComplianceRiskDetailResponse}
+     * @throws NotFoundException if the organization has no live risk with the ID
+     */
+    @Override
+    public ComplianceRiskDetailResponse getRisk(UUID organizationId, UUID riskId) {
+        Optional<ComplianceRisk> risk = riskRepository.findByIdAndOrganizationId(riskId, organizationId);
+        // A missing, foreign or deleted risk is refused with the same 404, so its existence does not leak.
+        if (risk.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, ComplianceRiskExceptionLogConstant.RISK_NOT_FOUND,
+                    riskId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND,
+                    Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
+        }
+        return toDetailResponse(organizationId, risk.get());
     }
 
     /**
@@ -194,7 +249,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     }
 
     /**
-     * Builds the responses of these risks, in their order, with all their links.
+     * Builds the list rows of these risks, in their order, with all their links.
      *
      * Step 1 - Collect the risk IDs:
      * An empty list answers at once, so no link query runs for nothing. Otherwise the
@@ -229,9 +284,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @param risks the risks, in the order of the answer
      * @return one response per risk
      */
-    private List<ComplianceRiskResponse> toResponses(UUID organizationId, List<ComplianceRisk> risks) {
+    private List<ComplianceRiskListResponse> toListResponses(UUID organizationId, List<ComplianceRisk> risks) {
         // 1. Collect the risk IDs
-        List<ComplianceRiskResponse> responses = new ArrayList<>();
+        List<ComplianceRiskListResponse> responses = new ArrayList<>();
         // No risks means nothing to show, so no link query runs for nothing.
         if (risks.isEmpty()) {
             return responses;
@@ -286,7 +341,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         // 6. Build one response per risk
         // Goal: one response per risk in the order of the input, each with its editor, level and links.
         for (ComplianceRisk risk : risks) {
-            responses.add(riskMapper.toResponse(risk, users.get(risk.getUpdatedById()),
+            responses.add(riskMapper.toListResponse(risk, users.get(risk.getUpdatedById()),
                     levelCalculator.levelOf(risk.getScore()),
                     linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()),
                     controlLinks, linkGrouper.linksOf(vulnerabilities, risk.getId())));
