@@ -175,6 +175,35 @@ class ComplianceApplicabilityServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Checks that a save whose existing row is gone by the time it is locked fails with
+     * not found and writes nothing.
+     *
+     * Bigger picture:
+     * The insert saw the row, but it was deleted before the lock; answering success would
+     * report a decision that was never stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void rowDeletedBeforeTheLock_throwsNotFoundAndWritesNothing() {
+        when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
+        when(applicabilityRepository.insertIfAbsent(organizationId, requirementId, true, null, userId)).thenReturn(0);
+        when(applicabilityRepository.findForUpdate(organizationId, requirementId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
+                new ComplianceApplicabilityRequest(true, null)))
+                .isInstanceOf(NotFoundException.class)
+                .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND.getCode());
+
+        verify(applicabilityRepository, never()).saveAndFlush(any());
+        verify(requirementQueryService, never()).toRow(any(), any());
+    }
+
+    /**
+     * Purpose:
      * Checks that setting a requirement as not applicable without a justification fails
      * with KAZ_VAL_067 and writes nothing.
      *

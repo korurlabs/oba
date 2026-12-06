@@ -73,14 +73,28 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
     private final LoggingService loggingService;
 
     /**
-     * Steps:
-     * 1. Load the organization's control with a row lock and resolve the framework.
-     * 2. Collapse duplicate requirement IDs, keeping the request's order, and ensure
-     *    every requirement belongs to the framework.
-     * 3. Walk the control's current requirements of that framework: keep the wanted
-     *    ones and remove the others. Requirements of other frameworks are skipped.
-     * 4. Add the wanted requirements that were not linked yet and save the control.
-     * 5. Log the counts and return the requirements in the framework, in document order.
+     * Replaces the control's requirement links within one framework.
+     *
+     * Step 1 - Load the locked control and the framework:
+     * The organization's control is read with a row lock, so two saves of the same
+     * control's links run one after the other, and the framework is resolved from its key.
+     *
+     * Step 2 - Resolve the wanted requirements:
+     * Duplicate requirement IDs collapse into one, keeping the request's order, and every
+     * ID must name a requirement of this framework; otherwise the save is refused with
+     * the offending IDs.
+     *
+     * Step 3 - Keep or remove the current links of this framework:
+     * The control's current requirements of the framework are walked: the wanted ones
+     * are kept and the others removed. Links to requirements of other frameworks are
+     * skipped, since a save only ever covers one framework.
+     *
+     * Step 4 - Add the new links and save:
+     * The wanted requirements that were not linked yet are added and the control is saved.
+     *
+     * Step 5 - Log and answer:
+     * The counts of added and removed links are logged, and the control's
+     * requirements in the framework are returned in document order.
      *
      * @docType GUIDE
      * @author Merthan Tukus

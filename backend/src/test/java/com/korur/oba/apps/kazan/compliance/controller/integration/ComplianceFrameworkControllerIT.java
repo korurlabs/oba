@@ -590,6 +590,57 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Checks that an applicable requirement saved with a justification keeps and returns it,
+     * that saving it again without one clears it, and that excluding it without one is
+     * still refused with KAZ_VAL_067.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 6.1.3 d asks for the reason a control is included as well as the reason
+     * one is excluded, so the one justification is optional when applicable and required
+     * when not applicable.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when the request cannot be performed or its body read
+     */
+    @Test
+    void setRequirementApplicability_applicableJustificationIsOptional_keptThenClearedWhileExclusionStillNeedsOne()
+            throws Exception {
+        Tenant tenant = newTenant();
+        String id = requirementId("A.8.13");
+        String justificationSql = "SELECT justification FROM kazan.compliance_applicabilities "
+                + "WHERE organization_id = ? AND requirement_id = ?::uuid";
+
+        // 1. Include with a reason: the stripped text is stored and returned
+        MvcResult included = setApplicability(tenant, id,
+                "{\"applicable\":true,\"justification\":\"  Customer data must be recoverable.  \"}");
+        assertThat(included.getResponse().getStatus()).isEqualTo(200);
+        assertThat(read(included, "$.data.applicable")).isEqualTo("true");
+        assertThat(read(included, "$.data.justification")).isEqualTo("Customer data must be recoverable.");
+        assertThat(JsonPath.<List<String>>read(listJson(tenant, "?key=" + ISO + "/A.8.13"), "$.data[*].justification"))
+                .containsExactly("Customer data must be recoverable.");
+        assertThat(jdbcTemplate.queryForObject(justificationSql, String.class, tenant.organization().getId(), id))
+                .isEqualTo("Customer data must be recoverable.");
+
+        // 2. Include again without a reason: the stored text is cleared
+        MvcResult cleared = setApplicability(tenant, id, "{\"applicable\":true}");
+        assertThat(cleared.getResponse().getStatus()).isEqualTo(200);
+        jsonPath("$.data.justification").doesNotExist().match(cleared);
+        assertThat(jdbcTemplate.queryForObject(justificationSql, String.class, tenant.organization().getId(), id))
+                .isNull();
+
+        // 3. Exclude without a reason: refused, and the row stays applicable
+        MvcResult refused = setApplicability(tenant, id, "{\"applicable\":false}");
+        assertThat(refused.getResponse().getStatus()).isEqualTo(422);
+        assertThat(read(refused, "$.error.code")).isEqualTo("KAZ_VAL_067");
+        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
+                + "AND applicable AND justification IS NULL", tenant.organization().getId())).isEqualTo(1);
+    }
+
+    /**
+     * Purpose:
      * Checks that one organization's applicability decision never shows in another organization's list or readiness.
      *
      * Bigger picture:

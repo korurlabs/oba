@@ -6,8 +6,8 @@ package com.korur.oba.apps.kazan.compliance.constant;
  * applicability and control links.
  *
  * Bigger picture:
- * Used by the compliance validators before they throw, so every refusal leaves a log
- * line with the IDs needed to trace it. Final with a private constructor, since it
+ * Used by the compliance validators and the applicability service before they throw,
+ * so every refusal leaves a log line with the IDs needed to trace it. Final with a private constructor, since it
  * only holds constants.
  *
  * @docType STANDARD
@@ -37,6 +37,10 @@ public final class ComplianceFrameworkExceptionLogConstant {
 
     // Logged when a request names a requirement ID that does not exist.
     public static final String REQUIREMENT_NOT_FOUND = "Compliance requirement not found: requirementId={}";
+
+    // Logged when an applicability row seen by the insert was deleted before the save could lock it.
+    public static final String APPLICABILITY_ROW_VANISHED = "Applicability row deleted before it could be locked: "
+            + "requirementId={}, organizationId={}";
 
     // Logged when a requirement is set not applicable without the justification a Statement of Applicability needs.
     public static final String JUSTIFICATION_REQUIRED = "Justification required to set a requirement not "

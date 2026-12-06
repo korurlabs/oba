@@ -68,14 +68,24 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
     private final SortResolver sortResolver;
 
     /**
-     * Steps:
-     * 1. Read the frameworks that match the filters, in the requested order.
-     * 2. Read all requirements of those frameworks and derive the organization's
-     *    status of each in one pass.
-     * 3. Group the statuses by framework; deriveStatuses returns them in the order
-     *    of the requirements, so index i of both lists belongs together.
-     * 4. Compute each framework's readiness, an empty list giving 0, and map the
-     *    responses in the order of step 1.
+     * Lists the frameworks that match the query, each with the organization's readiness.
+     *
+     * Step 1 - Read the matching frameworks:
+     * The frameworks that match the filters are read in the requested order. When none
+     * match, an empty list is returned without further queries.
+     *
+     * Step 2 - Derive the status of every requirement:
+     * All requirements of those frameworks are read at once and the organization's status
+     * of each is derived in one pass, so the cost does not grow with the number of frameworks.
+     *
+     * Step 3 - Group the statuses by framework:
+     * {@link ComplianceRequirementQueryService#deriveStatuses} returns one status per
+     * requirement in the order of the requirements, so index i of both lists belongs
+     * together and each status is filed under its requirement's framework.
+     *
+     * Step 4 - Compute each framework's readiness and map the responses:
+     * Each framework's readiness is computed from its statuses, a framework without
+     * requirements giving 0, and the responses keep the order of step 1.
      *
      * @docType GUIDE
      * @author Merthan Tukus
