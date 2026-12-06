@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -365,14 +367,16 @@ class BackupSourceServiceImplUnitTest {
     class DeleteSource {
 
         @Test
-        void deletesTheSourceOfTheOrganization() {
+        void sourceOfTheOrganization_marksTheSourceThenItsRunsDeleted() {
             BackupSource source = source();
             when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
 
             service.deleteSource(organizationId, sourceId);
 
-            verify(sourceRepository).delete(source);
-            verify(sourceRepository).flush();
+            InOrder order = inOrder(sourceRepository, runRepository);
+            order.verify(sourceRepository).deleteByIdWithoutRelations(sourceId);
+            order.verify(runRepository).softDeleteBySourceId(sourceId);
+            verify(sourceRepository, never()).delete(any(BackupSource.class));
         }
 
         @Test
@@ -383,7 +387,8 @@ class BackupSourceServiceImplUnitTest {
             doThrow(refusal).when(sourceValidator).ensureSourceDeletable(organizationId, sourceId);
 
             assertThatThrownBy(() -> service.deleteSource(organizationId, sourceId)).isSameAs(refusal);
-            verify(sourceRepository, never()).delete(any(BackupSource.class));
+            verify(sourceRepository, never()).deleteByIdWithoutRelations(any());
+            verify(runRepository, never()).softDeleteBySourceId(any());
         }
     }
 }

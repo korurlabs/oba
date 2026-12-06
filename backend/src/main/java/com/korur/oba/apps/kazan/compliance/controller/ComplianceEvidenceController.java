@@ -228,10 +228,12 @@ public class ComplianceEvidenceController {
 
     /**
      * Purpose:
-     * Deletes evidence.
+     * Soft deletes evidence.
      *
      * Bigger picture:
-     * The number is never reused, so a key cited in an audit never points at other evidence.
+     * The evidence is only marked deleted; its control links and its files stay in the
+     * database, and the attachment endpoints refuse its files. The number is never reused,
+     * so a key cited in an audit never points at other evidence.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -244,8 +246,9 @@ public class ComplianceEvidenceController {
      */
     @DeleteMapping("/{evidenceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Delete evidence", description = "Removes evidence, its control links and its "
-            + "attachments; the number is never reused; organization admins only")
+    @Operation(summary = "Delete evidence", description = "Soft deletes evidence: it is no longer returned or counted, "
+            + "its control links and attachments stay stored, and the attachment endpoints refuse its files; the "
+            + "number and key are never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

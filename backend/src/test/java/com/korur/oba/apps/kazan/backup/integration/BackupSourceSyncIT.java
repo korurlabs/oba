@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
@@ -38,6 +39,8 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
  * connection and subscription rows, and the list filters.
  */
 class BackupSourceSyncIT extends AbstractBackupSourceIT {
+
+    private static final String CONNECTIONS_PATH = "/azure/connections";
 
     private Tenant tenant;
     private RequestPostProcessor admin;
@@ -279,13 +282,62 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
     }
 
     @Test
-    void delete_removesTheSourceAndItsRuns() throws Exception {
+    void delete_marksTheSourceAndItsRunsDeleted_andEveryReadLeavesThemOut() throws Exception {
         UUID sourceId = insertSource(organizationId, connectionId, "Gone");
         insertRun(organizationId, sourceId, "r1", now);
+        UUID kept = insertSource(organizationId, connectionId, "Kept");
+        insertRun(organizationId, kept, "k1", now);
 
         mockMvc.perform(in(tenant, delete(SOURCES_PATH + "/" + sourceId), admin, null)).andExpect(status().isOk());
 
-        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ?", sourceId)).isZero();
-        assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ?", sourceId)).isZero();
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND deleted", sourceId))
+                .isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ? AND deleted", sourceId))
+                .isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ? AND NOT deleted", kept))
+                .isEqualTo(1L);
+        MvcResult sources = mockMvc.perform(in(tenant, get(SOURCES_PATH), admin, null))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult runs = mockMvc.perform(in(tenant, get(RUNS_PATH), admin, null))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult runsOfTheDeleted = mockMvc.perform(in(tenant, get(RUNS_PATH).param("sourceId", sourceId.toString()),
+                        admin, null))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(read(sources, "$.data[*].name")).isEqualTo("[\"Kept\"]");
+        assertThat(read(runs, "$.data[*].externalName")).isEqualTo("[\"k1\"]");
+        assertThat(read(runsOfTheDeleted, "$.pagination.totalElements")).isEqualTo("0");
+        mockMvc.perform(in(tenant, post(SOURCES_PATH + "/" + sourceId + "/sync"), admin, null))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, delete(SOURCES_PATH + "/" + sourceId), admin, null))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(azureResourceManagerClient);
+    }
+
+    @Test
+    void deleteConnection_answers409WhileALiveSourceUsesIt_andSucceedsOnceTheSourceIsDeleted() throws Exception {
+        UUID sourceId = insertSource(organizationId, connectionId, "Uses the connection");
+
+        mockMvc.perform(in(tenant, delete(CONNECTIONS_PATH + "/" + connectionId), admin, null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("AZR_STA_002"));
+        mockMvc.perform(in(tenant, delete(SOURCES_PATH + "/" + sourceId), admin, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete(CONNECTIONS_PATH + "/" + connectionId), admin, null))
+                .andExpect(status().isOk());
+
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND deleted AND connection_id IS NULL",
+                sourceId)).isEqualTo(1L);
+    }
+
+    @Test
+    void delete_freesTheNameAndTheResource_soTheServerCanBeFollowedAgain() throws Exception {
+        azureAnswers(new AzurePostgresServerPayload(7, false, null), List.of());
+        String first = read(create(resourceId(subscriptionId, "again-db"), "Again", 201), "$.data.id");
+
+        mockMvc.perform(in(tenant, delete(SOURCES_PATH + "/" + first), admin, null)).andExpect(status().isOk());
+        String second = read(create(resourceId(subscriptionId, "again-db"), "Again", 201), "$.data.id");
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE organization_id = ? AND name = 'Again'",
+                organizationId)).isEqualTo(2L);
     }
 }

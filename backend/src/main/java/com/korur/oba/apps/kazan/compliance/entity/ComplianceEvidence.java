@@ -134,7 +134,8 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     @JoinColumn(name = "ticket_id", nullable = true)
     private Ticket ticket;
 
-    // Backup run of the same organization, only for BACKUP_RUN; EAGER, as the other sources.
+    // Backup run of the same organization, only for BACKUP_RUN; EAGER for its @SoftDelete, which Hibernate 6
+    // requires when both sides use it.
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "backup_run_id", nullable = true)
     private BackupRun backupRun;

@@ -50,7 +50,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * A sync record first locks the source row, so two syncs of one source record one after the other
  * and see each other's runs, and a delete waits for the record; a source deleted before the lock
- * is skipped. Runs are only inserted, once per Azure backup name and source, so a backup Azure no
+ * is skipped. A delete is soft and marks the source and its runs. Runs are only inserted, once per Azure backup name and source, so a backup Azure no
  * longer lists stays. The latest backup is the newest completed run stored, which keeps it right
  * after Azure's retention dropped older runs, and the status follows from its age.
  *
@@ -97,16 +97,33 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         return source.getId();
     }
 
+    /**
+     * Purpose:
+     * Soft deletes a source of the organization with its runs.
+     *
+     * Bigger picture:
+     * Refused while live evidence uses a run of the source. The rows stay, so deleted
+     * evidence that cited a run keeps a valid reference. The source is marked first:
+     * that update waits for a sync holding the source row, so the runs the sync stored
+     * are marked with the others, and a later sync skips the deleted source.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param sourceId       the source to delete
+     */
     @Override
     @Transactional
     public void deleteSource(UUID organizationId, UUID sourceId) {
         BackupSource source = sourceValidator.ensureSourceExists(organizationId, sourceId);
         sourceValidator.ensureSourceDeletable(organizationId, sourceId);
 
-        sourceRepository.delete(source);
-        sourceRepository.flush();
+        sourceRepository.deleteByIdWithoutRelations(source.getId());
+        int deletedRuns = runRepository.softDeleteBySourceId(source.getId());
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SOURCE_DELETED, sourceId, organizationId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SOURCE_DELETED, sourceId, organizationId, deletedRuns);
     }
 
     @Override

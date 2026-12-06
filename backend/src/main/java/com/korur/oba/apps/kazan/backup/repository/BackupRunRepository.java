@@ -1,8 +1,8 @@
 package com.korur.oba.apps.kazan.backup.repository;
 
 // 1. Framework-level
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,16 +17,27 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link BackupRun} entity database operations.
+ * Purpose:
+ * Database operations of {@link BackupRun}.
  *
+ * Bigger picture:
  * The list of the API goes through
- * {@link com.korur.oba.apps.kazan.backup.specification.BackupRunSpecification}, which scopes it
- * to the organization of the request.
+ * {@link com.korur.oba.apps.kazan.backup.specification.BackupRunSpecification}, which
+ * scopes it to the organization of the request. Runs are soft deleted, and every query
+ * here, derived, JPQL or criteria, leaves deleted runs out through the Hibernate
+ * soft-delete restriction; only {@link #softDeleteBySourceId} writes the flag.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Repository
-public interface BackupRunRepository extends JpaRepository<BackupRun, UUID>, JpaSpecificationExecutor<BackupRun> {
+public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUID>,
+        JpaSpecificationExecutor<BackupRun> {
 
     /**
      * Lists the Azure backup names already stored for a source, so a sync inserts only new ones.
@@ -54,4 +65,29 @@ public interface BackupRunRepository extends JpaRepository<BackupRun, UUID>, Jpa
      * @return the run, or empty when the organization has no such run
      */
     Optional<BackupRun> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Marks every live run of a source deleted.
+     *
+     * Bigger picture:
+     * Runs go with their source. The rows stay, so evidence that cited a run and was
+     * deleted itself keeps a valid reference. The source delete marks the source first,
+     * which waits for a sync that holds the source row, so the runs that sync stored are
+     * marked here too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param sourceId ID of the deleted source
+     * @return the number of runs marked deleted
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.backup_runs
+            SET deleted = TRUE
+            WHERE source_id = :sourceId AND deleted = FALSE
+            """, nativeQuery = true)
+    int softDeleteBySourceId(@Param("sourceId") UUID sourceId);
 }

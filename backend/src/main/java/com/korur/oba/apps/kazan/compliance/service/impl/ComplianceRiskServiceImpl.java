@@ -188,11 +188,12 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Deletes a risk of the organization.
+     * Soft deletes a risk of the organization.
      *
      * Bigger picture:
-     * The rows of the three join tables the risk owns go with it, and the number is
-     * never reused.
+     * Only the risk row is marked deleted. The rows of the three join tables it owns
+     * stay but are no longer read, so the register's history stays complete; the
+     * number is never reused.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -207,9 +208,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     public void deleteRisk(User user, UUID organizationId, UUID riskId) {
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
 
-        // Hibernate deletes the rows of the three join tables the risk owns.
-        riskRepository.delete(risk);
-        riskRepository.flush();
+        // Marks only the risk as deleted. A JPA delete would also remove the rows of
+        // the three join tables the risk owns.
+        riskRepository.deleteByIdWithoutRelations(risk.getId());
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_DELETED, riskId, organizationId);
     }

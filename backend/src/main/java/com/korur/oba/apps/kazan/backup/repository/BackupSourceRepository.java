@@ -1,7 +1,6 @@
 package com.korur.oba.apps.kazan.backup.repository;
 
 // 1. Framework-level
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -18,18 +17,29 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
+import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link BackupSource} entity database operations.
+ * Purpose:
+ * Database operations of {@link BackupSource}.
  *
- * Every lookup of a request takes its organization, so a source of another organization reads as
- * absent. The list of the API goes through
- * {@link com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification}. Only the sync,
- * which holds just a source id, reads without an organization.
+ * Bigger picture:
+ * Every lookup of a request takes its organization, so a source of another
+ * organization reads as absent. The list of the API goes through
+ * {@link com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification}. Only
+ * the sync, which holds just a source id, reads without an organization. Sources are
+ * soft deleted through {@link SoftDeleteRepository#deleteByIdWithoutRelations}, and
+ * every query here leaves deleted sources out through the Hibernate soft-delete
+ * restriction, so the sync skips them and their name and resource are free again.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Repository
 public interface BackupSourceRepository
-        extends JpaRepository<BackupSource, UUID>, JpaSpecificationExecutor<BackupSource> {
+        extends SoftDeleteRepository<BackupSource, UUID>, JpaSpecificationExecutor<BackupSource> {
 
     /**
      * Finds a source of the organization by ID.

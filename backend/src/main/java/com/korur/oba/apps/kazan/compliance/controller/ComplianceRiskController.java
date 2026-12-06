@@ -229,10 +229,12 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Deletes a risk.
+     * Soft deletes a risk.
      *
      * Bigger picture:
-     * The number is never reused, so a key cited in an audit never points at another risk.
+     * The risk is only marked deleted and its links stay in the database unread, so the
+     * register's history stays complete. The number is never reused, so a key cited in an
+     * audit never points at another risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -245,8 +247,9 @@ public class ComplianceRiskController {
      */
     @DeleteMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Delete risk", description = "Removes a risk and its links; the number is never reused; "
-            + "organization admins only")
+    @Operation(summary = "Delete risk", description = "Soft deletes a risk: it is no longer returned or counted, "
+            + "and its links to assets, requirements and vulnerabilities stay stored but are no longer read; the "
+            + "number and key are never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

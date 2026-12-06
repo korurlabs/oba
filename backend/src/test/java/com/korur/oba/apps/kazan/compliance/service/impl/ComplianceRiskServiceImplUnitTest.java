@@ -171,15 +171,14 @@ class ComplianceRiskServiceImplUnitTest {
     class DeleteRisk {
 
         @Test
-        void riskOfTheOrganization_isDeletedAndFlushed() {
+        void riskOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
 
             service.deleteRisk(user, organizationId, riskId);
 
-            InOrder order = inOrder(riskRepository);
-            order.verify(riskRepository).delete(risk);
-            order.verify(riskRepository).flush();
+            verify(riskRepository).deleteByIdWithoutRelations(riskId);
+            verify(riskRepository, never()).delete(any(ComplianceRisk.class));
         }
     }
 }

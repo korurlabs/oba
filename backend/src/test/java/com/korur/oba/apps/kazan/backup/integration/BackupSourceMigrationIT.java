@@ -16,7 +16,9 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 
 /**
- * Proves the constraints and delete rules of V1_2_163 on the application's database.
+ * Proves the constraints and delete rules of V1_2_163 and V1_2_171 on the application's database:
+ * the unique keys cover live sources only, and a connection delete clears the connection of a
+ * deleted source but is refused while a live source uses it.
  */
 class BackupSourceMigrationIT extends AbstractBackupSourceIT {
 
@@ -89,14 +91,57 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
     }
 
     @Test
-    void deleteConnectionInUse_isRestricted() {
+    void deleteConnection_usedByALiveSource_isRefused() {
         Organization organization = createOrganization();
         UUID connectionId = insertConnection(organization.getId());
         insertSource(organization.getId(), connectionId, "Prod");
 
         assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM shrine.azure_connections WHERE id = ?", connectionId))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("backup_sources_connection_id_fk");
+                .hasMessageContaining("backup_sources_connection_id_ck");
+    }
+
+    @Test
+    void deleteConnection_usedOnlyByADeletedSource_clearsItOnTheSource() {
+        Organization organization = createOrganization();
+        UUID connectionId = insertConnection(organization.getId());
+        UUID sourceId = insertSource(organization.getId(), connectionId, "Prod");
+        jdbcTemplate.update("UPDATE kazan.backup_sources SET deleted = TRUE WHERE id = ?", sourceId);
+
+        jdbcTemplate.update("DELETE FROM shrine.azure_connections WHERE id = ?", connectionId);
+
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND connection_id IS NULL",
+                sourceId)).isEqualTo(1L);
+    }
+
+    @Test
+    void liveSourceWithoutConnection_isRefused() {
+        Organization organization = createOrganization();
+        UUID sourceId = insertSource(organization.getId(), insertConnection(organization.getId()), "Prod");
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE kazan.backup_sources SET connection_id = NULL WHERE id = ?", sourceId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("backup_sources_connection_id_ck");
+    }
+
+    @Test
+    void deletedSource_freesItsNameAndResource() {
+        Organization organization = createOrganization();
+        UUID connectionId = insertConnection(organization.getId());
+        UUID sourceId = insertSource(organization.getId(), connectionId, "Prod");
+        jdbcTemplate.update("UPDATE kazan.backup_sources SET deleted = TRUE WHERE id = ?", sourceId);
+        String resourceId = jdbcTemplate.queryForObject("SELECT resource_id FROM kazan.backup_sources WHERE id = ?",
+                String.class, sourceId);
+
+        jdbcTemplate.update("""
+                INSERT INTO kazan.backup_sources (organization_id, connection_id, system, resource_id, subscription_id,
+                    resource_group, server_name, name)
+                VALUES (?, ?, 'AZURE_POSTGRESQL_FLEXIBLE', ?, ?, 'prod', 'x', 'Prod')
+                """, organization.getId(), connectionId, resourceId.toUpperCase(), UUID.randomUUID());
+
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE organization_id = ? AND name = 'Prod'",
+                organization.getId())).isEqualTo(2L);
     }
 
     @Test

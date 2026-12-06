@@ -46,8 +46,6 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
-import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
 /**
  * The evidence writes: the request is checked before any lookup, exactly the source of
@@ -81,9 +79,6 @@ class ComplianceEvidenceServiceImplUnitTest {
     private ComplianceSettingQueryService settingQueryService;
 
     @Mock
-    private AttachmentService attachmentService;
-
-    @Mock
     private LoggingService loggingService;
 
     private ComplianceEvidenceServiceImpl service;
@@ -92,7 +87,7 @@ class ComplianceEvidenceServiceImplUnitTest {
     void setUp() {
         service = new ComplianceEvidenceServiceImpl(evidenceRepository,
                 Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator, evidenceQueryService,
-                settingService, settingQueryService, attachmentService, loggingService);
+                settingService, settingQueryService, loggingService);
         lenient().when(evidenceRepository.saveAndFlush(any(ComplianceEvidence.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -210,16 +205,14 @@ class ComplianceEvidenceServiceImplUnitTest {
     class DeleteEvidence {
 
         @Test
-        void evidenceOfTheOrganization_dropsItsFilesThenTheRow() {
+        void evidenceOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
 
             service.deleteEvidence(user, organizationId, evidenceId);
 
-            InOrder order = inOrder(attachmentService, evidenceRepository);
-            order.verify(attachmentService).deleteAttachmentsByEntity(StorageEntityType.EVIDENCE, evidenceId);
-            order.verify(evidenceRepository).delete(evidence);
-            order.verify(evidenceRepository).flush();
+            verify(evidenceRepository).deleteByIdWithoutRelations(evidenceId);
+            verify(evidenceRepository, never()).delete(any(ComplianceEvidence.class));
         }
     }
 

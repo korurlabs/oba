@@ -33,8 +33,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
-import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
 /**
  * Purpose:
@@ -47,8 +45,9 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * and clears the others. A create takes the next number from the organization's
  * evidence counter, whose upsert holds the settings row lock until the transaction
  * ends, and reads the prefix after that lock; number and key are set before the
- * evidence is first flushed. A delete removes the files of the evidence from shrine
- * storage with the row. The organization ADMIN role is checked once per request by
+ * evidence is first flushed. A delete only marks the evidence deleted: its control
+ * links and its files stay, and shrine refuses the files of deleted evidence. The
+ * organization ADMIN role is checked once per request by
  * the access interceptor, and evidence, sources and controls of another
  * organization read as missing.
  *
@@ -81,9 +80,6 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
 
     // Reads the evidence key prefix in force for the organization.
     private final ComplianceSettingQueryService settingQueryService;
-
-    // Removes the files of a deleted evidence item from shrine storage.
-    private final AttachmentService attachmentService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -190,12 +186,12 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
 
     /**
      * Purpose:
-     * Deletes an evidence item of the organization with its files.
+     * Soft deletes an evidence item of the organization.
      *
      * Bigger picture:
-     * The files of a FILE item are removed from shrine storage first, so no file is
-     * left without its evidence; the control links the evidence owns go with it. The
-     * number is never reused.
+     * Only the evidence row is marked deleted. Its control links and its files stay in
+     * the database, so the record an audit cited is kept; the evidence reads and
+     * shrine refuses its files from then on. The number is never reused.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -210,10 +206,9 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     public void deleteEvidence(User user, UUID organizationId, UUID evidenceId) {
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
 
-        attachmentService.deleteAttachmentsByEntity(StorageEntityType.EVIDENCE, evidenceId);
-        // Hibernate deletes the control links the evidence owns.
-        evidenceRepository.delete(evidence);
-        evidenceRepository.flush();
+        // Marks only the evidence as deleted. A JPA delete would also remove the
+        // control link rows the evidence owns.
+        evidenceRepository.deleteByIdWithoutRelations(evidence.getId());
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_DELETED, evidenceId, organizationId);
     }

@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * stores the score and links its assets, the approval and acceptance rules answer 422,
  * a full update replaces the assets, the three link writes replace their sets (the
  * requirements only within the named framework), an unknown framework answers 404, and
- * a delete takes every link with it.
+ * a delete hides the risk while its row and links stay in the database.
  */
 class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
@@ -159,7 +159,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
     }
 
     @Test
-    void deleteRisk_removesItWithEveryLink() throws Exception {
+    void deleteRisk_hidesTheRiskAndKeepsItsRowAndLinks() throws Exception {
         Tenant tenant = newTenant();
         String asset = createAsset(tenant, "AKS");
         String risk = createRisk(tenant, "Leak", asset);
@@ -170,11 +170,22 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
 
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid", risk)).isZero();
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND deleted", risk))
+                .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?::uuid", risk))
-                .isZero();
+                .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid", risk))
-                .isZero();
+                .isEqualTo(1);
+        mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), riskBody("Leak", asset)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
+        mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound());
+
+        // A deleted risk no longer holds its asset, so the asset delete passes.
         mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
     }
