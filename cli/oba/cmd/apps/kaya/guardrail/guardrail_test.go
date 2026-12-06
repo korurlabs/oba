@@ -14,7 +14,7 @@ func TestGuardrail_helpExplainsTheFormatTheConversionAndWhatCodexDoesNotMap(t *t
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"guardType", "COMMAND, FILE or DOMAIN", "ALLOW", "ASK", "DENY", "Never a tool's spelling",
+		"guardType", "COMMAND, FILE or DOMAIN", "ALLOW", "ASK", "DENY", "Never a provider's spelling",
 		"Bash(p)", "Read(p) and Edit(p)", "WebFetch(domain:p)", "prefix_rule", `decision="prompt"`,
 		`decision="forbidden"`, ".codex/hooks.json", "What Codex does not map", "Codex has no per-fetch rule",
 		"NotebookEdit", "oba kaya guardrail new protect-secrets", "new",

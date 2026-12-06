@@ -1,12 +1,12 @@
 package guardrail
 
-// guardrailHelp explains how to write a guardrail and what each tool makes of it. It states the
+// guardrailHelp explains how to write a guardrail and what each provider makes of it. It states the
 // conversion of Kaya's release renderers as text, as the command calls no server.
 const guardrailHelp = `A guardrail is a file at .agents/rules/guardrails/<name>.md that Kaya turns into what Claude
-Code and Codex enforce. Write it once, without any tool's spelling: Kaya spells it per tool in
-every release. The frontmatter says what to enforce; the text below it is the reason, which Claude
-Code loads in every session. 'oba kaya guardrail new' writes the file, and 'oba kaya propose'
-sends it for review.
+Code and Codex enforce. Write it once, without any provider's spelling: Kaya spells it per
+provider in every release. The frontmatter says what to enforce; the text below it is the reason,
+which Claude Code loads in every session. 'oba kaya guardrail new' writes the file, and
+'oba kaya propose' sends it for review.
 
 Frontmatter
 
@@ -23,15 +23,15 @@ Frontmatter
                  FILE     a gitignore path: //absolute, ~/home, /from-the-repository-root or
                           relative: **/.env
                  DOMAIN   an exact lower-case host, no scheme, path, port or wildcard: evil.io
-               Never a tool's spelling: write git push *, not Bash(git push *); **/.env, not
+               Never a provider's spelling: write git push *, not Bash(git push *); **/.env, not
                Read(**/.env); no mcp__server__tool.
 
   A HOOK runs a script on an event:
   event        PRE_TOOL_USE, POST_TOOL_USE, PERMISSION_REQUEST, USER_PROMPT_SUBMIT,
                SESSION_START, SESSION_END, STOP, SUBAGENT_START, SUBAGENT_STOP, PRE_COMPACT or
-               POST_COMPACT: the events both tools raise (required). Both tools' hook files
-               write the event in another spelling: PRE_TOOL_USE becomes PreToolUse,
-               SESSION_START becomes SessionStart, and so on.
+               POST_COMPACT: the events both providers raise (required). Both providers' hook
+               files write the event in another spelling: PRE_TOOL_USE becomes
+               PreToolUse, SESSION_START becomes SessionStart, and so on.
   matcher      what the hook runs for (optional). For the tool events PRE_TOOL_USE,
                POST_TOOL_USE and PERMISSION_REQUEST it names tools joined by |, such as Bash
                or Edit|Write; empty or * means every tool. For SESSION_START it names how the
@@ -113,5 +113,5 @@ reason under the frontmatter is --body, else the description; one of them is req
 
 It refuses, before anything is written, what Kaya would refuse on propose: an unknown value, flags
 of the other type, a missing required flag, no or more than 20 patterns, a repeated pattern, a
-pattern in a tool's spelling or one that breaks its guard type's rule, a bad matcher or script,
-and an existing file. Run 'oba kaya guardrail --help' for the format and how each tool gets it.`
+pattern in a provider's spelling or one that breaks its guard type's rule, a bad matcher or script,
+and an existing file. Run 'oba kaya guardrail --help' for the format and how each provider gets it.`

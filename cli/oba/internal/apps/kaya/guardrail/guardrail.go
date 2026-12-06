@@ -5,7 +5,7 @@ package guardrail
 // Dir is where a guardrail lives in a repository, and so below the directory new writes into.
 const Dir = ".agents/rules/guardrails"
 
-// The two types of guardrail: a permission decision on tool-neutral patterns, or a hook script.
+// The two types of guardrail: a permission decision on provider-neutral patterns, or a hook script.
 const (
 	TypePermission = "PERMISSION"
 	TypeHook       = "HOOK"

@@ -10,7 +10,7 @@ const scriptMaxLength = 500
 
 var (
 	// matcherPattern holds only the characters Claude Code and Codex both read as an exact tool list,
-	// so neither tool falls back to a regex: names joined by |, or * or empty for every tool.
+	// so neither provider falls back to a regex: names joined by |, or * or empty for every tool.
 	matcherPattern = regexp.MustCompile(`^[A-Za-z0-9_|*]{0,200}$`)
 	// scriptPattern is a relative path below .agents/hooks/ ending in .sh or .py; the .. check is
 	// separate, as Go's regexp has no lookahead.
