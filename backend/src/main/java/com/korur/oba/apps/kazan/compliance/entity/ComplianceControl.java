@@ -3,10 +3,14 @@ package com.korur.oba.apps.kazan.compliance.entity;
 // 1. Framework-level
 
 // 2. Third-party
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +22,8 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -105,4 +111,20 @@ public class ComplianceControl extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private ComplianceControlStatus status = ComplianceControlStatus.NOT_STARTED;
+
+    // -------------Relations-----------//
+
+    /**
+     * Assets of the organization the control protects.
+     *
+     * Unidirectional: the other side reads its owners through repository queries.
+     * Cascade PERSIST and MERGE only, as for independent peers; never REMOVE.
+     */
+    @Builder.Default
+    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinTable(name = "compliance_control_assets", schema = "kazan",
+            joinColumns = @JoinColumn(name = "control_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
+    private Set<ComplianceAsset> assets = new HashSet<>();
+
 }

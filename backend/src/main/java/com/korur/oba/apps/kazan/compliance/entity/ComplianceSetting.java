@@ -27,14 +27,14 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
- * Entity representing the compliance settings of one organization: the key prefix
- * of new controls and the counter their numbers come from. Named for the whole
- * Compliance area, so later settings of the area join the same row.
+ * Entity representing the compliance settings of one organization: the key prefixes
+ * of new controls, risks, assets and evidence and the counters their numbers come from. Named
+ * for the whole Compliance area, so later settings of the area join the same row.
  *
  * The organization ID is the key, so the entity does not extend
  * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries
- * the same audit annotations instead. No row reads as prefix
- * {@link ComplianceSettingConstant#DEFAULT_CONTROL_KEY_PREFIX} and counter 0.
+ * the same audit annotations instead. No row reads as the default prefixes of
+ * {@link ComplianceSettingConstant} and counters 0.
  */
 @Entity
 @Table(name = "compliance_settings", schema = "kazan")
@@ -73,6 +73,60 @@ public class ComplianceSetting {
     @Setter(AccessLevel.NONE)
     @Column(name = "control_key_counter", nullable = false, insertable = false, updatable = false)
     private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+
+    /**
+     * Prefix of the keys of new risks; existing keys keep the prefix they were
+     * created with. The database checks the shape.
+     */
+    @Builder.Default
+    @Column(name = "risk_key_prefix", length = 10, nullable = false)
+    private String riskKeyPrefix = ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX;
+
+    /**
+     * Last risk number handed out. Read-only here, as the control counter: only
+     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetRiskKeyCounter}
+     * raises it.
+     */
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "risk_key_counter", nullable = false, insertable = false, updatable = false)
+    private int riskKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+
+    /**
+     * Prefix of the keys of new assets; existing keys keep the prefix they were
+     * created with. The database checks the shape.
+     */
+    @Builder.Default
+    @Column(name = "asset_key_prefix", length = 10, nullable = false)
+    private String assetKeyPrefix = ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX;
+
+    /**
+     * Last asset number handed out. Read-only here, as the control counter: only
+     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetAssetKeyCounter}
+     * raises it.
+     */
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "asset_key_counter", nullable = false, insertable = false, updatable = false)
+    private int assetKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+
+    /**
+     * Prefix of the keys of new evidence; existing keys keep the prefix they were
+     * created with. The database checks the shape.
+     */
+    @Builder.Default
+    @Column(name = "evidence_key_prefix", length = 10, nullable = false)
+    private String evidenceKeyPrefix = ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX;
+
+    /**
+     * Last evidence number handed out. Read-only here, as the control counter: only
+     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetEvidenceKeyCounter}
+     * raises it.
+     */
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
+    private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
 
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)

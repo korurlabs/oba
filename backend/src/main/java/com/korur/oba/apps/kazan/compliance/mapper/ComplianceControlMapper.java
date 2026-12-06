@@ -31,6 +31,7 @@ public interface ComplianceControlMapper {
      * Maps a create request to a new control.
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
@@ -45,6 +46,7 @@ public interface ComplianceControlMapper {
      * or category clears it.
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)

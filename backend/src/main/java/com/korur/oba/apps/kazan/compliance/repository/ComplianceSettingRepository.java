@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,8 +18,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 
 /**
  * Repository interface for ComplianceSetting entity database operations, keyed by
- * organization ID. An organization without a row has the default control key
- * prefix and counter 0.
+ * organization ID. An organization without a row has the default control, risk,
+ * asset and evidence key prefixes and counters 0.
  */
 @Repository
 public interface ComplianceSettingRepository extends JpaRepository<ComplianceSetting, UUID> {
@@ -85,4 +86,133 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
             """, nativeQuery = true)
     String upsertControlKeyPrefix(@Param("organizationId") UUID organizationId,
                                   @Param("controlKeyPrefix") String controlKeyPrefix, @Param("userId") UUID userId);
+
+    /**
+     * Raises the organization's risk key counter by 1 and returns the new value, the
+     * number of the risk being created, as
+     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
+     * lock.
+     *
+     * @param organizationId the organization whose counter is raised
+     * @return the new counter value, from 1
+     */
+    @Query(value = """
+            INSERT INTO kazan.compliance_settings (organization_id, risk_key_counter)
+            VALUES (:organizationId, 1)
+            ON CONFLICT (organization_id) DO UPDATE
+            SET risk_key_counter = kazan.compliance_settings.risk_key_counter + 1
+            RETURNING risk_key_counter
+            """, nativeQuery = true)
+    int incrementAndGetRiskKeyCounter(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Raises the organization's asset key counter by 1 and returns the new value, the
+     * number of the asset being created, as
+     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
+     * lock.
+     *
+     * @param organizationId the organization whose counter is raised
+     * @return the new counter value, from 1
+     */
+    @Query(value = """
+            INSERT INTO kazan.compliance_settings (organization_id, asset_key_counter)
+            VALUES (:organizationId, 1)
+            ON CONFLICT (organization_id) DO UPDATE
+            SET asset_key_counter = kazan.compliance_settings.asset_key_counter + 1
+            RETURNING asset_key_counter
+            """, nativeQuery = true)
+    int incrementAndGetAssetKeyCounter(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Returns the organization's saved risk key prefix as a scalar.
+     *
+     * @param organizationId the organization whose prefix is read
+     * @return the saved prefix, empty when the organization has no settings row
+     */
+    @Query("SELECT s.riskKeyPrefix FROM ComplianceSetting s WHERE s.organizationId = :organizationId")
+    Optional<String> findRiskKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Returns the organization's saved asset key prefix as a scalar.
+     *
+     * @param organizationId the organization whose prefix is read
+     * @return the saved prefix, empty when the organization has no settings row
+     */
+    @Query("SELECT s.assetKeyPrefix FROM ComplianceSetting s WHERE s.organizationId = :organizationId")
+    Optional<String> findAssetKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Sets the organization's risk key prefix. Called after
+     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     *
+     * @param organizationId the organization whose prefix is set
+     * @param riskKeyPrefix  the new prefix, already validated
+     * @return the number of rows changed
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.compliance_settings SET risk_key_prefix = :riskKeyPrefix
+            WHERE organization_id = :organizationId
+            """, nativeQuery = true)
+    int updateRiskKeyPrefix(@Param("organizationId") UUID organizationId,
+                            @Param("riskKeyPrefix") String riskKeyPrefix);
+
+    /**
+     * Sets the organization's asset key prefix. Called after
+     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     *
+     * @param organizationId the organization whose prefix is set
+     * @param assetKeyPrefix the new prefix, already validated
+     * @return the number of rows changed
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.compliance_settings SET asset_key_prefix = :assetKeyPrefix
+            WHERE organization_id = :organizationId
+            """, nativeQuery = true)
+    int updateAssetKeyPrefix(@Param("organizationId") UUID organizationId,
+                             @Param("assetKeyPrefix") String assetKeyPrefix);
+
+    /**
+     * Raises the organization's evidence key counter by 1 and returns the new value,
+     * the number of the evidence being created, as
+     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
+     * lock.
+     *
+     * @param organizationId the organization whose counter is raised
+     * @return the new counter value, from 1
+     */
+    @Query(value = """
+            INSERT INTO kazan.compliance_settings (organization_id, evidence_key_counter)
+            VALUES (:organizationId, 1)
+            ON CONFLICT (organization_id) DO UPDATE
+            SET evidence_key_counter = kazan.compliance_settings.evidence_key_counter + 1
+            RETURNING evidence_key_counter
+            """, nativeQuery = true)
+    int incrementAndGetEvidenceKeyCounter(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Returns the organization's saved evidence key prefix as a scalar.
+     *
+     * @param organizationId the organization whose prefix is read
+     * @return the saved prefix, empty when the organization has no settings row
+     */
+    @Query("SELECT s.evidenceKeyPrefix FROM ComplianceSetting s WHERE s.organizationId = :organizationId")
+    Optional<String> findEvidenceKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Sets the organization's evidence key prefix. Called after
+     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     *
+     * @param organizationId    the organization whose prefix is set
+     * @param evidenceKeyPrefix the new prefix, already validated
+     * @return the number of rows changed
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.compliance_settings SET evidence_key_prefix = :evidenceKeyPrefix
+            WHERE organization_id = :organizationId
+            """, nativeQuery = true)
+    int updateEvidenceKeyPrefix(@Param("organizationId") UUID organizationId,
+                                @Param("evidenceKeyPrefix") String evidenceKeyPrefix);
 }
