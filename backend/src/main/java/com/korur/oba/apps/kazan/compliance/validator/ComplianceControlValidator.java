@@ -138,14 +138,14 @@ public class ComplianceControlValidator {
      * @updated 2026-12-06
      * @param organizationId organization of the request, for the log
      * @param control the loaded control
-     * @param version the version the client sent; never null, since the request requires it
+     * @param version the version the client sent; a body without it is refused with 422 before this check
      * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_CONTROL_VERSION_OUTDATED} if
      *         the version differs from the stored one
      */
-    public void ensureVersion(UUID organizationId, ComplianceControl control, Long version) {
+    public void ensureVersion(UUID organizationId, ComplianceControl control, long version) {
         // Goal: no admin silently overwrites another admin's edit of the same control.
         // A different number means someone saved the control after this client read it, so we refuse with 409.
-        if (version.longValue() != control.getVersion()) {
+        if (version != control.getVersion()) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceControlExceptionLogConstant.VERSION_OUTDATED,
                     control.getId(), organizationId, version, control.getVersion());
             Map<String, Object> errorValues = new HashMap<>();
