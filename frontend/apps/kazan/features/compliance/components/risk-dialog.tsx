@@ -28,7 +28,12 @@ import { useCreateRisk, useUpdateRisk, type RiskLinks, type SavedRisk } from "..
 import { useRequirements } from "../hooks/use-statement-of-applicability";
 import { controlKeyHref } from "../lib/compliance-routes";
 import { riskLevelFromScore } from "../lib/risk-register";
-import { riskFormDefaults, riskFormToRequest, sameIds } from "../lib/register-forms";
+import {
+  riskFormDefaults,
+  riskFormToRequest,
+  riskFormToUpdateRequest,
+  sameIds,
+} from "../lib/register-forms";
 import {
   ISO27001_FRAMEWORK_KEY,
   RISK_APPROVALS,
@@ -232,7 +237,6 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
         ? null
         : values.vulnerabilityIds,
     };
-    const data = riskFormToRequest(values);
     const onSuccess = (result: SavedRisk) => {
       if (result.linkError) {
         setSaved(result.risk);
@@ -241,10 +245,11 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
       onClose();
     };
     if (target) {
+      const data = riskFormToUpdateRequest(values, target.version);
       updateRisk.mutate({ riskId: target.id, data, links }, { onSuccess });
       return;
     }
-    createRisk.mutate({ data, links }, { onSuccess });
+    createRisk.mutate({ data: riskFormToRequest(values), links }, { onSuccess });
   };
 
   return (

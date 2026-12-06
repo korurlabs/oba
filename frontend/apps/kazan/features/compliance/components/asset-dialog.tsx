@@ -21,7 +21,12 @@ import {
 } from "@oba/shared/features/form";
 import { useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
 import { assetCriticality } from "../lib/risk-register";
-import { assetFormDefaults, assetFormToRequest, assetRetireDefaults } from "../lib/register-forms";
+import {
+  assetFormDefaults,
+  assetFormToRequest,
+  assetFormToUpdateRequest,
+  assetRetireDefaults,
+} from "../lib/register-forms";
 import {
   ASSET_CATEGORIES,
   ASSET_DESCRIPTION_MAX_LENGTH,
@@ -112,13 +117,13 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
   }, [open, asset, retire, form]);
 
   const onSubmit = (values: AssetFormValues) => {
-    const data = assetFormToRequest(values);
     const onSuccess = () => onOpenChange(false);
     if (asset) {
+      const data = assetFormToUpdateRequest(values, asset.version);
       updateAsset.mutate({ assetId: asset.id, data }, { onSuccess });
       return;
     }
-    createAsset.mutate(data, { onSuccess });
+    createAsset.mutate(assetFormToRequest(values), { onSuccess });
   };
 
   const handleOpenChange = (isOpen: boolean) => {

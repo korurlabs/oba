@@ -16,7 +16,12 @@ import {
   updateEvidence,
 } from "../api";
 import { evidenceErrorKey } from "../lib/register-errors";
-import type { Evidence, EvidenceListParams, EvidenceRequest } from "../schemas";
+import type {
+  Evidence,
+  EvidenceCreateRequest,
+  EvidenceListParams,
+  EvidenceUpdateRequest,
+} from "../schemas";
 import type { ApiResponse } from "@oba/shared/schema";
 import { EVIDENCE_KEYS } from "./query-keys";
 
@@ -70,14 +75,18 @@ function evidenceOf(response: ApiResponse<Evidence>, message: string): Evidence 
   return response.data;
 }
 
-/** Stores the controls of a saved evidence item; null leaves them unchanged. */
-async function linkControls(
+/**
+ * Stores the controls of a saved evidence item; null leaves them unchanged.
+ * The link sends the version the save answered with, so it is never refused
+ * as stale by the save just before it.
+ */
+export async function linkControls(
   saved: Evidence,
   controlIds: string[] | null
 ): Promise<{ evidence: Evidence; linkError: Error | null }> {
   if (controlIds === null) return { evidence: saved, linkError: null };
   try {
-    const linked = await setEvidenceControls(saved.id, { controlIds });
+    const linked = await setEvidenceControls(saved.id, { controlIds, version: saved.version });
     return { evidence: linked.data ?? saved, linkError: null };
   } catch (error) {
     return { evidence: saved, linkError: asError(error) };
@@ -111,7 +120,7 @@ function useSavedEvidenceToast() {
 }
 
 interface CreateEvidenceVariables {
-  data: EvidenceRequest;
+  data: EvidenceCreateRequest;
   /** The controls the evidence proves; null or empty stores none. */
   controlIds: string[] | null;
   /** Files picked before the evidence existed, uploaded once it is created. */
@@ -156,7 +165,7 @@ export function useCreateEvidence() {
 
 interface UpdateEvidenceVariables {
   evidenceId: string;
-  data: EvidenceRequest;
+  data: EvidenceUpdateRequest;
   /** The controls the evidence proves, or null to leave them unchanged. */
   controlIds: string[] | null;
 }

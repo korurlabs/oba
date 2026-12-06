@@ -6,14 +6,17 @@ import type {
   ApplicabilityRequest,
   Asset,
   AssetListParams,
-  AssetRequest,
+  AssetCreateRequest,
+  AssetUpdateRequest,
   Evidence,
   EvidenceControlsRequest,
   EvidenceListParams,
-  EvidenceRequest,
+  EvidenceCreateRequest,
+  EvidenceUpdateRequest,
   Risk,
   RiskListParams,
-  RiskRequest,
+  RiskCreateRequest,
+  RiskUpdateRequest,
   RiskRequirementsRequest,
   RiskVulnerabilitiesRequest,
   ComplianceFramework,
@@ -120,12 +123,12 @@ export async function listAssets(params: AssetListParams) {
   return res.data;
 }
 
-export async function createAsset(data: AssetRequest) {
+export async function createAsset(data: AssetCreateRequest) {
   const res = await api.post<ApiResponse<Asset>>(API_ROUTES.compliance.assets, data);
   return res.data;
 }
 
-export async function updateAsset(assetId: string, data: AssetRequest) {
+export async function updateAsset(assetId: string, data: AssetUpdateRequest) {
   const res = await api.put<ApiResponse<Asset>>(API_ROUTES.compliance.assetDetail(assetId), data);
   return res.data;
 }
@@ -144,12 +147,12 @@ export async function listRisks(params: RiskListParams) {
   return res.data;
 }
 
-export async function createRisk(data: RiskRequest) {
+export async function createRisk(data: RiskCreateRequest) {
   const res = await api.post<ApiResponse<Risk>>(API_ROUTES.compliance.risks, data);
   return res.data;
 }
 
-export async function updateRisk(riskId: string, data: RiskRequest) {
+export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
   const res = await api.put<ApiResponse<Risk>>(API_ROUTES.compliance.riskDetail(riskId), data);
   return res.data;
 }
@@ -186,12 +189,12 @@ export async function listEvidence(params: EvidenceListParams) {
   return res.data;
 }
 
-export async function createEvidence(data: EvidenceRequest) {
+export async function createEvidence(data: EvidenceCreateRequest) {
   const res = await api.post<ApiResponse<Evidence>>(API_ROUTES.compliance.evidence, data);
   return res.data;
 }
 
-export async function updateEvidence(evidenceId: string, data: EvidenceRequest) {
+export async function updateEvidence(evidenceId: string, data: EvidenceUpdateRequest) {
   const res = await api.put<ApiResponse<Evidence>>(
     API_ROUTES.compliance.evidenceDetail(evidenceId),
     data

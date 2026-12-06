@@ -38,6 +38,7 @@ function makeRisk(overrides: Partial<Risk> = {}): Risk {
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
+    version: 0,
     createdAt: "2026-11-25T08:30:00Z",
     updatedAt: "2026-11-25T08:30:00Z",
     ...overrides,

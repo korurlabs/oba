@@ -512,10 +512,18 @@ export const assetListParamsSchema = z.object({
 });
 
 /**
- * Body of create and of the full edit. The server hands out the key on
- * create; a missing status means active on create and unchanged on edit.
+ * The version of the register item copy a write is based on. The server
+ * refuses a write without one, or with one that is not the stored version,
+ * so a save never overwrites a change the user has not seen. It may be 0, so
+ * a caller never drops it as a falsy value.
  */
-export const assetRequestSchema = z.object({
+const registerVersionSchema = z.number().int().min(0);
+
+/**
+ * Body of create. The server hands out the key and starts the asset at
+ * version 0; a missing status means active.
+ */
+export const assetCreateRequestSchema = z.object({
   name: z.string().min(1).max(ASSET_NAME_MAX_LENGTH),
   category: AssetCategorySchema,
   ownerRole: z.string().min(1).max(ASSET_OWNER_ROLE_MAX_LENGTH),
@@ -526,6 +534,11 @@ export const assetRequestSchema = z.object({
   description: z.string().max(ASSET_DESCRIPTION_MAX_LENGTH).nullable(),
   status: AssetStatusSchema.nullable(),
   retirementReason: z.string().max(ASSET_RETIREMENT_REASON_MAX_LENGTH).nullable(),
+});
+
+/** Body of the full edit; a missing status keeps the current one. */
+export const assetUpdateRequestSchema = assetCreateRequestSchema.extend({
+  version: registerVersionSchema,
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
@@ -614,13 +627,16 @@ export const assetSchema = z.object({
   risks: z.array(assetRiskSchema),
   /** The controls that protect the asset, by control number. */
   controls: z.array(linkedControlSchema),
+  /** The version to send with the next write of the asset. */
+  version: z.number().int(),
   ...registerAuditFields,
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type AssetListParams = z.infer<typeof assetListParamsSchema>;
-export type AssetRequest = z.infer<typeof assetRequestSchema>;
+export type AssetCreateRequest = z.infer<typeof assetCreateRequestSchema>;
+export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
@@ -701,11 +717,11 @@ export const riskListParamsSchema = z.object({
 });
 
 /**
- * Body of create and of the full edit, with the asset links: a risk is a
- * scenario on at least one asset. The request has no key, number or score.
- * Requirement and vulnerability links have their own endpoints.
+ * Body of create, with the asset links: a risk is a scenario on at least one
+ * asset. The request has no key, number or score. Requirement and
+ * vulnerability links have their own endpoints.
  */
-export const riskRequestSchema = z.object({
+export const riskCreateRequestSchema = z.object({
   title: z.string().min(1).max(RISK_TITLE_MAX_LENGTH),
   category: z.string().max(RISK_CATEGORY_MAX_LENGTH).nullable(),
   description: z.string().max(RISK_TEXT_MAX_LENGTH).nullable(),
@@ -723,15 +739,22 @@ export const riskRequestSchema = z.object({
   assetIds: z.array(z.string()).min(1).max(RISK_LINKS_MAX),
 });
 
+/** Body of the full edit, based on the version of the risk copy it was filled from. */
+export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
+  version: registerVersionSchema,
+});
+
 /** Replaces the risk's requirement links within one framework; may be empty. */
 export const riskRequirementsRequestSchema = z.object({
   frameworkKey: z.string().min(1).max(RISK_FRAMEWORK_KEY_MAX_LENGTH),
   requirementIds: z.array(z.string()).max(RISK_LINKS_MAX),
+  version: registerVersionSchema,
 });
 
 /** Replaces the vulnerabilities that make the risk more likely; may be empty. */
 export const riskVulnerabilitiesRequestSchema = z.object({
   vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX),
+  version: registerVersionSchema,
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
@@ -877,13 +900,16 @@ export const riskSchema = z.object({
   requirements: z.array(riskRequirementSchema),
   controls: z.array(riskControlSchema),
   vulnerabilities: z.array(riskVulnerabilitySchema),
+  /** The version to send with the next write of the risk or its links. */
+  version: z.number().int(),
   ...registerAuditFields,
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type RiskListParams = z.infer<typeof riskListParamsSchema>;
-export type RiskRequest = z.infer<typeof riskRequestSchema>;
+export type RiskCreateRequest = z.infer<typeof riskCreateRequestSchema>;
+export type RiskUpdateRequest = z.infer<typeof riskUpdateRequestSchema>;
 export type RiskRequirementsRequest = z.infer<typeof riskRequirementsRequestSchema>;
 export type RiskVulnerabilitiesRequest = z.infer<typeof riskVulnerabilitiesRequestSchema>;
 export type RiskFormInput = z.input<ReturnType<typeof createRiskFormSchema>>;
@@ -939,10 +965,10 @@ export const evidenceListParamsSchema = z.object({
 });
 
 /**
- * Body of create and of the full edit. Only the source column of the type is
- * set; the others are null. The controls have their own endpoint.
+ * Body of create. Only the source column of the type is set; the others are
+ * null. The controls have their own endpoint.
  */
-export const evidenceRequestSchema = z.object({
+export const evidenceCreateRequestSchema = z.object({
   title: z.string().min(1).max(EVIDENCE_TITLE_MAX_LENGTH),
   description: z.string().max(EVIDENCE_DESCRIPTION_MAX_LENGTH).nullable(),
   type: EvidenceTypeSchema,
@@ -953,9 +979,15 @@ export const evidenceRequestSchema = z.object({
   validUntil: dateOnlySchema.nullable(),
 });
 
+/** Body of the full edit, based on the version of the evidence copy it was filled from. */
+export const evidenceUpdateRequestSchema = evidenceCreateRequestSchema.extend({
+  version: registerVersionSchema,
+});
+
 /** Replaces the controls the evidence proves; may be empty. */
 export const evidenceControlsRequestSchema = z.object({
   controlIds: z.array(z.string()).max(EVIDENCE_CONTROLS_MAX),
+  version: registerVersionSchema,
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
@@ -1092,13 +1124,16 @@ export const evidenceSchema = z.object({
   collectedByLastName: z.string().nullable(),
   validUntil: dateOnlySchema.nullable(),
   controls: z.array(evidenceControlSchema),
+  /** The version to send with the next write of the evidence or its controls. */
+  version: z.number().int(),
   ...registerAuditFields,
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type EvidenceListParams = z.infer<typeof evidenceListParamsSchema>;
-export type EvidenceRequest = z.infer<typeof evidenceRequestSchema>;
+export type EvidenceCreateRequest = z.infer<typeof evidenceCreateRequestSchema>;
+export type EvidenceUpdateRequest = z.infer<typeof evidenceUpdateRequestSchema>;
 export type EvidenceControlsRequest = z.infer<typeof evidenceControlsRequestSchema>;
 export type EvidenceFormInput = z.input<ReturnType<typeof createEvidenceFormSchema>>;
 export type EvidenceFormValues = z.output<ReturnType<typeof createEvidenceFormSchema>>;

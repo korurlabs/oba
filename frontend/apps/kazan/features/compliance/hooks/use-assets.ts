@@ -5,7 +5,13 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { createAsset, deleteAsset, listAssets, updateAsset } from "../api";
 import { assetDeleteRiskKeys, assetErrorKey } from "../lib/register-errors";
-import { AssetSortBy, SortDirection, type AssetListParams, type AssetRequest } from "../schemas";
+import {
+  AssetSortBy,
+  SortDirection,
+  type AssetCreateRequest,
+  type AssetListParams,
+  type AssetUpdateRequest,
+} from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 
 export { ASSET_KEYS };
@@ -55,7 +61,7 @@ export function useCreateAsset() {
   const showError = useAssetErrorToast();
 
   return useMutation({
-    mutationFn: (data: AssetRequest) => createAsset(data),
+    mutationFn: (data: AssetCreateRequest) => createAsset(data),
     onSuccess: () => {
       toast.success(t("toast.created"));
       return invalidateAssetsAndRisks(queryClient);
@@ -70,7 +76,7 @@ export function useUpdateAsset() {
   const showError = useAssetErrorToast();
 
   return useMutation({
-    mutationFn: ({ assetId, data }: { assetId: string; data: AssetRequest }) =>
+    mutationFn: ({ assetId, data }: { assetId: string; data: AssetUpdateRequest }) =>
       updateAsset(assetId, data),
     onSuccess: () => {
       toast.success(t("toast.updated"));

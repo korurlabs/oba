@@ -2,18 +2,27 @@ import { describe, expect, test } from "bun:test";
 import {
   assetFormDefaults,
   assetFormToRequest,
+  assetFormToUpdateRequest,
   assetRetireDefaults,
   evidenceFormDefaults,
   evidenceFormToRequest,
+  evidenceFormToUpdateRequest,
   riskFormDefaults,
   riskFormToRequest,
+  riskFormToUpdateRequest,
 } from "../lib/register-forms";
 import { pullRequestIdFromInput } from "../lib/evidence-source";
 import {
   createAssetFormSchema,
   createEvidenceFormSchema,
   createRiskFormSchema,
-  riskRequestSchema,
+  assetUpdateRequestSchema,
+  evidenceControlsRequestSchema,
+  evidenceUpdateRequestSchema,
+  riskCreateRequestSchema,
+  riskRequirementsRequestSchema,
+  riskUpdateRequestSchema,
+  riskVulnerabilitiesRequestSchema,
   type Asset,
   type RiskFormInput,
 } from ".";
@@ -52,8 +61,8 @@ describe("risk form", () => {
 
   test("the request refuses a risk without assets as well", () => {
     const request = riskFormToRequest(schema.parse(riskForm()));
-    expect(riskRequestSchema.safeParse(request).success).toBe(true);
-    expect(riskRequestSchema.safeParse({ ...request, assetIds: [] }).success).toBe(false);
+    expect(riskCreateRequestSchema.safeParse(request).success).toBe(true);
+    expect(riskCreateRequestSchema.safeParse({ ...request, assetIds: [] }).success).toBe(false);
   });
 
   test("rates likelihood and impact from 1 to 5", () => {
@@ -156,6 +165,7 @@ describe("asset form", () => {
       updatedById: null,
       updatedByFirstName: null,
       updatedByLastName: null,
+      version: 0,
       createdAt: "2026-11-25T08:30:00Z",
       updatedAt: "2026-11-25T08:30:00Z",
     };
@@ -247,5 +257,64 @@ describe("evidence form", () => {
   test("pullRequestIdFromInput refuses a link with a scheme other than http(s)", () => {
     expect(pullRequestIdFromInput(`javascript:alert(1)//${prId}`)).toBeNull();
     expect(pullRequestIdFromInput(`data:text/html,${prId}`)).toBeNull();
+  });
+});
+
+describe("register version", () => {
+  const asset = assetFormToRequest(
+    createAssetFormSchema(t).parse({ ...assetFormDefaults(), name: "Vault", ownerRole: "CTO" })
+  );
+  const risk = riskFormToRequest(createRiskFormSchema(t, TODAY).parse(riskForm()));
+  const evidence = evidenceFormToRequest(
+    createEvidenceFormSchema(t, { requireStagedFiles: false }).parse({
+      ...evidenceFormDefaults(),
+      title: "Backup report",
+      type: "TICKET",
+      ticketId: "ticket-1",
+      collectedAt: TODAY,
+    })
+  );
+
+  test("create carries no version", () => {
+    expect(asset).not.toHaveProperty("version");
+    expect(risk).not.toHaveProperty("version");
+    expect(evidence).not.toHaveProperty("version");
+  });
+
+  test("an edit keeps version 0 in the body", () => {
+    const values = createAssetFormSchema(t).parse({
+      ...assetFormDefaults(),
+      name: "Vault",
+      ownerRole: "CTO",
+    });
+    expect(assetFormToUpdateRequest(values, 0)).toEqual({ ...asset, version: 0 });
+    expect(riskFormToUpdateRequest(createRiskFormSchema(t, TODAY).parse(riskForm()), 0)).toEqual({
+      ...risk,
+      version: 0,
+    });
+    const evidenceValues = createEvidenceFormSchema(t, { requireStagedFiles: false }).parse({
+      ...evidenceFormDefaults(),
+      title: "Backup report",
+      type: "TICKET",
+      ticketId: "ticket-1",
+      collectedAt: TODAY,
+    });
+    expect(evidenceFormToUpdateRequest(evidenceValues, 0)).toEqual({ ...evidence, version: 0 });
+  });
+
+  test("an edit or link body without a version, or with null, is refused", () => {
+    const bodies = [
+      [assetUpdateRequestSchema, asset],
+      [riskUpdateRequestSchema, risk],
+      [evidenceUpdateRequestSchema, evidence],
+      [riskRequirementsRequestSchema, { frameworkKey: "ISO27001:2022", requirementIds: [] }],
+      [riskVulnerabilitiesRequestSchema, { vulnerabilityIds: [] }],
+      [evidenceControlsRequestSchema, { controlIds: [] }],
+    ] as const;
+    for (const [schema, body] of bodies) {
+      expect(schema.safeParse(body).success).toBe(false);
+      expect(schema.safeParse({ ...body, version: null }).success).toBe(false);
+      expect(schema.safeParse({ ...body, version: 0 }).success).toBe(true);
+    }
   });
 });

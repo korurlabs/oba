@@ -19,7 +19,8 @@ import {
   SortDirection,
   type Risk,
   type RiskListParams,
-  type RiskRequest,
+  type RiskCreateRequest,
+  type RiskUpdateRequest,
 } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 
@@ -60,7 +61,9 @@ export function useRisksOfAsset(assetId: string | undefined) {
  * endpoint. When the risk is saved and a link step fails, the risk exists:
  * the result carries it with the link error, the toast says that only the
  * links failed, and the dialog keeps editing that risk, so a retry updates
- * it instead of creating a second one.
+ * it instead of creating a second one. Each link step sends the version of
+ * the risk the step before answered with, so the steps of one save never
+ * refuse each other as stale.
  */
 
 function invalidateRisksAndAssets(queryClient: QueryClient) {
@@ -98,19 +101,21 @@ export interface RiskLinks {
 }
 
 /** Stores the links of a saved risk, keeping a failure apart from the save. */
-async function linkRisk(saved: Risk, links: RiskLinks): Promise<SavedRisk> {
+export async function linkRisk(saved: Risk, links: RiskLinks): Promise<SavedRisk> {
   let risk = saved;
   try {
     if (links.requirementIds !== null) {
       const linked = await setRiskRequirements(risk.id, {
         frameworkKey: ISO27001_FRAMEWORK_KEY,
         requirementIds: links.requirementIds,
+        version: risk.version,
       });
       risk = linked.data ?? risk;
     }
     if (links.vulnerabilityIds !== null) {
       const linked = await setRiskVulnerabilities(risk.id, {
         vulnerabilityIds: links.vulnerabilityIds,
+        version: risk.version,
       });
       risk = linked.data ?? risk;
     }
@@ -137,7 +142,7 @@ function useSavedRiskToast() {
 }
 
 interface CreateRiskVariables {
-  data: RiskRequest;
+  data: RiskCreateRequest;
   links: RiskLinks;
 }
 
@@ -160,8 +165,10 @@ export function useCreateRisk() {
   });
 }
 
-interface UpdateRiskVariables extends CreateRiskVariables {
+interface UpdateRiskVariables {
   riskId: string;
+  data: RiskUpdateRequest;
+  links: RiskLinks;
 }
 
 export function useUpdateRisk() {

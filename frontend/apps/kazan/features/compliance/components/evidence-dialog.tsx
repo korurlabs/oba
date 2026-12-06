@@ -26,7 +26,12 @@ import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { useControls } from "../hooks/use-controls";
 import { useCreateEvidence, useUpdateEvidence, type SavedEvidence } from "../hooks/use-evidence";
 import { joinSourceParts } from "../lib/evidence-source";
-import { evidenceFormDefaults, evidenceFormToRequest, sameIds } from "../lib/register-forms";
+import {
+  evidenceFormDefaults,
+  evidenceFormToRequest,
+  evidenceFormToUpdateRequest,
+  sameIds,
+} from "../lib/register-forms";
 import {
   EVIDENCE_DESCRIPTION_MAX_LENGTH,
   EVIDENCE_TITLE_MAX_LENGTH,
@@ -225,7 +230,6 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   // stays open with the entered values. A save whose controls or files
   // failed keeps editing the saved evidence.
   const onSubmit = (values: EvidenceFormValues) => {
-    const data = evidenceFormToRequest(values);
     const initialControlIds = target?.controls.map((control) => control.id) ?? [];
     const controlIds = sameIds(initialControlIds, values.controlIds) ? null : values.controlIds;
     const onSuccess = ({ evidence: result, linkError, uploadError }: SavedEvidence) => {
@@ -237,11 +241,16 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
       setSaved(result);
     };
     if (target) {
+      const data = evidenceFormToUpdateRequest(values, target.version);
       updateEvidence.mutate({ evidenceId: target.id, data, controlIds }, { onSuccess });
       return;
     }
     createEvidence.mutate(
-      { data, controlIds, stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [] },
+      {
+        data: evidenceFormToRequest(values),
+        controlIds,
+        stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [],
+      },
       { onSuccess }
     );
   };

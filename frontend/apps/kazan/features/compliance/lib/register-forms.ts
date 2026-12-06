@@ -11,21 +11,26 @@ import {
   type Asset,
   type AssetFormInput,
   type AssetFormValues,
-  type AssetRequest,
+  type AssetCreateRequest,
+  type AssetUpdateRequest,
   type Evidence,
   type EvidenceFormInput,
   type EvidenceFormValues,
-  type EvidenceRequest,
+  type EvidenceCreateRequest,
+  type EvidenceUpdateRequest,
   type Risk,
   type RiskFormInput,
   type RiskFormValues,
-  type RiskRequest,
+  type RiskCreateRequest,
+  type RiskUpdateRequest,
 } from "../schemas";
 
 /*
  * Defaults and request bodies of the asset, risk and evidence dialogs. Text
  * fields hold "" for no value; the request sends null for it, which clears
- * the stored value.
+ * the stored value. An edit carries the version of the copy the form was
+ * filled from, so the server refuses the save when someone changed the item
+ * since; the version is always sent, 0 included.
  */
 
 function orNull(value: string): string | null {
@@ -74,7 +79,7 @@ export function assetRetireDefaults(asset: Asset): AssetFormInput {
 }
 
 /** The request body; an active asset sends no retirement reason. */
-export function assetFormToRequest(values: AssetFormValues): AssetRequest {
+export function assetFormToRequest(values: AssetFormValues): AssetCreateRequest {
   return {
     name: values.name,
     category: values.category,
@@ -88,6 +93,14 @@ export function assetFormToRequest(values: AssetFormValues): AssetRequest {
     retirementReason:
       values.status === AssetStatus.RETIRED ? orNull(values.retirementReason) : null,
   };
+}
+
+/** The edit request body, based on the asset copy at `version`. */
+export function assetFormToUpdateRequest(
+  values: AssetFormValues,
+  version: number
+): AssetUpdateRequest {
+  return { ...assetFormToRequest(values), version };
 }
 
 // ── Risk ────────────────────────────────────────────────────────────
@@ -147,7 +160,7 @@ export function riskFormDefaults(risk?: Risk): RiskFormInput {
  * server refuses on a draft. The justification is always sent, so switching
  * the treatment back and forth loses nothing.
  */
-export function riskFormToRequest(values: RiskFormValues): RiskRequest {
+export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
   const approved = values.approval === RiskApproval.APPROVED;
   return {
     title: values.title,
@@ -166,6 +179,14 @@ export function riskFormToRequest(values: RiskFormValues): RiskRequest {
     acceptanceJustification: orNull(values.acceptanceJustification),
     assetIds: values.assetIds,
   };
+}
+
+/** The edit request body, based on the risk copy at `version`. */
+export function riskFormToUpdateRequest(
+  values: RiskFormValues,
+  version: number
+): RiskUpdateRequest {
+  return { ...riskFormToRequest(values), version };
 }
 
 /** True when two id lists hold the same ids, in any order. */
@@ -208,7 +229,7 @@ export function evidenceFormDefaults(evidence?: Evidence): EvidenceFormInput {
 }
 
 /** The request body: only the source of the chosen type is set, the others are null. */
-export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceRequest {
+export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceCreateRequest {
   return {
     title: values.title,
     description: orNull(values.description),
@@ -220,4 +241,12 @@ export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceReque
     collectedAt: values.collectedAt,
     validUntil: orNull(values.validUntil),
   };
+}
+
+/** The edit request body, based on the evidence copy at `version`. */
+export function evidenceFormToUpdateRequest(
+  values: EvidenceFormValues,
+  version: number
+): EvidenceUpdateRequest {
+  return { ...evidenceFormToRequest(values), version };
 }
