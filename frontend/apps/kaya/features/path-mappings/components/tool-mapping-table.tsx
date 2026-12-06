@@ -167,7 +167,7 @@ export function ToolMappingTable({ reads, scope }: ToolMappingTableProps) {
       ) : (
         <p className="text-muted-foreground text-sm">This scope delivers none of these paths.</p>
       )}
-      <NotDeliveredGroup count={notDelivered.length}>
+      <NotDeliveredGroup count={notDelivered.length} unit="path">
         <ReadGroups
           groups={groupByLoading(notDelivered)}
           scope={scope}

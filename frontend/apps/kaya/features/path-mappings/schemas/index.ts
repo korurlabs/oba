@@ -10,6 +10,7 @@ import { AgentsFilePlacementSchema } from "@/features/rules/schemas";
 export const FileKindSchema = z.enum([
   "AGENTS_FILE",
   "RULE",
+  "GUARDRAIL",
   "CONVENTION",
   "ROLE",
   "WORKFLOW",
@@ -70,7 +71,9 @@ export const pathMappingQueryRequestSchema = z.object({
 /**
  * Where one kind lives in a repository. `part` is set on skill parts only,
  * `placement` on agents files only, `link` on tool links only; `count` is
- * null when no version is named.
+ * null when no version is named. The web adds one row the server never
+ * sends, kind CONVENTION with part REFERENCE: the conventions in skill
+ * references, counted from the scope's files (see `withConventionRow`).
  */
 export const pathMappingResponseSchema = z.object({
   kind: FileKindSchema,
