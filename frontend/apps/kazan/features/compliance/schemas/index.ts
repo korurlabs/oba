@@ -168,11 +168,18 @@ export const controlCreateRequestSchema = z.object({
   status: ControlStatusSchema.nullable().optional(),
 });
 
+/** The server takes at most this many requirement links in one control update. */
+export const CONTROL_REQUIREMENT_IDS_MAX = 200;
+
 /**
  * Body of the full edit. A missing outcome keeps the stored one; a missing
- * status is derived from a changed outcome, or kept.
+ * status is derived from a changed outcome, or kept. `requirementIds` is the
+ * control's full set of links over every framework, not a delta: the server
+ * unlinks every id left out, so an edit that does not touch links sends the
+ * set it read back unchanged.
  */
 export const controlUpdateRequestSchema = controlCreateRequestSchema.extend({
+  requirementIds: z.array(z.string()).max(CONTROL_REQUIREMENT_IDS_MAX),
   version: controlVersionSchema,
 });
 
@@ -269,11 +276,12 @@ export const createControlFormSchema = (t: (key: string) => string) =>
 // ── Response Schemas ────────────────────────────────────────────────
 
 /**
- * A control as the server returns it. `key` (such as `KCTL-23`) and `number`
- * are handed out by the server on create and never change; no request carries
- * them.
+ * A row of the control register. `key` (such as `KCTL-23`) and `number` are
+ * handed out by the server on create and never change; no request carries
+ * them. A row has no version and no requirement links: a write first reads
+ * the control's detail.
  */
-export const controlSchema = z.object({
+export const controlListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   number: z.number().int(),
@@ -284,9 +292,18 @@ export const controlSchema = z.object({
   category: ControlCategorySchema.nullable(),
   outcome: ControlOutcomeSchema,
   status: ControlStatusSchema,
+  updatedAt: instantSchema,
+});
+
+/**
+ * One control with what a write needs, answered by the control read and by
+ * every control write. `requirementIds` holds every requirement the control
+ * serves, of every framework, sorted, and is empty rather than null.
+ */
+export const controlDetailResponseSchema = controlListResponseSchema.extend({
+  requirementIds: z.array(z.string()),
   /** Goes up by one on every change of the control, its requirement links included. */
   version: z.number().int(),
-  updatedAt: instantSchema,
 });
 
 /**
@@ -388,7 +405,8 @@ export type ControlListParams = z.infer<typeof controlListParamsSchema>;
 export type ControlFormInput = z.input<ReturnType<typeof createControlFormSchema>>;
 /** What the form submits after validation. */
 export type ControlFormValues = z.output<ReturnType<typeof createControlFormSchema>>;
-export type Control = z.infer<typeof controlSchema>;
+export type ControlListResponse = z.infer<typeof controlListResponseSchema>;
+export type ControlDetailResponse = z.infer<typeof controlDetailResponseSchema>;
 export type ComplianceScore = z.infer<typeof complianceScoreSchema>;
 export type ComplianceScoreTrendPoint = z.infer<typeof complianceScoreTrendPointSchema>;
 export type ComplianceReadiness = z.infer<typeof complianceReadinessSchema>;

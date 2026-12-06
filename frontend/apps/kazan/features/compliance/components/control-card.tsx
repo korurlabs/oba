@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   ControlOutcome as ControlOutcomeValue,
-  type Control,
+  type ControlListResponse,
   type ControlOutcome,
   type ControlStatus,
 } from "../schemas";
@@ -16,14 +16,14 @@ import { FAIL_CHIP_CLASS } from "./control-outcome-chip";
 import { ControlOutcomeSelect, ControlStatusSelect } from "./control-row-selects";
 
 interface ControlCardProps {
-  control: Control;
+  control: ControlListResponse;
   canManage: boolean;
   /** True while this control's outcome or status is being saved; its selects wait for the answer. */
   isSaving: boolean;
-  onEdit: (control: Control) => void;
-  onDelete: (control: Control) => void;
-  onOutcomeChange: (control: Control, outcome: ControlOutcome) => void;
-  onStatusChange: (control: Control, status: ControlStatus) => void;
+  onEdit: (control: ControlListResponse) => void;
+  onDelete: (control: ControlListResponse) => void;
+  onOutcomeChange: (control: ControlListResponse, outcome: ControlOutcome) => void;
+  onStatusChange: (control: ControlListResponse, status: ControlStatus) => void;
 }
 
 /** One labelled value in the card's meta row. */

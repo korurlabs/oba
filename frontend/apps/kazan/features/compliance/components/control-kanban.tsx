@@ -36,7 +36,7 @@ import {
 import {
   CONTROL_STATUSES,
   ControlStatusSchema,
-  type Control,
+  type ControlListResponse,
   type ControlStatus,
 } from "../schemas";
 import { ControlOutcomeChip } from "./control-outcome-chip";
@@ -48,7 +48,7 @@ import { ControlOutcomeChip } from "./control-outcome-chip";
 export function resolveDropStatus(
   overId: string,
   overContainerId: unknown,
-  controls: Control[]
+  controls: ControlListResponse[]
 ): ControlStatus | null {
   const column = ControlStatusSchema.safeParse(overId);
   if (column.success) return column.data;
@@ -58,7 +58,7 @@ export function resolveDropStatus(
 }
 
 interface ControlKanbanCardProps {
-  control: Control;
+  control: ControlListResponse;
   /** False for a reader who may not change the status, and while this control's save runs. */
   canDrag: boolean;
   isOverlay?: boolean;
@@ -124,12 +124,12 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
 }
 
 interface ControlKanbanProps {
-  controls: Control[];
+  controls: ControlListResponse[];
   isLoading: boolean;
   canManage: boolean;
   savingControlIds: ReadonlySet<string>;
   /** Saves the new status; the promise settles when the list shows it, or on a failure. */
-  onStatusChange: (control: Control, status: ControlStatus) => Promise<unknown>;
+  onStatusChange: (control: ControlListResponse, status: ControlStatus) => Promise<unknown>;
 }
 
 /**
@@ -153,7 +153,7 @@ export function ControlKanban({
     [controls]
   );
   const { activeCard, pendingDrop, beginDrag, releaseDrag, handOffTo } = useDropHandoff<
-    Control,
+    ControlListResponse,
     ControlStatus
   >(resolveSlot);
 

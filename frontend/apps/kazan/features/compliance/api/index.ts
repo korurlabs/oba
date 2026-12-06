@@ -8,7 +8,8 @@ import type {
   ComplianceRequirement,
   FrameworkListParams,
   RequirementListParams,
-  Control,
+  ControlDetailResponse,
+  ControlListResponse,
   ControlListParams,
   ControlCreateRequest,
   ControlOutcomeRequest,
@@ -31,20 +32,39 @@ export async function getComplianceScoreTrend(days: number) {
 }
 
 export async function listControls(params?: ControlListParams) {
-  const res = await api.get<ApiResponse<Control[]>>(API_ROUTES.compliance.controls, {
+  const res = await api.get<ApiResponse<ControlListResponse[]>>(API_ROUTES.compliance.controls, {
     params: params?.status ? { status: params.status } : undefined,
   });
   return res.data;
 }
 
-export async function createControl(data: ControlCreateRequest) {
-  const res = await api.post<ApiResponse<Control>>(API_ROUTES.compliance.controls, data);
+/**
+ * One control with its version and requirement links, which the list rows
+ * lack; every write of an existing control is based on it. 404
+ * `KAZ_NOT_020` when the control is gone.
+ */
+export async function getControl(controlId: string) {
+  const res = await api.get<ApiResponse<ControlDetailResponse>>(
+    API_ROUTES.compliance.controlDetail(controlId)
+  );
   return res.data;
 }
 
-/** 409 `KAZ_STA_031` when `data.version` is not the stored version; nothing is written then. */
+export async function createControl(data: ControlCreateRequest) {
+  const res = await api.post<ApiResponse<ControlDetailResponse>>(
+    API_ROUTES.compliance.controls,
+    data
+  );
+  return res.data;
+}
+
+/**
+ * Replaces the control's fields and its full set of requirement links in one
+ * write. 409 `KAZ_STA_031` when `data.version` is not the stored version;
+ * nothing is written then.
+ */
 export async function updateControl(controlId: string, data: ControlUpdateRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlDetail(controlId),
     data
   );
@@ -52,7 +72,7 @@ export async function updateControl(controlId: string, data: ControlUpdateReques
 }
 
 export async function setControlOutcome(controlId: string, data: ControlOutcomeRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlOutcome(controlId),
     data
   );
@@ -60,7 +80,7 @@ export async function setControlOutcome(controlId: string, data: ControlOutcomeR
 }
 
 export async function setControlStatus(controlId: string, data: ControlStatusRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlStatus(controlId),
     data
   );

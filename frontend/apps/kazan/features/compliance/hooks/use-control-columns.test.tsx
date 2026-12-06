@@ -10,10 +10,10 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import en from "@/locales/en.json";
-import type { Control } from "../schemas";
+import type { ControlListResponse } from "../schemas";
 import { useControlColumns, type ControlTableRow } from "./use-control-columns";
 
-function makeControl(number: number, name: string): Control {
+function makeControl(number: number, name: string): ControlListResponse {
   return {
     id: `c${number}`,
     key: `KCTL-${String(number).padStart(2, "0")}`,
@@ -25,9 +25,8 @@ function makeControl(number: number, name: string): Control {
     category: "DATA",
     outcome: "TODO",
     status: "NOT_STARTED",
-    version: 3,
     updatedAt: new Date("2026-11-25T08:30:00Z"),
-  } as unknown as Control;
+  } as unknown as ControlListResponse;
 }
 
 function wrap(children: ReactNode) {
@@ -56,7 +55,7 @@ function columnsFor(canManage: boolean): ColumnDef<ControlTableRow, unknown>[] {
   return captured;
 }
 
-function cellMarkup(id: string, control: Control): string {
+function cellMarkup(id: string, control: ControlListResponse): string {
   const column = columnsFor(false).find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const render = column.cell as (context: unknown) => ReactNode;
@@ -67,7 +66,7 @@ function cellMarkup(id: string, control: Control): string {
 }
 
 /** The keys of `data` in the order a sort on one column puts them. */
-function sortedKeys(data: Control[], sorting: SortingState): string[] {
+function sortedKeys(data: ControlListResponse[], sorting: SortingState): string[] {
   const table = createTable<ControlTableRow>({
     data,
     columns: columnsFor(false),

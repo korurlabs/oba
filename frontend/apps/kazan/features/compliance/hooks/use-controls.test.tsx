@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import en from "@/locales/en.json";
-import type { Control, ControlUpdateRequest } from "../schemas";
+import type { ControlDetailResponse, ControlListResponse, ControlUpdateRequest } from "../schemas";
 
 // The control writes go through stand-ins for the API and the toasts are
 // recorded; the hooks, the query cache and the messages are real.
@@ -18,8 +18,9 @@ type Toast = {
 
 let sent: Sent[];
 let toasts: Toast[];
-let answer: () => Promise<ApiResponse<Control>>;
-let listAnswer: () => Promise<ApiResponse<Control[]>>;
+let answer: () => Promise<ApiResponse<ControlDetailResponse>>;
+let detailAnswer: () => Promise<ApiResponse<ControlDetailResponse>>;
+let listAnswer: () => Promise<ApiResponse<ControlListResponse[]>>;
 
 const actualApi = { ...(await import("../api")) };
 const actualSonner = { ...(await import("sonner")) };
@@ -38,6 +39,13 @@ mock.module("../api", () => ({
     sent.push({ call: "status", controlId, body });
     return answer();
   },
+  getControl: (controlId: string) => {
+    sent.push({ call: "get", controlId, body: undefined });
+    return detailAnswer();
+  },
+  deleteControl: async (controlId: string) => {
+    sent.push({ call: "delete", controlId, body: undefined });
+  },
   listControls: () => listAnswer(),
 }));
 mock.module("sonner", () => ({
@@ -54,10 +62,16 @@ afterAll(() => {
   mock.module("sonner", () => actualSonner);
 });
 
-const { CONTROL_KEYS, reloadControl, useSetControlOutcome, useSetControlStatus, useUpdateControl } =
-  await import("./use-controls");
+const {
+  CONTROL_KEYS,
+  reloadControl,
+  useDeleteControl,
+  useSetControlOutcome,
+  useSetControlStatus,
+  useUpdateControl,
+} = await import("./use-controls");
 
-function makeControl(overrides: Partial<Control> = {}): Control {
+function makeControl(overrides: Partial<ControlListResponse> = {}): ControlListResponse {
   return {
     id: "c-1",
     key: "KCTL-01",
@@ -69,11 +83,16 @@ function makeControl(overrides: Partial<Control> = {}): Control {
     category: "IDENTITY",
     outcome: "FAIL",
     status: "DONE",
-    version: 3,
     updatedAt: "2026-11-25T08:30:00Z",
     ...overrides,
   };
 }
+
+function makeDetail(overrides: Partial<ControlDetailResponse> = {}): ControlDetailResponse {
+  return { ...makeControl(), requirementIds: ["r-1", "r-2"], version: 3, ...overrides };
+}
+
+const ok = <T,>(data: T): ApiResponse<T> => ({ success: true, message: "ok", data });
 
 const staleError = () =>
   new ApiError("Control was changed", {
@@ -90,6 +109,7 @@ const update: ControlUpdateRequest = {
   category: "IDENTITY",
   outcome: "PASS",
   status: "DONE",
+  requirementIds: ["r-1", "r-2"],
   version: 3,
 };
 
@@ -97,11 +117,7 @@ function newCache(): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData(CONTROL_KEYS.list(), {
-    success: true,
-    message: "ok",
-    data: [makeControl()],
-  });
+  queryClient.setQueryData(CONTROL_KEYS.list(), ok([makeControl()]));
   return queryClient;
 }
 
@@ -126,120 +142,148 @@ function renderHook<T>(queryClient: QueryClient, useHook: () => T): T {
 beforeEach(() => {
   sent = [];
   toasts = [];
-  answer = async () => ({ success: true, message: "ok", data: makeControl({ version: 4 }) });
-  listAnswer = async () => ({
-    success: true,
-    message: "ok",
-    data: [makeControl({ version: 4, name: "MFA for all" })],
-  });
+  answer = async () => ok(makeDetail({ version: 4 }));
+  detailAnswer = async () => ok(makeDetail());
+  listAnswer = async () => ok([makeControl({ name: "MFA for all" })]);
 });
 
-describe("control writes send the version", () => {
-  test("outcome and status send the version of the control they were picked on", async () => {
-    const queryClient = newCache();
-    const setOutcome = renderHook(queryClient, useSetControlOutcome);
-    const setStatus = renderHook(queryClient, useSetControlStatus);
+function cachedList(queryClient: QueryClient, key: readonly unknown[]) {
+  return queryClient.getQueryData<ApiResponse<ControlListResponse[]>>(key)?.data;
+}
 
-    await setOutcome.mutateAsync({ controlId: "c-1", outcome: "PASS", version: 3 });
-    await setStatus.mutateAsync({ controlId: "c-1", status: "IN_PROGRESS", version: 4 });
+function cachedDetail(queryClient: QueryClient, controlId = "c-1") {
+  return queryClient.getQueryData<ApiResponse<ControlDetailResponse>>(
+    CONTROL_KEYS.detail(controlId)
+  )?.data;
+}
+
+describe("outcome and status take the version from the detail", () => {
+  test("without a cached detail they read it first and send its version", async () => {
+    const queryClient = newCache();
+    await renderHook(queryClient, useSetControlOutcome).mutateAsync({
+      controlId: "c-1",
+      outcome: "PASS",
+    });
 
     expect(sent).toEqual([
+      { call: "get", controlId: "c-1", body: undefined },
       { call: "outcome", controlId: "c-1", body: { outcome: "PASS", version: 3 } },
-      { call: "status", controlId: "c-1", body: { status: "IN_PROGRESS", version: 4 } },
     ]);
   });
 
-  test("a saved edit refetches the controls, so the next save uses the new version", async () => {
+  test("the next save sends the version of the previous answer without reading again", async () => {
     const queryClient = newCache();
-    await renderHook(queryClient, useUpdateControl).mutateAsync({ controlId: "c-1", data: update });
+    await renderHook(queryClient, useSetControlOutcome).mutateAsync({
+      controlId: "c-1",
+      outcome: "PASS",
+    });
+    await renderHook(queryClient, useSetControlStatus).mutateAsync({
+      controlId: "c-1",
+      status: "IN_PROGRESS",
+    });
 
-    expect(sent).toEqual([{ call: "update", controlId: "c-1", body: update }]);
-    expect(toasts).toEqual([{ kind: "success", message: en.compliance.toast.updated }]);
-    expect(queryClient.getQueryState(CONTROL_KEYS.list())?.isInvalidated).toBe(true);
+    expect(sent.map((call) => call.call)).toEqual(["get", "outcome", "status"]);
+    expect(sent.at(-1)?.body).toEqual({ status: "IN_PROGRESS", version: 4 });
+  });
+
+  test("a cached detail at version 0 still sends the version", async () => {
+    const queryClient = newCache();
+    queryClient.setQueryData(CONTROL_KEYS.detail("c-1"), ok(makeDetail({ version: 0 })));
+    await renderHook(queryClient, useSetControlStatus).mutateAsync({
+      controlId: "c-1",
+      status: "IN_PROGRESS",
+    });
+
+    expect(sent).toEqual([
+      { call: "status", controlId: "c-1", body: { status: "IN_PROGRESS", version: 0 } },
+    ]);
+  });
+
+  test("an invalidated detail is read again before the save", async () => {
+    const queryClient = newCache();
+    queryClient.setQueryData(CONTROL_KEYS.detail("c-1"), ok(makeDetail({ version: 1 })));
+    await queryClient.invalidateQueries({
+      queryKey: CONTROL_KEYS.detail("c-1"),
+      refetchType: "none",
+    });
+    detailAnswer = async () => ok(makeDetail({ version: 6 }));
+    await renderHook(queryClient, useSetControlOutcome).mutateAsync({
+      controlId: "c-1",
+      outcome: "PASS",
+    });
+
+    expect(sent.map((call) => call.call)).toEqual(["get", "outcome"]);
+    expect(sent.at(-1)?.body).toEqual({ outcome: "PASS", version: 6 });
+  });
+
+  test("a control that cannot be read is not written", async () => {
+    detailAnswer = async () => {
+      throw new ApiError("Control not found", { status: 404, code: "KAZ_NOT_020" });
+    };
+    const queryClient = newCache();
+    await expect(
+      renderHook(queryClient, useSetControlOutcome).mutateAsync({
+        controlId: "c-1",
+        outcome: "PASS",
+      })
+    ).rejects.toThrow();
+
+    expect(sent.map((call) => call.call)).toEqual(["get"]);
+    expect(toasts).toEqual([{ kind: "error", message: en.compliance.errors.notFound }]);
   });
 });
 
 describe("the saved control goes into the cache", () => {
-  function cachedList(queryClient: QueryClient, key: readonly unknown[]) {
-    return queryClient.getQueryData<ApiResponse<Control[]>>(key)?.data;
-  }
-
-  test("after a status save every cached list carries the answer's version, and an outcome save sends it", async () => {
+  test("a status answer replaces the detail and patches every cached list row", async () => {
     const queryClient = newCache();
-    const other = makeControl({ id: "c-0", key: "KCTL-00", version: 9 });
-    const last = makeControl({ id: "c-2", key: "KCTL-02", version: 1 });
-    queryClient.setQueryData(CONTROL_KEYS.list(), {
-      success: true,
-      message: "ok",
-      data: [other, makeControl(), last],
-    });
-    queryClient.setQueryData(CONTROL_KEYS.list("IN_PROGRESS"), {
-      success: true,
-      message: "ok",
-      data: [makeControl({ status: "IN_PROGRESS" }), last],
-    });
-    queryClient.setQueryData(CONTROL_KEYS.list("DONE"), {
-      success: true,
-      message: "ok",
-      data: [other, makeControl()],
-    });
-    answer = async () => ({
-      success: true,
-      message: "ok",
-      data: makeControl({ status: "IN_PROGRESS", version: 4 }),
-    });
+    const other = makeControl({ id: "c-0", key: "KCTL-00" });
+    const last = makeControl({ id: "c-2", key: "KCTL-02" });
+    queryClient.setQueryData(CONTROL_KEYS.list(), ok([other, makeControl(), last]));
+    queryClient.setQueryData(
+      CONTROL_KEYS.list("IN_PROGRESS"),
+      ok([makeControl({ status: "IN_PROGRESS" }), last])
+    );
+    queryClient.setQueryData(CONTROL_KEYS.list("DONE"), ok([other, makeControl()]));
+    answer = async () =>
+      ok(makeDetail({ status: "IN_PROGRESS", version: 4, updatedAt: "2026-12-06T10:00:00Z" }));
 
     await renderHook(queryClient, useSetControlStatus).mutateAsync({
       controlId: "c-1",
       status: "IN_PROGRESS",
-      version: 3,
     });
 
-    // Replaced in place, order kept; the list of its old status no longer holds it.
-    expect(cachedList(queryClient, CONTROL_KEYS.list())?.map((c) => [c.id, c.version])).toEqual([
-      ["c-0", 9],
-      ["c-1", 4],
-      ["c-2", 1],
+    expect(cachedDetail(queryClient)?.version).toBe(4);
+    expect(cachedDetail(queryClient)?.requirementIds).toEqual(["r-1", "r-2"]);
+    // Replaced in place as a list row, order kept; the list of its old status no longer holds it.
+    const all = cachedList(queryClient, CONTROL_KEYS.list());
+    expect(all?.map((c) => [c.id, c.status])).toEqual([
+      ["c-0", "DONE"],
+      ["c-1", "IN_PROGRESS"],
+      ["c-2", "DONE"],
     ]);
-    expect(
-      cachedList(queryClient, CONTROL_KEYS.list("IN_PROGRESS"))?.map((c) => [c.id, c.version])
-    ).toEqual([
-      ["c-1", 4],
-      ["c-2", 1],
+    expect(all?.[1]).toEqual(
+      makeControl({ status: "IN_PROGRESS", updatedAt: "2026-12-06T10:00:00Z" })
+    );
+    expect(cachedList(queryClient, CONTROL_KEYS.list("IN_PROGRESS"))?.map((c) => c.id)).toEqual([
+      "c-1",
+      "c-2",
     ]);
     expect(cachedList(queryClient, CONTROL_KEYS.list("DONE"))?.map((c) => c.id)).toEqual(["c-0"]);
-    // The refetch still runs for what the answer does not show.
+    // The lists refetch for what the answer does not show; the detail is the answer itself.
     expect(queryClient.getQueryState(CONTROL_KEYS.list())?.isInvalidated).toBe(true);
-
-    // The inline outcome select reads the control from the cached list.
-    const cached = cachedList(queryClient, CONTROL_KEYS.list())?.find((c) => c.id === "c-1");
-    answer = async () => ({ success: true, message: "ok", data: makeControl({ version: 5 }) });
-    await renderHook(queryClient, useSetControlOutcome).mutateAsync({
-      controlId: "c-1",
-      outcome: "PASS",
-      version: cached?.version ?? -1,
-    });
-
-    expect(sent.at(-1)).toEqual({
-      call: "outcome",
-      controlId: "c-1",
-      body: { outcome: "PASS", version: 4 },
-    });
-    expect(cachedList(queryClient, CONTROL_KEYS.list())?.[1]?.version).toBe(5);
+    expect(queryClient.getQueryState(CONTROL_KEYS.detail("c-1"))?.isInvalidated).toBe(false);
   });
 
-  test("a saved edit writes the answer into the list", async () => {
+  test("a saved edit sends the body as built, writes the answer and refetches the lists", async () => {
     const queryClient = newCache();
-    answer = async () => ({
-      success: true,
-      message: "ok",
-      data: makeControl({ name: "MFA for all", version: 4 }),
-    });
+    answer = async () => ok(makeDetail({ name: "MFA for all", version: 4 }));
     await renderHook(queryClient, useUpdateControl).mutateAsync({ controlId: "c-1", data: update });
 
-    const saved = cachedList(queryClient, CONTROL_KEYS.list())?.[0];
-    expect(saved?.version).toBe(4);
-    expect(saved?.name).toBe("MFA for all");
+    expect(sent).toEqual([{ call: "update", controlId: "c-1", body: update }]);
+    expect(toasts).toEqual([{ kind: "success", message: en.compliance.toast.updated }]);
+    expect(cachedDetail(queryClient)?.version).toBe(4);
+    expect(cachedList(queryClient, CONTROL_KEYS.list())?.[0]?.name).toBe("MFA for all");
+    expect(queryClient.getQueryState(CONTROL_KEYS.list())?.isInvalidated).toBe(true);
   });
 
   test("a refused save leaves the cached control as it was", async () => {
@@ -251,11 +295,19 @@ describe("the saved control goes into the cache", () => {
       renderHook(queryClient, useSetControlStatus).mutateAsync({
         controlId: "c-1",
         status: "IN_PROGRESS",
-        version: 3,
       })
     ).rejects.toThrow();
 
-    expect(cachedList(queryClient, CONTROL_KEYS.list())?.[0]?.version).toBe(3);
+    expect(cachedDetail(queryClient)?.version).toBe(3);
+    expect(cachedList(queryClient, CONTROL_KEYS.list())?.[0]).toEqual(makeControl());
+  });
+
+  test("a delete drops the cached detail", async () => {
+    const queryClient = newCache();
+    queryClient.setQueryData(CONTROL_KEYS.detail("c-1"), ok(makeDetail()));
+    await renderHook(queryClient, useDeleteControl).mutateAsync("c-1");
+
+    expect(queryClient.getQueryState(CONTROL_KEYS.detail("c-1"))).toBeUndefined();
   });
 });
 
@@ -291,39 +343,51 @@ describe("a stale save", () => {
     expect(reloads).toEqual(["reload"]);
   });
 
-  test("on an inline outcome change, Reload refetches the control list", async () => {
+  test("on an inline outcome change, the retry reads the detail again and Reload refetches the list", async () => {
     answer = async () => {
       throw staleError();
     };
     const queryClient = newCache();
-    await expect(
-      renderHook(queryClient, useSetControlOutcome).mutateAsync({
-        controlId: "c-1",
-        outcome: "PASS",
-        version: 3,
-      })
-    ).rejects.toThrow();
+    const setOutcome = renderHook(queryClient, useSetControlOutcome);
+    await expect(setOutcome.mutateAsync({ controlId: "c-1", outcome: "PASS" })).rejects.toThrow();
 
     expect(toasts[0]?.message).toBe(en.compliance.errors.stale);
+    expect(queryClient.getQueryState(CONTROL_KEYS.detail("c-1"))?.isInvalidated).toBe(true);
+
+    detailAnswer = async () => ok(makeDetail({ version: 4 }));
+    answer = async () => ok(makeDetail({ version: 5 }));
+    await setOutcome.mutateAsync({ controlId: "c-1", outcome: "PASS" });
+    expect(sent.map((call) => call.call)).toEqual(["get", "outcome", "get", "outcome"]);
+    expect(sent.at(-1)?.body).toEqual({ outcome: "PASS", version: 4 });
+
     toasts[0]?.action?.onClick();
     expect(queryClient.getQueryState(CONTROL_KEYS.list())?.isInvalidated).toBe(true);
   });
 });
 
 describe("reloadControl", () => {
-  test("returns the latest copy of the control from a fresh read", async () => {
-    const latest = await reloadControl(newCache(), "c-1");
-    expect(latest?.version).toBe(4);
-    expect(latest?.name).toBe("MFA for all");
+  test("returns the latest detail from a fresh read and refetches the lists", async () => {
+    const queryClient = newCache();
+    queryClient.setQueryData(CONTROL_KEYS.detail("c-1"), ok(makeDetail({ version: 1 })));
+    detailAnswer = async () => ok(makeDetail({ version: 4, name: "MFA for all" }));
+    const latest = await reloadControl(queryClient, "c-1");
+
+    expect(latest.version).toBe(4);
+    expect(latest.name).toBe("MFA for all");
+    expect(latest.requirementIds).toEqual(["r-1", "r-2"]);
+    expect(cachedDetail(queryClient)?.version).toBe(4);
+    expect(queryClient.getQueryState(CONTROL_KEYS.list())?.isInvalidated).toBe(true);
   });
 
-  test("returns undefined when the control is gone", async () => {
-    listAnswer = async () => ({ success: true, message: "ok", data: [] });
-    expect(await reloadControl(newCache(), "c-1")).toBeUndefined();
+  test("rejects with the not-found error when the control is gone", async () => {
+    detailAnswer = async () => {
+      throw new ApiError("Control not found", { status: 404, code: "KAZ_NOT_020" });
+    };
+    await expect(reloadControl(newCache(), "c-1")).rejects.toThrow("Control not found");
   });
 
-  test("rejects when the list cannot be read", async () => {
-    listAnswer = async () => {
+  test("rejects when the control cannot be read", async () => {
+    detailAnswer = async () => {
       throw new Error("offline");
     };
     await expect(reloadControl(newCache(), "c-1")).rejects.toThrow("offline");

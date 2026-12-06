@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -22,7 +22,14 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { useCreateControl, useReloadControl, useUpdateControl } from "../hooks/use-controls";
+import {
+  useControl,
+  useCreateControl,
+  useReloadControl,
+  useUpdateControl,
+} from "../hooks/use-controls";
+import { isControlNotFound } from "../lib/control-errors";
+import { ComplianceLoadError } from "./compliance-load-error";
 import {
   controlFormDefaults,
   controlFormToRequest,
@@ -40,14 +47,15 @@ import {
   ControlCategorySchema,
   ControlOutcomeSchema,
   createControlFormSchema,
-  type Control,
+  type ControlDetailResponse,
+  type ControlListResponse,
   type ControlFormInput,
   type ControlFormValues,
 } from "../schemas";
 
 interface ControlDialogProps {
   /** The control to edit; absent when a control is added. */
-  control?: Control;
+  control?: ControlListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -57,19 +65,23 @@ interface ControlDialogProps {
  * as the server would derive it; the admin can still pick another status,
  * which the server then keeps.
  *
- * An edit is saved against the version of the copy the form was filled
- * from. When someone else saved the control in between, the save is refused,
- * the dialog stays open with the entered values, and the toast's Reload
- * refills the form with the latest copy.
+ * An edit first reads the control's detail, because the list row carries
+ * neither the version nor the requirement links, and fills the form from it.
+ * The save sends that detail's version and its links unchanged, so a field
+ * edit never unlinks a requirement. When someone else saved the control in
+ * between, the save is refused, the dialog stays open with the entered
+ * values, and the toast's Reload refills the form with the latest detail.
  */
 export function ControlDialog({ control, open, onOpenChange }: ControlDialogProps) {
   const t = useTranslations("compliance");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createControlFormSchema(t), [t]);
   const reloadControl = useReloadControl();
-  // The version of the copy the form holds; a reload moves it to the latest one.
-  const baseVersion = useRef<number | undefined>(control?.version);
   const controlId = control?.id;
+  const detailQuery = useControl(controlId, { enabled: open });
+  // The detail the form was filled from, whose version and links the save
+  // sends back; unset until the detail of this opening has loaded.
+  const [base, setBase] = useState<ControlDetailResponse | undefined>(undefined);
   const form = useForm<ControlFormInput, unknown, ControlFormValues>({
     resolver: zodResolver(schema),
     defaultValues: controlFormDefaults(control),
@@ -80,15 +92,15 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
     if (!controlId) return;
     void reloadControl(controlId).then(
       (latest) => {
-        if (!latest) {
+        setBase(latest);
+        form.reset(controlFormDefaults(latest));
+      },
+      (error: unknown) => {
+        if (isControlNotFound(error)) {
           toast.error(t("errors.notFound"));
           onOpenChange(false);
           return;
         }
-        baseVersion.current = latest.version;
-        form.reset(controlFormDefaults(latest));
-      },
-      (error: unknown) => {
         toast.error(
           error instanceof Error && error.message ? error.message : t("toast.reloadError")
         );
@@ -99,6 +111,9 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
   const createControl = useCreateControl();
   const updateControl = useUpdateControl({ onReload: reloadLatest });
   const isPending = createControl.isPending || updateControl.isPending;
+  // An edit cannot be saved before the form holds the detail.
+  const isLoadingDetail = Boolean(control) && !base;
+  const isDisabled = isPending || isLoadingDetail;
 
   const categoryOptions = useMemo(
     (): SelectOption[] =>
@@ -120,19 +135,31 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
   );
 
   // The dialog stays mounted between uses, so each opening starts from the
-  // control it was opened for.
+  // control it was opened for: its row shows at once, the detail follows.
   useEffect(() => {
     if (!open) return;
-    baseVersion.current = control?.version;
+    setBase(undefined);
     form.reset(controlFormDefaults(control));
   }, [open, control, form]);
+
+  // Fills the form once per opening, from a detail no refetch is still
+  // replacing and no failed read left behind, so a later background refetch
+  // never overwrites typed values.
+  const loadedDetail =
+    detailQuery.isFetching || detailQuery.isError ? undefined : detailQuery.data?.data;
+  useEffect(() => {
+    if (!open || !controlId || base || loadedDetail?.id !== controlId) return;
+    setBase(loadedDetail);
+    form.reset(controlFormDefaults(loadedDetail));
+  }, [open, controlId, base, loadedDetail, form]);
 
   // A failed request is surfaced by the mutation's error toast; the dialog
   // then stays open with the entered values.
   const onSubmit = (values: ControlFormValues) => {
     const onSuccess = () => onOpenChange(false);
     if (control) {
-      const data = controlFormToUpdateRequest(values, baseVersion.current ?? control.version);
+      if (!base) return;
+      const data = controlFormToUpdateRequest(values, base);
       updateControl.mutate({ controlId: control.id, data }, { onSuccess });
       return;
     }
@@ -158,6 +185,17 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
 
         <FormProvider {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
+            {control && !base && detailQuery.isError && (
+              <ComplianceLoadError
+                message={
+                  isControlNotFound(detailQuery.error)
+                    ? t("errors.notFound")
+                    : detailQuery.error.message || t("toast.reloadError")
+                }
+                isRetrying={detailQuery.isFetching}
+                onRetry={() => void detailQuery.refetch()}
+              />
+            )}
             <TextField
               name="name"
               label={t("controls.fields.name")}
@@ -165,7 +203,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               required
               autoComplete="off"
               maxLength={CONTROL_NAME_MAX_LENGTH}
-              disabled={isPending}
+              disabled={isDisabled}
             />
 
             <TextareaField
@@ -174,7 +212,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               control={form.control}
               rows={3}
               maxLength={CONTROL_TEXT_MAX_LENGTH}
-              disabled={isPending}
+              disabled={isDisabled}
             />
 
             <TextareaField
@@ -185,7 +223,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               required
               rows={3}
               maxLength={CONTROL_TEXT_MAX_LENGTH}
-              disabled={isPending}
+              disabled={isDisabled}
             />
 
             <TextField
@@ -198,7 +236,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               min={CONTROL_WEIGHT_MIN}
               max={CONTROL_WEIGHT_MAX}
               step={1}
-              disabled={isPending}
+              disabled={isDisabled}
             />
 
             {/* The select holds "" for no choice, the form holds null for no category. */}
@@ -218,7 +256,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
                       options={categoryOptions}
                       placeholder={t("controls.fields.categoryPlaceholder")}
                       clearable
-                      disabled={isPending}
+                      disabled={isDisabled}
                     />
                   </FormControl>
                   <FormMessage />
@@ -251,7 +289,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
                         }}
                         options={outcomeOptions}
                         placeholder={t("controls.fields.outcomePlaceholder")}
-                        disabled={isPending}
+                        disabled={isDisabled}
                       />
                     </FormControl>
                     <FormMessage />
@@ -266,7 +304,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
                 control={form.control}
                 required
                 options={statusOptions}
-                disabled={isPending}
+                disabled={isDisabled}
               />
             </div>
 
@@ -279,7 +317,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               >
                 {tCommon("cancel")}
               </Button>
-              <Button type="submit" disabled={isPending || !form.formState.isValid}>
+              <Button type="submit" disabled={isDisabled || !form.formState.isValid}>
                 {isPending ? tCommon("saving") : tCommon("save")}
               </Button>
             </DialogFooter>

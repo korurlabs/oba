@@ -3,6 +3,7 @@ import {
   CONTROL_CATEGORIES,
   CONTROL_ERROR_CODES,
   CONTROL_NAME_MAX_LENGTH,
+  CONTROL_REQUIREMENT_IDS_MAX,
   CONTROL_TEXT_MAX_LENGTH,
   ControlCategory,
   ControlOutcome,
@@ -11,7 +12,8 @@ import {
   controlListParamsSchema,
   controlOutcomeRequestSchema,
   controlCreateRequestSchema,
-  controlSchema,
+  controlDetailResponseSchema,
+  controlListResponseSchema,
   controlStatusRequestSchema,
   controlUpdateRequestSchema,
   createControlFormSchema,
@@ -95,11 +97,30 @@ describe("controlCreateRequestSchema", () => {
 describe("control version", () => {
   test("create carries no version, the edit requires one", () => {
     expect(Object.keys(controlCreateRequestSchema.shape)).not.toContain("version");
-    expect(controlUpdateRequestSchema.safeParse({ ...validRequest, version: 0 }).success).toBe(
+    const links = { requirementIds: [] };
+    expect(
+      controlUpdateRequestSchema.safeParse({ ...validRequest, ...links, version: 0 }).success
+    ).toBe(true);
+    expect(controlUpdateRequestSchema.safeParse({ ...validRequest, ...links }).success).toBe(false);
+    expect(
+      controlUpdateRequestSchema.safeParse({ ...validRequest, ...links, version: -1 }).success
+    ).toBe(false);
+  });
+
+  test("the edit requires the full requirement set, empty included, and at most 200 ids", () => {
+    const edit = { ...validRequest, version: 3 };
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, requirementIds: [] }).success).toBe(
       true
     );
-    expect(controlUpdateRequestSchema.safeParse(validRequest).success).toBe(false);
-    expect(controlUpdateRequestSchema.safeParse({ ...validRequest, version: -1 }).success).toBe(
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, requirementIds: ["r-1"] }).success).toBe(
+      true
+    );
+    expect(controlUpdateRequestSchema.safeParse(edit).success).toBe(false);
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, requirementIds: null }).success).toBe(
+      false
+    );
+    const tooMany = Array.from({ length: CONTROL_REQUIREMENT_IDS_MAX + 1 }, (_, i) => `r-${i}`);
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, requirementIds: tooMany }).success).toBe(
       false
     );
   });
@@ -236,7 +257,7 @@ describe("response schemas", () => {
     ).toBe(false);
   });
 
-  const control = {
+  const row = {
     id: "c1",
     key: "KCTL-23",
     number: 23,
@@ -247,12 +268,13 @@ describe("response schemas", () => {
     category: null,
     outcome: "TODO",
     status: "NOT_STARTED",
-    version: 3,
     updatedAt: "2026-11-25T08:30:00Z",
   };
+  const control = row;
+  const detail = { ...row, requirementIds: ["r-1", "r-2"], version: 3 };
 
   test("parses a control with its key and number", () => {
-    const result = controlSchema.safeParse(control);
+    const result = controlListResponseSchema.safeParse(control);
     expect(result.success).toBe(true);
     expect(result.data?.key).toBe("KCTL-23");
     expect(result.data?.number).toBe(23);
@@ -261,17 +283,34 @@ describe("response schemas", () => {
   test("rejects a control without a key or number", () => {
     const without = (field: string) =>
       Object.fromEntries(Object.entries(control).filter(([name]) => name !== field));
-    expect(controlSchema.safeParse(without("key")).success).toBe(false);
-    expect(controlSchema.safeParse(without("number")).success).toBe(false);
-    expect(controlSchema.safeParse({ ...control, number: 2.5 }).success).toBe(false);
+    expect(controlListResponseSchema.safeParse(without("key")).success).toBe(false);
+    expect(controlListResponseSchema.safeParse(without("number")).success).toBe(false);
+    expect(controlListResponseSchema.safeParse({ ...control, number: 2.5 }).success).toBe(false);
   });
 
-  test("parses the version and rejects a control without one", () => {
-    expect(controlSchema.safeParse(control).data?.version).toBe(3);
-    const withoutVersion = Object.fromEntries(
-      Object.entries(control).filter(([name]) => name !== "version")
+  test("a list row carries neither the version nor the requirement links", () => {
+    const parsed = controlListResponseSchema.safeParse(detail).data;
+    expect(parsed).toBeDefined();
+    expect(Object.keys(parsed ?? {})).not.toContain("version");
+    expect(Object.keys(parsed ?? {})).not.toContain("requirementIds");
+  });
+
+  test("the detail requires the version and the requirement links", () => {
+    expect(controlDetailResponseSchema.safeParse(detail).data?.version).toBe(3);
+    expect(controlDetailResponseSchema.safeParse(detail).data?.requirementIds).toEqual([
+      "r-1",
+      "r-2",
+    ]);
+    expect(controlDetailResponseSchema.safeParse({ ...detail, requirementIds: [] }).success).toBe(
+      true
     );
-    expect(controlSchema.safeParse(withoutVersion).success).toBe(false);
+    const without = (field: string) =>
+      Object.fromEntries(Object.entries(detail).filter(([name]) => name !== field));
+    expect(controlDetailResponseSchema.safeParse(without("version")).success).toBe(false);
+    expect(controlDetailResponseSchema.safeParse(without("requirementIds")).success).toBe(false);
+    expect(controlDetailResponseSchema.safeParse({ ...detail, requirementIds: null }).success).toBe(
+      false
+    );
   });
 
   test("a control request has no key or number", () => {

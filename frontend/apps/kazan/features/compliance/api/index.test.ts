@@ -105,20 +105,37 @@ describe("Statement of Applicability API", () => {
 
 describe("control writes", () => {
   const fields = { name: "MFA", expected: "MFA everywhere", weight: 10 };
+  const links = { requirementIds: ["r-1", "r-2"] };
+
+  test("reads one control from its detail path", async () => {
+    await api.getControl("c-1");
+    expect(calls).toEqual([
+      { method: "GET", url: "/kazan/compliance/controls/c-1", config: undefined },
+    ]);
+  });
+
+  test("the edit sends the full requirement set next to the fields and the version", async () => {
+    await api.updateControl("c-1", { ...fields, ...links, version: 3 });
+    await api.updateControl("c-1", { ...fields, requirementIds: [], version: 4 });
+    expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
+      ["PUT", "/kazan/compliance/controls/c-1", { ...fields, ...links, version: 3 }],
+      ["PUT", "/kazan/compliance/controls/c-1", { ...fields, requirementIds: [], version: 4 }],
+    ]);
+  });
 
   test("every write to an existing control sends the version it was based on", async () => {
-    await api.updateControl("c-1", { ...fields, version: 3 });
+    await api.updateControl("c-1", { ...fields, ...links, version: 3 });
     await api.setControlOutcome("c-1", { outcome: "PASS", version: 4 });
     await api.setControlStatus("c-1", { status: "DONE", version: 5 });
     expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
-      ["PUT", "/kazan/compliance/controls/c-1", { ...fields, version: 3 }],
+      ["PUT", "/kazan/compliance/controls/c-1", { ...fields, ...links, version: 3 }],
       ["PUT", "/kazan/compliance/controls/c-1/outcome", { outcome: "PASS", version: 4 }],
       ["PUT", "/kazan/compliance/controls/c-1/status", { status: "DONE", version: 5 }],
     ]);
   });
 
   test("a control at version 0 still sends the version key", async () => {
-    await api.updateControl("c-1", { ...fields, version: 0 });
+    await api.updateControl("c-1", { ...fields, ...links, version: 0 });
     await api.setControlOutcome("c-1", { outcome: "PASS", version: 0 });
     await api.setControlStatus("c-1", { status: "DONE", version: 0 });
     for (const call of calls) expect(call.body).toHaveProperty("version", 0);

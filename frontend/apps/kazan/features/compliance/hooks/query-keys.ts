@@ -21,10 +21,16 @@ export const COMPLIANCE_SCORE_KEYS = {
     [...COMPLIANCE_SCORE_KEYS.all, "trend", days] as const,
 };
 
-/** The list key spells "no filter" as `ALL`, so a prefetch and the hook agree on it. */
+/**
+ * The list key spells "no filter" as `ALL`, so a prefetch and the hook agree
+ * on it. `lists` covers every status filter; `detail` holds one control with
+ * its version and requirement links, which the list rows lack.
+ */
 export const CONTROL_KEYS = {
   all: ["compliance-controls"] as const,
-  list: (status?: ControlStatus) => [...CONTROL_KEYS.all, "list", status ?? "ALL"] as const,
+  lists: () => [...CONTROL_KEYS.all, "list"] as const,
+  list: (status?: ControlStatus) => [...CONTROL_KEYS.lists(), status ?? "ALL"] as const,
+  detail: (controlId: string) => [...CONTROL_KEYS.all, "detail", controlId] as const,
 };
 
 /*

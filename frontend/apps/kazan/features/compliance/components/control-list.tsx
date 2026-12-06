@@ -30,7 +30,7 @@ import {
 } from "../hooks/use-control-filter-params";
 import {
   CONTROL_CATEGORIES,
-  type Control,
+  type ControlListResponse,
   type ControlCategory,
   type ControlOutcome,
   type ControlStatus,
@@ -52,13 +52,13 @@ import { ComplianceLoadError } from "./compliance-load-error";
  * KCTL-10 to KCTL-19, which a partial search would.
  */
 export function filterControls(
-  controls: Control[],
+  controls: ControlListResponse[],
   {
     category,
     search,
     key,
   }: { category?: ControlCategoryFilter | null; search?: string | null; key?: string | null }
-): Control[] {
+): ControlListResponse[] {
   const needle = search?.trim().toLocaleLowerCase() ?? "";
   const exactKey = key?.trim().toLocaleUpperCase() ?? "";
   return controls.filter(
@@ -74,14 +74,14 @@ export function filterControls(
 /** The controls of one category, or of no category when `category` is null. */
 export interface ControlGroup {
   category: ControlCategory | null;
-  controls: Control[];
+  controls: ControlListResponse[];
 }
 
 /**
  * One group per category that has controls, in the category's declared order
  * and with uncategorized controls last, each keeping the server's order.
  */
-export function groupControlsByCategory(controls: Control[]): ControlGroup[] {
+export function groupControlsByCategory(controls: ControlListResponse[]): ControlGroup[] {
   const order: (ControlCategory | null)[] = [...CONTROL_CATEGORIES, null];
   return order.flatMap((category) => {
     const groupControls = controls.filter((control) => (control.category ?? null) === category);
@@ -123,7 +123,7 @@ interface ControlGroupsProps {
   groups: ControlGroup[];
   isLoading: boolean;
   emptyMessage: ReactNode;
-  renderControl: (control: Control) => ReactNode;
+  renderControl: (control: ControlListResponse) => ReactNode;
 }
 
 /** One section per category: its heading, then a card per control. */
@@ -156,7 +156,7 @@ function ControlGroupSection({
   renderControl,
 }: {
   group: ControlGroup;
-  renderControl: (control: Control) => ReactNode;
+  renderControl: (control: ControlListResponse) => ReactNode;
 }) {
   const t = useTranslations("compliance");
   const headingId = useId();
@@ -174,15 +174,15 @@ interface ControlViewsProps {
   view: ControlView;
   groups: ControlGroup[];
   /** The filtered controls in the server's order, for the board. */
-  controls: Control[];
+  controls: ControlListResponse[];
   isLoading: boolean;
   canManage: boolean;
   savingControlIds: ReadonlySet<string>;
   emptyMessage: ReactNode;
-  onEdit: (control: Control) => void;
-  onDelete: (control: Control) => void;
-  onOutcomeChange: (control: Control, outcome: ControlOutcome) => void;
-  onStatusChange: (control: Control, status: ControlStatus) => Promise<unknown>;
+  onEdit: (control: ControlListResponse) => void;
+  onDelete: (control: ControlListResponse) => void;
+  onOutcomeChange: (control: ControlListResponse, outcome: ControlOutcome) => void;
+  onStatusChange: (control: ControlListResponse, status: ControlStatus) => Promise<unknown>;
 }
 
 /** The controls in the chosen view; with no control to show, every view shows the same empty state. */
@@ -267,7 +267,10 @@ export function ControlList() {
   const { category, search, key, view } = filters;
   const isNarrowed = Boolean(status || category || search || key);
   const { data: controlsResponse, isPending, isError, isFetching, refetch } = useControls(status);
-  const controls = useMemo((): Control[] => controlsResponse?.data ?? [], [controlsResponse?.data]);
+  const controls = useMemo(
+    (): ControlListResponse[] => controlsResponse?.data ?? [],
+    [controlsResponse?.data]
+  );
 
   const visibleControls = useMemo(
     () => filterControls(controls, { category, search, key }),
@@ -288,38 +291,33 @@ export function ControlList() {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   // Kept after a dialog closes, so its closing animation still shows the
   // control it was opened for.
-  const [editingControl, setEditingControl] = useState<Control | undefined>(undefined);
-  const [deletingControl, setDeletingControl] = useState<Control | undefined>(undefined);
+  const [editingControl, setEditingControl] = useState<ControlListResponse | undefined>(undefined);
+  const [deletingControl, setDeletingControl] = useState<ControlListResponse | undefined>(
+    undefined
+  );
 
   const handleAdd = useCallback(() => {
     setEditingControl(undefined);
     setIsDialogOpen(true);
   }, []);
-  const handleEdit = useCallback((control: Control) => {
+  const handleEdit = useCallback((control: ControlListResponse) => {
     setEditingControl(control);
     setIsDialogOpen(true);
   }, []);
-  const handleDelete = useCallback((control: Control) => {
+  const handleDelete = useCallback((control: ControlListResponse) => {
     setDeletingControl(control);
     setIsDeleteOpen(true);
   }, []);
   const { mutateAsync: saveOutcome } = setOutcome;
   const { mutateAsync: saveStatus } = setStatus;
   const handleOutcomeChange = useCallback(
-    (control: Control, outcome: ControlOutcome) =>
-      trackSave(
-        control.id,
-        saveOutcome({ controlId: control.id, outcome, version: control.version })
-      ),
+    (control: ControlListResponse, outcome: ControlOutcome) =>
+      trackSave(control.id, saveOutcome({ controlId: control.id, outcome })),
     [trackSave, saveOutcome]
   );
   const handleStatusChange = useCallback(
-    (control: Control, nextStatus: ControlStatus) => {
-      const save = saveStatus({
-        controlId: control.id,
-        status: nextStatus,
-        version: control.version,
-      });
+    (control: ControlListResponse, nextStatus: ControlStatus) => {
+      const save = saveStatus({ controlId: control.id, status: nextStatus });
       trackSave(control.id, save);
       return save;
     },
