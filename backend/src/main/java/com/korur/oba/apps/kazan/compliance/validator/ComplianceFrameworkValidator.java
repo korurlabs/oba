@@ -163,7 +163,7 @@ public class ComplianceFrameworkValidator {
      * framework, or of no requirement, would link the wrong thing. The error names
      * every such ID so the client can mark them. Called by
      * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper#resolveRequirements}
-     * and reads through {@link ComplianceRequirementRepository#findByFramework_IdAndIdInOrderByCodeAsc}.
+     * and reads through {@link ComplianceRequirementRepository#findByFrameworkIdAndIdInOrderByCodeAsc}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -187,7 +187,7 @@ public class ComplianceFrameworkValidator {
         if (requirementIds.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(),
+        requirements = requirementRepository.findByFrameworkIdAndIdInOrderByCodeAsc(framework.getId(),
                 requirementIds);
 
         // The query returns only requirements of this framework. If every ID came back, all IDs are valid.

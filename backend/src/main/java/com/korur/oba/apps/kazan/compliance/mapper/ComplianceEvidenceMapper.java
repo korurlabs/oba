@@ -13,15 +13,17 @@ import org.mapstruct.Named;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -57,7 +59,7 @@ public interface ComplianceEvidenceMapper {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param request the create request
+     * @param request the {@link ComplianceEvidenceCreateRequest}
      * @return the new, unsaved evidence
      */
     @Mapping(target = "id", ignore = true)
@@ -67,12 +69,12 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "collectedBy", ignore = true)
-    @Mapping(target = "pullRequest", ignore = true)
-    @Mapping(target = "ticket", ignore = true)
-    @Mapping(target = "backupRun", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "collectedById", ignore = true)
+    @Mapping(target = "pullRequestShareId", ignore = true)
+    @Mapping(target = "ticketId", ignore = true)
+    @Mapping(target = "backupRunId", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
@@ -85,14 +87,16 @@ public interface ComplianceEvidenceMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so an absent description
-     * clears instead of keeping its old value. Number and key never change.
+     * clears instead of keeping its old value. Number and key never change. The control
+     * IDs of the request are not read here: the service replaces the links from them
+     * after this call.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param evidence the evidence to change in place
-     * @param request  the update request
+     * @param request  the {@link ComplianceEvidenceUpdateRequest}
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "controls", ignore = true)
@@ -101,12 +105,12 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "collectedBy", ignore = true)
-    @Mapping(target = "pullRequest", ignore = true)
-    @Mapping(target = "ticket", ignore = true)
-    @Mapping(target = "backupRun", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "collectedById", ignore = true)
+    @Mapping(target = "pullRequestShareId", ignore = true)
+    @Mapping(target = "ticketId", ignore = true)
+    @Mapping(target = "backupRunId", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
@@ -118,54 +122,63 @@ public interface ComplianceEvidenceMapper {
      * fields null.
      *
      * Bigger picture:
-     * Exposes only the ID of the source, so the evidence register links to the pull
-     * request, ticket or backup run without copying their data, and the controls come
-     * from the caller's link query instead of a lazy load per row.
+     * Shows the source with a few display fields (pull request title, number and
+     * repository; ticket key and title; backup run name and completion time), so the
+     * register needs no second request, and the controls come from the caller's link
+     * query instead of a lazy load per row. The stored IDs are the evidence's own
+     * {@link ComplianceEvidence#getPullRequestShareId()}, {@link ComplianceEvidence#getTicketId()},
+     * {@link ComplianceEvidence#getBackupRunId()}, {@link ComplianceEvidence#getCollectedById()} and
+     * {@link ComplianceEvidence#getUpdatedById()}; the caller resolves the users and sources
+     * behind them for a whole list at once, the users through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
+     * so a list never loads one user or source per row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param evidence    the evidence
+     * @param collectedBy the {@link User} behind the evidence's collectedById, or null when there is none
+     * @param updatedBy   the {@link User} behind the evidence's updatedById, or null when there is none
+     * @param pullRequestShare the {@link PullRequestShare} behind the evidence's pullRequestShareId, or null
+     * @param ticket      the {@link Ticket} behind the evidence's ticketId, or null
+     * @param backupRun   the {@link BackupRun} behind the evidence's backupRunId, or null
      * @param controls    the organization's control links of the evidence, by control number
      * @return the response
      */
-    default ComplianceEvidenceResponse toResponse(ComplianceEvidence evidence,
-                                                  List<ComplianceControlLinkProjection> controls) {
-        User collectedBy = evidence.getCollectedBy();
-        User updatedBy = evidence.getUpdatedBy();
-        UUID pullRequestId = null;
+    default ComplianceEvidenceResponse toResponse(ComplianceEvidence evidence, User collectedBy, User updatedBy,
+                                                  PullRequestShare pullRequestShare, Ticket ticket,
+                                                  BackupRun backupRun, List<ComplianceControlLinkProjection> controls) {
         String pullRequestTitle = null;
         Integer pullRequestNumber = null;
         String pullRequestRepository = null;
 
-        // Only the type's own source is set; the other two stay null, so each is read only when present.
-        if (evidence.getPullRequest() != null) {
-            pullRequestId = evidence.getPullRequest().getId();
-            pullRequestTitle = evidence.getPullRequest().getTitle();
-            pullRequestNumber = evidence.getPullRequest().getNumber();
-            pullRequestRepository = evidence.getPullRequest().getRepositoryFullName();
+        // The register shows the pull request a PULL_REQUEST item cites. Only that type has a share, and a share the
+        // caller did not find (deleted since) has nothing to show, so only the stored ID is filled then.
+        if (pullRequestShare != null) {
+            pullRequestTitle = pullRequestShare.getTitle();
+            pullRequestNumber = pullRequestShare.getNumber();
+            pullRequestRepository = pullRequestShare.getRepositoryFullName();
         }
 
-        // Set only for TICKET evidence.
-        UUID ticketId = null;
         String ticketKey = null;
         String ticketTitle = null;
-        if (evidence.getTicket() != null) {
-            ticketId = evidence.getTicket().getId();
-            ticketKey = evidence.getTicket().getKey();
-            ticketTitle = evidence.getTicket().getTitle();
+
+        // The register shows the ticket a TICKET item cites; a ticket the caller did not find leaves only its ID.
+        if (ticket != null) {
+            ticketKey = ticket.getKey();
+            ticketTitle = ticket.getTitle();
         }
-        UUID backupRunId = null;
+
         String backupRunName = null;
         Instant backupRunCompletedAt = null;
 
-        // Set only for BACKUP_RUN evidence.
-        if (evidence.getBackupRun() != null) {
-            backupRunId = evidence.getBackupRun().getId();
-            backupRunName = evidence.getBackupRun().getExternalName();
-            backupRunCompletedAt = evidence.getBackupRun().getCompletedAt();
+        // The register shows the backup run a BACKUP_RUN item cites; a run the caller did not find leaves only its ID.
+        if (backupRun != null) {
+            backupRunName = backupRun.getExternalName();
+            backupRunCompletedAt = backupRun.getCompletedAt();
         }
+
         List<ComplianceRequirementControlResponse> controlResponses = new ArrayList<>();
 
         // Goal: an auditor sees which controls the evidence proves.
@@ -175,34 +188,24 @@ public interface ComplianceEvidenceMapper {
                     link.getControlName(), link.getOutcome()));
         }
 
-        UUID collectedById = null;
         String collectedByFirstName = null;
         String collectedByLastName = null;
 
-        // The detail shows who collected the evidence. The member can be deleted; the fields stay empty then.
-        if (collectedBy != null) {
-            collectedById = collectedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (collectedBy.getProfile() != null) {
-                collectedByFirstName = collectedBy.getProfile().getFirstName();
-                collectedByLastName = collectedBy.getProfile().getLastName();
-            }
+        // The detail shows who collected the evidence. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (collectedBy != null && collectedBy.getProfile() != null) {
+            collectedByFirstName = collectedBy.getProfile().getFirstName();
+            collectedByLastName = collectedBy.getProfile().getLastName();
         }
 
-        UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the evidence last. The member can be deleted; the fields stay empty then.
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
+        // The detail shows who saved the evidence last. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (updatedBy != null && updatedBy.getProfile() != null) {
+            updatedByFirstName = updatedBy.getProfile().getFirstName();
+            updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
         return new ComplianceEvidenceResponse(
@@ -212,23 +215,23 @@ public interface ComplianceEvidenceMapper {
                 evidence.getTitle(),
                 evidence.getDescription(),
                 evidence.getType(),
-                pullRequestId,
+                evidence.getPullRequestShareId(),
                 pullRequestTitle,
                 pullRequestNumber,
                 pullRequestRepository,
-                ticketId,
+                evidence.getTicketId(),
                 ticketKey,
                 ticketTitle,
-                backupRunId,
+                evidence.getBackupRunId(),
                 backupRunName,
                 backupRunCompletedAt,
                 evidence.getCollectedAt(),
-                collectedById,
+                evidence.getCollectedById(),
                 collectedByFirstName,
                 collectedByLastName,
                 evidence.getValidUntil(),
                 controlResponses,
-                updatedById,
+                evidence.getUpdatedById(),
                 updatedByFirstName,
                 updatedByLastName,
                 evidence.getCreatedAt(),

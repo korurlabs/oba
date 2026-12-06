@@ -168,7 +168,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
     /**
      * Purpose:
      * Pins that the key filter matches case ignored and returns the one asset with its linked risk (key and level)
-     * and its control, and that the control asset replace answers the linked asset with its criticality.
+     * and its control, linked through a control update.
      *
      * Bigger picture:
      * People look an asset up by the key cited in audit records, and the list must show what threatens the asset
@@ -187,11 +187,8 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         createAsset(tenant, "Laptop");
         createRisk(tenant, "Leak", asset);
         String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(asset) + ",\"version\":0}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(asset))
-                .andExpect(jsonPath("$.data[0].criticality").value("HIGH"));
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Backups", idArray(asset), 0))
+                .andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, get(ASSETS + "?key=kast-01"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
@@ -203,10 +200,11 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that replacing the assets of a control with an empty list answers an empty list and leaves no link row.
+     * Pins that a control update with an empty asset list answers 200 and leaves no link row.
      *
      * Bigger picture:
-     * A replace sets the full list, so an empty list is how a client says the control protects no asset any more.
+     * The asset list of an update is the full new set, so an empty list is how a client says the control protects
+     * no asset any more.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -215,16 +213,15 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void setControlAssets_emptyList_unlinksEveryAsset() throws Exception {
+    void updateControl_emptyAssetList_unlinksEveryAsset() throws Exception {
         Tenant tenant = newTenant();
         String asset = createAsset(tenant, "AKS");
         String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":" + idArray(asset) + ",\"version\":0}")).andExpect(status().isOk());
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Backups", idArray(asset), 0))
+                .andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":[],\"version\":" + controlVersion(control) + "}")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Backups", "[]", controlVersion(control)))
+                .andExpect(status().isOk());
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_assets WHERE control_id = ?::uuid",
                 control)).isZero();
@@ -276,8 +273,8 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         Tenant tenant = newTenant();
         String asset = createAsset(tenant, "AKS");
         String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":" + idArray(asset) + ",\"version\":0}")).andExpect(status().isOk());
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Backups", idArray(asset), 0))
+                .andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());

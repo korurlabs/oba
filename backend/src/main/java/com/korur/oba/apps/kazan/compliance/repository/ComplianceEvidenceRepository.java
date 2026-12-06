@@ -94,8 +94,10 @@ public interface ComplianceEvidenceRepository
      * Checks whether live evidence of the organization refers to a run of the backup source.
      *
      * Bigger picture:
-     * Backs the check the backup domain asks before it deletes a source and its runs. Evidence is soft deleted, and a
-     * derived query leaves deleted rows out, so only live evidence blocks the delete.
+     * Backs the check the backup domain asks before it deletes a source and its runs. Evidence keeps the run as a plain
+     * id, so the runs of the source are found by a subquery on the run table instead of a relation. Evidence and runs
+     * are soft deleted, and a query leaves deleted rows of both out, so only live evidence on a live run blocks the
+     * delete.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -105,5 +107,12 @@ public interface ComplianceEvidenceRepository
      * @param sourceId ID of the backup source
      * @return true when at least one evidence item refers to one of its runs
      */
-    boolean existsByOrganizationIdAndBackupRun_SourceId(UUID organizationId, UUID sourceId);
+    @Query("""
+            SELECT COUNT(e) > 0
+            FROM ComplianceEvidence e
+            WHERE e.organizationId = :organizationId
+              AND e.backupRunId IN (SELECT r.id FROM BackupRun r WHERE r.sourceId = :sourceId)
+            """)
+    boolean existsByOrganizationIdAndBackupRunSourceId(@Param("organizationId") UUID organizationId,
+                                                       @Param("sourceId") UUID sourceId);
 }

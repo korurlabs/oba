@@ -36,8 +36,9 @@ public final class ComplianceControlServiceLogConstant {
     public static final String CONTROL_CREATED = "Control created: id={}, organizationId={}, key={}, weight={}, "
             + "category={}, outcome={}, status={}";
 
-    // Logged after a control is edited, with the score event the edit caused.
-    public static final String CONTROL_UPDATED = "Control updated: id={}, organizationId={}, scoreEvent={}";
+    // Logged after a control is edited, with the score event the edit caused and the counts of its asset replace.
+    public static final String CONTROL_UPDATED = "Control updated: id={}, organizationId={}, scoreEvent={}, assets={}, "
+            + "added={}, removed={}";
 
     // Logged after a control's outcome is set, with whether it changed.
     public static final String CONTROL_OUTCOME_SET = "Control outcome set: id={}, organizationId={}, outcome={}, "

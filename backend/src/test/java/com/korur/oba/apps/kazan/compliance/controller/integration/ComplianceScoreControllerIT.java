@@ -32,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceScoreCalculatio
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.impl.ComplianceScoreCalculateServiceImpl;
+import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
@@ -57,10 +58,11 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Builds the body of a control edit based on the given version.
+     * Builds the body of a control edit based on the given version, with an empty asset list.
      *
      * Bigger picture:
-     * Every edit names the version it read, or it is refused.
+     * Every edit names the version it read and the full set of assets the control protects, or it is refused;
+     * the score tests link no assets, since asset links never move the score.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -74,7 +76,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
      */
     private static String updateBody(String name, int weight, String category, long version) {
         String body = body(name, weight, category);
-        return body.substring(0, body.length() - 1) + ",\"version\":" + version + "}";
+        return body.substring(0, body.length() - 1) + ",\"assetIds\":[],\"version\":" + version + "}";
     }
 
     /**
@@ -291,6 +293,83 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
 
         createControl(tenantA, tenantA.admin().getUser(), "shared name", 10, null);
         createControl(tenantB, tenantB.admin().getUser(), "shared name", 10, null);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a control create without a weight, or with a null one, is refused with 422 GEN_VAL_001
+     * naming the weight field, and that no control is written.
+     *
+     * Bigger picture:
+     * The weight is a required share of the score. It is a primitive int, so Jackson refuses a missing or
+     * null value and {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler} answers
+     * with the field instead of a malformed JSON error, so the client can show which input is missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @Test
+    void createControl_missingOrNullWeight_answers422NamingTheWeight() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+
+        // 1. The weight left out
+        mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(admin), "{\"name\":\"missing\",\"expected\":\"expected\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        // 2. The weight sent as null
+        mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(admin),
+                        "{\"name\":\"null\",\"expected\":\"expected\",\"weight\":null}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        assertEquals(0, count("SELECT count(*) FROM kazan.compliance_controls WHERE organization_id = ?",
+                tenant.organization().getId()));
+    }
+
+    /**
+     * Purpose:
+     * Checks that a control edit without a weight, or with a null one, is refused with 422 GEN_VAL_001
+     * naming the weight field, and that the stored weight and version stay.
+     *
+     * Bigger picture:
+     * An edit replaces every field the client owns, so a missing weight must never be read as 0 and
+     * silently drop the control out of the score.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @Test
+    void updateControl_missingOrNullWeight_answers422NamingTheWeight() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        String id = createControl(tenant, admin, "control", 10, "DEVICES");
+
+        // 1. The weight left out
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin),
+                        "{\"name\":\"control\",\"expected\":\"expected\",\"assetIds\":[],\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        // 2. The weight sent as null
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin),
+                        "{\"name\":\"control\",\"expected\":\"expected\",\"weight\":null,\"assetIds\":[],\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        assertEquals(1, count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND weight = 10 "
+                + "AND version = 0", id));
     }
 
     @Test

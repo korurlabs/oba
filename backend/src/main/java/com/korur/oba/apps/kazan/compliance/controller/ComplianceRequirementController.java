@@ -29,7 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService;
@@ -173,7 +173,7 @@ public class ComplianceRequirementController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID requirementId,
-            @RequestBody @Valid ComplianceApplicabilityRequest request) {
+            @RequestBody @Valid ComplianceApplicabilityUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRequirementControllerLogConstant.APPLICABILITY_REQUEST);
 

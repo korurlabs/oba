@@ -14,8 +14,8 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceEvidenceServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
@@ -31,6 +31,8 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -144,9 +146,9 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         evidence.setOrganizationId(organizationId);
         evidence.setNumber(number);
         evidence.setKey(key);
-        evidence.setCollectedBy(user);
-        evidence.setCreatedBy(user);
-        evidence.setUpdatedBy(user);
+        evidence.setCollectedById(user.getId());
+        evidence.setCreatedById(user.getId());
+        evidence.setUpdatedById(user.getId());
         evidence = evidenceRepository.saveAndFlush(evidence);
 
         // 4. Log the create and return the evidence
@@ -157,25 +159,40 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     }
 
     /**
-     * Purpose:
-     * Replaces the fields and the source of an evidence item of the organization; the
-     * key, number and collector stay.
+     * Replaces the fields, the source and the controls of an evidence item of the
+     * organization; the key, number and collector stay.
      *
-     * Bigger picture:
-     * The request is checked by the same rules as a create, and the source is set again
-     * from the type, so a type change never leaves the old source behind. The version
-     * the client read must be the stored one, checked by
-     * {@link ComplianceEvidenceValidator#ensureVersion}, so an edit from an older screen
-     * is refused with 409 instead of overwriting a newer change.
+     * Step 1 - Load the evidence and check its version:
+     * The evidence must belong to the organization, and the version the client read must
+     * be the stored one, checked by {@link ComplianceEvidenceValidator#ensureVersion}, so
+     * an edit from an older screen is refused with 409 instead of overwriting a newer
+     * change of the fields or the links.
      *
-     * @docType STANDARD
+     * Step 2 - Check the request by the create rules:
+     * The source IDs must fit the type and the validity must not end before the
+     * collection date, as on a create.
+     *
+     * Step 3 - Copy the fields, the source and the controls:
+     * {@link ComplianceEvidenceMapper#updateEntity} copies the client's fields, the source
+     * is set again from the type, so a type change never leaves the old source behind,
+     * and one {@link ComplianceEvidenceMapperHelper#replaceControls} call makes the
+     * controls exactly the requested set. Every control ID must name a control of the
+     * organization, or the whole edit is refused naming the foreign IDs, so evidence never
+     * proves another organization's control.
+     *
+     * Step 4 - Save, log and return the evidence:
+     * The caller is recorded as the last editor, the save bumps the version, the link
+     * counts are logged, and the answer has the same shape as a list row.
+     *
+     * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
-     * @param request        the new evidence fields, its one source and the version they are based on
+     * @param request        the new evidence fields, its one source, the IDs of the controls it proves and the
+     *                       version they are based on
      * @return the updated evidence
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since
      *         the client read it
@@ -184,23 +201,28 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Transactional
     public ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
                                                      ComplianceEvidenceUpdateRequest request) {
-        // Load the evidence of this organization and refuse the edit when someone saved it after this client read it.
+        // 1. Load the evidence and check its version
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
 
-        // The same rules as a create: the source IDs fit the type and the validity does not end before collection.
+        // 2. Check the request by the create rules
         evidenceValidator.validateSourceMatchesType(request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         evidenceValidator.validateValidity(request.collectedAt(), request.validUntil());
 
+        // 3. Copy the fields, the source and the controls
         evidenceMapper.updateEntity(evidence, request);
         applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
-        evidence.setUpdatedBy(user);
+        ComplianceLinkReplacement<ComplianceControl> controls = evidenceMapperHelper.replaceControls(organizationId,
+                evidence, request.controlIds());
+
+        // 4. Save, log and return the evidence
+        evidence.setUpdatedById(user.getId());
         evidence = evidenceRepository.saveAndFlush(evidence);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_UPDATED, evidenceId, organizationId,
-                evidence.getType());
+                evidence.getType(), controls.linked().size(), controls.added(), controls.removed());
 
         return evidenceQueryService.toResponse(organizationId, evidence);
     }
@@ -235,60 +257,6 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     }
 
     /**
-     * Replaces the controls an evidence item of the organization proves with the given
-     * list.
-     *
-     * Step 1 - Load the evidence and check its version:
-     * The evidence must belong to the organization, and the version the client read
-     * must be the stored one, checked by {@link ComplianceEvidenceValidator#ensureVersion};
-     * a change of the links bumps the version, so the second of two replaces based on the
-     * same version is refused with 409 instead of silently dropping the first one's links.
-     *
-     * Step 2 - Replace the controls:
-     * One {@link ComplianceEvidenceMapperHelper#replaceControls} call resolves the IDs,
-     * which must all name controls of the organization or the whole replace is refused
-     * naming the foreign IDs, so evidence never proves another organization's control.
-     *
-     * Step 3 - Save, log and return the evidence:
-     * The caller is recorded as the last editor, the counts are logged, and the answer
-     * has the same shape as a list row, with the bumped version.
-     *
-     * @docType GUIDE
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user           the admin who saves
-     * @param organizationId the organization of the request
-     * @param evidenceId     the evidence item
-     * @param request        the IDs of the controls the evidence proves from now on, and the evidence version they are
-     *                       based on
-     * @return the evidence with its new controls
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since
-     *         the client read it
-     */
-    @Override
-    @Transactional
-    public ComplianceEvidenceResponse setEvidenceControls(User user, UUID organizationId, UUID evidenceId,
-                                                          ComplianceEvidenceControlsRequest request) {
-        // 1. Load the evidence and check its version
-        ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
-        evidenceValidator.ensureVersion(organizationId, evidence, request.version());
-
-        // 2. Replace the controls
-        ComplianceLinkReplacement<ComplianceControl> change = evidenceMapperHelper.replaceControls(organizationId,
-                evidence, request.controlIds());
-
-        // 3. Save, log and return the evidence
-        evidence.setUpdatedBy(user);
-        evidence = evidenceRepository.saveAndFlush(evidence);
-
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_CONTROLS_SET, evidenceId, organizationId,
-                change.linked().size(), change.added(), change.removed());
-
-        return evidenceQueryService.toResponse(organizationId, evidence);
-    }
-
-    /**
      * Purpose:
      * Sets the one source the type names, checked against the organization, and clears
      * the others.
@@ -311,20 +279,24 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      */
     private void applySource(UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
                              UUID pullRequestId, UUID ticketId, UUID backupRunId) {
-        evidence.setPullRequest(null);
-        evidence.setTicket(null);
-        evidence.setBackupRun(null);
+        evidence.setPullRequestShareId(null);
+        evidence.setTicketId(null);
+        evidence.setBackupRunId(null);
+
         // Goal: every item points at exactly the source its type names, and never at another organization's source.
         // Each branch looks up the one source of its type in the organization; a FILE item matches none and keeps none.
         if (type == ComplianceEvidenceType.PULL_REQUEST) {
             // A PULL_REQUEST item cites a pull request share of this organization.
-            evidence.setPullRequest(evidenceValidator.ensurePullRequestShare(organizationId, pullRequestId));
+            PullRequestShare share = evidenceValidator.ensurePullRequestShare(organizationId, pullRequestId);
+            evidence.setPullRequestShareId(share.getId());
         } else if (type == ComplianceEvidenceType.TICKET) {
             // A TICKET item cites a ticket on a board of this organization.
-            evidence.setTicket(evidenceValidator.ensureTicket(organizationId, ticketId));
+            Ticket ticket = evidenceValidator.ensureTicket(organizationId, ticketId);
+            evidence.setTicketId(ticket.getId());
         } else if (type == ComplianceEvidenceType.BACKUP_RUN) {
             // A BACKUP_RUN item cites a run of a backup source of this organization.
-            evidence.setBackupRun(evidenceValidator.ensureBackupRun(organizationId, backupRunId));
+            BackupRun run = evidenceValidator.ensureBackupRun(organizationId, backupRunId);
+            evidence.setBackupRunId(run.getId());
         }
     }
 }

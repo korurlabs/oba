@@ -63,6 +63,16 @@ public interface TicketQueryService {
     Optional<Ticket> findEntityById(UUID ticketId);
 
     /**
+     * Finds the live tickets among the given ids, from any board of any organization. Performs no access check
+     * and no organization filter, like {@link #findEntityById}; the batch form lets a domain that shows the
+     * tickets it cites, such as the compliance evidence register, read them for a whole list in one query.
+     *
+     * @param ticketIds the tickets; empty returns an empty list
+     * @return the live tickets found, in no particular order; a deleted or unknown id is absent
+     */
+    List<Ticket> findEntitiesByIds(Collection<UUID> ticketIds);
+
+    /**
      * Counts the total number of tickets in a board.
      * Used by other domains for key generation.
      *

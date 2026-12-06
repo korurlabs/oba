@@ -197,7 +197,7 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
         assertEquals(ComplianceAssetLevel.LOW, loaded.get().getAvailability());
         assertEquals(ComplianceAssetStatus.ACTIVE, loaded.get().getStatus());
         assertEquals("Azure", loaded.get().getLocation());
-        assertNull(loaded.get().getUpdatedBy());
+        assertNull(loaded.get().getUpdatedById());
         assertNotNull(loaded.get().getCreatedAt());
         assertTrue(assetRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }

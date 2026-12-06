@@ -111,7 +111,10 @@ public final class ComplianceRiskConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the vulnerability list of a link replace that holds a foreign or deleted vulnerability.
+    // Names the requirement list of a risk update that holds an ID that is no requirement.
+    public static final String FIELD_REQUIREMENT_IDS = "requirementIds";
+
+    // Names the vulnerability list of a risk update that holds a foreign or deleted vulnerability.
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
 
     // The name of sortBy that sorts by number, since the text of a key puts KRSK-100 before KRSK-99.
@@ -182,14 +185,8 @@ public final class ComplianceRiskConstant {
     // The owner role fits its column.
     public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH + " characters";
 
-    // The likelihood is half of the score.
-    public static final String LIKELIHOOD_REQUIRED_MESSAGE = "Likelihood is required";
-
     // The likelihood stays on the five-point scale, as the column check does.
     public static final String LIKELIHOOD_RANGE_MESSAGE = "Likelihood must be between " + MIN_RATING + " and " + MAX_RATING;
-
-    // The impact is half of the score.
-    public static final String IMPACT_REQUIRED_MESSAGE = "Impact is required";
 
     // The impact stays on the five-point scale, as the column check does.
     public static final String IMPACT_RANGE_MESSAGE = "Impact must be between " + MIN_RATING + " and " + MAX_RATING;

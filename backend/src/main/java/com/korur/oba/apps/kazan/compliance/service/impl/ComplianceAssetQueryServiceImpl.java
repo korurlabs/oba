@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -31,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -72,6 +74,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     // Groups the link rows by asset, keeping the order of the query.
     private final ComplianceLinkGrouper linkGrouper;
+
+    // Loads the last editors of all listed assets in one call.
+    private final ComplianceUserLookup userLookup;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -136,9 +141,13 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * Step 3 - Read and group the control links:
      * The control links of all assets are read in one query and grouped by asset.
      *
-     * Step 4 - Build one response per asset:
-     * Each asset gets its derived criticality and its risks and controls, an empty list
-     * when it has none, in the order of the input.
+     * Step 4 - Load the last editors:
+     * The assets keep their last editor as a plain user ID, so the users of all assets
+     * are loaded in one call through {@link ComplianceUserLookup#usersByIds}.
+     *
+     * Step 5 - Build one response per asset:
+     * Each asset gets its derived criticality, its last editor and its risks and
+     * controls, an empty list when it has none, in the order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -151,16 +160,19 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     private List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
         List<ComplianceAssetResponse> responses = new ArrayList<>();
+        // No assets means nothing to show, so no link query runs for nothing.
         if (assets.isEmpty()) {
             return responses;
         }
         List<UUID> assetIds = new ArrayList<>();
+        // Goal: read the links of all assets in one query each. We collect the ID of every listed asset first.
         for (ComplianceAsset asset : assets) {
             assetIds.add(asset.getId());
         }
 
         // 2. Read and group the risk links
         Map<UUID, List<ComplianceRiskSummaryResponse>> risks = new HashMap<>();
+        // Goal: the register shows which risks threaten each asset. Each link row becomes a risk summary of its asset.
         for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds)) {
             linkGrouper.addTo(risks, link.getAssetId(),
@@ -169,14 +181,25 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
         // 3. Read and group the control links
         Map<UUID, List<ComplianceControlLinkProjection>> controls = new HashMap<>();
+        // Goal: the register shows which controls protect each asset. Each link row is added to its asset's group.
         for (ComplianceControlLinkProjection link : controlRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds)) {
             linkGrouper.addTo(controls, link.getOwnerId(), link);
         }
 
-        // 4. Build one response per asset
+        // 4. Load the last editors
+        List<UUID> userIds = new ArrayList<>();
+        // Goal: show who saved each asset last without one user query per row. We collect every editor ID first.
         for (ComplianceAsset asset : assets) {
-            responses.add(assetMapper.toResponse(asset, criticalityCalculator.criticalityOf(
+            userIds.add(asset.getUpdatedById());
+        }
+        Map<UUID, User> users = userLookup.usersByIds(userIds);
+
+        // 5. Build one response per asset
+        // Goal: one response per asset in the order of the input, each with its editor, criticality and links.
+        for (ComplianceAsset asset : assets) {
+            responses.add(assetMapper.toResponse(asset, users.get(asset.getUpdatedById()),
+                    criticalityCalculator.criticalityOf(
                             asset.getConfidentiality(), asset.getIntegrity(), asset.getAvailability()),
                     linkGrouper.linksOf(risks, asset.getId()), linkGrouper.linksOf(controls, asset.getId())));
         }

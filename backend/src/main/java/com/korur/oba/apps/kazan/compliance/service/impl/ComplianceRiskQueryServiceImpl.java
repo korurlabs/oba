@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -37,6 +38,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -80,6 +82,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
 
     // Groups the link rows by risk or vulnerability, keeping the order of the query.
     private final ComplianceLinkGrouper linkGrouper;
+
+    // Loads the last editors of all listed risks in one call.
+    private final ComplianceUserLookup userLookup;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -207,8 +212,12 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * Step 4 - Read and group the vulnerability links:
      * The vulnerability links of all risks are read in one query and grouped by risk.
      *
-     * Step 5 - Build one response per risk:
-     * Each risk gets the level of its score and its links, an empty list for a link type
+     * Step 5 - Load the last editors:
+     * The risks keep their last editor as a plain user ID, so the users of all risks are
+     * loaded in one call through {@link ComplianceUserLookup#usersByIds}.
+     *
+     * Step 6 - Build one response per risk:
+     * Each risk gets its last editor, the level of its score and its links, an empty list for a link type
      * it has none of, in the order of the input; the mapper derives its controls from
      * its requirements.
      *
@@ -223,16 +232,19 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     private List<ComplianceRiskResponse> toResponses(UUID organizationId, List<ComplianceRisk> risks) {
         // 1. Collect the risk IDs
         List<ComplianceRiskResponse> responses = new ArrayList<>();
+        // No risks means nothing to show, so no link query runs for nothing.
         if (risks.isEmpty()) {
             return responses;
         }
         List<UUID> riskIds = new ArrayList<>();
+        // Goal: read the links of all risks in one query each. We collect the ID of every listed risk first.
         for (ComplianceRisk risk : risks) {
             riskIds.add(risk.getId());
         }
 
         // 2. Read and group the asset links
         Map<UUID, List<ComplianceAssetSummaryResponse>> assets = new HashMap<>();
+        // Goal: the register shows the assets each risk is a scenario on. Each link row becomes an asset summary.
         for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByRiskIds(organizationId,
                 riskIds)) {
             linkGrouper.addTo(assets, link.getRiskId(), assetMapper.toAssetSummary(link,
@@ -243,26 +255,39 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         // 3. Read the requirement links and the controls that meet them
         Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = new HashMap<>();
         Set<UUID> requirementIds = new LinkedHashSet<>();
+        // Goal: derive each risk's controls from its requirements. We group the links and note every requirement once.
         for (ComplianceRiskRequirementLinkProjection link : riskRepository.findRequirementLinksByRiskIds(
                 organizationId, riskIds)) {
             linkGrouper.addTo(requirements, link.getRiskId(), link);
             requirementIds.add(link.getRequirementId());
         }
         List<ComplianceRequirementControlLinkProjection> controlLinks = new ArrayList<>();
+        // Without any linked requirement there are no controls to derive, so the control query is skipped.
         if (!requirementIds.isEmpty()) {
             controlLinks = controlRepository.findRequirementLinks(organizationId, requirementIds);
         }
 
         // 4. Read and group the vulnerability links
         Map<UUID, List<ComplianceRiskVulnerabilityLinkProjection>> vulnerabilities = new HashMap<>();
+        // Goal: the register shows the vulnerabilities behind each risk. Each link row is added to its risk's group.
         for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
                 organizationId, riskIds)) {
             linkGrouper.addTo(vulnerabilities, link.getRiskId(), link);
         }
 
-        // 5. Build one response per risk
+        // 5. Load the last editors
+        List<UUID> userIds = new ArrayList<>();
+        // Goal: show who saved each risk last without one user query per row. We collect every editor ID first.
         for (ComplianceRisk risk : risks) {
-            responses.add(riskMapper.toResponse(risk, levelCalculator.levelOf(risk.getScore()),
+            userIds.add(risk.getUpdatedById());
+        }
+        Map<UUID, User> users = userLookup.usersByIds(userIds);
+
+        // 6. Build one response per risk
+        // Goal: one response per risk in the order of the input, each with its editor, level and links.
+        for (ComplianceRisk risk : risks) {
+            responses.add(riskMapper.toResponse(risk, users.get(risk.getUpdatedById()),
+                    levelCalculator.levelOf(risk.getScore()),
                     linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()),
                     controlLinks, linkGrouper.linksOf(vulnerabilities, risk.getId())));
         }

@@ -10,22 +10,32 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceEvidenceSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -33,9 +43,11 @@ import com.korur.oba.dojo.dto.SortResolver;
  * evidence.
  *
  * Bigger picture:
- * A list reads the controls of all listed items in one query, so the number of
- * queries does not grow with the number of items; the source, the collector and the
- * last editor come with the evidence row.
+ * A list reads the controls, the users and the sources of all listed items in one
+ * query each, so the number of queries does not grow with the number of items. The
+ * evidence keeps its source, collector and last editor as plain IDs, so the users come
+ * from the identity domain and the sources from the pull request, ticket and backup
+ * domains, each through its own query service.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -58,6 +70,18 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
 
     // Groups the control link rows by evidence, keeping the order of the query.
     private final ComplianceLinkGrouper linkGrouper;
+
+    // Loads the collectors and last editors of all listed items in one call.
+    private final ComplianceUserLookup userLookup;
+
+    // Reads the pull request shares that PULL_REQUEST items cite, for their display fields.
+    private final PullRequestShareQueryService pullRequestShareQueryService;
+
+    // Reads the tickets that TICKET items cite, for their display fields.
+    private final TicketQueryService ticketQueryService;
+
+    // Reads the backup runs that BACKUP_RUN items cite, for their display fields.
+    private final BackupRunQueryService backupRunQueryService;
 
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
@@ -146,22 +170,32 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      */
     @Override
     public boolean isBackupSourceInUse(UUID organizationId, UUID sourceId) {
-        return evidenceRepository.existsByOrganizationIdAndBackupRun_SourceId(organizationId, sourceId);
+        return evidenceRepository.existsByOrganizationIdAndBackupRunSourceId(organizationId, sourceId);
     }
 
     /**
-     * Builds the responses of these items, in their order, with their controls.
+     * Builds the responses of these items, in their order, with their controls, users
+     * and sources.
      *
-     * Step 1 - Collect the evidence IDs:
-     * An empty list answers at once, so no link query runs for nothing. Otherwise the
-     * IDs of all items are collected for the link query.
+     * Step 1 - Collect the IDs:
+     * An empty list answers at once, so no query runs for nothing. Otherwise the IDs of
+     * all items, of their members and of their sources are collected, each source kind
+     * in its own set.
      *
      * Step 2 - Read and group the control links:
      * The control links of all items are read in one query and grouped by item.
      *
-     * Step 3 - Build one response per item:
-     * Each item gets its controls, an empty list when it proves none, in the order of
-     * the input.
+     * Step 3 - Load the users and the sources:
+     * The collectors and last editors come in one call through
+     * {@link ComplianceUserLookup#usersByIds}; the shares, tickets and runs in one call
+     * each through {@link PullRequestShareQueryService#findSharesByIds},
+     * {@link TicketQueryService#findEntitiesByIds} and
+     * {@link BackupRunQueryService#findRunsByIds}. A source deleted since is absent, so
+     * its item shows only the stored ID.
+     *
+     * Step 4 - Build one response per item:
+     * Each item gets its controls, an empty list when it proves none, its users and its
+     * source, in the order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -172,26 +206,69 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @return one response per item
      */
     private List<ComplianceEvidenceResponse> toResponses(UUID organizationId, List<ComplianceEvidence> evidence) {
-        // 1. Collect the evidence IDs
+        // 1. Collect the IDs
         List<ComplianceEvidenceResponse> responses = new ArrayList<>();
+        // No items means nothing to show, so no query runs for nothing.
         if (evidence.isEmpty()) {
             return responses;
         }
         List<UUID> evidenceIds = new ArrayList<>();
+        List<UUID> userIds = new ArrayList<>();
+        Set<UUID> shareIds = new HashSet<>();
+        Set<UUID> ticketIds = new HashSet<>();
+        Set<UUID> runIds = new HashSet<>();
+        // Goal: read the links, users and sources of all items in one query each. We collect every ID first.
         for (ComplianceEvidence item : evidence) {
             evidenceIds.add(item.getId());
+            userIds.add(item.getCollectedById());
+            userIds.add(item.getUpdatedById());
+            // A PULL_REQUEST item cites a share; the other types leave this ID null.
+            if (item.getPullRequestShareId() != null) {
+                shareIds.add(item.getPullRequestShareId());
+            }
+            // A TICKET item cites a ticket; the other types leave this ID null.
+            if (item.getTicketId() != null) {
+                ticketIds.add(item.getTicketId());
+            }
+            // A BACKUP_RUN item cites a run; the other types leave this ID null.
+            if (item.getBackupRunId() != null) {
+                runIds.add(item.getBackupRunId());
+            }
         }
 
         // 2. Read and group the control links
         Map<UUID, List<ComplianceControlLinkProjection>> controls = new HashMap<>();
+        // Goal: an auditor sees which controls each item proves. Each link row is added to its item's group.
         for (ComplianceControlLinkProjection link : evidenceRepository.findControlLinksByEvidenceIds(organizationId,
                 evidenceIds)) {
             linkGrouper.addTo(controls, link.getOwnerId(), link);
         }
 
-        // 3. Build one response per item
+        // 3. Load the users and the sources
+        Map<UUID, User> users = userLookup.usersByIds(userIds);
+        Map<UUID, PullRequestShare> shares = new HashMap<>();
+        // Goal: the register shows the pull request each PULL_REQUEST item cites. We key every found share by its ID.
+        for (PullRequestShare share : pullRequestShareQueryService.findSharesByIds(organizationId, shareIds)) {
+            shares.put(share.getId(), share);
+        }
+        Map<UUID, Ticket> tickets = new HashMap<>();
+        // Goal: the register shows the ticket each TICKET item cites. We key every found ticket by its ID.
+        for (Ticket ticket : ticketQueryService.findEntitiesByIds(ticketIds)) {
+            tickets.put(ticket.getId(), ticket);
+        }
+        Map<UUID, BackupRun> runs = new HashMap<>();
+        // Goal: the register shows the backup run each BACKUP_RUN item cites. We key every found run by its ID.
+        for (BackupRun run : backupRunQueryService.findRunsByIds(organizationId, runIds)) {
+            runs.put(run.getId(), run);
+        }
+
+        // 4. Build one response per item
+        // Goal: one response per item in the order of the input, each with its controls, users and source.
         for (ComplianceEvidence item : evidence) {
-            responses.add(evidenceMapper.toResponse(item, linkGrouper.linksOf(controls, item.getId())));
+            responses.add(evidenceMapper.toResponse(item, users.get(item.getCollectedById()),
+                    users.get(item.getUpdatedById()), shares.get(item.getPullRequestShareId()),
+                    tickets.get(item.getTicketId()), runs.get(item.getBackupRunId()),
+                    linkGrouper.linksOf(controls, item.getId())));
         }
         return responses;
     }

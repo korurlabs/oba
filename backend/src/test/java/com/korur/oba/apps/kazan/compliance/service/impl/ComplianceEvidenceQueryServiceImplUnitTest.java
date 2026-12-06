@@ -13,6 +13,7 @@ import org.springframework.data.jpa.domain.Specification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
@@ -31,11 +34,18 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -65,6 +75,22 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     @Mock
     private ComplianceEvidenceValidator evidenceValidator;
 
+    // Answers the collectors and last editors of the listed items.
+    @Mock
+    private UserQueryService userQueryService;
+
+    // Answers the pull request shares the listed items cite.
+    @Mock
+    private PullRequestShareQueryService pullRequestShareQueryService;
+
+    // Answers the tickets the listed items cite.
+    @Mock
+    private TicketQueryService ticketQueryService;
+
+    // Answers the backup runs the listed items cite.
+    @Mock
+    private BackupRunQueryService backupRunQueryService;
+
     // The service under test, with the real mapper, link grouper and sort resolver.
     private ComplianceEvidenceQueryServiceImpl service;
 
@@ -84,7 +110,8 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     void setUp() {
         service = new ComplianceEvidenceQueryServiceImpl(evidenceRepository,
                 Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator, new ComplianceLinkGrouper(),
-                new SortResolver(new LoggingService()));
+                new ComplianceUserLookup(userQueryService), pullRequestShareQueryService, ticketQueryService,
+                backupRunQueryService, new SortResolver(new LoggingService()));
     }
 
     /**
@@ -181,9 +208,55 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     @Test
     void isBackupSourceInUse_readsTheRepository() {
         UUID sourceId = UUID.randomUUID();
-        when(evidenceRepository.existsByOrganizationIdAndBackupRun_SourceId(organizationId, sourceId))
+        when(evidenceRepository.existsByOrganizationIdAndBackupRunSourceId(organizationId, sourceId))
                 .thenReturn(true);
 
         assertThat(service.isBackupSourceInUse(organizationId, sourceId)).isTrue();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a list of a ticket item and a backup run item reads each source kind and the members once and
+     * fills the display fields of each row from its own source.
+     *
+     * Bigger picture:
+     * Evidence keeps its source and members as plain IDs, so the register gets ticket keys, run names and member names
+     * from one query per kind for the whole list, through each domain's own query service.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void listEvidence_ticketAndRunItems_loadEachSourceKindAndTheMembersOnce() {
+        User collector = User.builder().id(UUID.randomUUID()).build();
+        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).key("OPS-42").title("Restore test").build();
+        BackupRun run = BackupRun.builder().id(UUID.randomUUID()).externalName("vm-prod-01").build();
+        ComplianceEvidence ticketItem = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.TICKET).ticketId(ticket.getId()).collectedById(collector.getId()).build();
+        ComplianceEvidence runItem = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(run.getId()).collectedById(collector.getId())
+                .build();
+        when(evidenceRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(ticketItem, runItem));
+        when(userQueryService.getUserEntitiesByIds(List.of(collector.getId()))).thenReturn(List.of(collector));
+        when(ticketQueryService.findEntitiesByIds(anyCollection())).thenReturn(List.of(ticket));
+        when(backupRunQueryService.findRunsByIds(eq(organizationId), anyCollection())).thenReturn(List.of(run));
+        when(pullRequestShareQueryService.findSharesByIds(eq(organizationId), anyCollection()))
+                .thenReturn(List.<PullRequestShare>of());
+
+        List<ComplianceEvidenceResponse> responses = service.listEvidence(organizationId,
+                new ComplianceEvidenceQueryRequest());
+
+        assertThat(responses.get(0).ticketKey()).isEqualTo("OPS-42");
+        assertThat(responses.get(0).backupRunName()).isNull();
+        assertThat(responses.get(1).backupRunName()).isEqualTo("vm-prod-01");
+        assertThat(responses.get(1).ticketKey()).isNull();
+        assertThat(responses).extracting(ComplianceEvidenceResponse::collectedById)
+                .containsExactly(collector.getId(), collector.getId());
+        verify(userQueryService).getUserEntitiesByIds(List.of(collector.getId()));
+        verify(ticketQueryService).findEntitiesByIds(anyCollection());
+        verify(backupRunQueryService).findRunsByIds(eq(organizationId), anyCollection());
     }
 }

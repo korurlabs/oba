@@ -12,7 +12,6 @@ import org.mapstruct.Named;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
@@ -73,8 +72,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "status", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
@@ -107,8 +106,8 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "status", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
@@ -124,34 +123,33 @@ public interface ComplianceAssetMapper {
      * Bigger picture:
      * The derived values come from the caller, which holds the calculators, so the
      * mapper stays free of scoring rules and every read shows the current levels.
+     * The editor's id is the asset's own {@link ComplianceAsset#getUpdatedById()};
+     * the caller resolves the user behind it, for a whole page at once, through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
+     * so a list never loads one user per row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param asset       the asset
+     * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
      * @return the response
      */
-    default ComplianceAssetResponse toResponse(ComplianceAsset asset, ComplianceAssetLevel criticality,
+    default ComplianceAssetResponse toResponse(ComplianceAsset asset, User updatedBy, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls) {
-        User updatedBy = asset.getUpdatedBy();
-        UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the asset last. The member can be deleted; the fields stay empty then.
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
+        // The detail shows who saved the asset last. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (updatedBy != null && updatedBy.getProfile() != null) {
+            updatedByFirstName = updatedBy.getProfile().getFirstName();
+            updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
         return new ComplianceAssetResponse(
@@ -171,7 +169,7 @@ public interface ComplianceAssetMapper {
                 asset.getRetirementReason(),
                 risks,
                 toControlResponses(controls),
-                updatedById,
+                asset.getUpdatedById(),
                 updatedByFirstName,
                 updatedByLastName,
                 asset.getCreatedAt(),

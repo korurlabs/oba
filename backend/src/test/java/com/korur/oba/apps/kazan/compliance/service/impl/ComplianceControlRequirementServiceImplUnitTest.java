@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
@@ -159,7 +159,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
      */
     @Test
     void replace_swapsTheFrameworksLinksAndLeavesOtherFrameworks() {
-        ComplianceControlRequirementsRequest request = new ComplianceControlRequirementsRequest(ISO,
+        ComplianceControlRequirementUpdateRequest request = new ComplianceControlRequirementUpdateRequest(ISO,
                 List.of(kept.getId(), added.getId(), kept.getId()), 5L);
         List<ComplianceControlRequirementResponse> responses = List.of();
         when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
@@ -197,7 +197,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 .thenReturn(List.of());
 
         service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of(), 0L));
+                new ComplianceControlRequirementUpdateRequest(ISO, List.of(), 0L));
 
         assertThat(control.getRequirements()).containsExactly(otherFramework);
         verify(controlRepository).save(control);
@@ -221,7 +221,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND, Map.of("controlId", controlId)));
 
         assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 0L)))
+                new ComplianceControlRequirementUpdateRequest(ISO, List.of(added.getId()), 0L)))
                 .isInstanceOf(NotFoundException.class);
 
         verify(controlRepository, never()).save(any());
@@ -247,7 +247,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 Map.of("version", 2L))).when(controlValidator).ensureVersion(organizationId, control, 1L);
 
         assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 1L)))
+                new ComplianceControlRequirementUpdateRequest(ISO, List.of(added.getId()), 1L)))
                 .isInstanceOf(ConflictException.class);
 
         assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, otherFramework);
@@ -270,6 +270,6 @@ class ComplianceControlRequirementServiceImplUnitTest {
      * @return a requirement with an id and its framework
      */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId()).build();
     }
 }

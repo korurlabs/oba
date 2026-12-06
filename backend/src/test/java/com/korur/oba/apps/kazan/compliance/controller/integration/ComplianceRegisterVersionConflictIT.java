@@ -46,7 +46,8 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
      */
     private static String evidenceEdit(String title, long version) {
         return """
-                {"title":"%s","type":"FILE","collectedAt":"2026-12-01","version":%d}""".formatted(title, version);
+                {"title":"%s","type":"FILE","collectedAt":"2026-12-01","controlIds":[],"version":%d}""".formatted(title,
+                version);
     }
 
     /**
@@ -106,11 +107,13 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
         User admin = tenant.admin().getUser();
         String asset = createAsset(tenant, "AKS");
         String risk = createRisk(tenant, "Leak", asset);
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin), withVersion(riskBody("Second", asset), 0)))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Second", idArray(asset), "[]", "[]", 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value(1));
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin), withVersion(riskBody("Stale", asset), 0)))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Stale", idArray(asset), "[]", "[]", 0)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_033"))
                 .andExpect(jsonPath("$.error.errorValues.riskId").value(risk))
@@ -118,7 +121,8 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
         assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND title = 'Second'", risk))
                 .isEqualTo(1);
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin), withVersion(riskBody("Third", asset), 1)))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Third", idArray(asset), "[]", "[]", 1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("Third"))
                 .andExpect(jsonPath("$.data.version").value(2));
@@ -126,11 +130,12 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a risk asset replace based on version 0 after another replace answers 409 KAZ_STA_033 with
-     * version 1 and keeps the stored link, and that a replace based on version 1 answers 200 with version 2.
+     * Pins that a risk update changing the assets based on version 0 after another update answers 409
+     * KAZ_STA_033 with version 1 and keeps the stored link, and that an update based on version 1 answers 200 with
+     * version 2.
      *
      * Bigger picture:
-     * The risk owns its join rows, so a link change is a write of the risk and is guarded like an edit.
+     * The risk owns its join rows, so a stale asset list must not undo a link change made in between.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -139,27 +144,27 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
      * @throws Exception if a request cannot be performed or its body read
      */
     @Test
-    void setRiskAssets_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
+    void updateRiskAssets_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         String first = createAsset(tenant, "AKS");
         String second = createAsset(tenant, "Laptop");
         String risk = createRisk(tenant, "Leak", first);
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(admin),
-                        "{\"assetIds\":" + idArray(second) + ",\"version\":0}"))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Leak", idArray(second), "[]", "[]", 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value(1));
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(admin),
-                        "{\"assetIds\":" + idArray(first) + ",\"version\":0}"))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Leak", idArray(first), "[]", "[]", 0)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_033"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(1));
         assertThat(count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?::uuid "
                 + "AND asset_id = ?::uuid", risk, second)).isEqualTo(1);
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(admin),
-                        "{\"assetIds\":" + idArray(first) + ",\"version\":1}"))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(admin),
+                        riskUpdateBody("Leak", idArray(first), "[]", "[]", 1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.assets[0].id").value(first))
                 .andExpect(jsonPath("$.data.version").value(2));
@@ -205,11 +210,12 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that an evidence control replace based on version 0 after another replace answers 409 KAZ_STA_034
-     * with version 1 and keeps the stored link, and that a replace based on version 1 answers 200 with version 2.
+     * Pins that an evidence update changing the controls based on version 0 after another update answers 409
+     * KAZ_STA_034 with version 1 and keeps the stored link, and that an update based on version 1 answers 200
+     * with version 2.
      *
      * Bigger picture:
-     * The evidence owns its control links, so a link change is a write of the evidence and is guarded like an edit.
+     * The evidence owns its control links, so a stale control list must not undo a link change made in between.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -218,25 +224,25 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
      * @throws Exception if a request cannot be performed or its body read
      */
     @Test
-    void setEvidenceControls_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
+    void updateEvidenceControls_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         String evidence = createFileEvidence(tenant);
         String first = createControl(tenant, "Backups");
         String second = createControl(tenant, "Logging");
-        String path = EVIDENCE + "/" + evidence + "/controls";
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"controlIds\":" + idArray(first) + ",\"version\":0}"))
+        String path = EVIDENCE + "/" + evidence;
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), evidenceUpdateBody("FILE", null, null, idArray(first), 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value(1));
 
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"controlIds\":" + idArray(second) + ",\"version\":0}"))
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), evidenceUpdateBody("FILE", null, null, idArray(second), 0)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_034"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(1));
         assertThat(count("SELECT count(*) FROM kazan.compliance_evidence_controls WHERE evidence_id = ?::uuid "
                 + "AND control_id = ?::uuid", evidence, first)).isEqualTo(1);
 
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"controlIds\":" + idArray(second) + ",\"version\":1}"))
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), evidenceUpdateBody("FILE", null, null, idArray(second), 1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.controls[0].id").value(second))
                 .andExpect(jsonPath("$.data.version").value(2));
@@ -244,12 +250,13 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a control asset replace based on version 0 after another replace answers 409 KAZ_STA_031 with
-     * version 1 and keeps the stored link, and that a replace based on version 1 answers 200 and stores version 2.
+     * Pins that a control update changing the assets based on version 0 after another update answers 409
+     * KAZ_STA_031 with version 1 and keeps the stored link, and that an update based on version 1 answers 200 and
+     * stores version 2.
      *
      * Bigger picture:
-     * The control owns its asset links, so a link change is a write of the control and shares its version with
-     * the control edits. The replace answers the linked assets, so the bump is read from the control row.
+     * The control owns its asset links, so a stale asset list must not undo a link change made in between. The
+     * control answer carries no assets, so the stored link is read from the database.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -258,18 +265,18 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
      * @throws Exception if a request cannot be performed or its body read
      */
     @Test
-    void setControlAssets_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
+    void updateControlAssets_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         String first = createAsset(tenant, "AKS");
         String second = createAsset(tenant, "Laptop");
         String control = createControl(tenant, "Backups");
-        String path = CONTROLS + "/" + control + "/assets";
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"assetIds\":" + idArray(first) + ",\"version\":0}"))
+        String path = CONTROLS + "/" + control;
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), controlUpdateBody("Backups", idArray(first), 0)))
                 .andExpect(status().isOk());
         assertThat(controlVersion(control)).isEqualTo(1);
 
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"assetIds\":" + idArray(second) + ",\"version\":0}"))
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), controlUpdateBody("Backups", idArray(second), 0)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"))
                 .andExpect(jsonPath("$.error.errorValues.controlId").value(control))
@@ -277,9 +284,10 @@ class ComplianceRegisterVersionConflictIT extends AbstractComplianceRegisterIT {
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_assets WHERE control_id = ?::uuid "
                 + "AND asset_id = ?::uuid", control, first)).isEqualTo(1);
 
-        mockMvc.perform(in(tenant, put(path), jwtOf(admin), "{\"assetIds\":" + idArray(second) + ",\"version\":1}"))
+        mockMvc.perform(in(tenant, put(path), jwtOf(admin), controlUpdateBody("Backups", idArray(second), 1)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(second));
-        assertThat(controlVersion(control)).isEqualTo(2);
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertThat(count("SELECT count(*) FROM kazan.compliance_control_assets WHERE control_id = ?::uuid "
+                + "AND asset_id = ?::uuid", control, second)).isEqualTo(1);
     }
 }

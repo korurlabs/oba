@@ -11,6 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -73,6 +76,32 @@ public class BackupRunQueryServiceImpl implements BackupRunQueryService {
     @Override
     public Optional<BackupRun> findRun(UUID organizationId, UUID runId) {
         return runRepository.findByIdAndOrganizationId(runId, organizationId);
+    }
+
+    /**
+     * Purpose:
+     * Finds the live runs of the organization among the given IDs.
+     *
+     * Bigger picture:
+     * The batch read other domains use to show the runs they cite; the repository lookup
+     * takes the organization, so a run of another organization reads as absent. No IDs
+     * answer at once, so no query runs for nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param runIds         the runs
+     * @return the runs found, in no particular order
+     */
+    @Override
+    public List<BackupRun> findRunsByIds(UUID organizationId, Collection<UUID> runIds) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (runIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return runRepository.findByOrganizationIdAndIdIn(organizationId, runIds);
     }
 
     /**

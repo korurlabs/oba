@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,6 +49,25 @@ public interface BackupRunQueryService {
      * @return the run; empty when absent or of another organization
      */
     Optional<BackupRun> findRun(UUID organizationId, UUID runId);
+
+    /**
+     * Purpose:
+     * Finds the live runs of the organization among the given IDs.
+     *
+     * Bigger picture:
+     * The batch form of {@link #findRun}: a domain that shows the runs it cites, such as
+     * the compliance evidence register, reads them for a whole list in one query instead
+     * of one per row. A run of another organization or a deleted one is absent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param runIds         the runs; empty returns an empty list
+     * @return the runs found, in no particular order
+     */
+    List<BackupRun> findRunsByIds(UUID organizationId, Collection<UUID> runIds);
 
     /**
      * Purpose:

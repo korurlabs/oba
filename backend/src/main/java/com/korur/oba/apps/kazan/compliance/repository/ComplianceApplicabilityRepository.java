@@ -56,7 +56,7 @@ public interface ComplianceApplicabilityRepository extends JpaRepository<Complia
      */
     @Query("""
             SELECT a FROM ComplianceApplicability a
-            WHERE a.organizationId = :organizationId AND a.requirement.id IN :requirementIds
+            WHERE a.organizationId = :organizationId AND a.requirementId IN :requirementIds
             """)
     List<ComplianceApplicability> findRows(@Param("organizationId") UUID organizationId,
                                            @Param("requirementIds") Collection<UUID> requirementIds);

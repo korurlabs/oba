@@ -36,8 +36,8 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidato
  * orchestrates: lock the control, {@link #resolveRequirements}, one
  * {@link #replaceRequirements} call, save. Requirements of other
  * frameworks are never touched, because a link edit covers one framework only.
- * The asset replace of
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlAssetServiceImpl} is one
+ * The asset list of a control edit
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl#updateControl}) is one
  * {@link #replaceAssets} call, which resolves the IDs through
  * {@link ComplianceAssetValidator#ensureAssetsExist}.
  * The managed set is changed in place, never replaced, so Hibernate writes only
@@ -150,7 +150,7 @@ public class ComplianceControlMapperHelper {
         while (current.hasNext()) {
             ComplianceRequirement linked = current.next();
             // A link to a requirement of another framework is not part of this save, so we leave it alone.
-            if (!linked.getFramework().getId().equals(framework.getId())) {
+            if (!linked.getFrameworkId().equals(framework.getId())) {
                 // Skip it: the admin edits one framework at a time, and the other frameworks keep their links.
                 continue;
             }
@@ -209,14 +209,13 @@ public class ComplianceControlMapperHelper {
      * Replaces the assets a control protects with the requested ones.
      *
      * Bigger picture:
-     * The one call {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlAssetServiceImpl}
-     * makes for an asset replace. The IDs are resolved by
+     * The asset call {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl#updateControl}
+     * makes for the asset list of a control edit. The IDs are resolved by
      * {@link ComplianceAssetValidator#ensureAssetsExist}, which collapses duplicates and
      * refuses the whole replace naming the IDs that are no asset of the organization, so
      * a control never protects another organization's asset. Then the unwanted links are
      * removed ({@link #removeUnwantedAssets}) and the missing ones added
-     * ({@link #addMissingAssets}). The linked assets come back in number order, so the
-     * service answers with them without a second read.
+     * ({@link #addMissingAssets}). The linked assets come back in number order.
      *
      * @docType STANDARD
      * @author Merthan Tukus

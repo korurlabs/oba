@@ -10,6 +10,8 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -52,4 +54,23 @@ public interface ComplianceFrameworkRepository
      */
     @Query("SELECT f FROM ComplianceFramework f WHERE lower(f.key) = lower(:key)")
     Optional<ComplianceFramework> findByKeyIgnoreCase(@Param("key") String key);
+
+    /**
+     * Purpose:
+     * Finds the frameworks with these IDs, ordered by key.
+     *
+     * Bigger picture:
+     * A requirement holds only the ID of its framework, so the requirement list of
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}
+     * reads the frameworks of all its rows in this one query: the keys fill the rows,
+     * and the key order is the first default order of the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ids IDs of the frameworks
+     * @return the frameworks that exist, ordered by key
+     */
+    List<ComplianceFramework> findByIdInOrderByKeyAsc(Collection<UUID> ids);
 }

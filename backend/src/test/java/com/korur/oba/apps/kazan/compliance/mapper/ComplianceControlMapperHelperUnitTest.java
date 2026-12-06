@@ -219,8 +219,10 @@ class ComplianceControlMapperHelperUnitTest {
      */
     @Test
     void replaceRequirements_matchesKeptLinksById() {
-        ComplianceRequirement keptCopy = ComplianceRequirement.builder().id(kept.getId()).framework(iso).build();
-        ComplianceRequirement droppedCopy = ComplianceRequirement.builder().id(dropped.getId()).framework(iso).build();
+        ComplianceRequirement keptCopy = ComplianceRequirement.builder().id(kept.getId()).frameworkId(iso.getId())
+                .build();
+        ComplianceRequirement droppedCopy = ComplianceRequirement.builder().id(dropped.getId())
+                .frameworkId(iso.getId()).build();
 
         ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso,
                 List.of(keptCopy, droppedCopy, added));
@@ -306,6 +308,6 @@ class ComplianceControlMapperHelperUnitTest {
      * @return a requirement with an ID and its framework
      */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId()).build();
     }
 }

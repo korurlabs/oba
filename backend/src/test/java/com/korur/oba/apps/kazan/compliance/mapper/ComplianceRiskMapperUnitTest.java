@@ -82,11 +82,13 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts and the given version.
+     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts, one asset, one requirement,
+     * one vulnerability and the given version.
      *
      * Bigger picture:
-     * An update carries no links and names the version the client read; tests pass one that differs from the risk's
-     * to show the mapper never copies it.
+     * An update carries its link sets, which the service replaces, and names the version the client read; tests pass
+     * a version that differs from the risk's to show the mapper never copies it, and links to show it never reads
+     * them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -100,7 +102,7 @@ class ComplianceRiskMapperUnitTest {
     private static ComplianceRiskUpdateRequest riskUpdateRequest(String title, String category, long version) {
         return new ComplianceRiskUpdateRequest(title, category, null, "  CTO  ", 4, 3, ComplianceRiskTreatment.REDUCTION,
                 "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
-                null, version);
+                null, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
     }
 
     /**
@@ -234,7 +236,8 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getNumber()).isZero();
         assertThat(risk.getKey()).isNull();
         assertThat(risk.getScore()).isZero();
-        assertThat(risk.getCreatedBy()).isNull();
+        assertThat(risk.getCreatedById()).isNull();
+        assertThat(risk.getUpdatedById()).isNull();
         assertThat(risk.getAssets()).isEmpty();
         assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
         assertThat(risk.getVersion()).isZero();
@@ -242,11 +245,14 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an update replaces the title, clears optional texts sent as null and keeps the stored version.
+     * Checks that an update replaces the title, clears optional texts sent as null, keeps the stored version and
+     * leaves the links alone.
      *
      * Bigger picture:
      * An update replaces the whole risk, so leaving a field out removes its old value. The version in the request is
-     * only compared by the service; copying it would let a client reset the optimistic lock.
+     * only compared by the service; copying it would let a client reset the optimistic lock. The link sets are
+     * replaced by the service against the organization's own assets, requirements and vulnerabilities, so the mapper
+     * must not touch them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -264,6 +270,9 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getCategory()).isNull();
         assertThat(risk.getDescription()).isNull();
         assertThat(risk.getVersion()).isEqualTo(2);
+        assertThat(risk.getAssets()).isEmpty();
+        assertThat(risk.getRequirements()).isEmpty();
+        assertThat(risk.getVulnerabilities()).isEmpty();
     }
 
     /**
@@ -298,7 +307,7 @@ class ComplianceRiskMapperUnitTest {
         ComplianceRequirementControlLinkProjection otherLink = controlLink(otherRequirementId,
                 UUID.randomUUID(), "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.HIGH, List.of(asset),
+        ComplianceRiskResponse response = riskMapper.toResponse(risk, null, ComplianceRiskLevel.HIGH, List.of(asset),
                 List.of(requirementLink(risk.getId(), requirementId)), List.of(controlLink, otherLink),
                 List.of(vulnerabilityLink(risk.getId(), vulnerabilityId)));
 
@@ -333,9 +342,10 @@ class ComplianceRiskMapperUnitTest {
         User editor = User.builder().id(UUID.randomUUID()).build();
         editor.getProfile().setFirstName("Ada");
         editor.getProfile().setLastName("Lovelace");
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedBy(editor).version(5).build();
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedById(editor.getId()).version(5)
+                .build();
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.LOW, List.of(), List.of(),
+        ComplianceRiskResponse response = riskMapper.toResponse(risk, editor, ComplianceRiskLevel.LOW, List.of(), List.of(),
                 List.of(), List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());

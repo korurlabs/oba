@@ -29,7 +29,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -159,10 +158,12 @@ class ComplianceEvidenceServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds an evidence update request like {@link #createRequest}, based on the given version.
+     * Builds an evidence update request like {@link #createRequest}, with the given controls and based on the given
+     * version.
      *
      * Bigger picture:
-     * An update names the version it was edited against, so the tests can send the stored one or a stale one.
+     * An update names the full control set and the version it was edited against, so the tests can replace links and
+     * send the stored version or a stale one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -172,13 +173,15 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @param pullRequestId ID of a pull request share, or null
      * @param ticketId ID of a ticket, or null
      * @param backupRunId ID of a backup run, or null
+     * @param controlIds the full set of control IDs the evidence proves
      * @param version the evidence version the edit is based on
      * @return the evidence update request
      */
     private static ComplianceEvidenceUpdateRequest updateRequest(ComplianceEvidenceType type, UUID pullRequestId,
-                                                                 UUID ticketId, UUID backupRunId, long version) {
+                                                                 UUID ticketId, UUID backupRunId,
+                                                                 List<UUID> controlIds, long version) {
         return new ComplianceEvidenceUpdateRequest(" Audit logs ", null, type, pullRequestId, ticketId, backupRunId,
-                COLLECTED, null, version);
+                COLLECTED, null, controlIds, version);
     }
 
     /**
@@ -246,12 +249,12 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(evidence.getNumber()).isEqualTo(9);
             assertThat(evidence.getKey()).isEqualTo("EVD-09");
             assertThat(evidence.getTitle()).isEqualTo("Audit logs");
-            assertThat(evidence.getPullRequest()).isSameAs(share);
-            assertThat(evidence.getTicket()).isNull();
-            assertThat(evidence.getBackupRun()).isNull();
-            assertThat(evidence.getCollectedBy()).isSameAs(user);
-            assertThat(evidence.getCreatedBy()).isSameAs(user);
-            assertThat(evidence.getUpdatedBy()).isSameAs(user);
+            assertThat(evidence.getPullRequestShareId()).isEqualTo(share.getId());
+            assertThat(evidence.getTicketId()).isNull();
+            assertThat(evidence.getBackupRunId()).isNull();
+            assertThat(evidence.getCollectedById()).isEqualTo(user.getId());
+            assertThat(evidence.getCreatedById()).isEqualTo(user.getId());
+            assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
             InOrder order = inOrder(evidenceValidator, settingService, evidenceRepository, evidenceQueryService);
             order.verify(evidenceValidator).validateSourceMatchesType(ComplianceEvidenceType.PULL_REQUEST, sourceId,
                     null, null);
@@ -283,7 +286,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             service.createEvidence(user, organizationId,
                     createRequest(ComplianceEvidenceType.TICKET, null, sourceId, null));
 
-            assertThat(saved().getTicket()).isSameAs(ticket);
+            assertThat(saved().getTicketId()).isEqualTo(ticket.getId());
         }
 
         /**
@@ -305,9 +308,9 @@ class ComplianceEvidenceServiceImplUnitTest {
             service.createEvidence(user, organizationId, createRequest(ComplianceEvidenceType.FILE, null, null, null));
 
             ComplianceEvidence evidence = saved();
-            assertThat(evidence.getPullRequest()).isNull();
-            assertThat(evidence.getTicket()).isNull();
-            assertThat(evidence.getBackupRun()).isNull();
+            assertThat(evidence.getPullRequestShareId()).isNull();
+            assertThat(evidence.getTicketId()).isNull();
+            assertThat(evidence.getBackupRunId()).isNull();
             verify(evidenceValidator, never()).ensurePullRequestShare(any(), any());
             verify(evidenceValidator, never()).ensureTicket(any(), any());
             verify(evidenceValidator, never()).ensureBackupRun(any(), any());
@@ -373,26 +376,26 @@ class ComplianceEvidenceServiceImplUnitTest {
         void newType_replacesTheSourceAndClearsTheOldOne() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
                     .key("EVD-01").type(ComplianceEvidenceType.PULL_REQUEST)
-                    .pullRequest(PullRequestShare.builder().id(UUID.randomUUID()).build()).build();
+                    .pullRequestShareId(UUID.randomUUID()).build();
             BackupRun run = BackupRun.builder().id(sourceId).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
             when(evidenceValidator.ensureBackupRun(organizationId, sourceId)).thenReturn(run);
 
             service.updateEvidence(user, organizationId, evidenceId,
-                    updateRequest(ComplianceEvidenceType.BACKUP_RUN, null, null, sourceId, 0L));
+                    updateRequest(ComplianceEvidenceType.BACKUP_RUN, null, null, sourceId, List.of(), 0L));
 
             ComplianceEvidence updated = saved();
             assertThat(updated.getType()).isEqualTo(ComplianceEvidenceType.BACKUP_RUN);
-            assertThat(updated.getBackupRun()).isSameAs(run);
-            assertThat(updated.getPullRequest()).isNull();
+            assertThat(updated.getBackupRunId()).isEqualTo(run.getId());
+            assertThat(updated.getPullRequestShareId()).isNull();
             assertThat(updated.getKey()).isEqualTo("EVD-01");
-            assertThat(updated.getUpdatedBy()).isSameAs(user);
+            assertThat(updated.getUpdatedById()).isEqualTo(user.getId());
             verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
         }
 
         /**
          * Purpose:
-         * Pins that a stale version is refused before any field, source or save is touched.
+         * Pins that a stale version is refused before any field, source, control link or save is touched.
          *
          * Bigger picture:
          * Someone saved the item after this client read it, so the edit must not overwrite that change.
@@ -406,16 +409,53 @@ class ComplianceEvidenceServiceImplUnitTest {
         void staleVersion_throwsConflictAndChangesNothing() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
                     .title("Old").type(ComplianceEvidenceType.FILE).version(4L).build();
+            ComplianceControl kept = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            evidence.getControls().add(kept);
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED,
                     Map.of())).when(evidenceValidator).ensureVersion(organizationId, evidence, 3L);
 
             assertThatThrownBy(() -> service.updateEvidence(user, organizationId, evidenceId,
-                    updateRequest(ComplianceEvidenceType.FILE, null, null, null, 3L)))
+                    updateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(), 3L)))
                     .isInstanceOf(ConflictException.class);
 
             assertThat(evidence.getTitle()).isEqualTo("Old");
+            assertThat(evidence.getControls()).containsExactly(kept);
+            verify(evidenceValidator, never()).ensureControlsExist(any(), any());
             verify(evidenceRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Pins that the control list of an edit replaces the old links with controls of the organization and that the
+         * caller becomes the editor.
+         *
+         * Bigger picture:
+         * The join table has no organization column, so the validator check inside the replace is the only guard, and
+         * the list is a full set, so a control left out is unlinked.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void controlList_replacesTheLinksWithControlsOfTheOrganization() {
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .type(ComplianceEvidenceType.FILE).build();
+            evidence.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
+            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            when(evidenceValidator.ensureControlsExist(organizationId, List.of(control.getId())))
+                    .thenReturn(List.of(control));
+
+            service.updateEvidence(user, organizationId, evidenceId,
+                    updateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(control.getId()), 0L));
+
+            assertThat(saved().getControls()).containsExactly(control);
+            assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
+            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
+            verify(evidenceQueryService).toResponse(organizationId, evidence);
         }
     }
 
@@ -455,82 +495,6 @@ class ComplianceEvidenceServiceImplUnitTest {
 
             verify(evidenceRepository).deleteByIdWithoutRelations(evidenceId);
             verify(evidenceRepository, never()).delete(any(ComplianceEvidence.class));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the tests of a controls replace.
-     *
-     * Bigger picture:
-     * The controls an item proves are set apart from its content, as an auditor maps proof to controls.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Nested
-    class SetEvidenceControls {
-
-        /**
-         * Purpose:
-         * Pins that valid controls replace the old links, the caller becomes the editor and the item is answered.
-         *
-         * Bigger picture:
-         * The join table has no organization column, so the validator check before the replace is the only guard.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void controlsOfTheOrganization_replaceTheLinks() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
-            evidence.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
-            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
-            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            when(evidenceValidator.ensureControlsExist(organizationId, List.of(control.getId())))
-                    .thenReturn(List.of(control));
-
-            service.setEvidenceControls(user, organizationId, evidenceId,
-                    new ComplianceEvidenceControlsRequest(List.of(control.getId()), 0L));
-
-            assertThat(saved().getControls()).containsExactly(control);
-            assertThat(evidence.getUpdatedBy()).isSameAs(user);
-            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
-            verify(evidenceQueryService).toResponse(organizationId, evidence);
-        }
-
-        /**
-         * Purpose:
-         * Pins that a stale version is refused before any control is resolved or any link changes.
-         *
-         * Bigger picture:
-         * A replace from an older screen would otherwise drop the links someone added meanwhile.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void staleVersion_throwsConflictAndChangesNoLink() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(2L).build();
-            ComplianceControl kept = ComplianceControl.builder().id(UUID.randomUUID()).build();
-            evidence.getControls().add(kept);
-            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED,
-                    Map.of())).when(evidenceValidator).ensureVersion(organizationId, evidence, 1L);
-
-            assertThatThrownBy(() -> service.setEvidenceControls(user, organizationId, evidenceId,
-                    new ComplianceEvidenceControlsRequest(List.of(), 1L)))
-                    .isInstanceOf(ConflictException.class);
-
-            assertThat(evidence.getControls()).containsExactly(kept);
-            verify(evidenceValidator, never()).ensureControlsExist(any(), any());
-            verify(evidenceRepository, never()).saveAndFlush(any());
         }
     }
 }

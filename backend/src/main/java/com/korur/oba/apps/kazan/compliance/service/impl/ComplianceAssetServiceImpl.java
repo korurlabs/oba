@@ -134,8 +134,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         asset.setNumber(number);
         asset.setKey(key);
         asset.setStatus(status);
-        asset.setCreatedBy(user);
-        asset.setUpdatedBy(user);
+        asset.setCreatedById(user.getId());
+        asset.setUpdatedById(user.getId());
         asset = assetRepository.saveAndFlush(asset);
 
         // 4. Log the create and return the asset
@@ -185,7 +185,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         assetMapper.updateEntity(asset, request);
         assetValidator.validateRetirement(status, asset.getRetirementReason());
         asset.setStatus(status);
-        asset.setUpdatedBy(user);
+        asset.setUpdatedById(user.getId());
         asset = assetRepository.saveAndFlush(asset);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_UPDATED, assetId, organizationId, status);

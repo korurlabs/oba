@@ -21,10 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
@@ -247,45 +245,42 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
-     * Ensures every ID is a requirement of the framework and returns those requirements in natural code order.
-     * Duplicate IDs count once.
+     * Ensures every ID is a requirement of the catalogue and returns those requirements. Duplicate IDs count once.
      *
      * Bigger picture:
-     * Used before the requirements of a risk in one framework are replaced. Requirements are shared catalogue rows, so
-     * the check is by framework; the controls of a risk are derived from these requirements.
+     * Used before the requirements of a risk are replaced. Requirements are shared catalogue rows of every framework,
+     * so the check is by ID alone; the controls of a risk are derived from these requirements.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param framework the framework the IDs must belong to
      * @param requirementIds the requirement IDs
      * @param riskId ID of the risk being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in natural code order; empty for no IDs
-     * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
+     * @return the requirements; empty for no IDs
+     * @throws ValidationException if an ID is no requirement, naming the IDs
      */
-    public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
-                                                                     Collection<UUID> requirementIds, UUID riskId,
-                                                                     UUID organizationId) {
+    public List<ComplianceRequirement> ensureRequirementsExist(Collection<UUID> requirementIds, UUID riskId,
+                                                               UUID organizationId) {
         Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
         List<ComplianceRequirement> requirements = new ArrayList<>();
         if (wanted.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(), wanted);
+        requirements = requirementRepository.findAllById(wanted);
         if (requirements.size() == wanted.size()) {
             return requirements;
         }
 
+        // Goal: the refusal names exactly the IDs that are no requirement, so the client can fix its list.
+        // Every ID that was found is taken out of the wanted set; what stays is unknown.
         for (ComplianceRequirement requirement : requirements) {
             wanted.remove(requirement.getId());
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), wanted,
-                riskId, organizationId);
+                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
-                Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, framework.getKey(),
-                        ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
+                Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
     }
 }

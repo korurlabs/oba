@@ -274,7 +274,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         BackupRunIds run = insertRun(tenant);
 
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        withVersion(evidenceBody("BACKUP_RUN", "backupRunId", run.runId()), 0)))
+                        evidenceUpdateBody("BACKUP_RUN", "backupRunId", run.runId(), "[]", 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
@@ -284,8 +284,8 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a control replace swaps the first control for the second, and that the list filtered by the
-     * second control finds only this item.
+     * Pins that an update replaces the controls with the list in its body, swapping the first control for the
+     * second, and that the list filtered by the second control finds only this item.
      *
      * Bigger picture:
      * Auditors look up the evidence of a control, so the links must be exactly the last list sent.
@@ -297,17 +297,16 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void setEvidenceControls_replacesTheControlsAndTheListFiltersByThem() throws Exception {
+    void updateEvidence_controlIdsInTheBody_replaceTheControlsAndTheListFiltersByThem() throws Exception {
         Tenant tenant = newTenant();
         String evidence = createFileEvidence(tenant);
         createFileEvidence(tenant);
         String first = createControl(tenant, "Backups");
         String second = createControl(tenant, "Logging");
-        long linked = versionIn(mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"),
-                jwtOf(tenant.admin().getUser()), "{\"controlIds\":" + idArray(first) + ",\"version\":0}")));
+        long linked = versionIn(putAsAdmin(tenant, EVIDENCE + "/" + evidence,
+                evidenceUpdateBody("FILE", null, null, idArray(first), 0)));
 
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                        "{\"controlIds\":" + idArray(second) + ",\"version\":" + linked + "}"))
+        putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(second), linked))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.controls.length()").value(1))
                 .andExpect(jsonPath("$.data.controls[0].id").value(second));
@@ -337,8 +336,8 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         Tenant tenant = newTenant();
         String evidence = createFileEvidence(tenant);
         String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                "{\"controlIds\":" + idArray(control) + ",\"version\":0}")).andExpect(status().isOk());
+        putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(control), 0))
+                .andExpect(status().isOk());
         upload(tenant, evidence);
         assertThat(attachmentCount(evidence)).isEqualTo(1);
 
@@ -357,7 +356,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        withVersion(evidenceBody("FILE", null, null), 0)))
+                        evidenceUpdateBody("FILE", null, null, "[]", 1)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
     }

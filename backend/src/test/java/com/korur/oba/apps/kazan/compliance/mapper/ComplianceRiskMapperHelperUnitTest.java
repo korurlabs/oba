@@ -19,7 +19,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
@@ -34,8 +33,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
  * vulnerability IDs of a risk write and changes the risk's link sets.
  *
  * Bigger picture:
- * The risk create and the three link endpoints rely on this helper to keep the links
- * that stay, to leave the links of other frameworks alone, to pass every validator
+ * The risk create and the risk update rely on this helper to keep the links
+ * that stay, to replace the requirement links of every framework, to pass every validator
  * refusal on unchanged and to report how many links it added and removed, which the
  * services log for the audit trail.
  *
@@ -174,11 +173,12 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Checks that a requirement replace swaps only the links of the named framework and keeps the other framework's
-     * link, with both counts.
+     * Checks that a requirement replace makes the links exactly the requested set across every framework: a link left
+     * out is removed whatever its framework, a kept one stays and a new one is added, with both counts.
      *
      * Bigger picture:
-     * One risk can be mapped to several frameworks, and editing one mapping must not erase the others.
+     * The request carries the full requirement set of the risk, so a requirement missing from it must stop deriving
+     * controls for the risk, in any framework.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -186,21 +186,22 @@ class ComplianceRiskMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void replaceRequirements_swapsOnlyTheNamedFrameworksLinks() {
-        ComplianceFramework iso = ComplianceFramework.builder().id(UUID.randomUUID()).key("ISO27001:2022").build();
-        ComplianceFramework nis2 = ComplianceFramework.builder().id(UUID.randomUUID()).key("NIS2").build();
-        ComplianceRequirement oldIso = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(iso).build();
-        ComplianceRequirement keptNis2 = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(nis2).build();
-        ComplianceRequirement newIso = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(iso).build();
+    void replaceRequirements_makesTheLinksExactlyTheRequestedSetAcrossFrameworks() {
+        UUID iso = UUID.randomUUID();
+        UUID nis2 = UUID.randomUUID();
+        ComplianceRequirement oldIso = ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(iso).build();
+        ComplianceRequirement keptNis2 = ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(nis2)
+                .build();
+        ComplianceRequirement newIso = ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(iso).build();
         risk.getRequirements().add(oldIso);
         risk.getRequirements().add(keptNis2);
-        when(riskValidator.ensureRequirementsInFramework(iso, List.of(newIso.getId()), riskId, organizationId))
-                .thenReturn(List.of(newIso));
+        when(riskValidator.ensureRequirementsExist(List.of(keptNis2.getId(), newIso.getId()), riskId, organizationId))
+                .thenReturn(List.of(keptNis2, newIso));
 
         ComplianceLinkReplacement<ComplianceRequirement> change = helper.replaceRequirements(organizationId, risk,
-                iso, List.of(newIso.getId()));
+                List.of(keptNis2.getId(), newIso.getId()));
 
-        assertThat(change.linked()).containsExactly(newIso);
+        assertThat(change.linked()).containsExactly(keptNis2, newIso);
         assertThat(change.added()).isEqualTo(1);
         assertThat(change.removed()).isEqualTo(1);
         assertThat(risk.getRequirements()).containsExactlyInAnyOrder(keptNis2, newIso);
@@ -208,10 +209,10 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an empty requirement list clears the named framework's links only.
+     * Checks that an empty requirement list unlinks every requirement of every framework.
      *
      * Bigger picture:
-     * An admin who unticks every requirement of one framework still keeps the mapping to the others.
+     * An empty list is the explicit way to unlink all, since the list is a full replace and never a delta.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -219,22 +220,21 @@ class ComplianceRiskMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void replaceRequirements_emptyListClearsOnlyTheFramework() {
-        ComplianceFramework iso = ComplianceFramework.builder().id(UUID.randomUUID()).key("ISO27001:2022").build();
-        ComplianceFramework nis2 = ComplianceFramework.builder().id(UUID.randomUUID()).key("NIS2").build();
-        ComplianceRequirement oldIso = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(iso).build();
-        ComplianceRequirement keptNis2 = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(nis2).build();
+    void replaceRequirements_emptyListUnlinksAll() {
+        ComplianceRequirement oldIso = ComplianceRequirement.builder().id(UUID.randomUUID())
+                .frameworkId(UUID.randomUUID()).build();
+        ComplianceRequirement oldNis2 = ComplianceRequirement.builder().id(UUID.randomUUID())
+                .frameworkId(UUID.randomUUID()).build();
         risk.getRequirements().add(oldIso);
-        risk.getRequirements().add(keptNis2);
-        when(riskValidator.ensureRequirementsInFramework(iso, List.of(), riskId, organizationId))
-                .thenReturn(List.of());
+        risk.getRequirements().add(oldNis2);
+        when(riskValidator.ensureRequirementsExist(List.of(), riskId, organizationId)).thenReturn(List.of());
 
         ComplianceLinkReplacement<ComplianceRequirement> change = helper.replaceRequirements(organizationId, risk,
-                iso, List.of());
+                List.of());
 
         assertThat(change.added()).isZero();
-        assertThat(change.removed()).isEqualTo(1);
-        assertThat(risk.getRequirements()).containsExactly(keptNis2);
+        assertThat(change.removed()).isEqualTo(2);
+        assertThat(risk.getRequirements()).isEmpty();
     }
 
     /**

@@ -37,12 +37,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -77,6 +80,10 @@ class ComplianceAssetQueryServiceImplUnitTest {
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // Answers the last editors of the listed assets.
+    @Mock
+    private UserQueryService userQueryService;
+
     // The service under test, with the real mapper, calculators, grouper and sort resolver.
     private ComplianceAssetQueryServiceImpl service;
 
@@ -97,7 +104,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
         service = new ComplianceAssetQueryServiceImpl(assetRepository, riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceRiskLevelCalculator(), new ComplianceLinkGrouper(),
-                new SortResolver(new LoggingService()));
+                new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()));
     }
 
     /**
@@ -236,5 +243,34 @@ class ComplianceAssetQueryServiceImplUnitTest {
         assertThat(response.id()).isEqualTo(asset.getId());
         assertThat(response.key()).isEqualTo("AST-03");
         assertThat(response.risks()).isEmpty();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a list of two assets saved by the same member loads that member once and names it on both rows.
+     *
+     * Bigger picture:
+     * Assets keep their last editor as a plain user ID, so the editor names come from one user query per list,
+     * never one per row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void listAssets_sameEditorOnTwoRows_loadsTheEditorOnce() {
+        User editor = User.builder().id(UUID.randomUUID()).build();
+        ComplianceAsset first = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId()).build();
+        ComplianceAsset second = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId()).build();
+        when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(first, second));
+        when(userQueryService.getUserEntitiesByIds(List.of(editor.getId()))).thenReturn(List.of(editor));
+
+        List<ComplianceAssetResponse> responses = service.listAssets(organizationId,
+                new ComplianceAssetQueryRequest());
+
+        assertThat(responses).extracting(ComplianceAssetResponse::updatedById)
+                .containsExactly(editor.getId(), editor.getId());
+        verify(userQueryService).getUserEntitiesByIds(List.of(editor.getId()));
     }
 }

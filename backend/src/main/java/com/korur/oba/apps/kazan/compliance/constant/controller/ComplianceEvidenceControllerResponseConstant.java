@@ -43,7 +43,4 @@ public final class ComplianceEvidenceControllerResponseConstant {
 
     // Returned after an evidence item is deleted.
     public static final String RESPONSE_EVIDENCE_DELETED = "Evidence deleted successfully";
-
-    // Returned after the controls an evidence item supports are replaced.
-    public static final String RESPONSE_EVIDENCE_CONTROLS_UPDATED = "Evidence controls updated successfully";
 }

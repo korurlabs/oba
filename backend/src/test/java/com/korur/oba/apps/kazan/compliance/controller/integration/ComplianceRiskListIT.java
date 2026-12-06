@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,6 +94,31 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
                 {"title":"%s","ownerRole":"%s","likelihood":%d,"impact":%d,"treatment":"%s","status":"%s",%s,
                  "assetIds":["%s"]}""".formatted(title, ownerRole, likelihood, impact, treatment, status, approval,
                 assetId);
+    }
+
+    /**
+     * Purpose:
+     * Turns a risk create body into an update body: the same fields and assets, the given requirement and
+     * vulnerability lists, and the version the edit is based on.
+     *
+     * Bigger picture:
+     * Requirements and vulnerabilities are linked through the risk update, which carries every field, so the seeded
+     * score, owner and status must be sent unchanged for the filters to see them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param createBody the body the risk was created with
+     * @param requirementIds the JSON array of requirement IDs
+     * @param vulnerabilityIds the JSON array of vulnerability IDs
+     * @param version the risk version the edit is based on
+     * @return the JSON body
+     */
+    private static String withLinks(String createBody, String requirementIds, String vulnerabilityIds, long version) {
+        int end = createBody.lastIndexOf('}');
+        return createBody.substring(0, end) + ",\"requirementIds\":" + requirementIds + ",\"vulnerabilityIds\":"
+                + vulnerabilityIds + ",\"version\":" + version + "}";
     }
 
     /**
@@ -249,22 +273,19 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         String secondAsset = createAsset(tenant, "Laptop");
         create(tenant, body("Data leak", "CISO", 4, 4, "REDUCTION", "OPEN", false, firstAsset));
         create(tenant, body("100% outage", "CTO", 2, 5, "TRANSFER", "IN_TREATMENT", true, secondAsset));
-        String third = create(tenant, body("Backup_restore gap", "CISO", 4, 4, "AVOIDANCE", "CONTROLLED", false,
-                firstAsset));
-        String fourth = create(tenant, body("Phishing", "Lead Engineer", 1, 1, "REDUCTION", "OPEN", false,
-                secondAsset));
+        String thirdBody = body("Backup_restore gap", "CISO", 4, 4, "AVOIDANCE", "CONTROLLED", false, firstAsset);
+        String third = create(tenant, thirdBody);
+        String fourthBody = body("Phishing", "Lead Engineer", 1, 1, "REDUCTION", "OPEN", false, secondAsset);
+        String fourth = create(tenant, fourthBody);
         jdbcTemplate.update("UPDATE kazan.compliance_settings SET risk_key_counter = 9 WHERE organization_id = ?",
                 tenant.organization().getId());
         create(tenant, body("Malware", "Lead Engineer", 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
 
         String requirement = requirementId(tenant, "A.5.9");
-        mockMvc.perform(in(tenant, put(RISKS + "/" + third + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(requirement)
-                                + ",\"version\":0}"))
+        putAsAdmin(tenant, RISKS + "/" + third, withLinks(thirdBody, idArray(requirement), "[]", 0))
                 .andExpect(status().isOk());
         String vulnerability = createVulnerability(tenant, "Open port");
-        mockMvc.perform(in(tenant, put(RISKS + "/" + fourth + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + ",\"version\":0}"))
+        putAsAdmin(tenant, RISKS + "/" + fourth, withLinks(fourthBody, "[]", idArray(vulnerability), 0))
                 .andExpect(status().isOk());
         return new Register(firstAsset, secondAsset, requirement, vulnerability);
     }
@@ -462,11 +483,11 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a vulnerability replace naming a vulnerability of another organization, a deleted one or an unknown ID
+     * Pins that a risk update naming a vulnerability of another organization, a deleted one or an unknown ID
      * answers 422 KAZ_VAL_071 naming only that ID, and that the existing link stays.
      *
      * Bigger picture:
-     * A risk may only name live vulnerabilities of its own organization, and a refused replace must change nothing.
+     * A risk may only name live vulnerabilities of its own organization, and a refused update must change nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -475,24 +496,26 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void setRiskVulnerabilities_unknownForeignOrDeletedVulnerability_answers422NamingItAndKeepsTheLinks()
+    void updateRisk_unknownForeignOrDeletedVulnerability_answers422NamingItAndKeepsTheLinks()
             throws Exception {
         Tenant tenant = newTenant();
         Tenant other = newTenant();
-        String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+        String asset = createAsset(tenant, "AKS");
+        String risk = createRisk(tenant, "Leak", asset);
         String linked = createVulnerability(tenant, "Open port");
-        long version = versionIn(mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"),
-                jwtOf(tenant.admin().getUser()), "{\"vulnerabilityIds\":" + idArray(linked) + ",\"version\":0}")));
+        long version = versionIn(putAsAdmin(tenant, RISKS + "/" + risk,
+                riskUpdateBody("Leak", idArray(asset), "[]", idArray(linked), 0)));
         String foreign = createVulnerability(other, "Foreign port");
         String deleted = createVulnerability(tenant, "Closed port");
         mockMvc.perform(in(tenant, delete(VULNERABILITIES + "/" + deleted), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
         String unknown = UUID.randomUUID().toString();
 
+        // Goal: each kind of bad ID is refused on its own. Every pass sends the linked vulnerability plus one bad ID,
+        // so the 422 must name only that bad ID and the stored link must survive all three refusals.
         for (String missing : List.of(foreign, deleted, unknown)) {
-            mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"),
-                            jwtOf(tenant.admin().getUser()),
-                            "{\"vulnerabilityIds\":" + idArray(linked, missing) + ",\"version\":" + version + "}"))
+            putAsAdmin(tenant, RISKS + "/" + risk,
+                            riskUpdateBody("Leak", idArray(asset), "[]", idArray(linked, missing), version))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_071"))
                     .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds.length()").value(1))

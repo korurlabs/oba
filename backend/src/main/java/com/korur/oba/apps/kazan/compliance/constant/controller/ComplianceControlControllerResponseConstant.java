@@ -49,9 +49,6 @@ public final class ComplianceControlControllerResponseConstant {
     // Returned after a control's requirement links are replaced.
     public static final String RESPONSE_CONTROL_REQUIREMENTS_UPDATED = "Control requirements updated successfully";
 
-    // Returned after the assets a control protects are replaced.
-    public static final String RESPONSE_CONTROL_ASSETS_UPDATED = "Control assets updated successfully";
-
     // Returned after a control is deleted.
     public static final String RESPONSE_CONTROL_DELETED = "Control deleted successfully";
 }

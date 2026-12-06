@@ -12,7 +12,6 @@ import org.hibernate.exception.ConstraintViolationException;
 // 3. Java SDK
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,15 +21,18 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceCon
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
@@ -96,6 +98,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
     // Loads the organization's control and checks its name and the client's version.
     private final ComplianceControlValidator controlValidator;
+
+    // Resolves the asset IDs of an edit and applies them to the control's asset set.
+    private final ComplianceControlMapperHelper controlMapperHelper;
 
     // Takes the organization's scoring lock and recalculates the score after a scoring change.
     private final ComplianceScoreService complianceScoreService;
@@ -201,8 +206,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * reset a recorded outcome; the status follows {@link #resolveStatus}.
      *
      * Step 3 - Save:
-     * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity}
-     * and saved at once through {@link #saveControl}, which bumps the version.
+     * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity},
+     * and one {@link ComplianceControlMapperHelper#replaceAssets} call makes the protected
+     * assets exactly the requested set; every asset ID must name an asset of the
+     * organization, or the whole edit is refused naming the foreign IDs. The control is
+     * saved at once through {@link #saveControl}, which bumps the version.
      *
      * Step 4 - Recalculate when needed and answer:
      * Only a change of weight, category or outcome recalculates the score; {@link #scoreEvent}
@@ -215,7 +223,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param user           the admin who edits, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
-     * @param request        the new fields and the version they are based on
+     * @param request        the new fields, the IDs of the assets the control protects and the version they are
+     *                       based on
      * @return the updated control with its new version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
@@ -239,7 +248,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
             outcome = request.outcome();
         }
         boolean outcomeChanged = outcome != control.getOutcome();
-        boolean weightOrCategoryChanged = !Objects.equals(request.weight(), control.getWeight())
+        boolean weightOrCategoryChanged = request.weight() != control.getWeight()
                 || request.category() != control.getCategory();
         ComplianceControlStatus status = resolveStatus(request.status(), outcome, outcomeChanged, control.getStatus());
 
@@ -247,6 +256,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         controlMapper.updateEntity(control, request);
         control.setOutcome(outcome);
         control.setStatus(status);
+        ComplianceLinkReplacement<ComplianceAsset> assets = controlMapperHelper.replaceAssets(organizationId, control,
+                request.assetIds());
         control = saveControl(control, organizationId);
 
         // 4. Recalculate when needed and answer
@@ -258,7 +269,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
             loggedEvent = scoreEvent.get();
         }
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent,
+                assets.linked().size(), assets.added(), assets.removed());
 
         return controlMapper.toResponse(control);
     }
@@ -296,7 +308,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Override
     @Transactional
     public ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                       ComplianceControlOutcomeRequest request) {
+                                                       ComplianceControlOutcomeUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
@@ -351,7 +363,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Override
     @Transactional
     public ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                                      ComplianceControlStatusRequest request) {
+                                                      ComplianceControlStatusUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);

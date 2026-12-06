@@ -11,7 +11,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
@@ -30,13 +29,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
-import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -56,6 +51,16 @@ import com.korur.oba.shrine.identity.entity.User;
  * {@link com.korur.oba.dojo.repository.SoftDeleteRepository#deleteByIdWithoutRelations},
  * since a JPA delete would also remove its join rows.
  *
+ * Every single reference is a plain id, not a relation, as in
+ * {@link com.korur.oba.apps.kalkan.page.entity.KalkanPage}: the members who created,
+ * last saved and collected the evidence, and the source pull request share, ticket or
+ * backup run. The evidence domain never walks into those domains; a response that
+ * shows a member's name loads the users of a whole page in one call through
+ * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
+ * and the source is checked to exist in the organization through its own domain's
+ * query service before it is stored. The foreign keys stay in the database: a user id
+ * is cleared when its user is deleted, and a source that evidence names cannot be
+ * deleted.
  * The version is Hibernate's optimistic lock. Every client write names the version
  * it read, from {@link #getVersion()}, and the write is refused with 409 when the
  * stored version differs, so two admins who edit the same evidence item or its
@@ -110,6 +115,33 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private long version;
+    // Pull request share of the same organization, only for PULL_REQUEST, as a plain id. The column keeps its name
+    // pull_request_id; its composite foreign key with the organization refuses a share of another organization.
+    @Column(name = "pull_request_id", nullable = true)
+    private UUID pullRequestShareId;
+
+    // Ticket, only for TICKET, as a plain id; the foreign key refuses an id that names no ticket.
+    @Column(name = "ticket_id", nullable = true)
+    private UUID ticketId;
+
+    // Backup run of the same organization, only for BACKUP_RUN, as a plain id; its composite foreign key with the
+    // organization refuses a run of another organization.
+    @Column(name = "backup_run_id", nullable = true)
+    private UUID backupRunId;
+
+    // Member who collected the evidence, as a plain user id; null once that user is deleted, which the foreign
+    // key's ON DELETE SET NULL does. The detail shows this member's name.
+    @Column(name = "collected_by_id", nullable = true)
+    private UUID collectedById;
+
+    // Member who created the evidence, as a plain user id; null once that user is deleted.
+    @Column(name = "created_by_id", nullable = true, updatable = false)
+    private UUID createdById;
+
+    // Member who last saved the evidence, as a plain user id; null once that user is deleted. The detail shows this
+    // member's name.
+    @Column(name = "updated_by_id", nullable = true)
+    private UUID updatedById;
 
     // -------------Enums-----------//
 
@@ -120,37 +152,6 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     private ComplianceEvidenceType type;
 
     // -------------Relations-----------//
-
-    // The member who created the evidence; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
-    private User createdBy;
-
-    // The member who saved the evidence last; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "updated_by_id", nullable = true)
-    private User updatedBy;
-
-    // The member who collected the evidence; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "collected_by_id", nullable = true)
-    private User collectedBy;
-
-    // Pull request share of the same organization, only for PULL_REQUEST; EAGER for its @SoftDelete.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "pull_request_id", nullable = true)
-    private PullRequestShare pullRequest;
-
-    // Ticket, only for TICKET; EAGER for its @SoftDelete.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "ticket_id", nullable = true)
-    private Ticket ticket;
-
-    // Backup run of the same organization, only for BACKUP_RUN; EAGER for its @SoftDelete, which Hibernate 6
-    // requires when both sides use it.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "backup_run_id", nullable = true)
-    private BackupRun backupRun;
 
     // Controls of the organization the evidence proves; no cascade, links stay on delete.
     @Builder.Default

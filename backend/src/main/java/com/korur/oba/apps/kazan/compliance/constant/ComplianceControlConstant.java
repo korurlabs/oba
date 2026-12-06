@@ -127,9 +127,6 @@ public final class ComplianceControlConstant {
     // Shown when an expected state is longer than the column allows.
     public static final String EXPECTED_SIZE_MESSAGE = "Expected state must not exceed 5000 characters";
 
-    // Shown when a control request has no weight.
-    public static final String WEIGHT_REQUIRED_MESSAGE = "Weight is required";
-
     // Shown when a weight is outside 1 to 100.
     public static final String WEIGHT_RANGE_MESSAGE = "Weight must be between 1 and 100";
 

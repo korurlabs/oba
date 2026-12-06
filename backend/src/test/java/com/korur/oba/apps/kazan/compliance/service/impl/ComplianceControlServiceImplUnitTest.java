@@ -28,13 +28,14 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -42,7 +43,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -76,6 +80,10 @@ class ComplianceControlServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Replaces the control's asset links; mocked so these tests check when the update calls it, not how it matches assets.
+    @Mock
+    private ComplianceControlMapperHelper controlMapperHelper;
+
     private ComplianceControlServiceImpl service;
     private User user;
 
@@ -84,11 +92,13 @@ class ComplianceControlServiceImplUnitTest {
         // The real mapper and validator run over the mocked repository, so mapping rules and error codes are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
         service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class), validator,
-                complianceScoreService, settingService, settingQueryService, loggingService);
+                controlMapperHelper, complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
         lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
+        lenient().when(controlMapperHelper.replaceAssets(any(), any(), any()))
+                .thenReturn(new ComplianceLinkReplacement<ComplianceAsset>(List.of(), 0, 0));
     }
 
     private static ComplianceControlCreateRequest request(String name, int weight, ComplianceControlCategory category,
@@ -117,7 +127,8 @@ class ComplianceControlServiceImplUnitTest {
      */
     private static ComplianceControlUpdateRequest update(String name, int weight, ComplianceControlCategory category,
                                                          ComplianceControlOutcome outcome, ComplianceControlStatus status) {
-        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status, 0L);
+        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status,
+                List.of(), 0L);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
@@ -250,6 +261,32 @@ class ComplianceControlServiceImplUnitTest {
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
 
+        /**
+         * Purpose:
+         * Checks that the asset list of the update body is handed to the mapper helper for the stored control, so
+         * the links become exactly that list.
+         *
+         * Bigger picture:
+         * The asset links of a control are edited together with its other fields, in one versioned update.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void assetList_isReplacedThroughTheMapperHelper() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED);
+            givenStored(control);
+            List<UUID> assetIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+
+            service.updateControl(user, organizationId, controlId,
+                    new ComplianceControlUpdateRequest("n", "d", "e", 5, null, null, null, assetIds, 0L));
+
+            verify(controlMapperHelper).replaceAssets(organizationId, control, assetIds);
+            verify(controlRepository).saveAndFlush(control);
+        }
+
         @Test
         void statusOnlyEditThroughTheBody_doesNotRecalculate() {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
@@ -343,7 +380,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, 3L)))
+                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, List.of(), 3L)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED.getCode());
@@ -352,6 +389,7 @@ class ComplianceControlServiceImplUnitTest {
 
             verify(controlRepository, never()).saveAndFlush(any());
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
+            verify(controlMapperHelper, never()).replaceAssets(any(), any(), any());
         }
     }
 
@@ -366,7 +404,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, current, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(outcome, 0L));
+                    new ComplianceControlOutcomeUpdateRequest(outcome, 0L));
 
             assertThat(response.outcome()).isEqualTo(outcome);
             assertThat(response.status()).isEqualTo(expected);
@@ -378,7 +416,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L));
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
@@ -389,7 +427,7 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 0L))).isInstanceOf(NotFoundException.class);
         }
 
         /**
@@ -411,7 +449,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 1L)))
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 1L)))
                     .isInstanceOf(ConflictException.class);
 
             assertThat(control.getOutcome()).isEqualTo(ComplianceControlOutcome.FAIL);
@@ -428,7 +466,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
             ComplianceControlResponse response = service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
@@ -441,7 +479,7 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.DONE, 0L))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.DONE, 0L))).isInstanceOf(NotFoundException.class);
         }
 
         /**
@@ -463,7 +501,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 8L)))
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.IN_PROGRESS, 8L)))
                     .isInstanceOf(ConflictException.class);
 
             assertThat(control.getStatus()).isEqualTo(ComplianceControlStatus.DONE);

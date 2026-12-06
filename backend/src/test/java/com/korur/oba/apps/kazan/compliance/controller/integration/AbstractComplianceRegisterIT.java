@@ -5,6 +5,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
@@ -145,7 +146,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * Renders IDs as a JSON array of strings.
      *
      * Bigger picture:
-     * Link replaces and risk bodies take ID lists, written by hand to keep the bodies readable.
+     * Create and update bodies take ID lists, written by hand to keep the bodies readable.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -167,23 +168,56 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Builds the risk update request matching {@link #riskBody}: the same fields, no asset IDs, based on version 0.
+     * Builds a risk update request: the fields of {@link #riskBody} with the given assets, the given requirement and
+     * vulnerability lists, and the version the edit is based on.
      *
      * Bigger picture:
-     * A risk update carries no links, since links change only through the link writes, and every client write
-     * names the version it read.
+     * A risk update carries the full new set of every link list, so a list left out of the body is refused, and
+     * every client write names the version it read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param title the risk title
+     * @param assetIds the JSON array of asset IDs, at least one
+     * @param requirementIds the JSON array of requirement IDs
+     * @param vulnerabilityIds the JSON array of vulnerability IDs
+     * @param version the risk version the edit is based on
      * @return the JSON body
      */
-    protected static String riskUpdateBody(String title) {
+    protected static String riskUpdateBody(String title, String assetIds, String requirementIds,
+                                           String vulnerabilityIds, long version) {
         return """
                 {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","version":0}""".formatted(title);
+                 "status":"OPEN","approval":"DRAFT","assetIds":%s,"requirementIds":%s,"vulnerabilityIds":%s,
+                 "version":%d}""".formatted(title, assetIds, requirementIds, vulnerabilityIds, version);
+    }
+
+    /**
+     * Purpose:
+     * Builds an evidence update request: the fields of {@link #evidenceBody}, the full control list and the version
+     * the edit is based on.
+     *
+     * Bigger picture:
+     * The controls an evidence item proves are replaced together with its fields, so every update names them all.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param type the evidence type
+     * @param sourceField the JSON name of the source field, or null
+     * @param sourceId the source ID
+     * @param controlIds the JSON array of control IDs
+     * @param version the evidence version the edit is based on
+     * @return the JSON body
+     */
+    protected static String evidenceUpdateBody(String type, String sourceField, Object sourceId, String controlIds,
+                                               long version) {
+        String body = evidenceBody(type, sourceField, sourceId);
+        int end = body.lastIndexOf('}');
+        return body.substring(0, end) + ",\"controlIds\":" + controlIds + ",\"version\":" + version + "}";
     }
 
     /**
@@ -191,7 +225,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * Adds a version field to a JSON object body, such as an asset body or a link replace.
      *
      * Bigger picture:
-     * Updates and link replaces must name the version the client read, or they are refused before the controller.
+     * Updates must name the version the client read, or they are refused before the controller.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -204,6 +238,49 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
     protected static String withVersion(String body, long version) {
         int end = body.lastIndexOf('}');
         return body.substring(0, end) + ",\"version\":" + version + "}";
+    }
+
+    /**
+     * Purpose:
+     * Builds a control update request named after the control, expected text "expected", weight 5, the full asset
+     * list and the version the edit is based on.
+     *
+     * Bigger picture:
+     * The assets a control protects are replaced together with its fields, so every control edit names them all.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param name the control name
+     * @param assetIds the JSON array of asset IDs
+     * @param version the control version the edit is based on
+     * @return the JSON body
+     */
+    protected static String controlUpdateBody(String name, String assetIds, long version) {
+        return "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5,\"assetIds\":%s,\"version\":%d}"
+                .formatted(name, assetIds, version);
+    }
+
+    /**
+     * Purpose:
+     * Sends a PUT with a body as the tenant's admin.
+     *
+     * Bigger picture:
+     * Register updates need the admin role, and each update carries the full link lists of its item.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param path the endpoint
+     * @param body the JSON body
+     * @return the result to assert on
+     * @throws Exception if the request cannot be performed
+     */
+    protected ResultActions putAsAdmin(Tenant tenant, String path, String body) throws Exception {
+        return mockMvc.perform(in(tenant, put(path), jwtOf(tenant.admin().getUser()), body));
     }
 
     /**

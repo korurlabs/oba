@@ -15,7 +15,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
@@ -29,11 +28,10 @@ import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
  *
  * Bigger picture:
  * {@link ComplianceRiskMapper} maps only the fields a client owns and ignores the
- * links, which a risk create sets once (its assets) and which change afterwards only
- * through their own endpoints. This helper does the relational part for
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskServiceImpl} and
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskLinkServiceImpl}, so each
- * of them makes one call per link set. The IDs are checked against the organization
+ * links, which a risk create sets once (its assets) and a risk update replaces as full
+ * sets from the same body. This helper does the relational part for
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskServiceImpl}, so the
+ * service makes one call per link set. The IDs are checked against the organization
  * by {@link ComplianceAssetValidator} and {@link ComplianceRiskValidator}, which refuse
  * the whole replace when one ID is foreign; the helper only changes the managed sets
  * in place, never replaces them, so Hibernate writes only the join rows that differ.
@@ -50,7 +48,7 @@ public class ComplianceRiskMapperHelper {
     // Resolves asset IDs to assets of the organization and refuses foreign ones.
     private final ComplianceAssetValidator assetValidator;
 
-    // Resolves requirement IDs within one framework and vulnerability IDs within the organization.
+    // Resolves requirement IDs in the catalogue and vulnerability IDs within the organization.
     private final ComplianceRiskValidator riskValidator;
 
     /**
@@ -58,7 +56,7 @@ public class ComplianceRiskMapperHelper {
      * Replaces the assets a risk is a scenario on with the requested ones.
      *
      * Bigger picture:
-     * The one call a risk create and the risk asset replace make. The IDs are resolved
+     * The asset call of a risk create and of a risk update. The IDs are resolved
      * by {@link ComplianceAssetValidator#ensureAssetsExist}, which collapses duplicates
      * and refuses the whole replace naming the IDs that are no asset of the
      * organization. Then the unwanted links are removed ({@link #removeUnwantedAssets})
@@ -92,15 +90,16 @@ public class ComplianceRiskMapperHelper {
 
     /**
      * Purpose:
-     * Replaces the risk's links to the requirements of one framework with the requested ones.
+     * Replaces the requirements a risk is linked to with the requested ones, across all
+     * frameworks.
      *
      * Bigger picture:
-     * The one call the risk requirement replace makes. The IDs are resolved by
-     * {@link ComplianceRiskValidator#ensureRequirementsInFramework}, which collapses
-     * duplicates and refuses the whole replace naming the IDs that are no requirement of
-     * the framework. Links to requirements of other frameworks stay, so a client that
-     * edits one framework never drops another's links; the controls a risk is treated by
-     * are derived from these requirements.
+     * One of the calls a risk update makes. The IDs are resolved by
+     * {@link ComplianceRiskValidator#ensureRequirementsExist}, which collapses duplicates
+     * and refuses the whole replace naming the IDs that are no requirement of the
+     * catalogue. The list is the full set of every framework, so a requirement missing
+     * from it is unlinked whatever its framework; the controls a risk is treated by are
+     * derived from these requirements.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -108,23 +107,21 @@ public class ComplianceRiskMapperHelper {
      * @updated 2026-12-06
      * @param organizationId the organization of the request, for the log of a refusal
      * @param risk the risk whose managed requirement set is changed in place
-     * @param framework the framework whose links are replaced
      * @param requirementIds the requested requirement IDs, possibly with duplicates
-     * @return the linked requirements of the framework and how many links were added and removed, as a
+     * @return the linked requirements and how many links were added and removed, as a
      *         {@link ComplianceLinkReplacement}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no
-     *         requirement of the framework
+     *         requirement of the catalogue
      */
     public ComplianceLinkReplacement<ComplianceRequirement> replaceRequirements(UUID organizationId,
                                                                                 ComplianceRisk risk,
-                                                                                ComplianceFramework framework,
                                                                                 List<UUID> requirementIds) {
-        // 1. Resolve the requested requirements in the framework
-        List<ComplianceRequirement> requirements = riskValidator.ensureRequirementsInFramework(framework,
-                requirementIds, risk.getId(), organizationId);
+        // 1. Resolve the requested requirements in the catalogue
+        List<ComplianceRequirement> requirements = riskValidator.ensureRequirementsExist(requirementIds, risk.getId(),
+                organizationId);
 
-        // 2. Remove the framework's links that are not wanted
-        int removed = removeUnwantedRequirements(risk, framework, requirements);
+        // 2. Remove the links that are not wanted
+        int removed = removeUnwantedRequirements(risk, requirements);
 
         // 3. Add the wanted links the risk does not have yet
         int added = addMissingRequirements(risk, requirements);
@@ -137,7 +134,7 @@ public class ComplianceRiskMapperHelper {
      * Replaces the vulnerabilities a risk is linked to with the requested ones.
      *
      * Bigger picture:
-     * The one call the risk vulnerability replace makes. The IDs are resolved by
+     * The vulnerability call of a risk update. The IDs are resolved by
      * {@link ComplianceRiskValidator#ensureVulnerabilitiesExist}, which collapses
      * duplicates and refuses the whole replace naming the IDs that are no live
      * vulnerability of the organization, so a risk never points at a deleted or foreign
@@ -252,24 +249,22 @@ public class ComplianceRiskMapperHelper {
 
     /**
      * Purpose:
-     * Removes the risk's links to requirements of the framework that are not wanted.
+     * Removes the risk's links to requirements that are not wanted.
      *
      * Bigger picture:
-     * First half of {@link #replaceRequirements}. Links to requirements of other
-     * frameworks are skipped, since a save only ever covers one framework. The wanted
-     * links stay as they are, so their join rows are not rewritten.
+     * First half of {@link #replaceRequirements}. The request holds the full set of every
+     * framework, so any link outside it goes. The wanted links stay as they are, so their
+     * join rows are not rewritten.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param risk the risk whose managed requirement set is changed in place
-     * @param framework the framework whose links are replaced
-     * @param requirements the wanted requirements of the framework
+     * @param requirements the wanted requirements
      * @return how many links were removed
      */
-    private int removeUnwantedRequirements(ComplianceRisk risk, ComplianceFramework framework,
-                                           List<ComplianceRequirement> requirements) {
+    private int removeUnwantedRequirements(ComplianceRisk risk, List<ComplianceRequirement> requirements) {
         // 1. Collect the wanted IDs
         Set<UUID> wanted = new HashSet<>();
         // Goal: compare links by ID. We note the ID of every wanted requirement so a lookup is quick.
@@ -277,19 +272,14 @@ public class ComplianceRiskMapperHelper {
             wanted.add(requirement.getId());
         }
 
-        // 2. Walk the current links and drop the unwanted ones of this framework
+        // 2. Walk the current links and drop the unwanted ones
         int removed = 0;
-        // Goal: after a save the risk is linked to exactly the requirements the admin ticked in this framework.
+        // Goal: after a save the risk is linked to exactly the requirements the admin ticked, in every framework.
         // We walk every requirement the risk is linked to now, with an iterator so we can remove while walking.
         Iterator<ComplianceRequirement> current = risk.getRequirements().iterator();
         while (current.hasNext()) {
             ComplianceRequirement linked = current.next();
-            // A link to a requirement of another framework is not part of this save, so we leave it alone.
-            if (!linked.getFramework().getId().equals(framework.getId())) {
-                // Skip it: the admin edits one framework at a time, and the other frameworks keep their links.
-                continue;
-            }
-            // A link of this framework that the admin no longer ticked must go, so its controls stop treating the risk.
+            // A link the admin no longer ticked must go, so its controls stop treating the risk.
             if (!wanted.contains(linked.getId())) {
                 // Remove it from the managed set; Hibernate deletes its join row on flush.
                 current.remove();
@@ -306,7 +296,7 @@ public class ComplianceRiskMapperHelper {
      * Bigger picture:
      * Second half of {@link #replaceRequirements}, run after
      * {@link #removeUnwantedRequirements}, so the risk then holds exactly the wanted
-     * requirements of the framework next to its links to other frameworks. A
+     * requirements. A
      * requirement already linked is matched by ID and not added again.
      *
      * @docType STANDARD
@@ -314,7 +304,7 @@ public class ComplianceRiskMapperHelper {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param risk the risk whose managed requirement set is changed in place
-     * @param requirements the wanted requirements of the framework
+     * @param requirements the wanted requirements
      * @return how many links were added
      */
     private int addMissingRequirements(ComplianceRisk risk, List<ComplianceRequirement> requirements) {

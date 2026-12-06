@@ -47,6 +47,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -54,6 +55,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -87,6 +89,10 @@ class ComplianceRiskQueryServiceImplUnitTest {
     // The service under test, with the real mappers, calculators, grouper and sort resolver.
     private ComplianceRiskQueryServiceImpl service;
 
+    // Answers the last editors of the listed risks.
+    @Mock
+    private UserQueryService userQueryService;
+
     /**
      * Purpose:
      * Builds the service with mocked repositories and the real mappers, calculators, link grouper and sort resolver.
@@ -104,7 +110,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
         service = new ComplianceRiskQueryServiceImpl(riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
                 new ComplianceRiskLevelCalculator(), new ComplianceAssetCriticalityCalculator(),
-                new ComplianceLinkGrouper(), new SortResolver(new LoggingService()));
+                new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
+                new SortResolver(new LoggingService()));
     }
 
     /**

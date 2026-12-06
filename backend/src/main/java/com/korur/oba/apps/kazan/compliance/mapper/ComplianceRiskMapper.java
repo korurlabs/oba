@@ -39,8 +39,9 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
- * computed by the database, never taken from a body. The assets of a create request
- * are written as links by the service; an update request carries no links. The
+ * computed by the database, never taken from a body. The assets of a create request,
+ * and the asset, requirement and vulnerability sets of an update request, are written
+ * as links by the service, never by this mapper. The
  * version is never mapped from a request: Hibernate counts it, and the response
  * returns it for the client's next write. Texts are stored stripped, a blank optional text
  * as null. The level of the score and the controls of the risk are derived on every
@@ -80,8 +81,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
@@ -100,8 +101,9 @@ public interface ComplianceRiskMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so a risk register entry
-     * always shows the last submitted assessment. Number, key and links never change
-     * here. The version in the request is only compared with the stored one by the
+     * always shows the last submitted assessment. Number and key never change, and the
+     * ID lists of the {@link ComplianceRiskUpdateRequest} are not read here: the
+     * service replaces the links from them after this call. The version in the request is only compared with the stored one by the
      * service and never copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD
@@ -120,8 +122,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
@@ -146,6 +148,10 @@ public interface ComplianceRiskMapper {
      * from the impact score, the same way the vulnerability register derives it.
      *
      * Step 3 - Resolve the editor:
+     * The editor's id is the risk's own {@link ComplianceRisk#getUpdatedById()}; its
+     * name comes from the {@link User} the caller resolved, for a whole page at once,
+     * through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
      * A deleted editor leaves the editor fields null instead of failing the read.
      *
      * Step 4 - Build the response:
@@ -157,6 +163,7 @@ public interface ComplianceRiskMapper {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param risk               the risk
+     * @param updatedBy          the {@link User} behind the risk's updatedById, or null when there is none
      * @param level              the level of the risk's score
      * @param assets             the risk's assets with their criticality, by asset number
      * @param requirementLinks   the risk's requirement links, in framework and document order
@@ -164,12 +171,11 @@ public interface ComplianceRiskMapper {
      * @param vulnerabilityLinks the risk's links to live vulnerabilities, by vulnerability number
      * @return the response
      */
-    default ComplianceRiskResponse toResponse(ComplianceRisk risk, ComplianceRiskLevel level,
+    default ComplianceRiskResponse toResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                               List<ComplianceRequirementControlLinkProjection> controlLinks,
                                               List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
-        User updatedBy = risk.getUpdatedBy();
 
         // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
@@ -197,19 +203,14 @@ public interface ComplianceRiskMapper {
         }
 
         // 3. Resolve the editor
-        UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the risk last. The member can be deleted; the fields stay empty then.
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
+        // The detail shows who saved the risk last. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (updatedBy != null && updatedBy.getProfile() != null) {
+            updatedByFirstName = updatedBy.getProfile().getFirstName();
+            updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
         // 4. Build the response
@@ -237,7 +238,7 @@ public interface ComplianceRiskMapper {
                 requirements,
                 deriveControls(requirementIds, controlLinks),
                 vulnerabilities,
-                updatedById,
+                risk.getUpdatedById(),
                 updatedByFirstName,
                 updatedByLastName,
                 risk.getCreatedAt(),

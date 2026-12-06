@@ -20,14 +20,14 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator
 
 /**
  * Purpose:
- * Resolves the control IDs of an evidence control replace to controls and applies
- * them to the evidence's control set.
+ * Resolves the control IDs of an evidence update to controls and applies them to the
+ * evidence's control set.
  *
  * Bigger picture:
  * {@link ComplianceEvidenceMapper} maps only the fields a client owns and ignores the
- * control links, which change only through their own endpoint. This helper does the
- * relational part for
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceEvidenceServiceImpl#setEvidenceControls},
+ * control links, which an evidence update replaces as a full set from the same body.
+ * This helper does the relational part for
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceEvidenceServiceImpl#updateEvidence},
  * so the service makes one call. The IDs are checked against the organization by
  * {@link ComplianceEvidenceValidator#ensureControlsExist}, which refuses the whole
  * replace when one ID is foreign, so evidence never proves another organization's
@@ -51,7 +51,7 @@ public class ComplianceEvidenceMapperHelper {
      * Replaces the controls an evidence item proves with the requested ones.
      *
      * Bigger picture:
-     * The one call the evidence control replace makes. The IDs are resolved by
+     * The control call of an evidence update. The IDs are resolved by
      * {@link ComplianceEvidenceValidator#ensureControlsExist}, which collapses duplicates
      * and refuses the whole replace naming the IDs that are no control of the
      * organization. Then the unwanted links are removed ({@link #removeUnwantedControls})

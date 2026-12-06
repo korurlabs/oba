@@ -240,8 +240,8 @@ class ComplianceAssetServiceImplUnitTest {
             assertThat(asset.getKey()).isEqualTo("AST-07");
             assertThat(asset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
             assertThat(asset.getName()).isEqualTo("AKS production");
-            assertThat(asset.getCreatedBy()).isSameAs(user);
-            assertThat(asset.getUpdatedBy()).isSameAs(user);
+            assertThat(asset.getCreatedById()).isEqualTo(user.getId());
+            assertThat(asset.getUpdatedById()).isEqualTo(user.getId());
             InOrder order = inOrder(assetValidator, settingService, assetRepository, assetQueryService);
             order.verify(assetValidator).validateRetirement(ComplianceAssetStatus.ACTIVE, null);
             order.verify(settingService).nextAssetNumber(organizationId);
@@ -343,7 +343,7 @@ class ComplianceAssetServiceImplUnitTest {
             assertThat(updated.getStatus()).isEqualTo(ComplianceAssetStatus.RETIRED);
             assertThat(updated.getRetirementReason()).isEqualTo("Replaced by AKS");
             assertThat(updated.getKey()).isEqualTo("AST-03");
-            assertThat(updated.getUpdatedBy()).isSameAs(user);
+            assertThat(updated.getUpdatedById()).isEqualTo(user.getId());
             verify(assetValidator).ensureVersion(organizationId, asset, 0L);
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced by AKS");
         }

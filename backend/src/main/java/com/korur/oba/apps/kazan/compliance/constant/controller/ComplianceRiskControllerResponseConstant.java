@@ -43,13 +43,4 @@ public final class ComplianceRiskControllerResponseConstant {
 
     // Returned after a risk is deleted.
     public static final String RESPONSE_RISK_DELETED = "Risk deleted successfully";
-
-    // Returned after a risk's asset links are replaced.
-    public static final String RESPONSE_RISK_ASSETS_UPDATED = "Risk assets updated successfully";
-
-    // Returned after a risk's requirement links are replaced.
-    public static final String RESPONSE_RISK_REQUIREMENTS_UPDATED = "Risk requirements updated successfully";
-
-    // Returned after a risk's vulnerability links are replaced.
-    public static final String RESPONSE_RISK_VULNERABILITIES_UPDATED = "Risk vulnerabilities updated successfully";
 }

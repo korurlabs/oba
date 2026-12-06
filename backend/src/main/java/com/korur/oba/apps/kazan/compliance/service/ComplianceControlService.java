@@ -9,8 +9,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -62,12 +62,13 @@ public interface ComplianceControlService {
 
     /**
      * Purpose:
-     * Replaces the fields of a control, and recalculates the score when weight,
-     * category or outcome changed.
+     * Replaces the fields of a control and the full set of assets it protects, and
+     * recalculates the score when weight, category or outcome changed.
      *
      * Bigger picture:
-     * The {@link ComplianceControlUpdateRequest} names the version the client read; a
-     * control that changed since is refused with 409 and its stored version.
+     * The {@link ComplianceControlUpdateRequest} carries the asset IDs as a full replace
+     * and names the version the client read; a control that changed since is refused
+     * with 409 and its stored version. Asset links never move the score.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -76,7 +77,7 @@ public interface ComplianceControlService {
      * @param user           the authenticated user, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control identifier
-     * @param request        the control fields and the version they are based on
+     * @param request        the control fields, the asset IDs and the version they are based on
      * @return the updated control with its new version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
@@ -92,7 +93,7 @@ public interface ComplianceControlService {
      * recalculates the score when the outcome changed.
      *
      * Bigger picture:
-     * The {@link ComplianceControlOutcomeRequest} names the version the client read; a
+     * The {@link ComplianceControlOutcomeUpdateRequest} names the version the client read; a
      * control that changed since is refused with 409 and its stored version.
      *
      * @docType STANDARD
@@ -110,14 +111,14 @@ public interface ComplianceControlService {
      *         since the client read it
      */
     ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                ComplianceControlOutcomeRequest request);
+                                                ComplianceControlOutcomeUpdateRequest request);
 
     /**
      * Purpose:
      * Sets a control's workflow status; the score does not change.
      *
      * Bigger picture:
-     * The {@link ComplianceControlStatusRequest} names the version the client read; a
+     * The {@link ComplianceControlStatusUpdateRequest} names the version the client read; a
      * control that changed since is refused with 409 and its stored version.
      *
      * @docType STANDARD
@@ -134,7 +135,7 @@ public interface ComplianceControlService {
      *         since the client read it
      */
     ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                               ComplianceControlStatusRequest request);
+                                               ComplianceControlStatusUpdateRequest request);
 
     /**
      * Purpose:

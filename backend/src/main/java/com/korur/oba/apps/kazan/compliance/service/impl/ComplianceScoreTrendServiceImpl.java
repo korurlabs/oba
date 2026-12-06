@@ -80,7 +80,8 @@ public class ComplianceScoreTrendServiceImpl implements ComplianceScoreTrendServ
      *
      * Step 3 - Seed the first day:
      * The last snapshot before the window gives the score held when the window opens, so
-     * the chart does not start empty when nothing changed on its first day.
+     * the chart does not start empty when nothing changed on its first day. A snapshot
+     * without a score band (see {@link #hasScoreBand}) seeds nothing.
      *
      * Step 4 - Add the snapshots of the window:
      * Every snapshot with a score band (see {@link #hasScoreBand}) is put on its business
@@ -121,12 +122,15 @@ public class ComplianceScoreTrendServiceImpl implements ComplianceScoreTrendServ
         // one, so the last snapshot of a day wins.
         TreeMap<LocalDate, ComplianceScoreTrendPoint> pointsByDay = new TreeMap<>();
 
-        // The score held when the window opens, so the chart does not start empty
-        // when nothing changed on its first day.
-        complianceScoreSnapshotRepository
-                .findFirstByOrganizationIdAndTakenAtBeforeOrderByTakenAtDesc(organizationId, windowStartInstant)
-                .filter(ComplianceScoreTrendServiceImpl::hasScoreBand)
-                .ifPresent(snapshot -> pointsByDay.put(windowStart, toPoint(windowStart, snapshot)));
+        // The last snapshot before the window holds the score when the window opens.
+        Optional<ComplianceScoreSnapshot> scoreBeforeWindow = complianceScoreSnapshotRepository
+                .findFirstByOrganizationIdAndTakenAtBeforeOrderByTakenAtDesc(organizationId, windowStartInstant);
+        // Goal: the chart does not start empty when nothing changed on its first day. A snapshot from before the
+        // window becomes the first day's point, unless it has no score band: that one would draw as 0 and look
+        // critical, so the first day stays empty instead.
+        if (scoreBeforeWindow.isPresent() && hasScoreBand(scoreBeforeWindow.get())) {
+            pointsByDay.put(windowStart, toPoint(windowStart, scoreBeforeWindow.get()));
+        }
 
         // 4. Add the snapshots of the window
         List<ComplianceScoreSnapshot> snapshots = complianceScoreSnapshotRepository

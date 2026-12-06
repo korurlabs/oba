@@ -155,12 +155,12 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the same risk fields as {@link #createRequest} as an update request based on the given version, without
-     * assets.
+     * Builds the same risk fields as {@link #createRequest} as an update request based on the given version, with
+     * the given assets and no requirements or vulnerabilities.
      *
      * Bigger picture:
-     * An update carries no links, since links change only through the link writes, and names the version it was
-     * edited against, so the tests can send the stored one or a stale one.
+     * An update carries the full link lists, which replace the stored links, and names the version it was edited
+     * against, so the tests can send the stored one or a stale one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -168,14 +168,16 @@ class ComplianceRiskServiceImplUnitTest {
      * @updated 2026-12-06
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
+     * @param assetIds the assets the risk must be linked to after the update
      * @param version the risk version the edit is based on
      * @return the risk update request
      */
     private ComplianceRiskUpdateRequest updateRequest(ComplianceRiskTreatment treatment, String justification,
-                                                      long version) {
+                                                      List<UUID> assetIds, long version) {
         return new ComplianceRiskUpdateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
-                LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, version);
+                LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, assetIds, List.of(), List.of(),
+                version);
     }
 
     /**
@@ -239,8 +241,8 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(risk.getNumber()).isEqualTo(4);
             assertThat(risk.getKey()).isEqualTo("KRSK-04");
             assertThat(risk.getAssets()).containsExactly(asset);
-            assertThat(risk.getCreatedBy()).isSameAs(user);
-            assertThat(risk.getUpdatedBy()).isSameAs(user);
+            assertThat(risk.getCreatedById()).isEqualTo(user.getId());
+            assertThat(risk.getUpdatedById()).isEqualTo(user.getId());
             InOrder order = inOrder(riskValidator, settingService, riskRepository, riskQueryService);
             order.verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
                     "Ada Lovelace (CISO)");
@@ -282,7 +284,7 @@ class ComplianceRiskServiceImplUnitTest {
      * Groups the tests of a risk update.
      *
      * Bigger picture:
-     * An update replaces the assessment and the assets but never the identity of the risk.
+     * An update replaces the assessment and the links but never the identity of the risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -294,12 +296,12 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that an update replaces the title, keeps key KRSK-02 and the asset links, records the editor and checks
-         * the acceptance again.
+         * Pins that an update replaces the title, keeps key KRSK-02, makes the asset links exactly the requested
+         * list, records the editor and checks the acceptance again.
          *
          * Bigger picture:
-         * Records that cite KRSK-02 must still point at the same risk after any edit, and a field edit must never
-         * drop a link, since links change only through the link writes.
+         * Records that cite KRSK-02 must still point at the same risk after any edit, and the asset list of the body
+         * is the whole new set, so an asset left out is unlinked.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -307,24 +309,53 @@ class ComplianceRiskServiceImplUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void validRequest_keepsTheAssetsAndTheKey() {
+        void validRequest_replacesTheAssetsAndKeepsTheKey() {
             ComplianceAsset old = ComplianceAsset.builder().id(UUID.randomUUID()).build();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
             risk.getAssets().add(old);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
             service.updateRisk(user, organizationId, riskId,
-                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, 0L));
+                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L));
 
             ComplianceRisk updated = saved();
-            assertThat(updated.getAssets()).containsExactly(old);
+            assertThat(updated.getAssets()).containsExactly(asset);
             assertThat(updated.getKey()).isEqualTo("KRSK-02");
             assertThat(updated.getTitle()).isEqualTo("Leak");
-            assertThat(updated.getUpdatedBy()).isSameAs(user);
-            verify(assetValidator, never()).ensureAssetsExist(any(), any());
+            assertThat(updated.getUpdatedById()).isEqualTo(user.getId());
             verify(riskValidator).ensureVersion(organizationId, risk, 0L);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an asset id outside the organization refuses the whole update, so neither the fields nor the
+         * links are saved.
+         *
+         * Bigger picture:
+         * A risk may only point at assets of its own organization, and a half-applied edit would leave the register
+         * in a state nobody asked for.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void unknownAsset_isRefusedAndNothingIsSaved() {
+            UUID unknown = UUID.randomUUID();
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
+            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(unknown))).thenThrow(new ValidationException(
+                    ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
+
+            assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
+                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(unknown), 0L)))
+                    .isInstanceOf(ValidationException.class);
+
+            verify(riskRepository, never()).saveAndFlush(any());
         }
 
         /**
@@ -348,9 +379,11 @@ class ComplianceRiskServiceImplUnitTest {
                     .when(riskValidator).ensureVersion(organizationId, risk, 4L);
 
             assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
-                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, 4L))).isInstanceOf(ConflictException.class);
+                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 4L)))
+                    .isInstanceOf(ConflictException.class);
 
             assertThat(risk.getTitle()).isEqualTo("Old");
+            verify(assetValidator, never()).ensureAssetsExist(any(), any());
             verify(riskRepository, never()).saveAndFlush(any());
         }
     }

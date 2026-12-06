@@ -26,7 +26,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -36,7 +35,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceEvidenceSpecification;
-import com.korur.oba.apps.kazan.pullrequest.repository.PullRequestShareRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -75,14 +73,6 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
     // Saves the controls that evidence supports.
     @Autowired
     private ComplianceControlRepository controlRepository;
-
-    // Resolves backup runs as evidence sources.
-    @Autowired
-    private BackupRunRepository backupRunRepository;
-
-    // Resolves pull request shares as evidence sources.
-    @Autowired
-    private PullRequestShareRepository shareRepository;
 
     // Inserts fixtures of other domains and reads rows past the soft-delete filter of the JPA layer.
     @Autowired
@@ -190,7 +180,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      */
     private ComplianceEvidence backupRunEvidence(UUID runId) {
         return ComplianceEvidence.builder().organizationId(organizationId).number(1).key("KEVD-1").title("Backup")
-                .type(ComplianceEvidenceType.BACKUP_RUN).backupRun(backupRunRepository.getReferenceById(runId))
+                .type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(runId)
                 .collectedAt(LocalDate.of(2026, 12, 1)).build();
     }
 
@@ -334,8 +324,8 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         assertEquals(ComplianceEvidenceType.FILE, loaded.get().getType());
         assertEquals(LocalDate.of(2026, 12, 1), loaded.get().getCollectedAt());
         assertEquals(LocalDate.of(2027, 12, 1), loaded.get().getValidUntil());
-        assertNull(loaded.get().getTicket());
-        assertNull(loaded.get().getCollectedBy());
+        assertNull(loaded.get().getTicketId());
+        assertNull(loaded.get().getCollectedById());
         assertTrue(evidenceRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }
 
@@ -510,10 +500,10 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Checks that evidence pointing at a backup run loads the run.
+     * Checks that evidence pointing at a backup run stores and loads the run's id.
      *
      * Bigger picture:
-     * A restore or backup run proves the backup control, and the evidence detail shows which run.
+     * A restore or backup run proves the backup control, and the evidence detail links to the run by this id.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -521,22 +511,22 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @updated 2026-12-06
      */
     @Test
-    void evidence_ofABackupRun_roundTripsTheRun() {
+    void evidence_ofABackupRun_roundTripsTheRunId() {
         UUID runId = insertRun(organizationId);
 
         ComplianceEvidence saved = inTransaction(() -> evidenceRepository.saveAndFlush(backupRunEvidence(runId)));
 
         ComplianceEvidence loaded = evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-        assertEquals(runId, loaded.getBackupRun().getId());
-        assertEquals("run-1", loaded.getBackupRun().getExternalName());
+        assertEquals(runId, loaded.getBackupRunId());
     }
 
     /**
      * Purpose:
-     * Checks that evidence pointing at a pull request share loads the share.
+     * Checks that evidence pointing at a pull request share stores and loads the share's id.
      *
      * Bigger picture:
-     * A reviewed change proves the change management control, and the evidence detail shows which pull request.
+     * A reviewed change proves the change management control, and the evidence detail links to the pull request by
+     * this id.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -544,17 +534,16 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @updated 2026-12-06
      */
     @Test
-    void evidence_ofAPullRequestShare_roundTripsTheShare() {
+    void evidence_ofAPullRequestShare_roundTripsTheShareId() {
         UUID shareId = insertShare(organizationId);
 
         ComplianceEvidence saved = inTransaction(() -> evidenceRepository.saveAndFlush(ComplianceEvidence.builder()
                 .organizationId(organizationId).number(1).key("KEVD-1").title("Pull request")
-                .type(ComplianceEvidenceType.PULL_REQUEST).pullRequest(shareRepository.getReferenceById(shareId))
+                .type(ComplianceEvidenceType.PULL_REQUEST).pullRequestShareId(shareId)
                 .collectedAt(LocalDate.of(2026, 12, 1)).build()));
 
         ComplianceEvidence loaded = evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-        assertEquals(shareId, loaded.getPullRequest().getId());
-        assertEquals("acme/app", loaded.getPullRequest().getRepositoryFullName());
+        assertEquals(shareId, loaded.getPullRequestShareId());
     }
 
     /**
@@ -621,7 +610,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
                         .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
-                        .backupRun(backupRunRepository.getReferenceById(runId))
+                        .backupRunId(runId)
                         .collectedAt(LocalDate.of(2026, 12, 1)).build())));
     }
 

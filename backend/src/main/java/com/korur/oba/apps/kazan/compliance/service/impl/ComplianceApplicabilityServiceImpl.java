@@ -12,7 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceApplicabilityServiceLogConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
@@ -106,7 +106,7 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
     @Override
     @Transactional
     public ComplianceRequirementResponse setApplicability(User user, UUID organizationId, UUID requirementId,
-                                                          ComplianceApplicabilityRequest request) {
+                                                          ComplianceApplicabilityUpdateRequest request) {
         // 1. Ensure the requirement exists
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
 
