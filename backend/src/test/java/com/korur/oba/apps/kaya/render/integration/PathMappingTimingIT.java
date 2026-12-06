@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * GET /path-mappings for the most versions a request may name, each a pack of about 600 files with 46
+ * GET /path-mappings/comparison for the most versions a request may name, each a pack of about 600 files with 46
  * skills, the size of a real agent configuration. The counts must not cost a query per skill or per
  * link. The guard counts the SQL statements of one call, which does not depend on the speed of the
  * machine; the wall time is only logged.
@@ -47,7 +47,7 @@ class PathMappingTimingIT extends AbstractVersionIT {
     private static final int SKILLS = 46;
     private static final int RUNS = 5;
     // One call costs a fixed handful of statements plus thirteen reads per version (its agents files and
-    // the twelve counted kinds). The slack covers the statements that resolve the tenant and the versions.
+    // the counted kinds, which is fewer than thirteen). The slack covers the statements that resolve the tenant and the versions.
     private static final int FIXED_STATEMENTS = 3;
     private static final int STATEMENTS_PER_VERSION = 13;
     private static final int STATEMENT_SLACK = 10;
@@ -83,9 +83,9 @@ class PathMappingTimingIT extends AbstractVersionIT {
     }
 
     @Test
-    void getPathMappings_twentyRealisticVersions_costsAFixedNumberOfStatementsPerVersion() throws Exception {
+    void getToolComparison_twentyRealisticVersions_costsAFixedNumberOfStatementsPerVersion() throws Exception {
         // Arrange
-        StringBuilder query = new StringBuilder("/kaya/path-mappings?versionId=" + versionIds.getFirst());
+        StringBuilder query = new StringBuilder("/kaya/path-mappings/comparison?versionId=" + versionIds.getFirst());
         versionIds.stream().skip(1).forEach(versionId -> query.append("&versionId=").append(versionId));
         // The first call warms the plan caches and the connection pool, as a running server has.
         perform(query.toString());
@@ -105,11 +105,11 @@ class PathMappingTimingIT extends AbstractVersionIT {
         // Assert
         Arrays.sort(millis);
         long median = millis[RUNS / 2];
-        LOG.info("GET /path-mappings for {} versions of {} files: median {} ms, runs {} ms", VERSIONS, filesPerVersion, median,
+        LOG.info("GET /path-mappings/comparison for {} versions of {} files: median {} ms, runs {} ms", VERSIONS, filesPerVersion, median,
                 Arrays.toString(millis));
-        List<Integer> counts = JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].count");
-        assertEquals(VERSIONS * filesPerVersion, counts.stream().mapToInt(Integer::intValue).sum());
-        LOG.info("GET /path-mappings for {} versions: {} SQL statements", VERSIONS, statements);
+        List<Integer> skillCounts = JsonPath.read(result.getResponse().getContentAsString(), "$.data[?(@.kind == 'SKILL')].count");
+        assertEquals(List.of(VERSIONS * SKILLS), skillCounts);
+        LOG.info("GET /path-mappings/comparison for {} versions: {} SQL statements", VERSIONS, statements);
         assertTrue(statements > 0, "no statements counted, so the statistics are not recording");
         long limit = FIXED_STATEMENTS + (long) STATEMENTS_PER_VERSION * VERSIONS + STATEMENT_SLACK;
         assertTrue(statements <= limit, statements + " statements for " + VERSIONS + " versions of " + SKILLS

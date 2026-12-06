@@ -514,32 +514,30 @@ class SeedIT extends AbstractTenantIT {
     }
 
     @Test
-    void seed_agentsMdAsALinkToAFileOverFortyThousandBytes_storesTheToolLinkAndWarnsNothing() throws Exception {
-        String agents = "#".repeat(40_001);
+    void seed_agentsMdAsALinkToTheAgentsDirectoryFile_isRefusedAsDerivedAndTheReleaseDerivesTheLink() throws Exception {
+        // Arrange
+        String agents = "# Agents\n";
         uploadOrgPack(agents);
         List<Map<String, Object>> packFiles = orgPackFiles(agents);
         packFiles.set(0, link("AGENTS.md", ".agents/AGENTS.md"));
         packFiles.add(file(".agents/AGENTS.md", agents));
 
+        // Act
         JsonNode run = data(seed(seedBody(List.of(pack("org", packFiles),
                 pack("village", List.of(file(".agents/rules/local.md", RULE)))))));
 
-        assertEquals("PASSED", run.get("status").asText());
+        // Assert
+        assertEquals("PASSED", run.get("status").asText(), run.toString());
         JsonNode report = run.get("report");
-        assertTrue(report.get("applied").asBoolean());
-        assertEquals(0, report.get("refused").size());
-        assertEquals(1, report.at("/entities/AGENTS_FILE").asInt(), "the link is no agents file");
-        assertEquals(0, report.get("violations").size());
-        assertEquals(0, report.get("warnings").size());
-        assertEquals(1, report.get("releases").size());
-        assertEquals(7, report.at("/releases/0/fileCount").asInt());
-        assertEquals(1, versionsHolding("AGENTS.md", FileMode.SYMLINK));
-        assertEquals(1, count("SELECT count(*) FROM kaya.tool_links WHERE organization_id = ? AND name = 'ROOT_AGENTS_FILE'",
-                tenant.organization().getId()));
+        assertEquals(1, report.get("refused").size(), report.toString());
+        assertEquals("AGENTS.md", report.at("/refused/0/path").asText());
+        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertEquals(0, versionsHolding("AGENTS.md", FileMode.SYMLINK));
+        assertEquals(".agents/AGENTS.md", releaseLinks().get("AGENTS.md"));
     }
 
     @Test
-    void seed_packWithTheClaudeToolLinks_storesThemAndTheReleaseDeliversThemAsLinks() throws Exception {
+    void seed_packWithTheClaudeToolLinks_refusesThemAndTheReleaseDerivesTheRulesLink() throws Exception {
         // Arrange
         uploadOrgPack("# Agents\n");
         upload("# Handoff\n");
@@ -554,9 +552,41 @@ class SeedIT extends AbstractTenantIT {
         // Assert
         assertEquals("PASSED", run.get("status").asText(), run.toString());
         JsonNode report = run.get("report");
-        assertEquals(0, report.get("refused").size(), report.toString());
-        assertEquals(0, report.get("violations").size(), report.toString());
-        assertEquals(2, count("SELECT count(*) FROM kaya.tool_links WHERE organization_id = ?", tenant.organization().getId()));
+        assertEquals(2, report.get("refused").size(), report.toString());
+        assertEquals(".claude/rules", report.at("/refused/0/path").asText());
+        assertEquals(".claude/templates", report.at("/refused/1/path").asText());
+        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertEquals("KAY_CFG_028", report.at("/refused/1/errorCode").asText());
+        assertEquals(0, versionsHolding(".claude/rules", FileMode.SYMLINK));
+        assertEquals(Map.of(".claude/rules", "../.agents/rules", ".claude/skills/kazan", "../../.agents/skills/kazan"),
+                releaseLinks());
+    }
+
+    @Test
+    void seed_codexHooksFile_isRefusedAsGeneratedAndTheRestPasses() throws Exception {
+        // Arrange
+        uploadOrgPack("# Agents\n");
+        String hooks = "{\"hooks\":{}}\n";
+        upload(hooks);
+        List<Map<String, Object>> packFiles = orgPackFiles("# Agents\n");
+        packFiles.add(file(".codex/hooks.json", hooks));
+
+        // Act
+        JsonNode run = data(seed(seedBody(List.of(pack("org", packFiles),
+                pack("village", List.of(file(".agents/rules/local.md", RULE)))))));
+
+        // Assert
+        assertEquals("PASSED", run.get("status").asText(), run.toString());
+        JsonNode report = run.get("report");
+        assertEquals(1, report.get("refused").size(), report.toString());
+        assertEquals(".codex/hooks.json", report.at("/refused/0/path").asText());
+        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertTrue(report.at("/refused/0/reason").asText().contains("generates .codex/hooks.json"), report.toString());
+        assertEquals(0, versionsHolding(".codex/hooks.json", FileMode.FILE));
+    }
+
+    // The symlinks of the repository's first release, by path.
+    private Map<String, String> releaseLinks() throws Exception {
         MvcResult release = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repositoryId + "/releases/1"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -566,8 +596,7 @@ class SeedIT extends AbstractTenantIT {
                 links.put(entry.get("path").asText(), entry.get("target").asText());
             }
         }
-        assertEquals(Map.of(".claude/rules", "../.agents/rules", ".claude/templates", "../.agents/templates",
-                ".claude/skills/kazan", "../../.agents/skills/kazan"), links);
+        return links;
     }
 
     @Test

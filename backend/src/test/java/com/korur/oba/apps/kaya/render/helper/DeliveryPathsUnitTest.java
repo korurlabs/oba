@@ -71,7 +71,7 @@ class DeliveryPathsUnitTest {
     @Test
     void classify_claudeLinksAsFiles_stayToolLinksAndNothingBelowThemIsDelivered() {
         assertEquals(FileKind.TOOL_LINK, DeliveryPaths.classify(".claude/rules", null, false).orElseThrow().kind());
-        assertEquals(FileKind.TOOL_LINK, DeliveryPaths.classify(".claude/templates", null).orElseThrow().kind());
+        assertTrue(DeliveryPaths.classify(".claude/templates", null, true).isEmpty());
         assertTrue(DeliveryPaths.classify(".claude/rules/x.md", null, false).isEmpty());
         assertTrue(DeliveryPaths.classify(".claude/templates/HANDOFF.md", null, true).isEmpty());
     }
@@ -82,7 +82,6 @@ class DeliveryPathsUnitTest {
         assertEquals(ToolLinkName.CLAUDE_RULES, DeliveryPaths.toolLinkOf(".claude/rules").orElseThrow());
         assertEquals(".agents/AGENTS.md", DeliveryPaths.toolLinkTarget(ToolLinkName.ROOT_AGENTS_FILE));
         assertEquals("../.agents/rules", DeliveryPaths.toolLinkTarget(ToolLinkName.CLAUDE_RULES));
-        assertEquals("../.agents/templates", DeliveryPaths.toolLinkTarget(ToolLinkName.CLAUDE_TEMPLATES));
         assertTrue(DeliveryPaths.toolLinkOf(".agents/AGENTS.md").isEmpty());
     }
 }

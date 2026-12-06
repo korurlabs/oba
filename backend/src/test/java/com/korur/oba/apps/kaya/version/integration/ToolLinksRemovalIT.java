@@ -1,0 +1,45 @@
+package com.korur.oba.apps.kaya.version.integration;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+/**
+ * Proves the stored tool links are gone from the migrated database: no kaya.tool_links table, no
+ * enum type behind its name column, so a release derives its links instead of reading rows.
+ */
+class ToolLinksRemovalIT extends AbstractVersionIT {
+
+    @BeforeEach
+    void setUp() {
+        initTenant();
+    }
+
+    @Test
+    void schema_afterMigrations_hasNoToolLinksTable() {
+        String table = jdbcTemplate.queryForObject("SELECT to_regclass('kaya.tool_links')::text", String.class);
+        Integer indexes = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname = 'kaya' AND tablename = 'tool_links'", Integer.class);
+
+        assertNull(table, "the tool_links table is dropped");
+        assertEquals(0, indexes, "its indexes went with it");
+    }
+
+    @Test
+    void schema_afterMigrations_hasNoToolLinkNameEnum() {
+        Integer types = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_type WHERE typname = 'toollink_tool_link_name_enum'", Integer.class);
+
+        assertEquals(0, types, "the enum type is dropped");
+    }
+}
