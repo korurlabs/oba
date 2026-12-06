@@ -55,10 +55,4 @@ public final class ComplianceEvidenceControllerLogConstant {
 
     // Logged when an evidence delete request completes.
     public static final String EVIDENCE_DELETE_COMPLETED = "Delete evidence request completed";
-
-    // Logged when a request to replace the controls an evidence item supports arrives.
-    public static final String EVIDENCE_CONTROLS_REQUEST = "Received request to set evidence controls";
-
-    // Logged when a request to replace the controls an evidence item supports completes.
-    public static final String EVIDENCE_CONTROLS_COMPLETED = "Set evidence controls request completed";
 }

@@ -81,11 +81,13 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts and the given version.
+     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts, one asset, one requirement,
+     * one vulnerability and the given version.
      *
      * Bigger picture:
-     * An update carries no links and names the version the client read; tests pass one that differs from the risk's
-     * to show the mapper never copies it.
+     * An update carries its link sets, which the service replaces, and names the version the client read; tests pass
+     * a version that differs from the risk's to show the mapper never copies it, and links to show it never reads
+     * them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -99,7 +101,7 @@ class ComplianceRiskMapperUnitTest {
     private static ComplianceRiskUpdateRequest riskUpdateRequest(String title, String category, long version) {
         return new ComplianceRiskUpdateRequest(title, category, null, "  CTO  ", 4, 3, ComplianceRiskTreatment.REDUCTION,
                 "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
-                null, version);
+                null, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
     }
 
     /**
@@ -242,11 +244,14 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an update replaces the title, clears optional texts sent as null and keeps the stored version.
+     * Checks that an update replaces the title, clears optional texts sent as null, keeps the stored version and
+     * leaves the links alone.
      *
      * Bigger picture:
      * An update replaces the whole risk, so leaving a field out removes its old value. The version in the request is
-     * only compared by the service; copying it would let a client reset the optimistic lock.
+     * only compared by the service; copying it would let a client reset the optimistic lock. The link sets are
+     * replaced by the service against the organization's own assets, requirements and vulnerabilities, so the mapper
+     * must not touch them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -264,6 +269,9 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getCategory()).isNull();
         assertThat(risk.getDescription()).isNull();
         assertThat(risk.getVersion()).isEqualTo(2);
+        assertThat(risk.getAssets()).isEmpty();
+        assertThat(risk.getRequirements()).isEmpty();
+        assertThat(risk.getVulnerabilities()).isEmpty();
     }
 
     /**

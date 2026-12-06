@@ -1,8 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,23 +16,23 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.constant.ExceptionConstant;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Purpose:
- * Pins the request contract of the asset and risk writes: every edit names the version it read, a risk is
- * created with at least one asset, a risk create and edit both need a likelihood and an impact, and a risk edit
- * carries no links.
+ * Pins the request contract of the asset, risk, evidence and control writes: every edit names the version it
+ * read, a risk is created with at least one asset, a risk create and edit both need a likelihood and an impact,
+ * every edit of a risk, evidence item or control carries its full link lists, and the former link endpoints
+ * are gone.
  *
  * Bigger picture:
  * The version keeps two admins from overwriting each other's edit of the same asset or risk unseen, so a body
  * without it must be refused before any service runs, with 422 GEN_VAL_001 and the field name, as
  * {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler} answers a missing primitive.
- * A risk is a scenario on an asset, so its create needs one. The edit of a risk no longer replaces its assets:
- * PUT /risks/{id}/assets is the only way to change them, and an edit body that still sends assetIds is read
- * without them rather than refused, since Oba's Jackson setup ignores unknown properties. These checks run
- * before the service, so they hold whatever the service answers.
+ * A risk is a scenario on an asset, so its create needs one. Links travel in the edit body as full replaces,
+ * so a missing list would be ambiguous and is refused; the separate link endpoints were removed outright, so
+ * a client still calling one gets 404 instead of a silent no-op. These checks run before the service, so they
+ * hold whatever the service answers.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,6 +46,9 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
     // Base path of the risk register endpoints.
     private static final String RISKS = "/kazan/compliance/risks";
+
+    // Base path of the compliance endpoints; the register name and the ID follow it.
+    private static final String COMPLIANCE = "/kazan/compliance/";
 
     /**
      * Purpose:
@@ -106,6 +109,72 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Builds the three link lists of a valid risk edit: one asset, no requirements and no vulnerabilities.
+     *
+     * Bigger picture:
+     * A risk edit must carry every link list, so the tests about another field send these to keep the refusal
+     * down to that field.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the JSON fields with a leading comma and without the braces
+     */
+    private static String riskLinkFields() {
+        return ",\"assetIds\":[\"" + UUID.randomUUID() + "\"],\"requirementIds\":[],\"vulnerabilityIds\":[]";
+    }
+
+    /**
+     * Purpose:
+     * Builds a valid edit body of the named register with one link list left out.
+     *
+     * Bigger picture:
+     * Every other field is valid and the version is present, so a refusal can only come from the missing list.
+     * A risk edit carries three lists, an evidence edit its controls and a control edit its assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param register the register path segment: risks, evidence or controls
+     * @param missingList the name of the link list to leave out
+     * @return the JSON body
+     */
+    private static String updateBodyWithout(String register, String missingList) {
+        String fields;
+        String[] lists;
+        // Each register has its own fields and link lists; pick them so the body is valid apart from the gap.
+        if (register.equals("risks")) {
+            fields = riskFields();
+            lists = new String[] {"assetIds", "requirementIds", "vulnerabilityIds"};
+        } else if (register.equals("evidence")) {
+            fields = "\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-05\"";
+            lists = new String[] {"controlIds"};
+        } else {
+            fields = "\"name\":\"Multi-factor sign-in\",\"expected\":\"expected\",\"weight\":5";
+            lists = new String[] {"assetIds"};
+        }
+        StringBuilder body = new StringBuilder("{").append(fields);
+        // Add every list but the missing one, so the 422 names exactly that list; a risk keeps one asset because
+        // its asset list may not be empty.
+        for (String list : lists) {
+            // Leave out the list under test; the goal is to show a missing list is refused, not read as empty.
+            if (list.equals(missingList)) {
+                continue;
+            }
+            body.append(",\"").append(list).append("\":[");
+            // A risk needs at least one asset, so its asset list gets one ID; every other list may be empty.
+            if (register.equals("risks") && list.equals("assetIds")) {
+                body.append("\"").append(UUID.randomUUID()).append("\"");
+            }
+            body.append("]");
+        }
+        return body.append(",\"version\":0}").toString();
+    }
+
+    /**
+     * Purpose:
      * Checks that an asset edit without a version, or with a null one, is refused with 422 naming the field.
      *
      * Bigger picture:
@@ -150,7 +219,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFields() + versionField + "}"))
+                        "{" + riskFields() + riskLinkFields() + versionField + "}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
@@ -158,37 +227,60 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Checks that each link replacement of a risk without a version is refused with 422 naming the field.
+     * Checks that the former link endpoints of risks, evidence and controls answer 404 GEN_NOT_001.
      *
      * Bigger picture:
-     * The risk owns its join rows, so a link change is a write of the risk and is checked like an edit.
+     * The links now travel in the edit bodies; the old endpoints were removed outright, so a client still calling
+     * one learns it at once instead of believing a link changed. PUT /controls/{id}/requirements stays and is
+     * covered elsewhere.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
+     * @param linkPath the removed link path below the compliance base, with the ID placeholder
      * @throws Exception when a request cannot be performed or its body read
      */
-    @Test
-    void riskLinkReplacements_withoutVersion_answer422NamingTheVersion() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"risks/{id}/assets", "risks/{id}/requirements", "risks/{id}/vulnerabilities",
+            "evidence/{id}/controls", "controls/{id}/assets"})
+    void removedLinkEndpoints_answer404(String linkPath) throws Exception {
         Tenant tenant = newTenant();
-        User admin = tenant.admin().getUser();
-        String risk = RISKS + "/" + UUID.randomUUID();
 
-        mockMvc.perform(in(tenant, put(risk + "/assets"), jwtOf(admin),
-                        "{\"assetIds\":[\"" + UUID.randomUUID() + "\"]}"))
+        mockMvc.perform(in(tenant, put(COMPLIANCE + linkPath.replace("{id}", UUID.randomUUID().toString())),
+                        jwtOf(tenant.admin().getUser()), "{\"assetIds\":[],\"version\":0}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("GEN_NOT_001"));
+    }
+
+    /**
+     * Purpose:
+     * Checks that an edit of a risk, evidence item or control without one of its link lists is refused with 422
+     * GEN_VAL_001 naming that list.
+     *
+     * Bigger picture:
+     * The lists are full replaces, so an empty list unlinks everything; a missing list would be ambiguous, and
+     * reading it as empty would drop links the client never meant to touch.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param register the register path segment: risks, evidence or controls
+     * @param missingList the link list left out of the body
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
+            "controls, assetIds"})
+    void update_withoutLinkList_answers422NamingTheList(String register, String missingList) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(COMPLIANCE + register + "/" + UUID.randomUUID()),
+                        jwtOf(tenant.admin().getUser()), updateBodyWithout(register, missingList)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
-        mockMvc.perform(in(tenant, put(risk + "/requirements"), jwtOf(admin),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":[]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
-        mockMvc.perform(in(tenant, put(risk + "/vulnerabilities"), jwtOf(admin), "{\"vulnerabilityIds\":[]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+                .andExpect(jsonPath("$.error.errorValues." + missingList).exists());
     }
 
     /**
@@ -218,32 +310,6 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
                 tenant.organization().getId())).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a risk edit body that still sends assetIds passes the body checks, so the field is read past.
-     *
-     * Bigger picture:
-     * The edit carries no links any more; Oba ignores unknown properties, so an older client that still sends
-     * assetIds is neither refused nor able to change the assets through the edit. The answer here comes from
-     * the service for an unknown risk, never from the body checks (400 or 422).
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @Test
-    void updateRisk_bodyWithAssetIds_isReadWithoutThem() throws Exception {
-        Tenant tenant = newTenant();
-
-        int answer = mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFields() + ",\"assetIds\":[\"" + UUID.randomUUID() + "\"],\"version\":0}"))
-                .andReturn().getResponse().getStatus();
-
-        assertThat(answer).isNotIn(400, 422);
     }
 
     /**
@@ -329,7 +395,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + ",\"version\":0}"))
+                        "{" + riskFieldsWithRatings(ratingFields) + riskLinkFields() + ",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
@@ -357,7 +423,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + ",\"version\":0}"))
+                        "{" + riskFieldsWithRatings(ratingFields) + riskLinkFields() + ",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));

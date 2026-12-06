@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -18,7 +19,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
  * Purpose:
- * Carries the replacement fields of a piece of evidence, the body of
+ * Carries the replacement fields of a piece of evidence and the full set of controls
+ * it proves, the body of
  * PUT /kazan/compliance/evidence/{evidenceId}, served by
  * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceEvidenceController#updateEvidence}.
  *
@@ -26,7 +28,11 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * An edit replaces every field the client owns, with the source rules of
  * {@link ComplianceEvidenceCreateRequest}: exactly the ID that matches the type is set
  * and the others are null. Key, number and collector never change, so audit records
- * that cite the item stay valid.
+ * that cite the item stay valid. controlIds is a full replace, never a delta: links
+ * that stay are kept, new ones are added and missing ones are removed, and an empty
+ * list unlinks every control. The list is required, since a missing one would be
+ * ambiguous (GEN_VAL_001); every ID must be a control of the organization
+ * (KAZ_VAL_076) and duplicate IDs collapse.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -40,6 +46,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param backupRunId the backup run of the organization; only for {@link ComplianceEvidenceType#BACKUP_RUN}
  * @param collectedAt the date the evidence was collected
  * @param validUntil the last date the evidence is valid, not before collectedAt; optional
+ * @param controlIds the IDs of the controls of the organization the evidence proves; a full replace,
+ *        empty unlinks all
  */
 @Schema(description = "Evidence update request")
 public record ComplianceEvidenceUpdateRequest(
@@ -84,6 +92,15 @@ public record ComplianceEvidenceUpdateRequest(
         // Last day the item counts; null for evidence that does not expire.
         @Schema(description = "Last date the evidence is valid, not before collectedAt", nullable = true,
                 example = "2027-03-05")
-        LocalDate validUntil
+        LocalDate validUntil,
+
+        // Full new set of the controls the item proves; one item may prove several, and empty unlinks them all.
+        @Schema(description = "IDs of controls of the organization the evidence proves; the full new set, empty "
+                + "unlinks all, duplicates collapse", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "[\"3f6c1d2e-8a4b-4c5d-9e0f-1a2b3c4d5e6f\"]")
+        @NotNull(message = ComplianceEvidenceConstant.CONTROL_IDS_REQUIRED_MESSAGE)
+        @Size(max = ComplianceEvidenceConstant.CONTROL_IDS_MAX_SIZE,
+                message = ComplianceEvidenceConstant.CONTROL_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = ComplianceEvidenceConstant.CONTROL_ID_REQUIRED_MESSAGE) UUID> controlIds
 ) {
 }

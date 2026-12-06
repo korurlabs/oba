@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
@@ -75,7 +74,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param evidenceId the evidence
-     * @param request the new fields
+     * @param request the new fields and the IDs of the controls the evidence proves
      * @return the updated evidence
      * @throws NotImplementedException always, until the logic is built
      */
@@ -106,32 +105,6 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Override
     @Transactional
     public void deleteEvidence(User user, UUID organizationId, UUID evidenceId) {
-        throw new NotImplementedException();
-    }
-
-    /**
-     * Purpose:
-     * Answers {@link ComplianceEvidenceService#setEvidenceControls} with 501.
-     *
-     * Bigger picture:
-     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
-     * access rule and payloads and a call never reaches made-up data.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the authenticated user, recorded as the evidence's last editor
-     * @param organizationId the organization of the request
-     * @param evidenceId the evidence
-     * @param request the control IDs
-     * @return the evidence with its new controls
-     * @throws NotImplementedException always, until the logic is built
-     */
-    @Override
-    @Transactional
-    public ComplianceEvidenceResponse setEvidenceControls(User user, UUID organizationId, UUID evidenceId,
-            ComplianceEvidenceControlsRequest request) {
         throw new NotImplementedException();
     }
 }

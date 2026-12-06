@@ -36,9 +36,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * scenario on an asset, so assetIds must name at least one asset of the organization
  * (GEN_VAL_001, KAZ_VAL_072). An approved risk needs approvedOn and approvedBy, a draft
  * neither (KAZ_VAL_069); the treatment ACCEPTANCE needs an acceptance justification
- * (KAZ_VAL_070), which is kept for other treatments. Only the create carries assets:
- * an edit goes through {@link ComplianceRiskUpdateRequest}, and the assets of an
- * existing risk change only through {@link ComplianceRiskAssetsRequest}.
+ * (KAZ_VAL_070), which is kept for other treatments. A new risk starts with its assets
+ * only; its requirements and vulnerabilities, and later changes to its assets, are set
+ * through {@link ComplianceRiskUpdateRequest}, which carries every link set as a full
+ * replace.
  *
  * @docType STANDARD
  * @author Merthan Tukus

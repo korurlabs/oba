@@ -542,7 +542,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceControlController#setControlStatus", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#deleteControl", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#setControlRequirements", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceControlController#setControlAssets", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceAssetController#listAssets", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceAssetController#createAsset", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceAssetController#updateAsset", OrganizationMemberRole.ADMIN),
@@ -551,14 +550,10 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRiskController#createRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#updateRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#deleteRisk", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceRiskController#setRiskAssets", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceRiskController#setRiskRequirements", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceRiskController#setRiskVulnerabilities", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#listEvidence", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceEvidenceController#createEvidence", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#updateEvidence", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#deleteEvidence", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceEvidenceController#setEvidenceControls", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceFrameworkController#listFrameworks", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
@@ -569,8 +564,8 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Tells whether a handler belongs to the asset, risk and evidence endpoints, or the control asset links, whose
-     * services are not implemented yet.
+     * Tells whether a handler belongs to the asset, risk and evidence endpoints, whose services are not
+     * implemented yet.
      *
      * Bigger picture:
      * These endpoints already carry their final path and access rule, so the matrix checks their roles while their
@@ -585,12 +580,8 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
      */
     private static boolean isNotImplementedYet(Target target) {
         String controller = target.handler().getBeanType().getSimpleName();
-        if (controller.equals("ComplianceAssetController") || controller.equals("ComplianceRiskController")
-                || controller.equals("ComplianceEvidenceController")) {
-            return true;
-        }
-        return controller.equals("ComplianceControlController")
-                && target.handler().getMethod().getName().equals("setControlAssets");
+        return controller.equals("ComplianceAssetController") || controller.equals("ComplianceRiskController")
+                || controller.equals("ComplianceEvidenceController");
     }
 
     /**

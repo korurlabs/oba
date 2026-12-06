@@ -31,14 +31,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRiskControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRiskControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskAssetsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequirementsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskVulnerabilitiesRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskLinkService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -60,8 +56,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Bigger picture:
  * Entry point of the risk register in Kazan Compliance. Members and above may read it, guests may not;
  * only organization admins may change it. Risks never enter the compliance score: the score counts
- * controls, and risks show which controls matter. Field writes go to {@link ComplianceRiskService},
- * link writes to {@link ComplianceRiskLinkService}, reads to {@link ComplianceRiskQueryService}.
+ * controls, and risks show which controls matter. Writes, links included, go to
+ * {@link ComplianceRiskService}, reads to {@link ComplianceRiskQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -77,14 +73,11 @@ public class ComplianceRiskController {
     // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskController.class);
 
-    // Writes the risks and their assets.
+    // Writes the risks together with their links to assets, requirements and vulnerabilities.
     private final ComplianceRiskService riskService;
 
     // Reads the register and builds its responses.
     private final ComplianceRiskQueryService riskQueryService;
-
-    // Replaces a risk's links to assets, requirements and vulnerabilities.
-    private final ComplianceRiskLinkService riskLinkService;
 
     // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
@@ -182,12 +175,13 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Replaces the fields of a risk; its links stay as they are.
+     * Replaces the fields of a risk and its full sets of assets, requirements and vulnerabilities.
      *
      * Bigger picture:
-     * Number and key never change, so audit records that cite the risk stay valid. The assets change only
-     * through {@link #setRiskAssets}, so a text edit never drops a link. The body names the version the
-     * client read, so an edit against a risk that changed since is refused instead of overwriting it.
+     * Number and key never change, so audit records that cite the risk stay valid. The links travel in
+     * the same body as the fields, as full replaces described on {@link ComplianceRiskUpdateRequest}, so
+     * one write is checked against one version: an edit against a risk that changed since is refused
+     * instead of overwriting it. The work is done by {@link ComplianceRiskService#updateRisk}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -196,13 +190,15 @@ public class ComplianceRiskController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param riskId the risk to change
-     * @param request the fields of the risk and the version they are based on
+     * @param request the fields and link sets of the risk and the version they are based on
      * @return the updated risk with its new version, wrapped in the standard response
      */
     @PutMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update risk", description = "Replaces the fields of a risk, with the rules of a "
-            + "create; the links stay. The body carries the version read; organization admins only")
+            + "create, and its full sets of assets (at least one), requirements and vulnerabilities; an empty "
+            + "requirement or vulnerability list unlinks them all and duplicate IDs collapse. The body carries "
+            + "the version read; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -214,7 +210,9 @@ public class ComplianceRiskController {
             @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
                     + "(KAZ_STA_033, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "or KAZ_VAL_069 or KAZ_VAL_070 as on create"),
+                    + "a missing link list or no asset; KAZ_VAL_069 or KAZ_VAL_070 as on create; an asset of no or "
+                    + "another organization (KAZ_VAL_072), an ID that is no requirement (KAZ_VAL_068) or no live "
+                    + "vulnerability of the organization (KAZ_VAL_071)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskResponse>> updateRisk(
@@ -274,166 +272,5 @@ public class ComplianceRiskController {
                 ComplianceRiskControllerLogConstant.RISK_DELETE_COMPLETED);
 
         return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_DELETED);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the assets of a risk.
-     *
-     * Bigger picture:
-     * A risk is a scenario on at least one asset, so an empty list is refused. This is the only way to
-     * change the assets of an existing risk, since {@link #updateRisk} carries no links. The body names the
-     * risk version the client read, so a change against a risk that changed since is refused.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param riskId the risk to change
-     * @param request the asset IDs and the risk version they are based on
-     * @return the risk with its new assets, wrapped in the standard response
-     */
-    @PutMapping("/{riskId}/assets")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set risk assets", description = "Replaces the assets the risk is a scenario on; at least "
-            + "one, duplicate IDs collapse; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
-                    + "(KAZ_NOT_026)"),
-            @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
-                    + "(KAZ_STA_033, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no "
-                    + "asset, or an asset of no or another organization (KAZ_VAL_072)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ComplianceRiskResponse>> setRiskAssets(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID riskId,
-            @RequestBody @Valid ComplianceRiskAssetsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_ASSETS_REQUEST);
-
-        ComplianceRiskResponse response = riskLinkService.setRiskAssets(user, organizationId, riskId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceRiskControllerLogConstant.RISK_ASSETS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_ASSETS_UPDATED, response);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the links of a risk to the requirements of one framework.
-     *
-     * Bigger picture:
-     * Links are replaced per framework, so the other frameworks keep theirs. The controls of a risk derive
-     * from these requirements, so the answer carries them. The body names the risk version the client read,
-     * so a change against a risk that changed since is refused.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param riskId the risk to change
-     * @param request the framework key, the requirement IDs and the risk version they are based on
-     * @return the risk with its new requirements and derived controls, wrapped in the standard response
-     */
-    @PutMapping("/{riskId}/requirements")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set risk requirements", description = "Replaces the risk's links to the requirements of "
-            + "one framework; links to other frameworks stay, an empty list unlinks the framework and duplicate "
-            + "IDs collapse. Answers the full risk, so the derived controls refresh; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
-                    + "(KAZ_NOT_026), or framework not found (KAZ_NOT_025)"),
-            @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
-                    + "(KAZ_STA_033, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
-                    + "requirement of the framework (KAZ_VAL_068)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ComplianceRiskResponse>> setRiskRequirements(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID riskId,
-            @RequestBody @Valid ComplianceRiskRequirementsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceRiskControllerLogConstant.RISK_REQUIREMENTS_REQUEST);
-
-        ComplianceRiskResponse response = riskLinkService.setRiskRequirements(user, organizationId, riskId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceRiskControllerLogConstant.RISK_REQUIREMENTS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_REQUIREMENTS_UPDATED, response);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the vulnerabilities of a risk.
-     *
-     * Bigger picture:
-     * Shows why a risk is likely; the assessor sets likelihood and impact, so the score stays. The body names
-     * the risk version the client read, so a change against a risk that changed since is refused.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param riskId the risk to change
-     * @param request the vulnerability IDs and the risk version they are based on
-     * @return the risk with its new vulnerabilities, wrapped in the standard response
-     */
-    @PutMapping("/{riskId}/vulnerabilities")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set risk vulnerabilities", description = "Replaces the vulnerabilities that make the risk "
-            + "more likely; an empty list unlinks them all and duplicate IDs collapse. The score is not changed; "
-            + "organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
-                    + "(KAZ_NOT_026)"),
-            @ApiResponse(responseCode = "409", description = "The risk changed since the client read it "
-                    + "(KAZ_STA_033, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
-                    + "live vulnerability of the organization (KAZ_VAL_071)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ComplianceRiskResponse>> setRiskVulnerabilities(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID riskId,
-            @RequestBody @Valid ComplianceRiskVulnerabilitiesRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceRiskControllerLogConstant.RISK_VULNERABILITIES_REQUEST);
-
-        ComplianceRiskResponse response = riskLinkService.setRiskVulnerabilities(user, organizationId, riskId,
-                request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceRiskControllerLogConstant.RISK_VULNERABILITIES_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_VULNERABILITIES_UPDATED,
-                response);
     }
 }

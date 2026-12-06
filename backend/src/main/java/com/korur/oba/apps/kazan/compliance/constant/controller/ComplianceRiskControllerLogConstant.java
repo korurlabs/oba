@@ -55,22 +55,4 @@ public final class ComplianceRiskControllerLogConstant {
 
     // Logged when a risk delete request completes.
     public static final String RISK_DELETE_COMPLETED = "Delete risk request completed";
-
-    // Logged when a request to replace a risk's asset links arrives.
-    public static final String RISK_ASSETS_REQUEST = "Received request to set risk assets";
-
-    // Logged when a request to replace a risk's asset links completes.
-    public static final String RISK_ASSETS_COMPLETED = "Set risk assets request completed";
-
-    // Logged when a request to replace a risk's requirement links arrives.
-    public static final String RISK_REQUIREMENTS_REQUEST = "Received request to set risk requirements";
-
-    // Logged when a request to replace a risk's requirement links completes.
-    public static final String RISK_REQUIREMENTS_COMPLETED = "Set risk requirements request completed";
-
-    // Logged when a request to replace a risk's vulnerability links arrives.
-    public static final String RISK_VULNERABILITIES_REQUEST = "Received request to set risk vulnerabilities";
-
-    // Logged when a request to replace a risk's vulnerability links completes.
-    public static final String RISK_VULNERABILITIES_COMPLETED = "Set risk vulnerabilities request completed";
 }

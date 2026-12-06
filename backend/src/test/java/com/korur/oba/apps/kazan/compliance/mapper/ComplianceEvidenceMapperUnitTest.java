@@ -140,11 +140,13 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an update replaces the texts and dates and keeps the number, the key and the collector.
+     * Checks that an update replaces the texts and dates, keeps the number, the key and the collector, and leaves the
+     * control links alone.
      *
      * Bigger picture:
      * The key identifies the evidence for good, and the collector records who first gathered it, so an edit changes
-     * neither.
+     * neither. The control links are replaced by the service against the organization's own controls, so the mapper
+     * must not touch them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -159,7 +161,8 @@ class ComplianceEvidenceMapperUnitTest {
                 .collectedAt(LocalDate.of(2026, 11, 1)).collectedById(collector.getId()).build();
 
         evidenceMapper.updateEntity(evidence, new ComplianceEvidenceUpdateRequest(" New ", " ",
-                ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null));
+                ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null,
+                List.of(UUID.randomUUID())));
 
         assertThat(evidence.getTitle()).isEqualTo("New");
         assertThat(evidence.getDescription()).isNull();
@@ -168,6 +171,7 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getNumber()).isEqualTo(2);
         assertThat(evidence.getKey()).isEqualTo("KEVD-02");
         assertThat(evidence.getCollectedById()).isEqualTo(collector.getId());
+        assertThat(evidence.getControls()).isEmpty();
     }
 
     /**

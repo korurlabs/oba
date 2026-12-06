@@ -79,7 +79,8 @@ public interface ComplianceControlMapper {
      * An edit is a full replace of what the client owns, so absent optional fields
      * clear instead of keeping their old value. The version of the
      * {@link ComplianceControlUpdateRequest} is left out: Hibernate bumps the stored
-     * one on the write.
+     * one on the write. Its asset IDs are not read here either: the asset links are
+     * replaced by the service, never by this mapper.
      *
      * @docType STANDARD
      * @author Merthan Tukus

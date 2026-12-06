@@ -19,8 +19,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
  *
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController} for the register
- * list, and by {@link ComplianceRiskService} and {@link ComplianceRiskLinkService} to answer a write with the
- * same shape the list shows. Reads only.
+ * list, and by {@link ComplianceRiskService} to answer a write with the same shape the list shows. Reads only.
  *
  * @docType STANDARD
  * @author Merthan Tukus

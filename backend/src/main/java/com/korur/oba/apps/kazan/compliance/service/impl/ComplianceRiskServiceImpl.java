@@ -73,7 +73,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the new fields and the version they are based on
+     * @param request the new fields, the link sets and the version they are based on
      * @return the updated risk
      * @throws NotImplementedException always, until the logic is built
      */

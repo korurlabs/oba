@@ -31,17 +31,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlAssetsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlAssetService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
@@ -90,9 +87,6 @@ public class ComplianceControlController {
 
     // Replaces a control's links to the requirements of one framework.
     private final ComplianceControlRequirementService controlRequirementService;
-
-    // Replaces the assets a control protects.
-    private final ComplianceControlAssetService controlAssetService;
 
     // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
@@ -193,13 +187,16 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces the fields of a control against the version the client read.
+     * Replaces the fields of a control and the full set of assets it protects against the
+     * version the client read.
      *
      * Bigger picture:
      * The score is recalculated only when weight, category or outcome changed, since
-     * the other fields do not take part in it; organization admins only. A control
-     * that changed since the client read it is refused with 409 and its stored version.
-     * The work is done by {@link ComplianceControlService#updateControl}.
+     * the other fields and the asset links do not take part in it; organization admins
+     * only. The asset list travels in the same body as a full replace, described on
+     * {@link ComplianceControlUpdateRequest}, so one write is checked against one
+     * version: a control that changed since the client read it is refused with 409 and
+     * its stored version. The work is done by {@link ComplianceControlService#updateControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -208,13 +205,14 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new fields of the control and the version they are based on
+     * @param request the new fields and asset IDs of the control and the version they are based on
      * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update control", description = "Replaces the fields of a control; recalculates the "
-            + "compliance score when weight, category or outcome changed; organization admins only")
+    @Operation(summary = "Update control", description = "Replaces the fields of a control and the full set of "
+            + "assets it protects; an empty asset list unlinks them all and duplicate IDs collapse. Recalculates "
+            + "the compliance score when weight, category or outcome changed; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -225,7 +223,8 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
                     + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_031, error values "
                     + "carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
+                    + "asset list, or an asset of no or another organization (KAZ_VAL_072)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceControlResponse>> updateControl(
@@ -407,63 +406,6 @@ public class ComplianceControlController {
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_REQUIREMENTS_UPDATED,
                 response);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the assets a control protects with the given set.
-     *
-     * Bigger picture:
-     * Links the control to the assets of the inventory it protects, so the asset
-     * view shows its controls. An empty list unlinks them all; organization admins only.
-     * A change of the links bumps the control's version, and a replace against another
-     * version is refused with 409 and the stored version. The work is done by
-     * {@link ComplianceControlAssetService#setControlAssets}.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization the control and assets belong to
-     * @param controlId the control whose asset links are replaced
-     * @param request the IDs of the assets to link and the version they are based on
-     * @return the linked assets, wrapped in the standard response
-     */
-    @PutMapping("/{controlId}/assets")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set control assets", description = "Replaces the assets the control protects with the "
-            + "given IDs; an empty list unlinks them all and duplicate IDs collapse. A change of the links bumps the "
-            + "control's version, which the request names; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
-                    + "(KAZ_NOT_020)"),
-            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
-                    + "(KAZ_STA_031, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an asset of no or "
-                    + "another organization (KAZ_VAL_072)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<List<ComplianceAssetSummaryResponse>>> setControlAssets(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlAssetsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_ASSETS_REQUEST);
-
-        List<ComplianceAssetSummaryResponse> response = controlAssetService.setControlAssets(user, organizationId,
-                controlId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_ASSETS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_ASSETS_UPDATED, response);
     }
 
     /**

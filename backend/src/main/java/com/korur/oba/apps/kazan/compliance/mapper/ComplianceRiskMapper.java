@@ -38,8 +38,9 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
- * computed by the database, never taken from a body. The assets of a create request
- * are written as links by the service; an update request carries no links. The
+ * computed by the database, never taken from a body. The assets of a create request,
+ * and the asset, requirement and vulnerability sets of an update request, are written
+ * as links by the service, never by this mapper. The
  * version is never mapped from a request: Hibernate counts it, and the response
  * returns it for the client's next write. Texts are stored stripped, a blank optional text
  * as null. The level of the score and the controls of the risk are derived on every
@@ -99,8 +100,9 @@ public interface ComplianceRiskMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so a risk register entry
-     * always shows the last submitted assessment. Number, key and links never change
-     * here. The version in the request is only compared with the stored one by the
+     * always shows the last submitted assessment. Number and key never change, and the
+     * ID lists of the {@link ComplianceRiskUpdateRequest} are not read here: the
+     * service replaces the links from them after this call. The version in the request is only compared with the stored one by the
      * service and never copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD

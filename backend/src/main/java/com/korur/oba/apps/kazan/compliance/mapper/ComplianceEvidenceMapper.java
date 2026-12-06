@@ -82,7 +82,9 @@ public interface ComplianceEvidenceMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so an absent description
-     * clears instead of keeping its old value. Number and key never change.
+     * clears instead of keeping its old value. Number and key never change. The control
+     * IDs of the request are not read here: the service replaces the links from them
+     * after this call.
      *
      * @docType STANDARD
      * @author Merthan Tukus

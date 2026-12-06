@@ -8,7 +8,6 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
@@ -57,11 +56,14 @@ public interface ComplianceEvidenceService {
 
     /**
      * Purpose:
-     * Replaces the fields of evidence of the organization, with the same source rules as a create. Number,
-     * key and collector never change.
+     * Replaces the fields of evidence of the organization, with the same source rules as a create, and
+     * the full set of controls it proves: a link holds only the two IDs, an empty list unlinks them all and
+     * every control must belong to the organization. Number, key and collector never change.
      *
      * Bigger picture:
-     * Number, key and collector identify the item in audit records, so an edit keeps them.
+     * Number, key and collector identify the item in audit records, so an edit keeps them. The control list
+     * comes in the same {@link ComplianceEvidenceUpdateRequest} as the fields, so one write keeps the
+     * client's view and the stored links equal.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -70,7 +72,7 @@ public interface ComplianceEvidenceService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param evidenceId the evidence
-     * @param request the new fields
+     * @param request the new fields and the IDs of the controls the evidence proves
      * @return the updated evidence
      */
     ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
@@ -93,26 +95,4 @@ public interface ComplianceEvidenceService {
      * @param evidenceId the evidence
      */
     void deleteEvidence(User user, UUID organizationId, UUID evidenceId);
-
-    /**
-     * Purpose:
-     * Replaces the controls evidence of the organization proves; a link holds only the two IDs, and an
-     * empty list unlinks them all. Every control must belong to the organization.
-     *
-     * Bigger picture:
-     * One item may prove several controls; replacing the whole list keeps the client's view and the stored
-     * links equal.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the authenticated user, recorded as the evidence's last editor
-     * @param organizationId the organization of the request
-     * @param evidenceId the evidence
-     * @param request the control IDs
-     * @return the evidence with its new controls
-     */
-    ComplianceEvidenceResponse setEvidenceControls(User user, UUID organizationId, UUID evidenceId,
-                                                   ComplianceEvidenceControlsRequest request);
 }

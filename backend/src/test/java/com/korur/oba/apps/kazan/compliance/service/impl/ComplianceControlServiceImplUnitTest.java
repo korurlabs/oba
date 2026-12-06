@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -117,7 +118,8 @@ class ComplianceControlServiceImplUnitTest {
      */
     private static ComplianceControlUpdateRequest update(String name, int weight, ComplianceControlCategory category,
                                                          ComplianceControlOutcome outcome, ComplianceControlStatus status) {
-        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status, 0L);
+        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status,
+                List.of(), 0L);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
@@ -343,7 +345,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, 3L)))
+                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, List.of(), 3L)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED.getCode());
