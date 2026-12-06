@@ -144,15 +144,15 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].number").value(1));
         MvcResult detail = mockMvc.perform(in(tenant, get(base + "/releases/1"), member, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.fileCount").value(6))
+                .andExpect(jsonPath("$.data.fileCount").value(9))
                 .andExpect(jsonPath("$.data.files[0].path").value(".agents/hooks/dispatch.sh"))
                 .andExpect(jsonPath("$.data.files[0].mode").value("EXECUTABLE"))
                 .andExpect(jsonPath("$.data.files[1].path").value(".agents/rules/local.md"))
-                .andExpect(jsonPath("$.data.files[4].path").value(".claude/skills/kazan"))
-                .andExpect(jsonPath("$.data.files[4].mode").value("SYMLINK"))
-                .andExpect(jsonPath("$.data.files[4].target").value("../../.agents/skills/kazan"))
-                .andExpect(jsonPath("$.data.files[5].path").value("AGENTS.md"))
-                .andExpect(jsonPath("$.data.files[5].ownerId").value(pack.toString()))
+                .andExpect(jsonPath("$.data.files[5].path").value(".claude/skills/kazan"))
+                .andExpect(jsonPath("$.data.files[5].mode").value("SYMLINK"))
+                .andExpect(jsonPath("$.data.files[5].target").value("../../.agents/skills/kazan"))
+                .andExpect(jsonPath("$.data.files[8].path").value("AGENTS.md"))
+                .andExpect(jsonPath("$.data.files[8].ownerId").value(pack.toString()))
                 .andReturn();
         String signature = read(detail, "$.data.signature");
         String keyId = read(detail, "$.data.keyId");
@@ -200,7 +200,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.release.number").value(2));
         mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/2"), member, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.fileCount").value(1));
+                .andExpect(jsonPath("$.data.fileCount").value(2));
 
         assertEquals(2, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
         assertEquals(currentVersionOf(root), jdbcTemplate.queryForObject(

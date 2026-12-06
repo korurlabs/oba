@@ -161,7 +161,7 @@ class PackParentIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.releaseCount").value(1));
 
         assertNull(parentOf(kagi));
-        assertEquals(List.of(".agents/rules/kagi.md"), releasedPaths(repository, 2));
+        assertEquals(List.of(".agents/rules/kagi.md", ".claude/rules"), releasedPaths(repository, 2));
     }
 
     @Test

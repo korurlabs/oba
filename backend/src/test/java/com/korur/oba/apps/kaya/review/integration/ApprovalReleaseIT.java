@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,8 +169,9 @@ class ApprovalReleaseIT extends AbstractVersionIT {
 
         for (Repository repository : List.of(repoA, repoB)) {
             MvcResult detail = releaseDetail(repository, 2);
-            assertEquals(List.of(".agents/rules/style.md", "AGENTS.md"), list(detail, "$.data.files[*].path"));
-            assertEquals(List.of(sha256(STYLE_V2), sha256("# Agents of " + (repository == repoA ? "A" : "B") + "\n")),
+            assertEquals(List.of(".agents/rules/style.md", ".claude/rules", "AGENTS.md"), list(detail, "$.data.files[*].path"));
+            // The derived .claude/rules link has no content hash.
+            assertEquals(Arrays.asList(sha256(STYLE_V2), null, sha256("# Agents of " + (repository == repoA ? "A" : "B") + "\n")),
                     list(detail, "$.data.files[*].sha256"));
             assertVerifiable(repository, 2);
             // The previous release is untouched and still verifies.

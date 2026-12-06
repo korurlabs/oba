@@ -108,7 +108,8 @@ class PathMappingTimingIT extends AbstractVersionIT {
         LOG.info("GET /path-mappings/comparison for {} versions of {} files: median {} ms, runs {} ms", VERSIONS, filesPerVersion, median,
                 Arrays.toString(millis));
         List<Integer> skillCounts = JsonPath.read(result.getResponse().getContentAsString(), "$.data[?(@.kind == 'SKILL')].count");
-        assertEquals(List.of(VERSIONS * SKILLS), skillCounts);
+        // The base tree holds one skill of its own besides the generated ones.
+        assertEquals(List.of(VERSIONS * (SKILLS + 1)), skillCounts);
         LOG.info("GET /path-mappings/comparison for {} versions: {} SQL statements", VERSIONS, statements);
         assertTrue(statements > 0, "no statements counted, so the statistics are not recording");
         long limit = FIXED_STATEMENTS + (long) STATEMENTS_PER_VERSION * VERSIONS + STATEMENT_SLACK;

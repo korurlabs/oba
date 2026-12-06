@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -42,6 +43,7 @@ import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
 import com.korur.oba.support.AbstractTenantIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -323,7 +325,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.at("/entities/SETTINGS").asInt());
         assertEquals(1, report.get("releases").size());
         assertEquals(1, report.at("/releases/0/number").asInt());
-        assertEquals(6, report.at("/releases/0/fileCount").asInt());
+        assertEquals(9, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, report.get("refused").size());
 
         assertEquals(repositoryId.toString(), report.at("/releases/0/repositoryId").asText());
@@ -343,6 +345,10 @@ class SeedIT extends AbstractTenantIT {
                     ? entry.get("sha256") + "/" + entry.get("mode")
                     : entry.get("symlinkTarget") + "/" + entry.get("mode"));
         }
+        // The release adds what it derives: the rules link and the two Codex files of the settings.
+        assertEquals("../.agents/rules/" + FileMode.SYMLINK, delivered.remove(".claude/rules"));
+        assertNotNull(delivered.remove(".codex/hooks.json"));
+        assertNotNull(delivered.remove(".codex/rules/permissions.rules"));
         assertEquals(input, delivered);
         assertEquals(2, count("""
                 SELECT count(*) FROM kaya.versions v JOIN kaya.packs s ON s.id = v.pack_id
@@ -373,7 +379,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(".mcp.json", report.at("/refused/0/path").asText());
         assertEquals("PATH_NOT_ALLOWED", report.at("/refused/0/violations/0/rule").asText(), report.toString());
         assertEquals(1, report.at("/sets/0/refusedCount").asInt());
-        assertEquals(6, report.at("/releases/0/fileCount").asInt());
+        assertEquals(9, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".mcp.json", FileMode.FILE));
     }
 
@@ -440,7 +446,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(6, report.at("/sets/0/fileCount").asInt());
         assertEquals(1, report.get("releases").size());
         // The shadcn skill renders its own .claude/skills/shadcn link.
-        assertEquals(8, report.at("/releases/0/fileCount").asInt());
+        assertEquals(11, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".agents/skills/shadcn/shadcn", FileMode.SYMLINK));
     }
 
@@ -460,7 +466,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("KAY_CFG_027", report.at("/refused/0/errorCode").asText());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
         assertEquals(1, report.get("releases").size());
-        assertEquals(6, report.at("/releases/0/fileCount").asInt());
+        assertEquals(9, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".claude/skills/missing", FileMode.SYMLINK));
     }
 
@@ -553,10 +559,14 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("PASSED", run.get("status").asText(), run.toString());
         JsonNode report = run.get("report");
         assertEquals(2, report.get("refused").size(), report.toString());
-        assertEquals(".claude/rules", report.at("/refused/0/path").asText());
-        assertEquals(".claude/templates", report.at("/refused/1/path").asText());
-        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
-        assertEquals("KAY_CFG_028", report.at("/refused/1/errorCode").asText());
+        Map<String, JsonNode> refusedByPath = new LinkedHashMap<>();
+        for (JsonNode refused : report.get("refused")) {
+            refusedByPath.put(refused.get("path").asText(), refused);
+        }
+        assertEquals(Set.of(".claude/rules", ".claude/templates"), refusedByPath.keySet());
+        // The rules link is a link a release derives; no kind accepts the templates path at all.
+        assertEquals("KAY_CFG_028", refusedByPath.get(".claude/rules").get("errorCode").asText());
+        assertEquals("PATH_NOT_ALLOWED", refusedByPath.get(".claude/templates").at("/violations/0/rule").asText());
         assertEquals(0, versionsHolding(".claude/rules", FileMode.SYMLINK));
         assertEquals(Map.of(".claude/rules", "../.agents/rules", ".claude/skills/kazan", "../../.agents/skills/kazan"),
                 releaseLinks());
@@ -625,7 +635,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.at("/sets/1/fileCount").asInt());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
         assertEquals(1, report.get("releases").size());
-        assertEquals(6, report.at("/releases/0/fileCount").asInt());
+        assertEquals(9, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".claude/skills/bad", FileMode.SYMLINK));
     }
 
