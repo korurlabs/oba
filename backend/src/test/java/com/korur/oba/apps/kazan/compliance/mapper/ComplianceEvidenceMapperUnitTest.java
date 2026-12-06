@@ -23,14 +23,40 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * What the evidence mapper stores and builds: a stripped title, a blank description as
- * none, the source, the collector and the fields only the service may set left unset,
- * and the source, collector, editor and controls in the response.
+ * Purpose:
+ * Pins what the evidence mapper stores and builds: a stripped title, a blank description as none, the source, the
+ * collector and the fields only the service may set left unset, and the source, collector, editor and controls in the
+ * response.
+ *
+ * Bigger picture:
+ * Evidence is what an organization shows its auditor for a control, so its source and its collector must come from the
+ * service, which checks that they belong to the organization, never straight from the request.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceEvidenceMapperUnitTest {
 
+    // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceEvidenceMapper evidenceMapper = new ComplianceEvidenceMapperImpl();
 
+    /**
+     * Purpose:
+     * Builds a user with a name, as the collector or last editor of evidence.
+     *
+     * Bigger picture:
+     * The response shows the user's name, which lives on the user's profile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param firstName the first name of the user
+     * @param lastName the last name of the user
+     * @return the user with a random id
+     */
     private static User user(String firstName, String lastName) {
         User user = User.builder().id(UUID.randomUUID()).build();
         user.getProfile().setFirstName(firstName);
@@ -38,6 +64,20 @@ class ComplianceEvidenceMapperUnitTest {
         return user;
     }
 
+    /**
+     * Purpose:
+     * Checks that the title is stripped, a blank description is stored as none, the dates are copied, and source,
+     * organization, number, key, collector and controls stay unset.
+     *
+     * Bigger picture:
+     * The service resolves the source within the organization and sets the collector and key, so the request can only
+     * name them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
         ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceRequest("  Restore test  ", "  ",
@@ -57,6 +97,19 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getControls()).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the ticket source as an id, the collector's name and the linked controls, with
+     * the other sources and the editor empty.
+     *
+     * Bigger picture:
+     * One response shows where the evidence came from, who collected it and which controls it supports.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_sourceUsersAndControls_mapsThemAll() {
         UUID controlId = UUID.randomUUID();
@@ -85,6 +138,19 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(response.controls().get(0).id()).isEqualTo(controlId);
     }
 
+    /**
+     * Purpose:
+     * Checks that an update replaces the texts and dates and keeps the number, the key and the collector.
+     *
+     * Bigger picture:
+     * The key identifies the evidence for good, and the collector records who first gathered it, so an edit changes
+     * neither.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void updateEntity_newFields_replaceTheTextsAndKeepNumberKeyAndCollector() {
         User collector = user("Grace", "Hopper");
@@ -104,6 +170,18 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getCollectedBy()).isSameAs(collector);
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the id and name of the last editor.
+     *
+     * Bigger picture:
+     * Auditors see who last changed a piece of evidence next to who collected it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_savedEditor_carriesTheEditorFields() {
         User editor = user("Ada", "Lovelace");

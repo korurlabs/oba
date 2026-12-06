@@ -15,10 +15,41 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
- * Response payload for one piece of evidence, with its one source, the controls it
- * proves and who collected it. The files of a FILE item are read through the shrine
- * attachments API with entity type EVIDENCE and the evidence id. The collector and
- * the last editor are sent as flat fields, all null once that user is deleted.
+ * Purpose:
+ * Returns one piece of evidence with its one source, the controls it proves and who
+ * collected it.
+ *
+ * Bigger picture:
+ * Feeds the evidence register and the control detail. The files of a FILE item are
+ * read through the shrine attachments API with entity type EVIDENCE and the evidence
+ * ID. The collector and the last editor are sent as flat fields, all null once that
+ * user is deleted, so a deleted user never breaks the read.
+ *
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the evidence ID
+ * @param key the evidence key, such as KEVD-07
+ * @param number the number the key is built from
+ * @param title the evidence title
+ * @param description what the evidence proves, in Markdown, or null
+ * @param type where the evidence comes from
+ * @param pullRequestId the pull request share, set only for PULL_REQUEST
+ * @param ticketId the ticket, set only for TICKET
+ * @param backupRunId the backup run, set only for BACKUP_RUN
+ * @param collectedAt the date the evidence was collected
+ * @param collectedById the ID of the collector, or null
+ * @param collectedByFirstName the first name of the collector, or null
+ * @param collectedByLastName the last name of the collector, or null
+ * @param validUntil the last date the evidence is valid, or null
+ * @param controls the controls the evidence proves
+ * @param updatedById the ID of the last editor, or null
+ * @param updatedByFirstName the first name of the last editor, or null
+ * @param updatedByLastName the last name of the last editor, or null
+ * @param createdAt when the evidence was created
+ * @param updatedAt when the evidence was last changed
  */
 @Schema(description = "Evidence response")
 public record ComplianceEvidenceResponse(

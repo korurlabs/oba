@@ -18,19 +18,62 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryServic
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
 
 /**
- * Placeholder of the evidence reads: every method answers 501 with GEN_INT_006, so the
- * endpoints exist with their paths, payloads and access rules while their logic
- * is built, and a call never reaches made-up data.
+ * Purpose:
+ * Implements the evidence reads of {@link ComplianceEvidenceQueryService}.
+ *
+ * Bigger picture:
+ * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+ * access rule and payloads and a call never reaches made-up data. The contract of every method is on
+ * the interface.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 @Transactional(readOnly = true)
 public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQueryService {
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceEvidenceQueryService#listEvidence} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query the optional search, key, type and control filters and the sort
+     * @return the matching evidence
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     public List<ComplianceEvidenceResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query) {
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceEvidenceQueryService#toResponse} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param evidence the evidence
+     * @return the response
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     public ComplianceEvidenceResponse toResponse(UUID organizationId, ComplianceEvidence evidence) {
         throw new NotImplementedException();

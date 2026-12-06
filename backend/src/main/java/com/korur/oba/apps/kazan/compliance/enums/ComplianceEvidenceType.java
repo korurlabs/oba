@@ -1,8 +1,19 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Where a piece of evidence comes from. Each type has its own source: one column
+ * Purpose:
+ * Names where an evidence item comes from. Each type has its own source: one column
  * for the record types, shrine attachments for FILE.
+ *
+ * Bigger picture:
+ * Decides which source the evidence service checks and which source the response
+ * shows, so evidence always points at a real record of the organization or at its
+ * own files.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public enum ComplianceEvidenceType {
 

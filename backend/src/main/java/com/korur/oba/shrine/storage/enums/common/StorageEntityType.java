@@ -38,6 +38,8 @@ public enum StorageEntityType {
     MAIL("MAIL", false, true, ResourceAccessType.MAIL),
     RELATION("RELATION", false, true, ResourceAccessType.RELATION),
     CAMPAIGN_CONTENT("CAMPAIGN_CONTENT", false, true, ResourceAccessType.CAMPAIGN_CONTENT),
+
+    // Files of a compliance evidence item; no access type yet, so its uploads are refused.
     EVIDENCE("EVIDENCE", false, true, null);
 
     @Getter

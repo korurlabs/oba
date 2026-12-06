@@ -19,13 +19,41 @@ import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedExcept
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Placeholder of the risk link writes: every method answers 501 with GEN_INT_006, so the
- * endpoints exist with their paths, payloads and access rules while their logic
- * is built, and a call never reaches made-up data.
+ * Purpose:
+ * Implements the risk link writes of {@link ComplianceRiskLinkService}.
+ *
+ * Bigger picture:
+ * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+ * access rule and payloads and a call never reaches made-up data. The contract of every method is on
+ * the interface.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService {
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceRiskLinkService#setRiskAssets} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
+     * @param organizationId the organization of the request
+     * @param riskId the risk
+     * @param request the asset IDs
+     * @return the risk with its new assets
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskAssets(User user, UUID organizationId, UUID riskId,
@@ -33,6 +61,25 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceRiskLinkService#setRiskRequirements} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
+     * @param organizationId the organization of the request
+     * @param riskId the risk
+     * @param request the framework key and the requirement IDs
+     * @return the risk with its new requirements and derived controls
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskRequirements(User user, UUID organizationId, UUID riskId,
@@ -40,6 +87,25 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceRiskLinkService#setRiskVulnerabilities} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
+     * @param organizationId the organization of the request
+     * @param riskId the risk
+     * @param request the vulnerability IDs
+     * @return the risk with its new vulnerabilities
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskVulnerabilities(User user, UUID organizationId, UUID riskId,

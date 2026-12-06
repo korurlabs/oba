@@ -17,19 +17,65 @@ import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedExcept
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Placeholder of the asset writes: every method answers 501 with GEN_INT_006, so the
- * endpoints exist with their paths, payloads and access rules while their logic
- * is built, and a call never reaches made-up data.
+ * Purpose:
+ * Implements the asset writes of {@link ComplianceAssetService}.
+ *
+ * Bigger picture:
+ * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+ * access rule and payloads and a call never reaches made-up data. The contract of every method is on
+ * the interface.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 public class ComplianceAssetServiceImpl implements ComplianceAssetService {
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceAssetService#createAsset} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as creator and last editor
+     * @param organizationId the organization of the request
+     * @param request the fields of the asset
+     * @return the created asset
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request) {
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceAssetService#updateAsset} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as last editor
+     * @param organizationId the organization of the request
+     * @param assetId the asset
+     * @param request the new fields
+     * @return the updated asset
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
@@ -37,6 +83,23 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceAssetService#deleteAsset} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user
+     * @param organizationId the organization of the request
+     * @param assetId the asset
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     @Transactional
     public void deleteAsset(User user, UUID organizationId, UUID assetId) {

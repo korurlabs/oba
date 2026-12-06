@@ -166,8 +166,17 @@ public interface ComplianceControlRepository
     boolean existsByOrganizationIdAndNameAndIdNot(UUID organizationId, String name, UUID id);
 
     /**
+     * Purpose:
      * Finds the organization's controls linked to an asset.
      *
+     * Bigger picture:
+     * Lets the asset side reach the controls that protect it, since the control owns
+     * the link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId ID of the organization of the request
      * @param assetId        ID of the asset
      * @return the controls linked to the asset
@@ -175,9 +184,18 @@ public interface ComplianceControlRepository
     List<ComplianceControl> findByOrganizationIdAndAssets_Id(UUID organizationId, UUID assetId);
 
     /**
+     * Purpose:
      * Reads the control links of these assets with the control's fields, in one query,
      * ordered by control number.
      *
+     * Bigger picture:
+     * Feeds the controls of every asset of an asset list page at once, instead of one
+     * lazy load per asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId ID of the organization of the request
      * @param assetIds       IDs of the assets
      * @return one entry per link, owned by the asset
@@ -194,10 +212,17 @@ public interface ComplianceControlRepository
                                                          @Param("assetIds") Collection<UUID> assetIds);
 
     /**
-     * Reads the IDs of the assets a control of the organization is linked to. The
-     * asset's organization is part of the filter, so an asset of another organization
-     * is left out.
+     * Purpose:
+     * Reads the IDs of the assets a control of the organization is linked to.
      *
+     * Bigger picture:
+     * The asset's organization is part of the filter, so an asset of another
+     * organization is left out even if a link to it existed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId ID of the organization of the request
      * @param controlId      ID of the control
      * @return the linked asset IDs

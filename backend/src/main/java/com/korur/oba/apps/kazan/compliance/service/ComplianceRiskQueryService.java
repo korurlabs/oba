@@ -14,26 +14,54 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 
 /**
+ * Purpose:
  * Read service of an organization's risk register.
+ *
+ * Bigger picture:
+ * Called by ComplianceRiskController for the register list, and by the risk write services to answer a
+ * write with the same shape the list shows. Reads only.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceRiskQueryService {
 
     /**
-     * Lists the risks of the organization with their level, assets, requirements,
-     * derived controls and vulnerabilities. Not paged: a register holds tens of risks.
+     * Purpose:
+     * Lists the risks of the organization with their level, assets, requirements, derived controls and
+     * vulnerabilities. Not paged: a register holds tens of risks.
      *
+     * Bigger picture:
+     * Feeds the risk register; the level is derived from the score, and the controls from the linked
+     * requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
-     * @param query          the optional filters and the sort
+     * @param query the optional filters and the sort
      * @return the matching risks
      */
     List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query);
 
     /**
-     * Builds the response of one risk of the organization, with its links, derived
-     * controls and last editor, for the answer of a write.
+     * Purpose:
+     * Builds the response of one risk of the organization, with its links, derived controls and last
+     * editor, for the answer of a write.
      *
+     * Bigger picture:
+     * Lets a write answer with the same shape as one row of the list, so the client can replace the row
+     * without reading the list again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
-     * @param risk           the risk
+     * @param risk the risk
      * @return the response
      */
     ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk);

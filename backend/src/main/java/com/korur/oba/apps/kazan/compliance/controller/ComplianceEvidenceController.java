@@ -49,11 +49,21 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the evidence of an organization: proof that its controls
- * work. Members and above may read it, guests may not; only organization admins may
- * change it. One item is read with the key filter of the list; there is no by-key
- * endpoint. The files of a FILE item go through the shrine attachments API with
- * entity type EVIDENCE.
+ * Purpose:
+ * Serves the evidence of an organization: proof that its controls work. One item is read with the key
+ * filter of the list; there is no by-key endpoint. The files of a FILE item go through the shrine
+ * attachments API with entity type EVIDENCE.
+ *
+ * Bigger picture:
+ * Entry point of the evidence register in Kazan Compliance. Members and above may read it, guests may
+ * not; only organization admins may change it. An auditor checks a control through its evidence, so
+ * each item points at its source in Kazan or carries files. Writes go to {@link
+ * ComplianceEvidenceService}, reads to {@link ComplianceEvidenceQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -61,14 +71,32 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance evidence", description = "Proof that the organization's controls work")
 public class ComplianceEvidenceController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceEvidenceController.class);
 
+    // Writes the evidence and its control links.
     private final ComplianceEvidenceService evidenceService;
+
+    // Reads the evidence and builds its responses.
     private final ComplianceEvidenceQueryService evidenceQueryService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Lists the evidence, optionally filtered and sorted.
+     *
+     * Bigger picture:
+     * Feeds the evidence register; the controlId filter gives the evidence of one control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param query the optional filters and the sort
+     * @return the evidence, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -101,7 +129,21 @@ public class ComplianceEvidenceController {
     }
 
     /**
-     * Creates evidence with the next key, collected by the caller.
+     * Purpose:
+     * Creates evidence with the next number and key, collected by the caller.
+     *
+     * Bigger picture:
+     * The source must match the type and belong to the organization, so evidence never points at another
+     * tenant's data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request the fields of the evidence
+     * @return the created evidence, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -135,7 +177,21 @@ public class ComplianceEvidenceController {
     }
 
     /**
+     * Purpose:
      * Replaces the fields of evidence.
+     *
+     * Bigger picture:
+     * Number, key and collector never change, so audit records that cite the item stay valid.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param evidenceId the evidence to change
+     * @param request the fields of the evidence
+     * @return the updated evidence, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -171,7 +227,20 @@ public class ComplianceEvidenceController {
     }
 
     /**
-     * Deletes evidence with its links and attachments.
+     * Purpose:
+     * Deletes evidence.
+     *
+     * Bigger picture:
+     * The number is never reused, so a key cited in an audit never points at other evidence.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param evidenceId the evidence to delete
+     * @return the standard response without data
      */
     @DeleteMapping("/{evidenceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -203,7 +272,21 @@ public class ComplianceEvidenceController {
     }
 
     /**
+     * Purpose:
      * Replaces the controls evidence proves.
+     *
+     * Bigger picture:
+     * One item may prove several controls; the whole list is replaced, so the client sends what it shows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param evidenceId the evidence to change
+     * @param request the control IDs
+     * @return the evidence with its new controls, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}/controls")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

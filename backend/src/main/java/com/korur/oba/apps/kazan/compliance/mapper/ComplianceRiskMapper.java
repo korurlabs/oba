@@ -32,20 +32,40 @@ import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Maps risk requests to entities and risks to their response DTOs.
  *
+ * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
  * computed by the database, never taken from a body. The assets of a request are
  * written as links by the service. Texts are stored stripped, a blank optional text
  * as null. The level of the score and the controls of the risk are derived on every
- * read.
+ * read, so a changed control link shows on the risk at once.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceRiskMapper {
 
     /**
+     * Purpose:
      * Maps a create request to a new risk without organization, number, key, score or
      * users.
+     *
+     * Bigger picture:
+     * Fills only the fields a client may set; links are written by the service, and the
+     * score is a generated column, so a body can never set a score that disagrees with
+     * its likelihood and impact.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param request the create request
+     * @return the new, unsaved risk
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "assets", ignore = true)
@@ -70,7 +90,20 @@ public interface ComplianceRiskMapper {
     ComplianceRisk toEntity(ComplianceRiskRequest request);
 
     /**
+     * Purpose:
      * Replaces the fields of a risk. A null optional field clears it.
+     *
+     * Bigger picture:
+     * An edit is a full replace of what the client owns, so a risk register entry
+     * always shows the last submitted assessment. Number, key and links never change
+     * here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param risk    the risk to change in place
+     * @param request the update request
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "assets", ignore = true)
@@ -95,10 +128,27 @@ public interface ComplianceRiskMapper {
     void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskRequest request);
 
     /**
-     * Builds the response of a risk with its links and its derived controls. The level
-     * and the asset criticalities come from the caller, which holds the calculators. A
-     * deleted editor leaves the editor fields null.
+     * Builds the response of a risk with its links and its derived controls.
      *
+     * Step 1 - Map the requirements:
+     * Each requirement link becomes a requirement summary, and its ID is kept to tell
+     * which control links belong to this risk.
+     *
+     * Step 2 - Map the vulnerabilities:
+     * Each link to a live vulnerability becomes a summary whose severity is derived
+     * from the impact score, the same way the vulnerability register derives it.
+     *
+     * Step 3 - Resolve the editor:
+     * A deleted editor leaves the editor fields null instead of failing the read.
+     *
+     * Step 4 - Build the response:
+     * The level and the asset criticalities come from the caller, which holds the
+     * calculators; the controls are derived from the requirement IDs of step 1.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param risk               the risk
      * @param level              the level of the risk's score
      * @param assets             the risk's assets with their criticality, by asset number
@@ -113,6 +163,8 @@ public interface ComplianceRiskMapper {
                                               List<ComplianceRequirementControlLinkProjection> controlLinks,
                                               List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
         User updatedBy = risk.getUpdatedBy();
+
+        // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
         Set<UUID> requirementIds = new HashSet<>();
         for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
@@ -121,6 +173,7 @@ public interface ComplianceRiskMapper {
             requirementIds.add(link.getRequirementId());
         }
 
+        // 2. Map the vulnerabilities
         List<ComplianceRiskVulnerabilityResponse> vulnerabilities = new ArrayList<>();
         for (ComplianceRiskVulnerabilityLinkProjection link : vulnerabilityLinks) {
             vulnerabilities.add(new ComplianceRiskVulnerabilityResponse(link.getVulnerabilityId(),
@@ -128,6 +181,7 @@ public interface ComplianceRiskMapper {
                     VulnerabilitySeverity.fromScore(link.getImpactScore()), link.getStatus()));
         }
 
+        // 3. Resolve the editor
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
@@ -139,6 +193,7 @@ public interface ComplianceRiskMapper {
             }
         }
 
+        // 4. Build the response
         return new ComplianceRiskResponse(
                 risk.getId(),
                 risk.getKey(),
@@ -171,9 +226,19 @@ public interface ComplianceRiskMapper {
     }
 
     /**
+     * Purpose:
      * The controls of a risk: the distinct controls linked to any of its
      * requirements, in the order of the links, which is by control number.
      *
+     * Bigger picture:
+     * A risk is treated by the controls that meet its requirements, so the controls
+     * are derived, never stored on the risk. One control that meets two of the
+     * requirements is shown once.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param requirementIds the IDs of the risk's requirements
      * @param controlLinks   control links of requirements, by control number; links of other requirements are skipped
      * @return the distinct controls
@@ -192,7 +257,19 @@ public interface ComplianceRiskMapper {
     }
 
     /**
+     * Purpose:
      * Strips a required text before it is stored; validation already refused a blank one.
+     *
+     * Bigger picture:
+     * Keeps stray spaces out of risk titles and owner roles, so search and display
+     * match what the user meant.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param value the text from the request
+     * @return the stripped text, or null when none was given
      */
     @Named("riskStrip")
     default String strip(String value) {
@@ -203,7 +280,19 @@ public interface ComplianceRiskMapper {
     }
 
     /**
+     * Purpose:
      * Stores a blank optional text as null and strips any other.
+     *
+     * Bigger picture:
+     * One empty state per optional field, so a cleared text and a missing text read
+     * the same everywhere.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param value the optional text from the request
+     * @return the stripped text, or null when it is blank
      */
     @Named("riskBlankToNull")
     default String blankToNull(String value) {

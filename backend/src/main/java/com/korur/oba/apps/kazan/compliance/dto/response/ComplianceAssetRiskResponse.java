@@ -12,7 +12,22 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 
 /**
- * A risk as a linked asset shows it, with the level of its score.
+ * Purpose:
+ * Returns a risk as a linked asset shows it, with the level of its score.
+ *
+ * Bigger picture:
+ * Keeps the asset detail light: enough to see how exposed the asset is and to open
+ * the risk, without the whole risk.
+ *
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the risk ID
+ * @param key the risk key, such as KRSK-07
+ * @param title the risk title
+ * @param level the level of the risk score
  */
 @Schema(description = "Linked risk")
 public record ComplianceAssetRiskResponse(

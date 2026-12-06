@@ -503,6 +503,19 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 "The matrix does not exercise every role level; pinned: " + pinned);
     }
 
+    /**
+     * Purpose:
+     * Pins the minimum role of every compliance handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * Compliance records are shown to auditors as the organization's own statement, so only admins may change them,
+     * and a new compliance handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void complianceControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
@@ -555,8 +568,20 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     }
 
     /**
-     * Whether the handler belongs to the asset, risk and evidence endpoints whose services are not
-     * implemented yet.
+     * Purpose:
+     * Tells whether a handler belongs to the asset, risk and evidence endpoints, or the control asset links, whose
+     * services are not implemented yet.
+     *
+     * Bigger picture:
+     * These endpoints already carry their final path and access rule, so the matrix checks their roles while their
+     * services answer 501.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param target the handler to check
+     * @return true when the handler's service is not implemented yet
      */
     private static boolean isNotImplementedYet(Target target) {
         String controller = target.handler().getBeanType().getSimpleName();
@@ -568,6 +593,21 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 && target.handler().getMethod().getName().equals("setControlAssets");
     }
 
+    /**
+     * Purpose:
+     * Checks that every role allowed on a not yet implemented compliance handler gets 501 with GEN_INT_006, or 422
+     * when the empty body fails validation first.
+     *
+     * Bigger picture:
+     * A caller must get a clear refusal instead of a 500 or made-up data, and reaching the service at all proves the
+     * access rule lets the role through.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed
+     */
     @Test
     void notImplementedComplianceHandlers_answerNotImplementedOrInvalidForAllowedRoles() throws Exception {
         List<String> failures = new ArrayList<>();

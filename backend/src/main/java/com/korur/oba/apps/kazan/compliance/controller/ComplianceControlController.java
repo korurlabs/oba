@@ -394,7 +394,7 @@ public class ComplianceControlController {
      * Replaces the assets a control protects with the given set.
      *
      * Bigger picture:
-     * Links the control to the assets of the risk register it protects, so the asset
+     * Links the control to the assets of the inventory it protects, so the asset
      * view shows its controls. An empty list unlinks them all; organization admins only.
      *
      * @docType STANDARD

@@ -15,8 +15,18 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 
 /**
- * Request payload for replacing the assets a control protects. An empty list
- * unlinks them all; duplicate IDs collapse.
+ * Purpose:
+ * Carries the full set of assets a control protects.
+ *
+ * Bigger picture:
+ * Replaces the control's asset links in one write. An empty list unlinks them all;
+ * duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param assetIds the IDs of assets of the organization; may be empty
  */
 @Schema(description = "Control assets request")
 public record ComplianceControlAssetsRequest(

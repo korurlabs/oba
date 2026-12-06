@@ -23,20 +23,40 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Maps evidence requests to entities and evidence to their response DTOs.
  *
+ * Bigger picture:
  * Organization, number, key, collector and the users are set by the service: the
  * organization comes from the checked request header, number and key from the
  * organization's counter and prefix, never from a body. The service resolves the
  * source IDs to the source entities; that exactly the one matching the type is set
  * is checked by the service and the database. Texts are stored stripped, a blank optional text as null.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceEvidenceMapper {
 
     /**
+     * Purpose:
      * Maps a create request to new evidence without organization, number, key,
      * source, collector or users.
+     *
+     * Bigger picture:
+     * Fills only the fields a client may set; the service resolves the source and adds
+     * the rest before the insert, so a body can never point at another organization's
+     * pull request, ticket or backup run.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param request the create request
+     * @return the new, unsaved evidence
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "controls", ignore = true)
@@ -56,8 +76,20 @@ public interface ComplianceEvidenceMapper {
     ComplianceEvidence toEntity(ComplianceEvidenceRequest request);
 
     /**
+     * Purpose:
      * Replaces the fields of evidence; the source, the collector and the users are
      * left to the service.
+     *
+     * Bigger picture:
+     * An edit is a full replace of what the client owns, so an absent description
+     * clears instead of keeping its old value. Number and key never change.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param evidence the evidence to change in place
+     * @param request  the update request
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "controls", ignore = true)
@@ -77,9 +109,19 @@ public interface ComplianceEvidenceMapper {
     void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceRequest request);
 
     /**
+     * Purpose:
      * Builds the response of evidence with its controls. A deleted user leaves its
      * fields null.
      *
+     * Bigger picture:
+     * Exposes only the ID of the source, so the evidence register links to the pull
+     * request, ticket or backup run without copying their data, and the controls come
+     * from the caller's link query instead of a lazy load per row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param evidence    the evidence
      * @param controls    the organization's control links of the evidence, by control number
      * @return the response
@@ -92,6 +134,8 @@ public interface ComplianceEvidenceMapper {
         if (evidence.getPullRequest() != null) {
             pullRequestId = evidence.getPullRequest().getId();
         }
+
+        // Only the type's own source is set; the other two stay null.
         UUID ticketId = null;
         if (evidence.getTicket() != null) {
             ticketId = evidence.getTicket().getId();
@@ -152,7 +196,19 @@ public interface ComplianceEvidenceMapper {
     }
 
     /**
+     * Purpose:
      * Strips a required text before it is stored; validation already refused a blank one.
+     *
+     * Bigger picture:
+     * Keeps stray spaces out of evidence titles, so search and display match what the
+     * user meant.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param value the text from the request
+     * @return the stripped text, or null when none was given
      */
     @Named("evidenceStrip")
     default String strip(String value) {
@@ -163,7 +219,19 @@ public interface ComplianceEvidenceMapper {
     }
 
     /**
+     * Purpose:
      * Stores a blank optional text as null and strips any other.
+     *
+     * Bigger picture:
+     * One empty state per optional field, so a cleared text and a missing text read
+     * the same everywhere.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param value the optional text from the request
+     * @return the stripped text, or null when it is blank
      */
     @Named("evidenceBlankToNull")
     default String blankToNull(String value) {

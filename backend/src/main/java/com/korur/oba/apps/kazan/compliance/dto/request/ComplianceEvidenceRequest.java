@@ -17,11 +17,27 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
- * Request payload to create a piece of evidence or replace its fields. Key and
- * number are handed out on create and never sent; the collector is the caller.
+ * Purpose:
+ * Carries the fields to create a piece of evidence or to replace them.
  *
- * Exactly one source: the ID that matches the type is set and the others are null;
- * a FILE item sends none and gets its files through the shrine attachments API.
+ * Bigger picture:
+ * Feeds the evidence register. Key and number are handed out on create and never
+ * sent; the collector is the caller. Exactly one source: the ID that matches the type
+ * is set and the others are null; a FILE item sends none and gets its files through
+ * the shrine attachments API.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param title the evidence title
+ * @param description what the evidence proves, in Markdown; optional
+ * @param type where the evidence comes from
+ * @param pullRequestId the pull request share of the organization; only for PULL_REQUEST
+ * @param ticketId the ticket of the organization; only for TICKET
+ * @param backupRunId the backup run of the organization; only for BACKUP_RUN
+ * @param collectedAt the date the evidence was collected
+ * @param validUntil the last date the evidence is valid, not before collectedAt; optional
  */
 @Schema(description = "Evidence request")
 public record ComplianceEvidenceRequest(

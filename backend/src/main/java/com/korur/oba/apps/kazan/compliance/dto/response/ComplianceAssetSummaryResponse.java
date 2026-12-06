@@ -12,7 +12,22 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 
 /**
- * An asset as a linked risk or control shows it, with its derived criticality.
+ * Purpose:
+ * Returns an asset as a linked risk or control shows it, with its derived criticality.
+ *
+ * Bigger picture:
+ * Keeps the risk and control details light: enough to see what is at stake and to
+ * open the asset, without the whole asset.
+ *
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the asset ID
+ * @param key the asset key, such as KAST-03
+ * @param name the asset name
+ * @param criticality the level derived from the asset's three levels
  */
 @Schema(description = "Linked asset")
 public record ComplianceAssetSummaryResponse(

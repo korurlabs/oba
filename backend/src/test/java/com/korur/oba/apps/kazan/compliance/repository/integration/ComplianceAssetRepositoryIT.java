@@ -37,44 +37,111 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Saves and loads assets and the control links that point at them against the
- * Flyway-migrated PostgreSQL schema: the enums round-trip, a delete takes the control
- * links with it, the checks of the migration refuse rows that break their rules, and the
- * control side's link queries read the asset's controls.
+ * Purpose:
+ * Saves and loads assets and the control links that point at them against the Flyway-migrated PostgreSQL schema: the
+ * enums round-trip, a delete takes the control links with it, the checks of the migration refuse rows that break their
+ * rules, and the control side's link queries read the asset's controls.
  *
- * Each test creates its own organization and removes it in the cleanup (the rows go with it).
+ * Bigger picture:
+ * The asset register is the inventory that ISO/IEC 27001 risk assessment starts from, so the database itself must
+ * refuse an inconsistent asset. Each test creates its own organization and removes it in the cleanup, and the rows go
+ * with it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
 
+    // The organization of this test; a fresh one per test keeps tests independent.
     private final UUID organizationId = UUID.randomUUID();
 
+    // Repository under test.
     @Autowired
     private ComplianceAssetRepository assetRepository;
 
+    // Owns the control to asset links, which are written from the control side.
     @Autowired
     private ComplianceControlRepository controlRepository;
 
+    // Inserts the organization and counts rows past the JPA layer.
     @Autowired
     private JdbcTemplate jdbc;
 
+    // Runs each step in its own transaction, as a request would.
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    /**
+     * Purpose:
+     * Inserts the organization the assets of this test belong to.
+     *
+     * Bigger picture:
+     * Assets reference their organization by foreign key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void insertOrganization() {
         jdbc.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, ?, 'ACTIVE')",
                 organizationId, "itest org " + organizationId);
     }
 
+    /**
+     * Purpose:
+     * Deletes the organization of this test.
+     *
+     * Bigger picture:
+     * The foreign keys cascade, so its assets and links go with it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @AfterEach
     void cleanUp() {
         jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
     }
 
+    /**
+     * Purpose:
+     * Runs an action in a new transaction and returns its result.
+     *
+     * Bigger picture:
+     * Lazy links can only be read and written inside a transaction, and committing each step proves what the database
+     * stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param action the work to run
+     * @param <T> the type of the result
+     * @return the result of the action
+     */
     private <T> T inTransaction(Supplier<T> action) {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
+    /**
+     * Purpose:
+     * Saves an active third-party service asset with the given number.
+     *
+     * Bigger picture:
+     * Tests need valid assets whose number and key they know.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param number the asset number, which also forms its key
+     * @return the saved asset
+     */
     private ComplianceAsset saveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
                 .number(number).key("KAST-" + number).name("Asset " + number)
@@ -83,12 +150,39 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build());
     }
 
+    /**
+     * Purpose:
+     * Saves a done control with the given number.
+     *
+     * Bigger picture:
+     * Control links need a real control of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param number the control number, which also forms its key
+     * @return the saved control
+     */
     private ComplianceControl saveControl(int number) {
         return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
                 .number(number).key("KCTL-" + number).name("Control " + number).expected("expected").weight(5)
                 .status(ComplianceControlStatus.DONE).build());
     }
 
+    /**
+     * Purpose:
+     * Checks that every enum and text of an asset survives a save and a load, and that another organization cannot
+     * read it.
+     *
+     * Bigger picture:
+     * The enums map to PostgreSQL enum types, so a mismatch shows only against the real schema.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void asset_savedAndLoaded_roundTripsItsEnumsAndTexts() {
         ComplianceAsset saved = inTransaction(() -> saveAsset(1));
@@ -108,6 +202,19 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
         assertTrue(assetRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }
 
+    /**
+     * Purpose:
+     * Checks that an active asset with a retirement reason is refused.
+     *
+     * Bigger picture:
+     * A retirement reason belongs only to a retired asset, and the check keeps the register consistent even if the
+     * service misses it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void asset_activeWithReason_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
@@ -118,6 +225,18 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                         .retirementReason("Still in use").build())));
     }
 
+    /**
+     * Purpose:
+     * Checks that a blank name and the number zero are refused.
+     *
+     * Bigger picture:
+     * Numbers start at 1 because keys are built from them, and every asset needs a name to be found in the register.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void asset_blankNameOrNumberZero_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
@@ -132,6 +251,18 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
     }
 
+    /**
+     * Purpose:
+     * Checks that a retired asset without a retirement reason is refused.
+     *
+     * Bigger picture:
+     * An auditor must be able to see why an asset left the inventory.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void asset_retiredWithoutReason_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
@@ -141,6 +272,18 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                         .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.RETIRED).build())));
     }
 
+    /**
+     * Purpose:
+     * Checks that deleting an asset removes its row and its control links.
+     *
+     * Bigger picture:
+     * A control must not keep protecting an asset that no longer exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void asset_deleted_isGoneWithItsControlLinks() {
         ComplianceAsset saved = inTransaction(() -> saveAsset(1));
@@ -164,6 +307,18 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                 Integer.class, saved.getId()));
     }
 
+    /**
+     * Purpose:
+     * Checks that a lookup by ids answers in number order and only the assets of the organization.
+     *
+     * Bigger picture:
+     * Link requests name assets by id, and an id of another organization must never resolve.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void assets_byIds_comeInNumberOrderAndOnlyOfTheOrganization() {
         ComplianceAsset second = inTransaction(() -> saveAsset(2));
@@ -178,6 +333,18 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
                 List.of(first.getId())).isEmpty());
     }
 
+    /**
+     * Purpose:
+     * Checks that a link saved through the control is read by the asset side's link queries.
+     *
+     * Bigger picture:
+     * The link is owned by the control but shown on the asset, so both sides must read the same join table.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void controlLinks_savedThroughTheControl_areReadFromTheAssetSide() {
         ComplianceAsset asset = inTransaction(() -> saveAsset(1));

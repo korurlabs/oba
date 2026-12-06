@@ -18,19 +18,62 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
 
 /**
- * Placeholder of the risk reads: every method answers 501 with GEN_INT_006, so the
- * endpoints exist with their paths, payloads and access rules while their logic
- * is built, and a call never reaches made-up data.
+ * Purpose:
+ * Implements the risk reads of {@link ComplianceRiskQueryService}.
+ *
+ * Bigger picture:
+ * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+ * access rule and payloads and a call never reaches made-up data. The contract of every method is on
+ * the interface.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceRiskQueryService#listRisks} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query the optional filters and the sort
+     * @return the matching risks
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     public List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         throw new NotImplementedException();
     }
 
+    /**
+     * Purpose:
+     * Answers {@link ComplianceRiskQueryService#toResponse} with 501.
+     *
+     * Bigger picture:
+     * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
+     * access rule and payloads and a call never reaches made-up data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param risk the risk
+     * @return the response
+     * @throws NotImplementedException always, until the logic is built
+     */
     @Override
     public ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk) {
         throw new NotImplementedException();

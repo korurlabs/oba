@@ -16,6 +16,8 @@ public enum ExceptionInternalError implements ExceptionError {
     JSON_SERIALIZATION("GEN_INT_003", "Failed to serialize object to JSON."),
     CATEGORY_MISMATCH("GEN_INT_004", "Exception category mismatch: error code category does not match exception type."),
     HASH_COMPUTATION_ERROR("GEN_INT_005", "Cannot compute hash: input content is not valid."),
+
+    // An endpoint that exists with its final contract but whose logic is not built yet.
     NOT_IMPLEMENTED("GEN_INT_006", "This operation is not implemented yet.");
 
     private final String code;

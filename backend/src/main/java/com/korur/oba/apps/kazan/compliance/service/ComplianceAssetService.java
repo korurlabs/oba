@@ -13,43 +13,79 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Write service of an organization's asset inventory. The organization ADMIN role is
- * checked by the access interceptor before these methods run.
+ * Purpose:
+ * Write service of an organization's asset inventory. The organization ADMIN role is checked by the
+ * access interceptor before these methods run.
+ *
+ * Bigger picture:
+ * Called by ComplianceAssetController for create, update and delete. The asset inventory is what risks
+ * are scenarios on and what controls protect, so its rules keep a risk from losing its last asset.
+ * Answers go through {@link ComplianceAssetQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceAssetService {
 
     /**
-     * Creates an asset with the next asset number of the organization and the asset
-     * key prefix in force. A missing status means ACTIVE; a retired asset needs a
-     * retirement reason, an active one has none.
+     * Purpose:
+     * Creates an asset with the next asset number of the organization and the asset key prefix in force. A
+     * missing status means ACTIVE; a retired asset needs a retirement reason, an active one has none.
      *
-     * @param user           the authenticated user, recorded as creator and last editor
+     * Bigger picture:
+     * The number and key come from the organization's compliance setting counter, so a key is never handed
+     * out twice, even after a delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as creator and last editor
      * @param organizationId the organization of the request
-     * @param request        the fields of the asset
+     * @param request the fields of the asset
      * @return the created asset
      */
     ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request);
 
     /**
-     * Replaces the fields of an asset of the organization. A missing status keeps the
-     * current one; number and key never change.
+     * Purpose:
+     * Replaces the fields of an asset of the organization. A missing status keeps the current one; number
+     * and key never change.
      *
-     * @param user           the authenticated user, recorded as last editor
+     * Bigger picture:
+     * Number and key identify the asset in audit records, so an edit keeps them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
-     * @param assetId        the asset
-     * @param request        the new fields
+     * @param assetId the asset
+     * @param request the new fields
      * @return the updated asset
      */
     ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId, ComplianceAssetRequest request);
 
     /**
-     * Deletes an asset of the organization with its control links. An asset that a
-     * risk links to is refused, since a risk needs an asset; it can be retired
-     * instead. The number is never handed out again.
+     * Purpose:
+     * Deletes an asset of the organization with its control links. An asset that a risk links to is
+     * refused, since a risk needs an asset; it can be retired instead. The number is never handed out
+     * again.
      *
-     * @param user           the authenticated user
+     * Bigger picture:
+     * A risk is a scenario on at least one asset, so deleting the last asset of a risk would leave a risk
+     * on nothing; retiring keeps the history instead.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user
      * @param organizationId the organization of the request
-     * @param assetId        the asset
+     * @param assetId the asset
      */
     void deleteAsset(User user, UUID organizationId, UUID assetId);
 }
