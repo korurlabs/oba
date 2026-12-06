@@ -117,6 +117,14 @@ describe("control writes", () => {
     ]);
   });
 
+  test("a control at version 0 still sends the version key", async () => {
+    await api.updateControl("c-1", { ...fields, version: 0 });
+    await api.setControlOutcome("c-1", { outcome: "PASS", version: 0 });
+    await api.setControlStatus("c-1", { status: "DONE", version: 0 });
+    for (const call of calls) expect(call.body).toHaveProperty("version", 0);
+    expect(calls).toHaveLength(3);
+  });
+
   test("create sends no version", async () => {
     await api.createControl(fields);
     expect(calls).toEqual([
