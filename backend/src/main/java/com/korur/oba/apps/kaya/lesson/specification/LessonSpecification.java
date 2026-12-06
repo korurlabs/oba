@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 
 /**
  * Filters of the lessons list and of the machine delivery. Every result is limited to one
@@ -56,6 +57,13 @@ public final class LessonSpecification {
         return (root, query, cb) -> cb.equal(root.get(LessonConstant.FIELD_USER_ID), userId);
     }
 
+    private static Specification<Lesson> byStatus(LessonStatus status) {
+        if (status == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(LessonConstant.FIELD_STATUS), status);
+    }
+
     private static Specification<Lesson> byClaudeSession(String claudeSessionId) {
         if (claudeSessionId == null || claudeSessionId.isBlank()) {
             return noOp();
@@ -80,16 +88,18 @@ public final class LessonSpecification {
     }
 
     /**
-     * The lessons a checkout reads: those of its repository plus the organization-wide ones. A
-     * null repository is a remote Kaya does not know, so only the organization-wide lessons apply;
-     * here null narrows the result, unlike the optional filters of the list.
+     * The lessons a checkout reads: the APPROVED ones of its repository plus the organization-wide
+     * ones, as {@link com.korur.oba.apps.kaya.lesson.repository.LessonRepository#findDeliveryLessons}
+     * selects them for a page. A null repository is a remote Kaya does not know, so only the
+     * organization-wide lessons apply; here null narrows the result, unlike the optional filters of
+     * the list.
      *
      * @param organizationId the organization of the machine token
      * @param repositoryId   the repository of the checkout, or null when the remote is unknown
      * @return the specification
      */
     public static Specification<Lesson> applicableTo(UUID organizationId, UUID repositoryId) {
-        return byOrganization(organizationId).and((root, query, cb) -> repositoryId == null
+        return byOrganization(organizationId).and(byStatus(LessonStatus.APPROVED)).and((root, query, cb) -> repositoryId == null
                 ? cb.isNull(root.get(LessonConstant.FIELD_REPOSITORY_ID))
                 : cb.or(cb.isNull(root.get(LessonConstant.FIELD_REPOSITORY_ID)),
                         cb.equal(root.get(LessonConstant.FIELD_REPOSITORY_ID), repositoryId)));
@@ -108,6 +118,7 @@ public final class LessonSpecification {
                 .and(byOrganizationWide(request.getOrganizationWide()))
                 .and(byUser(request.getUserId()))
                 .and(byClaudeSession(request.getSessionId()))
+                .and(byStatus(request.getStatus()))
                 .and(searchSpecification(request.getSearch()));
     }
 }
