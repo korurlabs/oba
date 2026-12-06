@@ -1033,8 +1033,8 @@
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
-    "complianceField": "Veld",
-    "complianceFieldHint": "Overzicht: compliancescore en gereedheid per framework",
+    "complianceScore": "Compliancescore",
+    "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
     "complianceAssets": "Assets",
     "complianceAssetsHint": "Wat we beschermen",
     "complianceRisks": "Risico's",
@@ -1736,7 +1736,7 @@
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
       "subtitle": "Wat we eraan doen.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -1762,7 +1762,8 @@
         "status": "Status",
         "category": "Categorie",
         "search": "Beheersmaatregelen zoeken",
-        "clear": "Filters wissen"
+        "clear": "Filters wissen",
+        "clearKey": "Alle beheersmaatregelen tonen, niet alleen {key}"
       },
       "kanban": {
         "emptyColumn": "Geen beheersmaatregelen"
@@ -1806,7 +1807,7 @@
     "soa": {
       "title": "Eisen",
       "description": "Wat ISO vraagt en wat van toepassing is: de Verklaring van toepasselijkheid (Statement of Applicability, SoA) van ISO/IEC 27001:2022.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
       "empty": "Nog geen eisen",
       "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",
@@ -1814,6 +1815,8 @@
       "emptyFilteredDescription": "Probeer een andere zoekopdracht, of toon alle eisen.",
       "noControls": "Geen gekoppelde control",
       "decidedBy": "Ingesteld door {name}",
+      "inclusionReason": "Reden voor opname",
+      "exclusionReason": "Onderbouwing",
       "details": {
         "description": "Wat het vraagt",
         "guidance": "In de praktijk"
@@ -1866,8 +1869,9 @@
         "description": "Bepaal of deze eis op uw organisatie van toepassing is.",
         "applicable": "Is hij van toepassing?",
         "justification": "Onderbouwing",
+        "inclusionReason": "Reden voor opname (optioneel)",
         "justificationRequiredHint": "Verplicht: waarom deze eis niet op u van toepassing is.",
-        "justificationOptionalHint": "Optioneel voor een eis die van toepassing is."
+        "justificationOptionalHint": "ISO 27001 vraagt om de redenen voor het opnemen van beheersmaatregelen. Laat het leeg als u niets toe te voegen hebt."
       },
       "errors": {
         "justificationRequired": "Geef aan waarom deze eis niet van toepassing is.",
@@ -1888,7 +1892,7 @@
     "assets": {
       "title": "Assets",
       "subtitle": "Wat we beschermen.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen assets",
       "emptyDescription": "Voeg de informatie, software en diensten toe die de organisatie beschermt.",
       "emptyFiltered": "Geen assets voor deze filters",
@@ -1980,7 +1984,7 @@
     "risks": {
       "title": "Risico's",
       "subtitle": "Wat er mis kan gaan.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen risico's",
       "emptyDescription": "Voeg een risico toe als scenario op een of meer assets.",
       "emptyFiltered": "Geen risico's voor deze filters",
@@ -2121,7 +2125,7 @@
     "evidence": {
       "title": "Bewijs",
       "subtitle": "Bewijs dat het werkt.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen bewijs",
       "emptyDescription": "Voeg een pull request, ticket, back-uprun of bestand toe dat bewijst dat een maatregel werkt.",
       "emptyFiltered": "Geen bewijs voor deze filters",

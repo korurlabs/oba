@@ -21,7 +21,7 @@ import type {
 } from "@/features/vulnerabilities/schemas";
 import {
   assetDetailHref,
-  controlSearchHref,
+  controlKeyHref,
   vulnerabilitySearchHref,
 } from "../lib/compliance-routes";
 import type { Risk } from "../schemas";
@@ -215,7 +215,7 @@ export function RiskDetailSheet({
                   {risk.controls.map((control) => (
                     <li key={control.id} className="flex items-center gap-3 py-2">
                       <Link
-                        href={controlSearchHref(control.key)}
+                        href={controlKeyHref(control.key)}
                         className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
                       >
                         {control.key}

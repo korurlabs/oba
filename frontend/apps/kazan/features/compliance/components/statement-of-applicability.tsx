@@ -152,7 +152,7 @@ export function StatementOfApplicability() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href={COMPLIANCE_ROUTES.field}>
+        <Link href={COMPLIANCE_ROUTES.score}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t("back")}
         </Link>

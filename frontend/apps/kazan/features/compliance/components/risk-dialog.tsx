@@ -125,7 +125,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const assetsQuery = useAllAssets();
   const requirementsQuery = useRequirements({
     frameworkKey: ISO27001_FRAMEWORK_KEY,
-    sortBy: RequirementSortBySchema.enum.sortOrder,
+    sortBy: RequirementSortBySchema.enum.code,
     sortDirection: SortDirection.asc,
   });
   const [vulnerabilitySearch, setVulnerabilitySearch] = useState("");

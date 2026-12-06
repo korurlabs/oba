@@ -27,7 +27,6 @@ function makeRequirement(
     description: `What ${code} asks`,
     guidance: `How ${code} looks in practice`,
     theme: "TECHNOLOGICAL",
-    sortOrder: 1,
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,
@@ -70,7 +69,7 @@ let frameworkState: { isPending: boolean; isError: boolean };
 let filters: {
   search: string | null;
   applicable: "yes" | "no" | null;
-  sortBy: "sortOrder" | "title";
+  sortBy: "code" | "title";
   sortDirection: "asc" | "desc";
 };
 
@@ -161,7 +160,7 @@ beforeEach(() => {
   requirementsState = { isPending: false, isError: false };
   frameworks = [makeFramework()];
   frameworkState = { isPending: false, isError: false };
-  filters = { search: null, applicable: null, sortBy: "sortOrder", sortDirection: "asc" };
+  filters = { search: null, applicable: null, sortBy: "code", sortDirection: "asc" };
 });
 
 describe("StatementOfApplicability rows", () => {
@@ -177,7 +176,7 @@ describe("StatementOfApplicability rows", () => {
     expect(html).toContain("Set by Ayla Demir");
     expect(html.match(/Set by/g)).toHaveLength(1);
     expect(html).toContain("A requirement without a theme");
-    expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
+    expect(html).toContain('href="/compliance/controls?key=KCTL-51"');
     expect(html).toContain(soa.statuses.IMPLEMENTED);
     expect(html).toContain(soa.noControls);
   });

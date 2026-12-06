@@ -31,7 +31,6 @@ function makeRequirement(overrides: Partial<ComplianceRequirement> = {}): Compli
     description: "Keep copies you can restore.",
     guidance: "Daily immutable backups.",
     theme: "TECHNOLOGICAL",
-    sortOrder: 72,
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,
@@ -83,7 +82,7 @@ describe("useRequirementColumns", () => {
   test("the sortable column ids are the server's sortBy values; the rest do not sort", () => {
     const columns = columnsFor(false);
     expect(columns.map((column) => column.id)).toEqual([
-      "sortOrder",
+      "code",
       "title",
       "theme",
       "applicable",
@@ -124,6 +123,26 @@ describe("useRequirementColumns", () => {
     expect(cellMarkup("applicable", makeRequirement())).not.toContain("Set by");
   });
 
+  test("the justification carries the label of its choice: exclusion or inclusion", () => {
+    const excluded = cellMarkup(
+      "applicable",
+      makeRequirement({ applicable: false, justification: "No offices" })
+    );
+    expect(excluded).toContain(`${soa.exclusionReason}:`);
+    expect(excluded).not.toContain(soa.inclusionReason);
+
+    const included = cellMarkup(
+      "applicable",
+      makeRequirement({ applicable: true, justification: "Customer contracts require it" })
+    );
+    expect(included).toContain(`${soa.inclusionReason}:`);
+    expect(included).toContain("Customer contracts require it");
+
+    const withoutReason = cellMarkup("applicable", makeRequirement());
+    expect(withoutReason).not.toContain(soa.inclusionReason);
+    expect(withoutReason).not.toContain(soa.exclusionReason);
+  });
+
   test("linked controls open the control list searched by key; none says so", () => {
     const html = cellMarkup(
       "controls",
@@ -131,7 +150,7 @@ describe("useRequirementColumns", () => {
         controls: [{ id: "c-51", key: "KCTL-51", name: "Backups", outcome: "PASS" }],
       })
     );
-    expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
+    expect(html).toContain('href="/compliance/controls?key=KCTL-51"');
     expect(cellMarkup("controls", makeRequirement())).toContain(soa.noControls);
   });
 

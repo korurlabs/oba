@@ -24,6 +24,12 @@ describe("applicability form schema", () => {
     expect(schema.safeParse({ applicable: "yes", justification: "" }).success).toBe(true);
   });
 
+  test("including a requirement accepts a reason for inclusion", () => {
+    const parsed = schema.safeParse({ applicable: "yes", justification: "  Contract  " });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.justification).toBe("Contract");
+  });
+
   test("a justification over the limit is refused", () => {
     const long = "x".repeat(JUSTIFICATION_MAX_LENGTH + 1);
     expect(schema.safeParse({ applicable: "no", justification: long }).success).toBe(false);
@@ -41,7 +47,6 @@ describe("Statement of Applicability responses", () => {
     description: "Keep copies of data and systems you can restore.",
     guidance: "Daily immutable backups with a tested restore.",
     theme: "TECHNOLOGICAL",
-    sortOrder: 72,
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,

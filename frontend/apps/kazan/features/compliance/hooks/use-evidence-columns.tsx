@@ -9,7 +9,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Evidence } from "../schemas";
-import { controlSearchHref } from "../lib/compliance-routes";
+import { controlKeyHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { EvidenceSource } from "../components/evidence-source";
 
@@ -104,7 +104,7 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
               {row.original.controls.map((control) => (
                 <li key={control.id}>
                   <Link
-                    href={controlSearchHref(control.key)}
+                    href={controlKeyHref(control.key)}
                     title={control.name}
                     className="text-primary font-mono text-xs underline-offset-2 hover:underline"
                   >

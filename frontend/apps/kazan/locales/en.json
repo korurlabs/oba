@@ -1033,8 +1033,8 @@
     "backupRuns": "Backup Runs",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
-    "complianceField": "Field",
-    "complianceFieldHint": "Overview: compliance score and framework readiness",
+    "complianceScore": "Compliance Score",
+    "complianceScoreHint": "Overview: compliance score and framework readiness",
     "complianceAssets": "Assets",
     "complianceAssetsHint": "What we protect",
     "complianceRisks": "Risks",
@@ -1736,7 +1736,7 @@
       "title": "Controls",
       "description": "The controls your compliance score is built from, with their weight and current outcome.",
       "subtitle": "What we do about it.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "empty": "No controls yet",
       "emptyFiltered": "No controls match these filters",
       "emptyDescription": "Add a control to start building your compliance score.",
@@ -1762,7 +1762,8 @@
         "status": "Status",
         "category": "Category",
         "search": "Search controls",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "clearKey": "Show every control, not only {key}"
       },
       "kanban": {
         "emptyColumn": "No controls"
@@ -1806,7 +1807,7 @@
     "soa": {
       "title": "Requirements",
       "description": "What ISO asks for and which apply: the Statement of Applicability (SoA) of ISO/IEC 27001:2022.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "readOnly": "Only organization admins can change applicability.",
       "empty": "No requirements yet",
       "emptyDescription": "The requirements appear here once the framework is set up on the server.",
@@ -1814,6 +1815,8 @@
       "emptyFilteredDescription": "Try another search, or show every requirement.",
       "noControls": "No linked control",
       "decidedBy": "Set by {name}",
+      "inclusionReason": "Reason for inclusion",
+      "exclusionReason": "Justification",
       "details": {
         "description": "What it asks",
         "guidance": "In practice"
@@ -1866,8 +1869,9 @@
         "description": "Decide whether this requirement applies to your organization.",
         "applicable": "Does it apply?",
         "justification": "Justification",
+        "inclusionReason": "Reason for inclusion (optional)",
         "justificationRequiredHint": "Required: why this requirement does not apply to you.",
-        "justificationOptionalHint": "Optional for an applicable requirement."
+        "justificationOptionalHint": "ISO 27001 asks for the reasons for including controls. Leave it empty if you have none to add."
       },
       "errors": {
         "justificationRequired": "Enter why this requirement does not apply.",
@@ -1888,7 +1892,7 @@
     "assets": {
       "title": "Assets",
       "subtitle": "What we protect.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "empty": "No assets yet",
       "emptyDescription": "Add the information, software and services the organization protects.",
       "emptyFiltered": "No assets match these filters",
@@ -1980,7 +1984,7 @@
     "risks": {
       "title": "Risks",
       "subtitle": "What can go wrong with it.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "empty": "No risks yet",
       "emptyDescription": "Add a risk as a scenario on one or more assets.",
       "emptyFiltered": "No risks match these filters",
@@ -2121,7 +2125,7 @@
     "evidence": {
       "title": "Evidence",
       "subtitle": "Proof that it works.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "empty": "No evidence yet",
       "emptyDescription": "Add a pull request, ticket, backup run or file that proves a control works.",
       "emptyFiltered": "No evidence matches these filters",

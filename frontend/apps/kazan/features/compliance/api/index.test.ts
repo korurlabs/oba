@@ -60,7 +60,7 @@ describe("Statement of Applicability API", () => {
     });
     await api.listRequirements({
       frameworkKey: "ISO27001:2022",
-      sortBy: "sortOrder",
+      sortBy: "code",
       sortDirection: "asc",
     });
     expect(calls.map((call) => [call.method, call.url, call.config?.params])).toEqual([
@@ -78,7 +78,7 @@ describe("Statement of Applicability API", () => {
       [
         "GET",
         "/kazan/compliance/requirements",
-        { frameworkKey: "ISO27001:2022", sortBy: "sortOrder", sortDirection: "asc" },
+        { frameworkKey: "ISO27001:2022", sortBy: "code", sortDirection: "asc" },
       ],
     ]);
   });
