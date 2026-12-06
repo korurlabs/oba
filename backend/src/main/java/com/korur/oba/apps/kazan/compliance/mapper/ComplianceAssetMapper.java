@@ -19,9 +19,9 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -134,7 +134,8 @@ public interface ComplianceAssetMapper {
      * @param level the level of the risk's score
      * @return the risk summary
      */
-    default ComplianceRiskSummaryResponse toRiskSummary(ComplianceRiskAssetLinkProjection link, ComplianceRiskLevel level) {
+    default ComplianceRiskSummaryResponse toRiskSummary(ComplianceRiskAssetLinkProjection link,
+                                                        ComplianceRiskLevel level) {
         return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
     }
 
@@ -147,7 +148,8 @@ public interface ComplianceAssetMapper {
      */
     default ComplianceAssetSummaryResponse toAssetSummary(ComplianceRiskAssetLinkProjection link,
                                                           ComplianceAssetLevel criticality) {
-        return new ComplianceAssetSummaryResponse(link.getAssetId(), link.getAssetKey(), link.getAssetName(), criticality);
+        return new ComplianceAssetSummaryResponse(link.getAssetId(), link.getAssetKey(), link.getAssetName(),
+                criticality);
     }
 
     /**

@@ -193,9 +193,6 @@ public interface ComplianceRiskMapper {
     }
 
     /**
-     * Strips a required text before it is stored; validation already refused a blank one.
-     */
-    /**
      * Maps the risk side of a vulnerability link to the summary the vulnerability
      * response lists.
      */
@@ -204,6 +201,9 @@ public interface ComplianceRiskMapper {
         return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
     }
 
+    /**
+     * Strips a required text before it is stored; validation already refused a blank one.
+     */
     @Named("riskStrip")
     default String strip(String value) {
         if (value == null) {

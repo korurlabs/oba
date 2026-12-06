@@ -45,6 +45,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
@@ -77,7 +78,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
         service = new ComplianceRiskQueryServiceImpl(riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
                 new ComplianceRiskLevelCalculator(), new ComplianceAssetCriticalityCalculator(),
-                new SortResolver(new LoggingService()));
+                new ComplianceLinkGrouper(), new SortResolver(new LoggingService()));
     }
 
     private static ComplianceRiskVulnerabilityLinkProjection vulnerabilityLink(UUID riskId, String riskKey,

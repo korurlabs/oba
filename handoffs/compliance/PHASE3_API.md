@@ -43,8 +43,9 @@ one. A new prefix applies only to items created afterwards.
 
 ## Derived values (computed on every read, never stored)
 
-- **Asset `criticality`**: the median of confidentiality, integrity and availability. It is `null` while
-  any of the three is unset (a discovered asset not yet reviewed). Show "–".
+- **Asset `criticality`**: the median of confidentiality, integrity and availability. It is `null` only
+  for a discovered asset whose levels are still unset; discovery (#177) brings those assets. On this
+  branch every asset has all three levels, so criticality is never null yet. Show "–" for null.
 - **Risk `score`**: likelihood × impact (1–5 each, so 1–25). The database stores it as a generated
   column.
 - **Risk `level`**: the band of the score (see the enum).
@@ -62,7 +63,7 @@ one. A new prefix applies only to items created afterwards.
 | PUT | `/controls/{controlId}/assets` | ADMIN | `{ "assetIds": [] }` | `ComplianceAssetSummaryResponse[]` |
 
 - **List filters**: `search` (key or name; contains, case ignored), `key`, `category`, `status`.
-- **Sort**: `name`, `category`, `status`, `updatedAt`. Default: `number` ascending.
+- **Sort**: `key` (by number), `name`, `category`, `status`, `updatedAt`. Default: `number` ascending.
 - **Request fields**: `name` (required), `category` (required), `ownerRole` (required), `location`,
   `confidentiality`, `integrity`, `availability` (required on a manual write), `description`, `status`
   (POST: null gives `ACTIVE`; PUT: null keeps the current status), `retirementReason`.
@@ -88,7 +89,8 @@ one. A new prefix applies only to items created afterwards.
 - **List filters**: `search` (key or title), `key`, `status`, `treatment`, `approval`, `ownerRole` (exact,
   case ignored), `assetId`,
   `requirementId`, `vulnerabilityId`.
-- **Sort**: `title`, `score`, `likelihood`, `impact`, `status`, `treatment`, `updatedAt`. Default:
+- **Sort**: `key` (by number), `title`, `score`, `likelihood`, `impact`, `status`, `treatment`,
+  `updatedAt`. Default:
   `score` descending, then `number`.
 - **Request fields**: `title`, `category`, `description`, `ownerRole`, `likelihood` (1–5), `impact` (1–5),
   `treatment`, `treatmentPlan`, `residualLevel`, `status`, `approval`, `approvedOn`, `approvedBy`,
@@ -98,8 +100,9 @@ one. A new prefix applies only to items created afterwards.
 - **Acceptance**: `ACCEPTANCE` needs an `acceptanceJustification`. Otherwise 422 `KAZ_VAL_070`.
 - **Link writes**: each replaces one set. Requirements are replaced only within the named framework; the
   links to other frameworks stay. A link write never changes the score. Errors: 422 `KAZ_VAL_072` (asset
-  of no or another organization, `errorValues.assetIds`), `KAZ_VAL_068` (requirement not in the
-  framework), `KAZ_VAL_071` (not a live vulnerability of the organization).
+  of no or another organization, `errorValues.assetIds`), 404 `KAZ_NOT_025` (no framework with the
+  `frameworkKey`, requirements write only), `KAZ_VAL_068` (requirement not in the framework),
+  `KAZ_VAL_071` (not a live vulnerability of the organization).
 - **Delete**: the risk goes with its three link sets.
 - **Response**: every request field (but `assetIds`), plus `id`, `key`, `level`, `assets`
   (`{id, key, name, criticality}`), `requirements` (`{id, key, code, title}`), `controls` (derived),
@@ -117,7 +120,8 @@ one. A new prefix applies only to items created afterwards.
 | PUT | `/evidence/{evidenceId}/controls` | ADMIN | `{ "controlIds": [] }` | `ComplianceEvidenceResponse` |
 
 - **List filters**: `search` (key or title), `key`, `type`, `controlId`.
-- **Sort**: `title`, `type`, `collectedAt`, `validUntil`, `updatedAt`. Default: `collectedAt`
+- **Sort**: `key` (by number), `title`, `type`, `collectedAt`, `validUntil`, `updatedAt`. Default:
+  `collectedAt`
   descending, then `number` descending.
 - **Request fields**: `title`, `description`, `type`, `pullRequestId`, `ticketId`, `backupRunId`,
   `collectedAt`, `validUntil`.
@@ -129,9 +133,9 @@ one. A new prefix applies only to items created afterwards.
 - **Controls**: 422 `KAZ_VAL_076` for a control of no or another organization (`errorValues.controlIds`).
 - **Files**: a `FILE` item keeps its files as attachments. Upload with
   `POST /storage/attachments`, with `entityType` `EVIDENCE` and the evidence ID as `entityId` in the
-  metadata part. The `EVIDENCE` rule lets
-  every member who may open Kazan read the files and only admins change them. Deleting the evidence
-  deletes its files.
+  metadata part. The `EVIDENCE` rule lets every member who may open Kazan read the files and only
+  admins change them. Deleting the evidence deletes its files. Files can only be uploaded after the item
+  exists, so a `FILE` item may have no files yet; the backend does not require one.
 - **Collector**: the creator is recorded as `collectedBy` and never changes.
 - **Response**: every request field, plus `id`, `key`, the source's display fields (all null unless the
   type matches):
@@ -156,6 +160,7 @@ one. A new prefix applies only to items created afterwards.
 
 | Code | HTTP | When |
 |---|---|---|
+| `KAZ_NOT_025` | 404 | No framework with the `frameworkKey` (`PUT /risks/{riskId}/requirements`) |
 | `KAZ_NOT_026` | 404 | Risk not found or of another organization |
 | `KAZ_NOT_027` | 404 | Asset not found or of another organization |
 | `KAZ_NOT_028` | 404 | Evidence not found or of another organization |

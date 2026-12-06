@@ -4,9 +4,11 @@ package com.korur.oba.apps.kazan.compliance.controller.integration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,6 +29,18 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
     private static String prefixBody(String prefix) {
         return "{\"controlKeyPrefix\":\"" + prefix + "\"}";
+    }
+
+    private static String allPrefixes(String control, String risk, String asset, String evidence) {
+        return "{\"controlKeyPrefix\":\"%s\",\"riskKeyPrefix\":%s,\"assetKeyPrefix\":%s,\"evidenceKeyPrefix\":%s}"
+                .formatted(control, quoted(risk), quoted(asset), quoted(evidence));
+    }
+
+    private static String quoted(String value) {
+        if (value == null) {
+            return "null";
+        }
+        return "\"" + value + "\"";
     }
 
     private long rowCount(Tenant tenant) {
@@ -157,5 +171,76 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, get("/kazan/vulnerability-settings"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(jsonPath("$.data.vulnerabilityKeyPrefix").value("KVE"));
+    }
+
+    @Test
+    void getSettings_noRow_answersTheDefaultRiskAssetAndEvidencePrefixes() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.riskKeyPrefix").value("RSK"))
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("BM"))
+                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("BW"));
+    }
+
+    @Test
+    void putSettings_allPrefixes_areSavedAndANullPrefixKeepsTheSavedOne() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", "RISK", "AST", "EVD")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.riskKeyPrefix").value("RISK"))
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("AST"))
+                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("EVD"));
+
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", null, "HW", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.riskKeyPrefix").value("RISK"))
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("HW"))
+                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("EVD"));
+
+        mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(jsonPath("$.data.riskKeyPrefix").value("RISK"))
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("HW"))
+                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("EVD"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ab", "K", "R-1", "1AB", "ABCDEFGHIJK"})
+    void putSettings_riskAssetOrEvidencePrefixOfTheWrongShape_answers422AndSavesNothing(String prefix)
+            throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", prefix, null, null)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", null, prefix, null)))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", null, null, prefix)))
+                .andExpect(status().isUnprocessableEntity());
+
+        assertThat(rowCount(tenant)).isZero();
+    }
+
+    @Test
+    void newPrefixes_shapeTheKeysOfNewRisksAssetsAndEvidence() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", "RISK", "AST", "EVD")))
+                .andExpect(status().isOk());
+
+        MvcResult asset = mockMvc.perform(in(tenant, post("/kazan/compliance/assets"), jwtOf(admin),
+                        "{\"name\":\"AKS\",\"category\":\"INFRASTRUCTURE\",\"ownerRole\":\"Lead Engineer\","
+                                + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"LOW\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.key").value("AST-01")).andReturn();
+        mockMvc.perform(in(tenant, post("/kazan/compliance/risks"), jwtOf(admin),
+                        ("{\"title\":\"Leak\",\"ownerRole\":\"CISO\",\"likelihood\":2,\"impact\":2,"
+                                + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\","
+                                + "\"assetIds\":[\"%s\"]}").formatted(read(asset, "$.data.id"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.key").value("RISK-01"));
+        mockMvc.perform(in(tenant, post("/kazan/compliance/evidence"), jwtOf(admin),
+                        "{\"title\":\"Audit\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.key").value("EVD-01"));
     }
 }

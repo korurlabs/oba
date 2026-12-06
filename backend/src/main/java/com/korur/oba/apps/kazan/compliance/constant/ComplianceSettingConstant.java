@@ -40,11 +40,11 @@ public final class ComplianceSettingConstant {
     public static final int DEFAULT_KEY_COUNTER = 0;
 
     /**
-     * Shape of a control key prefix, the same as the check constraint on the column:
-     * 2 to 10 upper-case letters and digits, starting with a letter. No hyphen, so a
-     * key splits at its one hyphen.
+     * Shape of every key prefix (controls, risks, assets, evidence), the same as the
+     * check constraints on the columns: 2 to 10 upper-case letters and digits, starting
+     * with a letter. No hyphen, so a key splits at its one hyphen.
      */
-    public static final String CONTROL_KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
+    public static final String KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
 
     public static final String CONTROL_KEY_PREFIX_REQUIRED_MESSAGE = "Control key prefix is required";
     public static final String CONTROL_KEY_PREFIX_PATTERN_MESSAGE = "Control key prefix must be 2 to 10 upper-case "

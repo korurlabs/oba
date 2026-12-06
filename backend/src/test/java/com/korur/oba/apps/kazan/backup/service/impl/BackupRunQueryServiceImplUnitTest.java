@@ -25,10 +25,12 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -109,5 +111,22 @@ class BackupRunQueryServiceImplUnitTest {
 
         assertThat(pageable.getPageNumber()).isEqualTo(2);
         assertThat(pageable.getPageSize()).isEqualTo(10);
+    }
+
+    @Test
+    void findRun_runOfTheOrganization_isReturned() {
+        UUID runId = UUID.randomUUID();
+        BackupRun run = BackupRun.builder().id(runId).organizationId(organizationId).build();
+        when(runRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.of(run));
+
+        assertThat(service.findRun(organizationId, runId)).containsSame(run);
+    }
+
+    @Test
+    void findRun_runOfAnotherOrganization_isEmpty() {
+        UUID runId = UUID.randomUUID();
+        when(runRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.empty());
+
+        assertThat(service.findRun(organizationId, runId)).isEmpty();
     }
 }

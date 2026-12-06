@@ -24,8 +24,8 @@ public final class ComplianceRiskExceptionLogConstant {
     /**
      * Log message for an acceptance without a justification.
      */
-    public static final String RISK_ACCEPTANCE_JUSTIFICATION_MISSING = "R"
-            + "isk acceptance without justification: treatment={}";
+    public static final String RISK_ACCEPTANCE_JUSTIFICATION_MISSING =
+            "Risk acceptance without justification: treatment={}";
 
     /**
      * Log message for vulnerability IDs that are no live vulnerability of the organization.

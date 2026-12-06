@@ -28,6 +28,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
@@ -41,7 +42,9 @@ import com.korur.oba.dojo.dto.SortResolver;
  * Implements the reads of an organization's risk register. A list reads its links
  * in one query per link type for all listed risks, so the number of queries does not
  * grow with the number of risks. Levels, criticalities and the controls derived from
- * the requirements are computed on every read.
+ * the requirements are computed on every read. The vulnerability services read risks
+ * through this service, so it must not depend on any vulnerability service: that
+ * would close a bean cycle.
  */
 @Service
 @RequiredArgsConstructor
@@ -54,6 +57,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     private final ComplianceAssetMapper assetMapper;
     private final ComplianceRiskLevelCalculator levelCalculator;
     private final ComplianceAssetCriticalityCalculator criticalityCalculator;
+    private final ComplianceLinkGrouper linkGrouper;
     private final SortResolver sortResolver;
 
     @Override
@@ -87,7 +91,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         }
         for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByVulnerabilityIds(
                 organizationId, vulnerabilityIds)) {
-            addTo(risks, link.getVulnerabilityId(),
+            linkGrouper.addTo(risks, link.getVulnerabilityId(),
                     riskMapper.toSummaryResponse(link, levelCalculator.levelOf(link.getRiskScore())));
         }
         return risks;
@@ -110,7 +114,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         Map<UUID, List<ComplianceAssetSummaryResponse>> assets = new HashMap<>();
         for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByRiskIds(organizationId,
                 riskIds)) {
-            addTo(assets, link.getRiskId(), assetMapper.toAssetSummary(link,
+            linkGrouper.addTo(assets, link.getRiskId(), assetMapper.toAssetSummary(link,
                     criticalityCalculator.criticalityOf(link.getConfidentiality(), link.getIntegrity(),
                             link.getAvailability())));
         }
@@ -119,7 +123,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         Set<UUID> requirementIds = new LinkedHashSet<>();
         for (ComplianceRiskRequirementLinkProjection link : riskRepository.findRequirementLinksByRiskIds(
                 organizationId, riskIds)) {
-            addTo(requirements, link.getRiskId(), link);
+            linkGrouper.addTo(requirements, link.getRiskId(), link);
             requirementIds.add(link.getRequirementId());
         }
         List<ComplianceRequirementControlLinkProjection> controlLinks = new ArrayList<>();
@@ -130,37 +134,14 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         Map<UUID, List<ComplianceRiskVulnerabilityLinkProjection>> vulnerabilities = new HashMap<>();
         for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
                 organizationId, riskIds)) {
-            addTo(vulnerabilities, link.getRiskId(), link);
+            linkGrouper.addTo(vulnerabilities, link.getRiskId(), link);
         }
 
         for (ComplianceRisk risk : risks) {
             responses.add(riskMapper.toResponse(risk, levelCalculator.levelOf(risk.getScore()),
-                    linksOf(assets, risk.getId()), linksOf(requirements, risk.getId()), controlLinks,
-                    linksOf(vulnerabilities, risk.getId())));
+                    linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()), controlLinks,
+                    linkGrouper.linksOf(vulnerabilities, risk.getId())));
         }
         return responses;
-    }
-
-    /**
-     * Adds the value to the list of its key, starting the list on the first value.
-     */
-    private static <T> void addTo(Map<UUID, List<T>> groups, UUID key, T value) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            group = new ArrayList<>();
-            groups.put(key, group);
-        }
-        group.add(value);
-    }
-
-    /**
-     * Returns the list of the key, or an empty list when the key has no values.
-     */
-    private static <T> List<T> linksOf(Map<UUID, List<T>> groups, UUID key) {
-        List<T> group = groups.get(key);
-        if (group == null) {
-            return new ArrayList<>();
-        }
-        return group;
     }
 }
