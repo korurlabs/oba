@@ -325,7 +325,7 @@ class AzureResourceManagerClientUnitTest {
                 .andRespond(withSuccess(graphPage("page2", "false",
                         graphRow("/subscriptions/" + subscription + "/resourceGroups/Sensey-Prod-RG/providers/"
                                 + "Microsoft.KeyVault/vaults/kagi-prod-kv", "kagi-prod-kv", subscription.toString(),
-                                "{\"kazan-asset\":\"BM-11\"}")), MediaType.APPLICATION_JSON));
+                                "{\"kazan-asset\":\"KAST-11\"}")), MediaType.APPLICATION_JSON));
         server.expect(requestTo(GRAPH_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.options['$skipToken']").value("page2"))
@@ -337,7 +337,7 @@ class AzureResourceManagerClientUnitTest {
         List<AzureGraphResourcePayload> result = client.listResources(connection, List.of(subscription), VAULT_TYPES);
 
         assertThat(result).extracting(AzureGraphResourcePayload::name).containsExactly("kagi-prod-kv", "sensey-prod-kv");
-        assertThat(result.get(0).tags()).containsEntry("kazan-asset", "BM-11");
+        assertThat(result.get(0).tags()).containsEntry("kazan-asset", "KAST-11");
         assertThat(result.get(0).resourceGroup()).isEqualTo("Sensey-Prod-RG");
         assertThat(result.get(0).location()).isEqualTo("westeurope");
         assertThat(result.get(0).subscriptionId()).isEqualTo(subscription);

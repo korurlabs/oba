@@ -14,22 +14,70 @@ import java.util.UUID;
 import com.korur.oba.support.AbstractTenantIT;
 
 /**
- * Shared setup of the risk register ITs: request bodies, creates through the API as
- * the tenant's admin, and rows of other domains (pull request shares, backup runs)
- * inserted straight into the database, since their create paths are not under test.
+ * Purpose:
+ * Shared setup of the risk register ITs: request bodies, creates through the API as the tenant's admin, and
+ * rows of other domains (pull request shares, backup runs) inserted straight into the database.
+ *
+ * Bigger picture:
+ * The asset, risk and evidence ITs drive the register end to end through the API, while the create paths of
+ * other domains are not under test, so their rows are inserted directly.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
+    // Endpoint of the asset register.
     protected static final String ASSETS = "/kazan/compliance/assets";
+
+    // Endpoint of the risk register.
     protected static final String RISKS = "/kazan/compliance/risks";
+
+    // Endpoint of the evidence register.
     protected static final String EVIDENCE = "/kazan/compliance/evidence";
+
+    // Endpoint of the organization's controls.
     protected static final String CONTROLS = "/kazan/compliance/controls";
+
+    // Endpoint of the compliance settings, which hold the key prefixes.
     protected static final String SETTINGS = "/kazan/compliance/settings";
 
-    /** IDs of an inserted backup source and its one run. */
+    /**
+     * Purpose:
+     * Holds the IDs of an inserted backup source and its one run.
+     *
+     * Bigger picture:
+     * Backup run evidence names the run, while the source delete tests need the source it belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param sourceId ID of the backup source
+     * @param runId ID of its run
+     */
     protected record BackupRunIds(UUID sourceId, UUID runId) {
     }
 
+    /**
+     * Purpose:
+     * Builds an asset request with fixed category, owner, location and C/I/A levels.
+     *
+     * Bigger picture:
+     * Tests vary only the name, status and retirement reason, the fields whose rules they check; a null status
+     * or reason is sent as JSON null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param name the asset name
+     * @param status the status, or null
+     * @param retirementReason the retirement reason, or null
+     * @return the JSON body
+     */
     protected static String assetBody(String name, String status, String retirementReason) {
         String statusJson = "null";
         if (status != null) {
@@ -45,12 +93,44 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                  "retirementReason":%s}""".formatted(name, statusJson, reasonJson);
     }
 
+    /**
+     * Purpose:
+     * Builds an open draft risk request with likelihood 4 and impact 3 on the given assets.
+     *
+     * Bigger picture:
+     * A risk needs at least one asset, so every risk body names its assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param title the risk title
+     * @param assetIds IDs of the assets the risk is on
+     * @return the JSON body
+     */
     protected static String riskBody(String title, String... assetIds) {
         return """
                 {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
                  "status":"OPEN","approval":"DRAFT","assetIds":%s}""".formatted(title, idArray(assetIds));
     }
 
+    /**
+     * Purpose:
+     * Builds an evidence request of the given type, collected on 2026-12-01, with an optional source field.
+     *
+     * Bigger picture:
+     * The source field depends on the type (pull request share, ticket or backup run), so tests name it; a null
+     * field leaves the source out, as FILE evidence does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param type the evidence type
+     * @param sourceField the JSON name of the source field, or null
+     * @param sourceId the source ID
+     * @return the JSON body
+     */
     protected static String evidenceBody(String type, String sourceField, Object sourceId) {
         String source = "";
         if (sourceField != null) {
@@ -60,6 +140,20 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 {"title":"Audit logs","type":"%s","collectedAt":"2026-12-01"%s}""".formatted(type, source);
     }
 
+    /**
+     * Purpose:
+     * Renders IDs as a JSON array of strings.
+     *
+     * Bigger picture:
+     * Link replaces and risk bodies take ID lists, written by hand to keep the bodies readable.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ids the IDs
+     * @return the JSON array
+     */
     protected static String idArray(String... ids) {
         StringBuilder json = new StringBuilder("[");
         for (int i = 0; i < ids.length; i++) {
@@ -71,33 +165,142 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
         return json.append(']').toString();
     }
 
+    /**
+     * Purpose:
+     * Posts a body as the tenant's admin.
+     *
+     * Bigger picture:
+     * Register writes need the admin role, so creates in the setup go through the admin.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param path the endpoint
+     * @param body the JSON body
+     * @return the result to assert on
+     * @throws Exception if the request cannot be performed
+     */
     protected ResultActions postAsAdmin(Tenant tenant, String path, String body) throws Exception {
         return mockMvc.perform(in(tenant, post(path), jwtOf(tenant.admin().getUser()), body));
     }
 
+    /**
+     * Purpose:
+     * Expects 201 and reads the ID of the created item.
+     *
+     * Bigger picture:
+     * Tests build on items they created, so the setup needs their IDs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param actions the create result
+     * @return the ID of the created item
+     * @throws Exception if the request cannot be performed
+     */
     protected String createdId(ResultActions actions) throws Exception {
         MvcResult result = actions.andExpect(status().isCreated()).andReturn();
         return read(result, "$.data.id");
     }
 
+    /**
+     * Purpose:
+     * Creates an active asset through the API.
+     *
+     * Bigger picture:
+     * Assets come first in the register: risks are on assets and controls protect them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param name the asset name
+     * @return the asset ID
+     * @throws Exception if the request cannot be performed
+     */
     protected String createAsset(Tenant tenant, String name) throws Exception {
         return createdId(postAsAdmin(tenant, ASSETS, assetBody(name, null, null)));
     }
 
+    /**
+     * Purpose:
+     * Creates an open draft risk on the given assets through the API.
+     *
+     * Bigger picture:
+     * Link and list tests need risks whose key and number come from the real counter.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param title the risk title
+     * @param assetIds IDs of the assets the risk is on
+     * @return the risk ID
+     * @throws Exception if the request cannot be performed
+     */
     protected String createRisk(Tenant tenant, String title, String... assetIds) throws Exception {
         return createdId(postAsAdmin(tenant, RISKS, riskBody(title, assetIds)));
     }
 
+    /**
+     * Purpose:
+     * Creates a control with weight 5 through the API.
+     *
+     * Bigger picture:
+     * Controls protect assets and evidence proves them, so link tests need one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param name the control name
+     * @return the control ID
+     * @throws Exception if the request cannot be performed
+     */
     protected String createControl(Tenant tenant, String name) throws Exception {
         return createdId(postAsAdmin(tenant, CONTROLS,
                 "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5}".formatted(name)));
     }
 
+    /**
+     * Purpose:
+     * Creates a FILE evidence item through the API.
+     *
+     * Bigger picture:
+     * FILE evidence needs no source of another domain, so it is the simplest item to build on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @return the evidence ID
+     * @throws Exception if the request cannot be performed
+     */
     protected String createFileEvidence(Tenant tenant) throws Exception {
         return createdId(postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null)));
     }
 
-    /** Inserts an open pull request share of the organization, authored by its member, and returns its ID. */
+    /**
+     * Purpose:
+     * Inserts an open pull request share of the organization, authored by its member.
+     *
+     * Bigger picture:
+     * A shared pull request can prove a control, and the share create path is not under test here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @return the share ID
+     */
     protected UUID insertShare(Tenant tenant) {
         UUID shareId = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -110,8 +313,19 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
     }
 
     /**
-     * Inserts an Azure connection with a listed subscription, a backup source on it and
-     * one run of that source, all of the organization.
+     * Purpose:
+     * Inserts an Azure connection with a listed subscription, a backup source on it and one run of that source,
+     * all of the organization.
+     *
+     * Bigger picture:
+     * A completed backup run can prove a backup control, and the sync that stores runs is not under test here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @return the IDs of the source and its run
      */
     protected BackupRunIds insertRun(Tenant tenant) {
         UUID organizationId = tenant.organization().getId();

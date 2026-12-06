@@ -167,13 +167,28 @@ public class BackupSourceController {
     }
 
     /**
-     * Stops following a source; its runs are deleted with it.
+     * Purpose:
+     * Stops following a source; the source and its runs are soft deleted.
+     *
+     * Bigger picture:
+     * The rows stay, so deleted evidence that cited a run keeps a valid reference, while
+     * every read leaves the source and its runs out and its name and resource are free to
+     * follow again. Refused while live evidence uses one of its runs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param sourceId       the source to delete
+     * @return the standard response without data
      */
     @DeleteMapping("/{sourceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Delete backup source", description = "Stops following the backups of the server and "
-            + "deletes the runs Oba stored; nothing changes in Azure. Refused while compliance evidence refers to "
-            + "one of its runs. Organization admins only")
+    @Operation(summary = "Delete backup source", description = "Stops following the backups of the server: the "
+            + "source and the runs Oba stored are soft deleted, are no longer returned, and the name and resource "
+            + "can be followed again; nothing changes in Azure. Refused while compliance evidence that is not "
+            + "deleted refers to one of its runs. Organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -182,8 +197,8 @@ public class BackupSourceController {
                     + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
                     + "(KAZ_NOT_023)"),
-            @ApiResponse(responseCode = "409", description = "Compliance evidence refers to a run of the source "
-                    + "(KAZ_STA_027)"),
+            @ApiResponse(responseCode = "409", description = "Compliance evidence that is not deleted refers to a run "
+                    + "of the source (KAZ_STA_027)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteSource(

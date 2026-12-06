@@ -11,27 +11,31 @@
 -- a check enforces. The treatment ACCEPTANCE needs a justification, which a check
 -- also enforces; a justification is kept when the treatment changes.
 --
--- Every risk gets a number and a key such as RSK-07 from the risk key counter of its
--- organization in kazan.compliance_settings, as controls and assets do. Rows are hard
--- deleted; the counter never goes down, so a number or a key that was handed out is
--- never handed out again.
+-- Every risk gets a number and a key such as KRSK-07 from the risk key counter of its
+-- organization in kazan.compliance_settings, as controls and assets do. Rows are soft
+-- deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps it), as vulnerabilities are.
+-- The counter never goes down, and the unique keys on (organization_id, number) and
+-- (organization_id, key) include soft deleted rows on purpose, so a number or a key
+-- that was handed out is never handed out again and an old reference to KRSK-07 can
+-- never point to a different risk.
 --
 -- Three join tables hold the many-to-many associations a risk owns: the assets it is
 -- a scenario on, the requirements it relates to and the vulnerabilities that make it
 -- more likely. Each holds only the pair. The application checks that a linked asset
 -- or vulnerability belongs to the risk's organization (requirements are global seed
--- data) and that a risk has at least one asset. An asset that a risk links to cannot
--- be deleted; the application refuses it.
+-- data) and that a risk has at least one asset. An asset that a live risk links to
+-- cannot be deleted; the application refuses it.
 --
 -- Delete rules:
 --   compliance_risks_organization_id_fk ON DELETE CASCADE: deleting an organization
---     deletes its risks.
+--     deletes its risks, soft deleted ones included.
 --   compliance_risk_assets_risk_id_fk, compliance_risk_assets_asset_id_fk,
 --     compliance_risk_requirements_risk_id_fk, compliance_risk_vulnerabilities_risk_id_fk
 --     and compliance_risk_vulnerabilities_vulnerability_id_fk ON DELETE CASCADE:
---     deleting either side deletes its links. Vulnerabilities are soft deleted, so
---     only an organization delete removes one; the links of a soft deleted
---     vulnerability are not read.
+--     deleting either side's row deletes its links. Risks and vulnerabilities are soft
+--     deleted, so only an organization delete removes one: the links of a soft deleted
+--     risk or vulnerability stay in the join tables and are not read. Deleting an
+--     asset removes its links to soft deleted risks too.
 --   compliance_risk_requirements_requirement_id_fk ON DELETE RESTRICT: a later
 --     migration that removes a seeded requirement handles its links explicitly.
 --   compliance_risks_created_by_id_fk and compliance_risks_updated_by_id_fk ON DELETE SET
@@ -39,8 +43,8 @@
 --
 -- Indexes:
 --   compliance_risks_organization_id_number_uk and compliance_risks_organization_id_key_uk
---     enforce the unique number and key per organization; the key one also serves the
---     key filter and the organization_id foreign key.
+--     enforce the unique number and key per organization, soft deleted rows included;
+--     the key one also serves the key filter and the organization_id foreign key.
 --   compliance_risks_organization_id_status_idx serves the list filtered by status.
 --   The primary key of each join table leads with risk_id and serves that foreign key.
 --   compliance_risk_assets_asset_id_idx, compliance_risk_requirements_requirement_id_idx
@@ -65,7 +69,7 @@ CREATE TYPE kazan_compliance_risk_approval_enum AS ENUM ('DRAFT', 'APPROVED');
 -- risk_key_counter is the last risk number handed out; the application increments it
 -- under the settings row lock when it creates a risk.
 ALTER TABLE kazan.compliance_settings
-    ADD COLUMN risk_key_prefix VARCHAR(10) NOT NULL DEFAULT 'RSK',
+    ADD COLUMN risk_key_prefix VARCHAR(10) NOT NULL DEFAULT 'KRSK',
     ADD COLUMN risk_key_counter INTEGER NOT NULL DEFAULT 0,
     ADD CONSTRAINT compliance_settings_risk_key_prefix_ck CHECK (risk_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
     ADD CONSTRAINT compliance_settings_risk_key_counter_ck CHECK (risk_key_counter >= 0);
@@ -96,6 +100,7 @@ CREATE TABLE kazan.compliance_risks (
     acceptance_justification VARCHAR(2000) NULL,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT compliance_risks_pk PRIMARY KEY (id),

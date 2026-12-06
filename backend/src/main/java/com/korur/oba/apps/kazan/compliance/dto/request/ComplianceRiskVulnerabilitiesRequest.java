@@ -15,8 +15,18 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 
 /**
- * Request payload for replacing the vulnerabilities that make a risk more likely.
- * An empty list unlinks them all; duplicate IDs collapse.
+ * Purpose:
+ * Carries the full set of vulnerabilities that make a risk more likely.
+ *
+ * Bigger picture:
+ * Replaces the risk's vulnerability links in one write. An empty list unlinks them
+ * all; duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param vulnerabilityIds the IDs of live vulnerabilities of the organization; may be empty
  */
 @Schema(description = "Risk vulnerabilities request")
 public record ComplianceRiskVulnerabilitiesRequest(

@@ -21,32 +21,74 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
- * JPA Specification builder for ComplianceRisk entity queries.
+ * Purpose:
+ * Builds the JPA specifications of the risk list.
  *
+ * Bigger picture:
  * Every public builder starts with byOrganization, so a risk is only ever listed
  * within its own organization. The filters on linked assets, requirements and
- * vulnerabilities are EXISTS subqueries on the risk's own join tables. Uses noOp()
- * with cb.conjunction() for null parameters to ensure correct AND chaining.
+ * vulnerabilities are EXISTS subqueries on the risk's own join tables. Deleted
+ * risks, and links to deleted vulnerabilities, are left out by the Hibernate
+ * soft-delete restriction. Uses noOp() with cb.conjunction() for null parameters to
+ * ensure correct AND chaining.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceRiskSpecification {
 
+    /**
+     * Purpose:
+     * Prevents instances of this static builder.
+     *
+     * Bigger picture:
+     * The class only holds static specification factories, so an instance has no use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     private ComplianceRiskSpecification() {
         throw new UnsupportedOperationException("Utility class");
     }
 
     /**
+     * Purpose:
      * Returns a no-op specification that matches all records.
      * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
      *
-     * WARNING: Do NOT use Specification.anyOf() here -- it matches NOTHING!
+     * Bigger picture:
+     * Stands in for an absent filter, so the AND chain of filterBy stays unbroken.
+     * Specification.anyOf() must not be used here: with no arguments it matches nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a specification that matches every risk
      */
     private static Specification<ComplianceRisk> noOp() {
         return (root, query, cb) -> cb.conjunction();
     }
 
     /**
+     * Purpose:
      * Keeps the risks of one organization.
      * Returns a disjunction (SQL FALSE / match-nothing) if organizationId is null.
+     *
+     * Bigger picture:
+     * The tenant boundary of the risk list: a missing organization never lists the
+     * risks of every organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the request's organization
+     * @return the organization filter
      */
     private static Specification<ComplianceRisk> byOrganization(UUID organizationId) {
         if (organizationId == null) {
@@ -56,7 +98,18 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
+     * Purpose:
      * Filters by status. Returns no-op if status is null.
+     *
+     * Bigger picture:
+     * Lets the risk register show the risks at one point of their life cycle.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the status to keep, or null for all
+     * @return the status filter
      */
     private static Specification<ComplianceRisk> byStatus(ComplianceRiskStatus status) {
         if (status == null) {
@@ -66,7 +119,19 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
+     * Purpose:
      * Filters by treatment. Returns no-op if treatment is null.
+     *
+     * Bigger picture:
+     * Lets the risk register show, for example, every accepted risk, which a risk
+     * owner has to review.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param treatment the treatment to keep, or null for all
+     * @return the treatment filter
      */
     private static Specification<ComplianceRisk> byTreatment(ComplianceRiskTreatment treatment) {
         if (treatment == null) {
@@ -76,7 +141,19 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
+     * Purpose:
      * Filters by approval. Returns no-op if approval is null.
+     *
+     * Bigger picture:
+     * Lets the risk register show the drafts that still wait for the risk owners'
+     * approval.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param approval the approval state to keep, or null for all
+     * @return the approval filter
      */
     private static Specification<ComplianceRisk> byApproval(ComplianceRiskApproval approval) {
         if (approval == null) {
@@ -86,9 +163,19 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
-     * Keeps the risk with this key, case ignored: keys are stored in upper case and
-     * unique per organization, so at most one risk matches.
-     * Returns no-op if key is null or blank.
+     * Purpose:
+     * Keeps the risk with this key, case ignored. Returns no-op if key is null or blank.
+     *
+     * Bigger picture:
+     * Keys are stored in upper case and unique per organization, so at most one risk
+     * matches; lookups by key go through the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param key the risk key, any case
+     * @return the key filter
      */
     private static Specification<ComplianceRisk> byKey(String key) {
         if (key == null || key.isBlank()) {
@@ -99,8 +186,20 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
+     * Purpose:
      * Keeps the risks of this owner role, exact and case ignored.
      * Returns no-op if ownerRole is null or blank.
+     *
+     * Bigger picture:
+     * Lets a risk owner list the risks they answer for. The match is exact, so one role
+     * never pulls in the risks of a longer role name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ownerRole the owner role, any case
+     * @return the owner role filter
      */
     private static Specification<ComplianceRisk> byOwnerRole(String ownerRole) {
         if (ownerRole == null || ownerRole.isBlank()) {
@@ -111,9 +210,19 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
-     * Matches the key or the title, case ignored. The wildcards of LIKE
-     * are escaped, so a search for "100%" matches only that text.
-     * Returns no-op if keyword is null or blank.
+     * Purpose:
+     * Matches the key or the title, case ignored. Returns no-op if keyword is null or blank.
+     *
+     * Bigger picture:
+     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text
+     * and a user cannot widen the search by accident.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param keyword the partial key or title
+     * @return the search filter
      */
     private static Specification<ComplianceRisk> bySearch(String keyword) {
         if (keyword == null || keyword.isBlank()) {
@@ -131,33 +240,88 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
-     * Keeps the risks linked to this asset.
-     * Returns no-op if assetId is null.
+     * Purpose:
+     * Keeps the risks linked to this asset. Returns no-op if assetId is null.
+     *
+     * Bigger picture:
+     * Shows on an asset the risks that threaten it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param assetId the linked asset
+     * @return the asset filter
      */
     private static Specification<ComplianceRisk> byAsset(UUID assetId) {
         return byLinked(ComplianceRiskConstant.FIELD_ASSETS, assetId);
     }
 
     /**
-     * Keeps the risks linked to this requirement.
-     * Returns no-op if requirementId is null.
+     * Purpose:
+     * Keeps the risks linked to this requirement. Returns no-op if requirementId is null.
+     *
+     * Bigger picture:
+     * Shows on a framework requirement the risks it treats.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirementId the linked requirement
+     * @return the requirement filter
      */
     private static Specification<ComplianceRisk> byRequirement(UUID requirementId) {
         return byLinked(ComplianceRiskConstant.FIELD_REQUIREMENTS, requirementId);
     }
 
     /**
-     * Keeps the risks linked to this vulnerability.
-     * Returns no-op if vulnerabilityId is null.
+     * Purpose:
+     * Keeps the risks linked to this vulnerability. Returns no-op if vulnerabilityId is null.
+     *
+     * Bigger picture:
+     * Shows on a vulnerability the risks it raises, so a fix can be weighed against
+     * the risk register.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param vulnerabilityId the linked vulnerability
+     * @return the vulnerability filter
      */
     private static Specification<ComplianceRisk> byVulnerability(UUID vulnerabilityId) {
         return byLinked(ComplianceRiskConstant.FIELD_VULNERABILITIES, vulnerabilityId);
     }
 
     /**
-     * Keeps the risks whose many-to-many association holds this ID, with an EXISTS
-     * subquery on the risk's own join table, so a risk is listed once.
-     * Returns no-op if linkedId is null.
+     * Background:
+     * The risk list filters on a linked asset, requirement or vulnerability with an
+     * EXISTS subquery on the risk's own join table, so a risk is listed once; no-op
+     * when linkedId is null.
+     *
+     * The Problem:
+     * Risks and vulnerabilities are both soft deleted. With a subquery root correlated
+     * to the outer risk, Hibernate fails with an AssertionError in
+     * CorrelatedTableGroup.addTableGroupJoin when it adds the join to the vulnerability
+     * and its soft-delete restriction.
+     *
+     * Troubleshoot:
+     * The asset and requirement filters, whose targets are not soft deleted, worked
+     * with the correlated root; only the vulnerability filter failed.
+     *
+     * Solution:
+     * The subquery has its own risk root, matched to the outer risk by ID, as the
+     * ticket assignee and reviewer filters do. Both roots keep the soft-delete
+     * restriction, so a deleted risk or vulnerability never matches.
+     *
+     * @docType PROBLEM
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param association name of the association on the risk
+     * @param linkedId    ID of the linked asset, requirement or vulnerability
+     * @return the filter, or no-op when linkedId is null
      */
     private static Specification<ComplianceRisk> byLinked(String association, UUID linkedId) {
         if (linkedId == null) {
@@ -165,18 +329,29 @@ public final class ComplianceRiskSpecification {
         }
         return (root, query, cb) -> {
             Subquery<UUID> links = query.subquery(UUID.class);
-            Root<ComplianceRisk> risk = links.correlate(root);
+            Root<ComplianceRisk> risk = links.from(ComplianceRisk.class);
             Join<ComplianceRisk, Object> linked = risk.join(association);
-            links.select(linked.get(ComplianceRiskConstant.FIELD_ID))
-                    .where(cb.equal(linked.get(ComplianceRiskConstant.FIELD_ID), linkedId));
+            links.select(risk.get(ComplianceRiskConstant.FIELD_ID))
+                    .where(cb.equal(risk.get(ComplianceRiskConstant.FIELD_ID),
+                                    root.get(ComplianceRiskConstant.FIELD_ID)),
+                            cb.equal(linked.get(ComplianceRiskConstant.FIELD_ID), linkedId));
             return cb.exists(links);
         };
     }
 
     /**
+     * Purpose:
      * Builds the composite specification of the risk list: the risks of the
      * organization, narrowed by every filter of the request.
      *
+     * Bigger picture:
+     * The only entry point of the risk list query; the filters combine with AND, so
+     * every extra filter narrows the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters

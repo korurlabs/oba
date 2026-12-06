@@ -47,7 +47,10 @@ public enum ResourceAccessType {
     EVIDENCE(App.KAZAN, OrganizationMemberRole.MEMBER, OrganizationMemberRole.ADMIN);
 
     private final App app;
+
+    // The lowest organization role that may read; the app's minimum role unless the type names a higher one.
     private final OrganizationMemberRole readRole;
+
     private final OrganizationMemberRole writeRole;
 
     /**
@@ -61,6 +64,19 @@ public enum ResourceAccessType {
     }
 
     /**
+     * Purpose:
+     * Builds a type whose read needs a higher role than the app's minimum, such as
+     * evidence, which guests of Kazan must not read.
+     *
+     * Bigger picture:
+     * Both guards run when the enum loads, so a constant that would let a member reach
+     * data of an app the member cannot open, or write what the member cannot read, stops
+     * the application at startup instead of opening a hole.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param app       the app the entity belongs to
      * @param readRole  the lowest organization role that may read
      * @param writeRole the lowest organization role that may write or delete

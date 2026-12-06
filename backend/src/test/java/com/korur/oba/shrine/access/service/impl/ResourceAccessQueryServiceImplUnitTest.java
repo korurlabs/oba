@@ -70,8 +70,11 @@ class ResourceAccessQueryServiceImplUnitTest {
     private RelationQueryService relationQueryService;
     @Mock
     private CampaignContentQueryService campaignContentQueryService;
+
+    // Loads the evidence item an attachment names.
     @Mock
     private ComplianceEvidenceQueryService evidenceQueryService;
+
     @Mock
     private ResourceAccessValidator resourceAccessValidator;
 
@@ -331,10 +334,36 @@ class ResourceAccessQueryServiceImplUnitTest {
             return CampaignContent.builder().id(resourceId).organizationId(contentOrganizationId).build();
         }
 
+        /**
+         * Purpose:
+         * Builds an evidence item of the given organization with the resource ID of the test.
+         *
+         * Bigger picture:
+         * The access check reads only the organization of the item, so nothing else is set.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param evidenceOrganizationId the organization the evidence belongs to
+         * @return the evidence item
+         */
         private ComplianceEvidence evidenceOf(UUID evidenceOrganizationId) {
             return ComplianceEvidence.builder().id(resourceId).organizationId(evidenceOrganizationId).build();
         }
 
+        /**
+         * Purpose:
+         * Checks that an unknown or deleted evidence item answers not found before any organization check.
+         *
+         * Bigger picture:
+         * A deleted evidence item must not expose its files, and the lookup that hides it is the first step.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceMissing_throwsNotFoundBeforeAnyOrganizationCheck() {
             when(evidenceQueryService.getEntityById(resourceId)).thenThrow(mock(NotFoundException.class));
@@ -345,6 +374,19 @@ class ResourceAccessQueryServiceImplUnitTest {
             verifyNoInteractions(organizationAccessService);
         }
 
+        /**
+         * Purpose:
+         * Checks that evidence of another organization is refused before the membership query.
+         *
+         * Bigger picture:
+         * The join between attachments and evidence has no organization key, so this check is what keeps files of
+         * other organizations out.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfAnotherOrganization_stopsBeforeMembership() {
             UUID evidenceOrganizationId = UUID.randomUUID();
@@ -358,6 +400,18 @@ class ResourceAccessQueryServiceImplUnitTest {
             verifyNoInteractions(organizationAccessService);
         }
 
+        /**
+         * Purpose:
+         * Checks that an evidence read asks for a Kazan member and a write for a Kazan admin.
+         *
+         * Bigger picture:
+         * The roles come from the evidence access type, so a guest reads no file and only an admin changes one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceRead_checksMemberOfKazanAndWrite_checksAdminOfKazan() {
             when(evidenceQueryService.getEntityById(resourceId)).thenReturn(evidenceOf(organizationId));

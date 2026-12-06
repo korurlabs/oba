@@ -14,14 +14,32 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Write service of the links of an organization's controls to requirements.
+ *
+ * Bigger picture:
+ * One control can satisfy requirements of several frameworks, and these links are
+ * what the derived requirement status reads.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceControlRequirementService {
 
     /**
-     * Replaces the control's links to the requirements of one framework; links to
-     * other frameworks stay. The compliance score is not touched.
+     * Purpose:
+     * Replaces the control's links to the requirements of one framework.
      *
+     * Bigger picture:
+     * Links to other frameworks stay, so each framework's mapping is edited on its
+     * own. The compliance score is not touched.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param controlId      the control

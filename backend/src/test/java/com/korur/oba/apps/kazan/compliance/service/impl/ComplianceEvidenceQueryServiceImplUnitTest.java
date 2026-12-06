@@ -38,23 +38,48 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The evidence reads: a list reads the controls of all its items in one query and
- * gives each item its own; the attachment access rule and the backup domain read
- * single facts from here.
+ * Purpose:
+ * Pins the evidence reads: a list reads the controls of all its items in one query and gives each item only its own,
+ * and the attachment access rule and the backup domain read single facts from here.
+ *
+ * Bigger picture:
+ * Evidence is what proves a control in an audit, so each item must show exactly the controls it proves, and other
+ * domains ask this service instead of reading the evidence tables themselves.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceEvidenceQueryServiceImplUnitTest {
 
+    // The organization whose evidence every test reads.
     private final UUID organizationId = UUID.randomUUID();
 
+    // Answers the evidence items, their control links and the backup source check.
     @Mock
     private ComplianceEvidenceRepository evidenceRepository;
 
+    // Finds a live evidence item by ID.
     @Mock
     private ComplianceEvidenceValidator evidenceValidator;
 
+    // The service under test, with the real mapper, link grouper and sort resolver.
     private ComplianceEvidenceQueryServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with mocked repository and validator and the real mapper, link grouper and sort resolver.
+     *
+     * Bigger picture:
+     * Only the database and the lookup are mocked, so the test pins the grouping the client actually gets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceEvidenceQueryServiceImpl(evidenceRepository,
@@ -62,6 +87,18 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
                 new SortResolver(new LoggingService()));
     }
 
+    /**
+     * Purpose:
+     * Pins that a listed item carries only the controls linked to it and an item without links carries none.
+     *
+     * Bigger picture:
+     * A control shown under the wrong item would claim proof that does not exist.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @SuppressWarnings("unchecked")
     @Test
     void listEvidence_eachItemGetsItsOwnControls() {
@@ -85,6 +122,18 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         assertThat(responses.get(1).controls()).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Pins that an empty list answers empty without reading any control links.
+     *
+     * Bigger picture:
+     * An IN query with no IDs is wasted work, and on some databases invalid SQL.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @SuppressWarnings("unchecked")
     @Test
     void listEvidence_noItems_readsNoControls() {
@@ -95,6 +144,18 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
     }
 
+    /**
+     * Purpose:
+     * Pins that the entity lookup by ID goes through the validator and answers its result.
+     *
+     * Bigger picture:
+     * The attachment access rule uses this lookup, so a deleted item reads as missing there too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void getEntityById_asksTheValidator() {
         UUID evidenceId = UUID.randomUUID();
@@ -104,6 +165,19 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         assertThat(service.getEntityById(evidenceId)).isSameAs(evidence);
     }
 
+    /**
+     * Purpose:
+     * Pins that the backup source check answers what the repository finds for the organization and source.
+     *
+     * Bigger picture:
+     * The backup domain refuses to delete a source whose runs still prove a control, and asks here instead of reading
+     * compliance tables.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void isBackupSourceInUse_readsTheRepository() {
         UUID sourceId = UUID.randomUUID();

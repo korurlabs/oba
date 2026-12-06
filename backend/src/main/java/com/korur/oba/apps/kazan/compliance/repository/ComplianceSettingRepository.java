@@ -17,18 +17,30 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 
 /**
- * Repository interface for ComplianceSetting entity database operations, keyed by
- * organization ID. An organization without a row has the default control, risk,
- * asset and evidence key prefixes and counters 0.
+ * Purpose:
+ * Repository interface for {@link ComplianceSetting} entity database operations, keyed
+ * by organization ID.
+ *
+ * Bigger picture:
+ * Holds the key prefixes and counters that number the controls, risks, assets and
+ * evidence of an organization. An organization without a row has the default
+ * prefixes and counters 0, so the row is created by the first write that needs it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Repository
 public interface ComplianceSettingRepository extends JpaRepository<ComplianceSetting, UUID> {
 
     /**
+     * Purpose:
      * Raises the organization's control key counter by 1 and returns the new value,
      * the number of the control being created. Creates the settings row with the
      * default prefix and counter 1 when the organization has none.
      *
+     * Bigger picture:
      * The upsert takes the row lock, so concurrent creates in one organization wait
      * for each other and get distinct numbers. Called inside the create transaction,
      * so a failed insert of the control rolls the number back. A native INSERT ...
@@ -36,6 +48,10 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * {@link com.korur.oba.apps.kazan.vulnerability.repository.VulnerabilitySettingRepository#incrementAndGetKeyCounter}
      * does, so it carries no Modifying annotation.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
@@ -49,9 +65,17 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     int incrementAndGetControlKeyCounter(@Param("organizationId") UUID organizationId);
 
     /**
-     * Returns the organization's saved control key prefix as a scalar, so no entity
-     * enters the persistence context that a later native write would leave stale.
+     * Purpose:
+     * Returns the organization's saved control key prefix.
      *
+     * Bigger picture:
+     * Read as a scalar, so no entity enters the persistence context that a later
+     * native write would leave stale.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is read
      * @return the saved prefix, empty when the organization has no settings row
      */
@@ -59,17 +83,30 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     Optional<String> findControlKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
 
     /**
-     * Sets the organization's control key prefix in one atomic statement and returns
-     * the saved prefix. Creates the settings row, with the user as creator and last
-     * editor and counter 0, when the organization has none; otherwise changes only
-     * the prefix, the last editor and the update time, so the creator and the
-     * counter stay as they are.
+     * Background:
+     * Saving the settings sets the organization's control key prefix and returns the
+     * saved prefix. The settings row may not exist yet: it is also created by the
+     * first control create through {@link #incrementAndGetControlKeyCounter}.
      *
-     * One INSERT ... ON CONFLICT, because a select followed by an insert fails with
-     * a primary key violation when a first create inserts the row through
-     * {@link #incrementAndGetControlKeyCounter} in between. Read as the query's
-     * result, as that method is, so it carries no Modifying annotation.
+     * The Problem:
+     * A select followed by an insert fails with a primary key violation when a first
+     * create inserts the row in between.
      *
+     * Troubleshoot:
+     * A separate update and insert both leave that window open; only one statement
+     * that inserts or updates the row is atomic.
+     *
+     * Solution:
+     * One INSERT ... ON CONFLICT. It creates the row, with the user as creator and last
+     * editor and counter 0, when the organization has none; otherwise it changes only
+     * the prefix, the last editor and the update time, so the creator and the counter
+     * stay as they are. Read as the query's result, as the counter method is, so it
+     * carries no Modifying annotation.
+     *
+     * @docType PROBLEM
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId   the organization whose prefix is set
      * @param controlKeyPrefix the new prefix, already validated
      * @param userId           the user who saves it
@@ -88,11 +125,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
                                   @Param("controlKeyPrefix") String controlKeyPrefix, @Param("userId") UUID userId);
 
     /**
+     * Purpose:
      * Raises the organization's risk key counter by 1 and returns the new value, the
-     * number of the risk being created, as
-     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
-     * lock.
+     * number of the risk being created.
      *
+     * Bigger picture:
+     * Works as {@link #incrementAndGetControlKeyCounter} does for controls, under the
+     * same row lock, so concurrent risk creates get distinct numbers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
@@ -106,11 +150,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     int incrementAndGetRiskKeyCounter(@Param("organizationId") UUID organizationId);
 
     /**
+     * Purpose:
      * Raises the organization's asset key counter by 1 and returns the new value, the
-     * number of the asset being created, as
-     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
-     * lock.
+     * number of the asset being created.
      *
+     * Bigger picture:
+     * Works as {@link #incrementAndGetControlKeyCounter} does for controls, under the
+     * same row lock, so concurrent asset creates get distinct numbers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
@@ -124,8 +175,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     int incrementAndGetAssetKeyCounter(@Param("organizationId") UUID organizationId);
 
     /**
-     * Returns the organization's saved risk key prefix as a scalar.
+     * Purpose:
+     * Returns the organization's saved risk key prefix.
      *
+     * Bigger picture:
+     * Read as a scalar, as {@link #findControlKeyPrefixByOrganizationId} is, so no
+     * entity is left stale by the native writes; the service falls back to the
+     * default prefix when the row is missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is read
      * @return the saved prefix, empty when the organization has no settings row
      */
@@ -133,8 +194,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     Optional<String> findRiskKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
 
     /**
-     * Returns the organization's saved asset key prefix as a scalar.
+     * Purpose:
+     * Returns the organization's saved asset key prefix.
      *
+     * Bigger picture:
+     * Read as a scalar, as {@link #findControlKeyPrefixByOrganizationId} is, so no
+     * entity is left stale by the native writes; the service falls back to the
+     * default prefix when the row is missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is read
      * @return the saved prefix, empty when the organization has no settings row
      */
@@ -142,9 +213,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     Optional<String> findAssetKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
 
     /**
-     * Sets the organization's risk key prefix. Called after
-     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     * Purpose:
+     * Sets the organization's risk key prefix.
      *
+     * Bigger picture:
+     * Called after {@link #upsertControlKeyPrefix} in the same transaction, so the row
+     * exists and a plain update is enough. Flushes and clears the persistence context,
+     * so a later read sees the new prefix.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is set
      * @param riskKeyPrefix  the new prefix, already validated
      * @return the number of rows changed
@@ -158,9 +238,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
                             @Param("riskKeyPrefix") String riskKeyPrefix);
 
     /**
-     * Sets the organization's asset key prefix. Called after
-     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     * Purpose:
+     * Sets the organization's asset key prefix.
      *
+     * Bigger picture:
+     * Called after {@link #upsertControlKeyPrefix} in the same transaction, so the row
+     * exists and a plain update is enough. Flushes and clears the persistence context,
+     * so a later read sees the new prefix.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is set
      * @param assetKeyPrefix the new prefix, already validated
      * @return the number of rows changed
@@ -174,11 +263,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
                              @Param("assetKeyPrefix") String assetKeyPrefix);
 
     /**
+     * Purpose:
      * Raises the organization's evidence key counter by 1 and returns the new value,
-     * the number of the evidence being created, as
-     * {@link #incrementAndGetControlKeyCounter} does for controls, under the same row
-     * lock.
+     * the number of the evidence being created.
      *
+     * Bigger picture:
+     * Works as {@link #incrementAndGetControlKeyCounter} does for controls, under the
+     * same row lock, so concurrent evidence creates get distinct numbers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
@@ -192,8 +288,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     int incrementAndGetEvidenceKeyCounter(@Param("organizationId") UUID organizationId);
 
     /**
-     * Returns the organization's saved evidence key prefix as a scalar.
+     * Purpose:
+     * Returns the organization's saved evidence key prefix.
      *
+     * Bigger picture:
+     * Read as a scalar, as {@link #findControlKeyPrefixByOrganizationId} is, so no
+     * entity is left stale by the native writes; the service falls back to the
+     * default prefix when the row is missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization whose prefix is read
      * @return the saved prefix, empty when the organization has no settings row
      */
@@ -201,9 +307,18 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
     Optional<String> findEvidenceKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
 
     /**
-     * Sets the organization's evidence key prefix. Called after
-     * {@link #upsertControlKeyPrefix} in the same transaction, so the row exists.
+     * Purpose:
+     * Sets the organization's evidence key prefix.
      *
+     * Bigger picture:
+     * Called after {@link #upsertControlKeyPrefix} in the same transaction, so the row
+     * exists and a plain update is enough. Flushes and clears the persistence context,
+     * so a later read sees the new prefix.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId    the organization whose prefix is set
      * @param evidenceKeyPrefix the new prefix, already validated
      * @return the number of rows changed

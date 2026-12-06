@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -13,8 +14,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -46,53 +51,132 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The evidence rules: lookups never leak another organization's evidence, the
- * request names exactly the source of its type, every source and control belongs to
- * the organization, and valid_until is never before collected_at.
+ * Purpose:
+ * Pins the evidence rules: lookups never leak another organization's evidence, the request names exactly the source of
+ * its type, every source and control belongs to the organization, a backup run source is locked and read again, and the
+ * end of validity is never before the collection day.
+ *
+ * Bigger picture:
+ * Evidence is what an organization shows an ISO/IEC 27001 auditor to prove a control works; the validator keeps these
+ * rules in one place, so the evidence services only orchestrate.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceEvidenceValidatorUnitTest {
 
+    // The collection day the validity checks compare against.
     private static final LocalDate COLLECTED = LocalDate.of(2026, 12, 1);
 
+    // The organization the request acts in.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The evidence item every lookup asks for.
     private final UUID evidenceId = UUID.randomUUID();
+
+    // The ID of the pull request share, ticket or backup run named as the source.
     private final UUID sourceId = UUID.randomUUID();
 
+    // Answers the evidence lookups.
     @Mock
     private ComplianceEvidenceRepository evidenceRepository;
 
+    // Answers which controls of the organization exist.
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // Answers the pull request share lookup within the organization.
     @Mock
     private PullRequestShareQueryService pullRequestShareQueryService;
 
+    // Answers the ticket lookup; its board tells the organization.
     @Mock
     private TicketQueryService ticketQueryService;
 
+    // Answers the backup run lookup and takes the lock on its source row.
     @Mock
     private BackupRunQueryService backupRunQueryService;
 
+    // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
 
+    // The validator under test, built with the mocks above.
     @InjectMocks
     private ComplianceEvidenceValidator validator;
 
+    /**
+     * Purpose:
+     * Checks that the exception carries the expected Kazan error code.
+     *
+     * Bigger picture:
+     * Clients map the error code to their message, so each refusal must answer the code the API documents.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param exception the exception the validator threw
+     * @param error the error whose code is expected
+     */
     private static void assertCode(Throwable exception, ExceptionDomainKazanError error) {
         assertThat(((ApplicationException) exception).getErrorCode()).isEqualTo(error.getCode());
     }
 
+    /**
+     * Purpose:
+     * Builds an evidence request of the given type with the given source IDs, collected on the fixed day.
+     *
+     * Bigger picture:
+     * The source rules depend only on the type and which source IDs are set, so the tests vary just those.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param type the evidence type
+     * @param pullRequestId the pull request share ID, or null
+     * @param ticketId the ticket ID, or null
+     * @param backupRunId the backup run ID, or null
+     * @return the evidence request
+     */
     private static ComplianceEvidenceRequest request(ComplianceEvidenceType type, UUID pullRequestId, UUID ticketId,
                                                      UUID backupRunId) {
         return new ComplianceEvidenceRequest("Title", null, type, pullRequestId, ticketId, backupRunId, COLLECTED,
                 null);
     }
 
+    /**
+     * Purpose:
+     * Groups the evidence lookups: by ID within the organization and by ID alone.
+     *
+     * Bigger picture:
+     * The organization lookup guards the evidence endpoints; the lookup by ID alone serves the attachment access check,
+     * which resolves the organization itself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureEvidenceExists {
 
+        /**
+         * Purpose:
+         * Checks that evidence of the organization is returned as stored.
+         *
+         * Bigger picture:
+         * Callers work on the entity the lookup returns, so it must be the stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfTheOrganization_returnsIt() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
@@ -102,6 +186,18 @@ class ComplianceEvidenceValidatorUnitTest {
             assertThat(validator.ensureEvidenceExists(organizationId, evidenceId)).isSameAs(evidence);
         }
 
+        /**
+         * Purpose:
+         * Checks that evidence the organization does not own answers not found (KAZ_NOT_028).
+         *
+         * Bigger picture:
+         * Answering not found instead of forbidden keeps another organization's evidence invisible.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfAnotherOrganization_throwsNotFound() {
             when(evidenceRepository.findByIdAndOrganizationId(evidenceId, organizationId))
@@ -113,6 +209,18 @@ class ComplianceEvidenceValidatorUnitTest {
                             ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND));
         }
 
+        /**
+         * Purpose:
+         * Checks that the lookup by ID alone answers not found when no live evidence has the ID.
+         *
+         * Bigger picture:
+         * A deleted evidence item must not expose its files through the attachment endpoints.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void byIdWithoutEvidence_throwsNotFound() {
             when(evidenceRepository.findById(evidenceId)).thenReturn(Optional.empty());
@@ -123,6 +231,18 @@ class ComplianceEvidenceValidatorUnitTest {
                             ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND));
         }
 
+        /**
+         * Purpose:
+         * Checks that the lookup by ID alone returns the evidence item.
+         *
+         * Bigger picture:
+         * The attachment access check then compares the item's organization with the caller's.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void byIdOfAnyOrganization_returnsIt() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
@@ -132,15 +252,51 @@ class ComplianceEvidenceValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the rule that the end of validity is never before the collection day.
+     *
+     * Bigger picture:
+     * Evidence that expires before it was collected would never have proved anything to an auditor.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class ValidateValidity {
 
+        /**
+         * Purpose:
+         * Checks that no end and an end on the collection day both pass.
+         *
+         * Bigger picture:
+         * Evidence may be valid without limit, or for the day it was collected only.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noEndOrAnEndFromTheCollectionDay_passes() {
             assertThatCode(() -> validator.validateValidity(COLLECTED, null)).doesNotThrowAnyException();
             assertThatCode(() -> validator.validateValidity(COLLECTED, COLLECTED)).doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Checks that an end one day before the collection fails with KAZ_VAL_075.
+         *
+         * Bigger picture:
+         * The day before the collection is the closest invalid value, so it pins the boundary.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void endBeforeTheCollectionDay_throwsValidation() {
             assertThatThrownBy(() -> validator.validateValidity(COLLECTED, COLLECTED.minusDays(1)))
@@ -150,11 +306,37 @@ class ComplianceEvidenceValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the rule that a request names exactly the source its type needs and no other.
+     *
+     * Bigger picture:
+     * Each evidence type proves a control through one kind of record, so a second or missing source would make the
+     * proof ambiguous.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class ValidateSourceMatchesType {
 
+        // The source ID the cases put in the field their type needs.
         private final UUID id = UUID.randomUUID();
 
+        /**
+         * Purpose:
+         * Checks that each type with exactly its own source passes, and FILE with none.
+         *
+         * Bigger picture:
+         * FILE evidence is proved by its attachments, which are uploaded after the create.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void exactlyTheSourceOfTheType_passes() {
             assertThatCode(() -> validator.validateSourceMatchesType(
@@ -167,6 +349,23 @@ class ComplianceEvidenceValidatorUnitTest {
                     request(ComplianceEvidenceType.FILE, null, null, null))).doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Checks that a missing, a wrong or an extra source fails with KAZ_VAL_074 and names the type in the error
+         * values.
+         *
+         * Bigger picture:
+         * The client can tell the user which source the chosen type expects.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param type the evidence type of the request
+         * @param pullRequest whether the request names a pull request share
+         * @param ticket whether the request names a ticket
+         * @param backupRun whether the request names a backup run
+         */
         @ParameterizedTest
         @CsvSource({"PULL_REQUEST, false, false, false", "PULL_REQUEST, true, true, false",
                 "TICKET, true, false, false", "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
@@ -182,6 +381,20 @@ class ComplianceEvidenceValidatorUnitTest {
                     });
         }
 
+        /**
+         * Purpose:
+         * Gives the source ID when the case sets that source, and none otherwise.
+         *
+         * Bigger picture:
+         * Keeps the parameter rows of the source test readable as plain flags.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param given whether the case sets this source
+         * @return the source ID, or null
+         */
         private UUID idIf(boolean given) {
             if (given) {
                 return id;
@@ -190,9 +403,34 @@ class ComplianceEvidenceValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the checks that a named source exists and belongs to the organization.
+     *
+     * Bigger picture:
+     * Evidence links to records of other domains that carry their own organization, so the validator must refuse a
+     * foreign record.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class Sources {
 
+        /**
+         * Purpose:
+         * Checks that a pull request share of the organization is returned.
+         *
+         * Bigger picture:
+         * The evidence stores a link to the share it proves the control with.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void shareOfTheOrganization_returnsIt() {
             PullRequestShare share = PullRequestShare.builder().id(sourceId).build();
@@ -201,6 +439,18 @@ class ComplianceEvidenceValidatorUnitTest {
             assertThat(validator.ensurePullRequestShare(organizationId, sourceId)).isSameAs(share);
         }
 
+        /**
+         * Purpose:
+         * Checks that a share outside the organization fails with KAZ_VAL_074 naming the type and the source ID.
+         *
+         * Bigger picture:
+         * A foreign share must neither be linked nor confirmed to exist.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void shareOfAnotherOrganization_throwsValidation() {
             when(pullRequestShareQueryService.findShare(organizationId, sourceId)).thenReturn(Optional.empty());
@@ -214,6 +464,18 @@ class ComplianceEvidenceValidatorUnitTest {
                     });
         }
 
+        /**
+         * Purpose:
+         * Checks that a ticket on a board of the organization is returned.
+         *
+         * Bigger picture:
+         * A ticket has no organization column, so its board decides.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void ticketOnABoardOfTheOrganization_returnsIt() {
             Ticket ticket = Ticket.builder().id(sourceId)
@@ -223,6 +485,18 @@ class ComplianceEvidenceValidatorUnitTest {
             assertThat(validator.ensureTicket(organizationId, sourceId)).isSameAs(ticket);
         }
 
+        /**
+         * Purpose:
+         * Checks that a ticket on a board of another organization fails with KAZ_VAL_074.
+         *
+         * Bigger picture:
+         * Evidence must not cite work done in another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void ticketOnABoardOfAnotherOrganization_throwsValidation() {
             Ticket ticket = Ticket.builder().id(sourceId)
@@ -235,6 +509,18 @@ class ComplianceEvidenceValidatorUnitTest {
                             ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
         }
 
+        /**
+         * Purpose:
+         * Checks that an unknown ticket fails validation.
+         *
+         * Bigger picture:
+         * A missing source is a wrong request, not a missing evidence item.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void missingTicket_throwsValidation() {
             when(ticketQueryService.findEntityById(sourceId)).thenReturn(Optional.empty());
@@ -243,33 +529,155 @@ class ComplianceEvidenceValidatorUnitTest {
                     .isInstanceOf(ValidationException.class);
         }
 
+        /**
+         * Purpose:
+         * Checks the order find run, lock its backup source, find the run again, and that the run is returned.
+         *
+         * Bigger picture:
+         * The lock on the source row serializes the evidence write with a source delete, and the second read sees a
+         * delete that committed while the write waited.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void runOfTheOrganization_returnsIt() {
-            BackupRun run = BackupRun.builder().id(sourceId).build();
+        void runOfTheOrganization_locksItsSourceThenReadsTheRunAgainAndReturnsIt() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
             when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
 
             assertThat(validator.ensureBackupRun(organizationId, sourceId)).isSameAs(run);
+
+            InOrder order = inOrder(backupRunQueryService);
+            order.verify(backupRunQueryService).findRun(organizationId, sourceId);
+            order.verify(backupRunQueryService).lockLiveSource(organizationId, backupSourceId);
+            order.verify(backupRunQueryService).findRun(organizationId, sourceId);
         }
 
+        /**
+         * Purpose:
+         * Checks that a run gone on the read after the lock fails with KAZ_VAL_074.
+         *
+         * Bigger picture:
+         * A source delete that commits during the wait hides its runs, and evidence must not point at a hidden run.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void runOfAnotherOrganization_throwsValidation() {
-            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.empty());
+        void runHiddenByADeleteThatFinishedDuringTheLockWait_throwsValidation() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+            when(backupRunQueryService.findRun(organizationId, sourceId))
+                    .thenReturn(Optional.of(run))
+                    .thenReturn(Optional.empty());
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
 
             assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
         }
+
+        /**
+         * Purpose:
+         * Checks that a source that is no longer live when locked fails with KAZ_VAL_074.
+         *
+         * Bigger picture:
+         * Evidence on a run of a deleted source would cite a backup the organization no longer follows.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void sourceDeletedBeforeTheLock_throwsValidation() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(false);
+
+            assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
+        }
+
+        /**
+         * Purpose:
+         * Checks that a run outside the organization fails with KAZ_VAL_074 and takes no lock.
+         *
+         * Bigger picture:
+         * A request must not be able to lock a row of another organization.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void runOfAnotherOrganization_throwsValidationWithoutLocking() {
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
+            verify(backupRunQueryService, never()).lockLiveSource(any(), any());
+        }
     }
 
+    /**
+     * Purpose:
+     * Groups the check of the control IDs an evidence item is linked to.
+     *
+     * Bigger picture:
+     * The link table has no organization column, so this check keeps evidence from proving another organization's
+     * controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureControlsExist {
 
+        /**
+         * Purpose:
+         * Checks that an empty list returns no controls.
+         *
+         * Bigger picture:
+         * An empty list clears the links, so it is valid.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noIds_returnsNone() {
             assertThat(validator.ensureControlsExist(organizationId, List.of())).isEmpty();
         }
 
+        /**
+         * Purpose:
+         * Checks that controls of the organization are returned.
+         *
+         * Bigger picture:
+         * The service links exactly the controls the validator returns.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void controlsOfTheOrganization_returnsThem() {
             UUID id = UUID.randomUUID();
@@ -280,6 +688,18 @@ class ComplianceEvidenceValidatorUnitTest {
             assertThat(validator.ensureControlsExist(organizationId, List.of(id))).containsExactly(control);
         }
 
+        /**
+         * Purpose:
+         * Checks that a control outside the organization fails with KAZ_VAL_076 and names it in the error values.
+         *
+         * Bigger picture:
+         * The client can point the user at the one wrong control.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void aControlOfAnotherOrganization_throwsValidationNamingIt() {
             UUID foreign = UUID.randomUUID();

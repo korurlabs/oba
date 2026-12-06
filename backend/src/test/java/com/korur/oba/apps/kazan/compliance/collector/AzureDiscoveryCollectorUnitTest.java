@@ -108,7 +108,7 @@ class AzureDiscoveryCollectorUnitTest {
                 .thenReturn(new AzureResourceInventoryPayload(
                         List.of(new AzureSubscriptionPayload(SUBSCRIPTION_ID, "Korur Production", "Enabled")),
                         List.of(resource(aksId, "microsoft.containerservice/managedclusters",
-                                Map.of("kazan-asset", "BM-03")))));
+                                Map.of("kazan-asset", "KAST-03")))));
 
         ComplianceDiscoveryResult result = collector.collect(organizationId);
 
@@ -125,7 +125,7 @@ class AzureDiscoveryCollectorUnitTest {
         assertThat(aks.resourceGroup()).isEqualTo("Sensey-Prod-RG");
         assertThat(aks.region()).isEqualTo("westeurope");
         assertThat(aks.subscriptionId()).isEqualTo(SUBSCRIPTION_ID);
-        assertThat(aks.tags()).containsEntry("kazan-asset", "BM-03");
+        assertThat(aks.tags()).containsEntry("kazan-asset", "KAST-03");
     }
 
     @Test

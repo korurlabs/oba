@@ -1,7 +1,6 @@
 package com.korur.oba.apps.kazan.backup.repository;
 
 // 1. Framework-level
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -18,18 +17,29 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
+import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link BackupSource} entity database operations.
+ * Purpose:
+ * Database operations of {@link BackupSource}.
  *
- * Every lookup of a request takes its organization, so a source of another organization reads as
- * absent. The list of the API goes through
- * {@link com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification}. Only the sync,
- * which holds just a source id, reads without an organization.
+ * Bigger picture:
+ * Every lookup of a request takes its organization, so a source of another
+ * organization reads as absent. The list of the API goes through
+ * {@link com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification}. Only
+ * the sync, which holds just a source id, reads without an organization. Sources are
+ * soft deleted through {@link SoftDeleteRepository#deleteByIdWithoutRelations}, and
+ * every query here leaves deleted sources out through the Hibernate soft-delete
+ * restriction, so the sync skips them and their name and resource are free again.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Repository
 public interface BackupSourceRepository
-        extends JpaRepository<BackupSource, UUID>, JpaSpecificationExecutor<BackupSource> {
+        extends SoftDeleteRepository<BackupSource, UUID>, JpaSpecificationExecutor<BackupSource> {
 
     /**
      * Finds a source of the organization by ID.
@@ -50,6 +60,32 @@ public interface BackupSourceRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM BackupSource s WHERE s.id = :id")
     Optional<BackupSource> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * Purpose:
+     * Finds a live source of the organization by ID and locks its row until the
+     * transaction ends.
+     *
+     * Bigger picture:
+     * The source delete and an evidence write that cites one of its runs both take this
+     * lock before their checks, so they run one after the other: either the delete sees
+     * the new live evidence and refuses, or the evidence write sees the source and its
+     * runs deleted. A source deleted while the caller waited for the lock reads as
+     * empty, because PostgreSQL checks the soft-delete restriction again on the locked
+     * row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param id             ID of the source
+     * @param organizationId ID of the organization of the request
+     * @return the locked source, or empty when the organization has no live source with the ID
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM BackupSource s WHERE s.id = :id AND s.organizationId = :organizationId")
+    Optional<BackupSource> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+                                                              @Param("organizationId") UUID organizationId);
 
     /**
      * Checks whether the organization already follows the resource, case ignored as Azure treats

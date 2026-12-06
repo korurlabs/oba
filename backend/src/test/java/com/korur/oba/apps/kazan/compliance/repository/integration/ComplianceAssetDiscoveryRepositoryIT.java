@@ -102,7 +102,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         UUID subscriptionId = UUID.randomUUID();
         ComplianceAsset saved = save(find(organizationId, "101").subscriptionId(subscriptionId)
                 .resourceGroup("rg-prod").region("westeurope").detail("private")
-                .tags(Map.of("kazan-asset", "BM-03", "env", "prod")));
+                .tags(Map.of("kazan-asset", "KAST-03", "env", "prod")));
 
         Optional<ComplianceAsset> loaded = assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId);
 
@@ -115,7 +115,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         assertEquals(ComplianceAssetResourceType.GITHUB_REPOSITORY, loaded.get().getResourceType());
         assertEquals("korurlabs/101", loaded.get().getResourceName());
         assertEquals(subscriptionId, loaded.get().getSubscriptionId());
-        assertEquals(Map.of("kazan-asset", "BM-03", "env", "prod"), loaded.get().getTags());
+        assertEquals(Map.of("kazan-asset", "KAST-03", "env", "prod"), loaded.get().getTags());
         assertEquals(SEEN_AT, loaded.get().getFirstSeenAt());
     }
 
@@ -128,7 +128,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
     @Test
     void inScopeFind_withoutLevels_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> save(find(organizationId, "102").number(1)
-                .key("BM-1").ownerRole("CTO").discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE)));
+                .key("KAST-1").ownerRole("CTO").discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE)));
     }
 
     @Test

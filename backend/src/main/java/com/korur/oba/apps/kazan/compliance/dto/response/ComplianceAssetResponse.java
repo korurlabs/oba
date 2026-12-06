@@ -20,11 +20,62 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
- * Response payload for one asset, with its derived criticality, the risks that are
- * scenarios on it and the controls that protect it. The last editor and the reviewer are
- * sent as flat fields, all null once that user is deleted. A discovered asset that is not
- * IN_SCOPE has no key, number, owner, levels or criticality yet; its provider fields are
- * refreshed by every sync.
+ * Purpose:
+ * Returns one asset with its derived criticality, the risks that are scenarios on it
+ * and the controls that protect it.
+ *
+ * Bigger picture:
+ * Feeds the asset inventory, the asset detail and the discovery review. The last editor
+ * and the reviewer are sent as flat fields, all null once that user is deleted, so a
+ * deleted user never breaks the read. A discovered asset that is not IN_SCOPE has no
+ * key, number, owner, levels or criticality yet; its provider fields are refreshed by
+ * every sync.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the asset ID
+ * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
+ * @param number the number the key is built from, or null when the key is
+ * @param name the asset name
+ * @param category the kind of asset
+ * @param ownerRole the role that owns the asset, or null for a discovered asset not yet in scope
+ * @param location where the asset lives, or null
+ * @param confidentiality the confidentiality level, or null
+ * @param integrity the integrity level, or null
+ * @param availability the availability level, or null
+ * @param criticality the level derived from the three levels, or null while a level is
+ * @param description the description in Markdown, or null
+ * @param status ACTIVE or RETIRED
+ * @param retirementReason why the asset was retired, or null while active
+ * @param risks the risks that are scenarios on the asset
+ * @param controls the controls that protect the asset
+ * @param source where the asset comes from, MANUAL or a discovery connector
+ * @param discoveryStatus the review state of a discovered asset, or null for a MANUAL asset
+ * @param resourceType the kind of provider object, or null for a MANUAL asset
+ * @param externalId the provider's stable id, or null for a MANUAL asset
+ * @param resourceName the provider's name, or null
+ * @param subscriptionId the Azure subscription of the resource, or null
+ * @param resourceGroup the Azure resource group of the resource, or null
+ * @param region the Azure region of the resource, or null
+ * @param tags the Azure tags, or GitHub topics as keys with empty values, or null
+ * @param detail a short provider detail, or null
+ * @param firstSeenAt when a sync first saw the asset, or null for a MANUAL asset
+ * @param lastSeenAt when a successful sync last saw the asset, or null for a MANUAL asset
+ * @param partOfAssetId the ID of the keyed asset it is part of when LINKED, or null
+ * @param partOfAssetKey the key of the keyed asset it is part of when LINKED, or null
+ * @param partOfAssetName the name of the keyed asset it is part of when LINKED, or null
+ * @param reviewNote why the asset is outside the ISMS scope when IGNORED, or null
+ * @param reviewedAt when the asset was last reviewed, or null
+ * @param reviewedById the ID of the admin who last reviewed it, or null
+ * @param reviewedByFirstName the first name of that admin, or null
+ * @param reviewedByLastName the last name of that admin, or null
+ * @param updatedById the ID of the last editor, or null
+ * @param updatedByFirstName the first name of the last editor, or null
+ * @param updatedByLastName the last name of the last editor, or null
+ * @param createdAt when the asset was created
+ * @param updatedAt when the asset was last changed
  */
 @Schema(description = "Asset response")
 public record ComplianceAssetResponse(
@@ -34,7 +85,7 @@ public record ComplianceAssetResponse(
         UUID id,
 
         @Schema(description = "Key, unique in the organization and never reused; null for a discovered "
-                + "asset never reviewed IN_SCOPE", nullable = true, example = "BM-03")
+                + "asset never reviewed IN_SCOPE", nullable = true, example = "KAST-03")
         String key,
 
         @Schema(description = "Number within the organization, from 1; null when the key is", nullable = true,
@@ -129,7 +180,7 @@ public record ComplianceAssetResponse(
         @Schema(description = "Id of the keyed asset it is part of, when LINKED", nullable = true)
         UUID partOfAssetId,
 
-        @Schema(description = "Key of the keyed asset it is part of, when LINKED", nullable = true, example = "BM-03")
+        @Schema(description = "Key of the keyed asset it is part of, when LINKED", nullable = true, example = "KAST-03")
         String partOfAssetKey,
 
         @Schema(description = "Name of the keyed asset it is part of, when LINKED", nullable = true)

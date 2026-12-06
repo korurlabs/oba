@@ -46,72 +46,161 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
-import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
 /**
- * The evidence writes: the request is checked before any lookup, exactly the source of
- * the type is set (checked against the organization) and the others cleared, a new
- * item gets its number, key and collector before its first flush, and a delete removes
- * the attached files first.
+ * Purpose:
+ * Pins the evidence writes: the request is checked before any lookup, exactly the source of the type is set, checked
+ * against the organization, and the others cleared, a new item gets its number, key and collector before its first
+ * flush, a delete is a soft delete, and a controls replace swaps the links.
+ *
+ * Bigger picture:
+ * Evidence proves controls in an audit, so an item must point at exactly one source the organization owns, a refused
+ * write must not use up a number, and a deleted item stays in the database with its links and files.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceEvidenceServiceImplUnitTest {
 
+    // The collection date every request carries.
     private static final LocalDate COLLECTED = LocalDate.of(2026, 12, 5);
 
+    // The organization that owns the evidence.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The item that the update, delete and controls tests change.
     private final UUID evidenceId = UUID.randomUUID();
+
+    // The ID of the share, ticket or backup run a request names.
     private final UUID sourceId = UUID.randomUUID();
+
+    // The admin who writes the evidence and becomes its collector.
     private final User user = User.builder().id(UUID.randomUUID()).build();
 
+    // Saves and soft deletes the evidence.
     @Mock
     private ComplianceEvidenceRepository evidenceRepository;
 
+    // Checks the request and finds the item, its source and its controls.
     @Mock
     private ComplianceEvidenceValidator evidenceValidator;
 
+    // Builds the answer after the write.
     @Mock
     private ComplianceEvidenceQueryService evidenceQueryService;
 
+    // Issues the next evidence number.
     @Mock
     private ComplianceSettingService settingService;
 
+    // Reads the evidence key prefix.
     @Mock
     private ComplianceSettingQueryService settingQueryService;
 
-    @Mock
-    private AttachmentService attachmentService;
-
+    // Records each write.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, built with the real generated mapper.
     private ComplianceEvidenceServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with the real evidence mapper and lets a save answer the item it was given.
+     *
+     * Bigger picture:
+     * The real mapper keeps the test honest about which request field lands on the item.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceEvidenceServiceImpl(evidenceRepository,
                 Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator, evidenceQueryService,
-                settingService, settingQueryService, attachmentService, loggingService);
+                settingService, settingQueryService, loggingService);
         lenient().when(evidenceRepository.saveAndFlush(any(ComplianceEvidence.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    /**
+     * Purpose:
+     * Builds an evidence request with a padded title, the given type and source IDs, collected on 2026-12-05 and valid
+     * without end.
+     *
+     * Bigger picture:
+     * Tests vary only the type and the source IDs, the fields the source rule reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param type the evidence type
+     * @param pullRequestId ID of a pull request share, or null
+     * @param ticketId ID of a ticket, or null
+     * @param backupRunId ID of a backup run, or null
+     * @return the evidence request
+     */
     private static ComplianceEvidenceRequest request(ComplianceEvidenceType type, UUID pullRequestId, UUID ticketId,
                                                      UUID backupRunId) {
         return new ComplianceEvidenceRequest(" Audit logs ", null, type, pullRequestId, ticketId, backupRunId,
                 COLLECTED, null);
     }
 
+    /**
+     * Purpose:
+     * Captures the one item handed to the save.
+     *
+     * Bigger picture:
+     * The service builds or changes the entity itself, so the test reads it back from the save.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the saved item
+     */
     private ComplianceEvidence saved() {
         ArgumentCaptor<ComplianceEvidence> captor = ArgumentCaptor.forClass(ComplianceEvidence.class);
         verify(evidenceRepository).saveAndFlush(captor.capture());
         return captor.getValue();
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an evidence create.
+     *
+     * Bigger picture:
+     * A create is the only write that issues a number, so the order of the checks and the counter matters here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class CreateEvidence {
 
+        /**
+         * Purpose:
+         * Pins that a pull request item checks the request, the validity and the share in that order, then takes number
+         * 9 and key EVD-09, sets only the share, strips the title and records the caller as collector, creator and
+         * editor.
+         *
+         * Bigger picture:
+         * The collector is who an auditor asks about the item, and the checks come first so a refused item takes no
+         * number.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void pullRequestEvidence_setsTheShareKeyAndCollectorBeforeTheFlush() {
             PullRequestShare share = PullRequestShare.builder().id(sourceId).build();
@@ -142,6 +231,18 @@ class ComplianceEvidenceServiceImplUnitTest {
             order.verify(evidenceQueryService).toResponse(organizationId, evidence);
         }
 
+        /**
+         * Purpose:
+         * Pins that a ticket item sets the ticket the validator found.
+         *
+         * Bigger picture:
+         * A closed ticket can prove that a control task was done.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void ticketEvidence_setsTheTicket() {
             Ticket ticket = Ticket.builder().id(sourceId).build();
@@ -153,6 +254,18 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(saved().getTicket()).isSameAs(ticket);
         }
 
+        /**
+         * Purpose:
+         * Pins that a file item sets no source and looks none up.
+         *
+         * Bigger picture:
+         * A file item is proven by its attachments, which are uploaded after the create.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void fileEvidence_looksUpNoSource() {
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
@@ -168,6 +281,19 @@ class ComplianceEvidenceServiceImplUnitTest {
             verify(evidenceValidator, never()).ensureBackupRun(any(), any());
         }
 
+        /**
+         * Purpose:
+         * Pins that a source that does not match the type is refused before a number is issued or anything is saved.
+         *
+         * Bigger picture:
+         * An item with a stray source would show proof it does not have, and a gap in the numbers would look like a
+         * deleted item.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void sourceOfAnotherType_isRefusedBeforeANumberIsIssued() {
             ComplianceEvidenceRequest request = request(ComplianceEvidenceType.FILE, sourceId, null, null);
@@ -182,9 +308,34 @@ class ComplianceEvidenceServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an evidence update.
+     *
+     * Bigger picture:
+     * An update may change the type and its source but never the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class UpdateEvidence {
 
+        /**
+         * Purpose:
+         * Pins that changing a pull request item to a backup run sets the run, clears the share, keeps key EVD-01 and
+         * records the editor.
+         *
+         * Bigger picture:
+         * An item has exactly one source, so the old one must not linger after a change of type.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void newType_replacesTheSourceAndClearsTheOldOne() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
@@ -206,26 +357,72 @@ class ComplianceEvidenceServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an evidence delete.
+     *
+     * Bigger picture:
+     * A deleted item is hidden, not removed, so its history stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class DeleteEvidence {
 
+        /**
+         * Purpose:
+         * Pins that a delete marks the item deleted through the repository and never removes the row.
+         *
+         * Bigger picture:
+         * The row, its control links and its files stay so the record an audit cited is kept.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void evidenceOfTheOrganization_dropsItsFilesThenTheRow() {
+        void evidenceOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
 
             service.deleteEvidence(user, organizationId, evidenceId);
 
-            InOrder order = inOrder(attachmentService, evidenceRepository);
-            order.verify(attachmentService).deleteAttachmentsByEntity(StorageEntityType.EVIDENCE, evidenceId);
-            order.verify(evidenceRepository).delete(evidence);
-            order.verify(evidenceRepository).flush();
+            verify(evidenceRepository).deleteByIdWithoutRelations(evidenceId);
+            verify(evidenceRepository, never()).delete(any(ComplianceEvidence.class));
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of a controls replace.
+     *
+     * Bigger picture:
+     * The controls an item proves are set apart from its content, as an auditor maps proof to controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class SetEvidenceControls {
 
+        /**
+         * Purpose:
+         * Pins that valid controls replace the old links, the caller becomes the editor and the item is answered.
+         *
+         * Bigger picture:
+         * The join table has no organization column, so the validator check before the replace is the only guard.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void controlsOfTheOrganization_replaceTheLinks() {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();

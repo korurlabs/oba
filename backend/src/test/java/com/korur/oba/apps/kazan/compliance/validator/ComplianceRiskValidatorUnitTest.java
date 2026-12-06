@@ -44,33 +44,63 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The risk rules: a lookup never leaks another organization's risk, an approval has
- * its date (not in the future) and approvers and a draft neither, an acceptance has a
- * justification, and linked vulnerabilities and requirements must exist where the
- * request says.
+ * Purpose:
+ * Pins the risk rules: a lookup never leaks another organization's risk, an approval has its date (not in the future)
+ * and approvers and a draft neither, an acceptance has a justification, and linked vulnerabilities and requirements
+ * exist where the request says.
+ *
+ * Bigger picture:
+ * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment; the validator
+ * keeps these rules in one place, so the risk services only orchestrate.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceRiskValidatorUnitTest {
 
+    // The day of the fixed clock in UTC, the latest valid approval date.
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 6);
 
+    // The organization the request acts in.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The risk every lookup asks for.
     private final UUID riskId = UUID.randomUUID();
 
+    // Answers the risk lookups, scoped to the organization.
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Answers which requirements belong to a framework.
     @Mock
     private ComplianceRequirementRepository requirementRepository;
 
+    // Answers which live vulnerabilities of the organization exist.
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
 
+    // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
 
+    // The validator under test, built in setUp with a fixed clock.
     private ComplianceRiskValidator validator;
 
+    /**
+     * Purpose:
+     * Builds the validator with a clock fixed late on 2026-12-06 in UTC.
+     *
+     * Bigger picture:
+     * The approval date may not lie in the future, so a fixed clock makes today and tomorrow exact.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), ZoneOffset.UTC);
@@ -78,13 +108,51 @@ class ComplianceRiskValidatorUnitTest {
                 clock, loggingService);
     }
 
+    /**
+     * Purpose:
+     * Checks that the exception carries the expected Kazan error code.
+     *
+     * Bigger picture:
+     * Clients map the error code to their message, so each refusal must answer the code the API documents.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param exception the exception the validator threw
+     * @param error the error whose code is expected
+     */
     private static void assertCode(Throwable exception, ExceptionDomainKazanError error) {
         assertThat(((ApplicationException) exception).getErrorCode()).isEqualTo(error.getCode());
     }
 
+    /**
+     * Purpose:
+     * Groups the single risk lookup by ID within the organization.
+     *
+     * Bigger picture:
+     * Every risk endpoint starts with this lookup, so it decides whether another organization's risk can leak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureRiskExists {
 
+        /**
+         * Purpose:
+         * Checks that a risk of the organization is returned as stored.
+         *
+         * Bigger picture:
+         * Callers work on the entity the lookup returns, so it must be the stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void riskOfTheOrganization_returnsIt() {
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
@@ -93,6 +161,18 @@ class ComplianceRiskValidatorUnitTest {
             assertThat(validator.ensureRiskExists(organizationId, riskId)).isSameAs(risk);
         }
 
+        /**
+         * Purpose:
+         * Checks that a risk the organization does not own answers not found (KAZ_NOT_026).
+         *
+         * Bigger picture:
+         * Answering not found instead of forbidden keeps another organization's risks invisible.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void riskOfAnotherOrganization_throwsNotFound() {
             when(riskRepository.findByIdAndOrganizationId(riskId, organizationId)).thenReturn(Optional.empty());
@@ -103,21 +183,70 @@ class ComplianceRiskValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the rule that an approved risk has an approval date, not in the future, and approvers, and a draft has
+     * neither.
+     *
+     * Bigger picture:
+     * Risk owners approve the treatment plan and residual risks, so the register must show who approved it and when.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class ValidateApproval {
 
+        /**
+         * Purpose:
+         * Checks that an approval dated today with approvers passes.
+         *
+         * Bigger picture:
+         * Today is the latest valid approval date.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void approvedTodayWithApprovers_passes() {
             assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY, "CISO"))
                     .doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Checks that a draft without date and approvers passes.
+         *
+         * Bigger picture:
+         * A draft is not approved yet, so it carries no approval data.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void draftWithNeither_passes() {
             assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, null, null))
                     .doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Checks that an approval dated tomorrow fails with KAZ_VAL_069 naming the approval value.
+         *
+         * Bigger picture:
+         * An approval cannot be recorded before it happened.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void approvedTomorrow_throwsValidation() {
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY.plusDays(1),
@@ -129,6 +258,18 @@ class ComplianceRiskValidatorUnitTest {
                     });
         }
 
+        /**
+         * Purpose:
+         * Checks that an approval without a date, or without approvers, fails validation.
+         *
+         * Bigger picture:
+         * An approval is only traceable with both who and when.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void approvedWithoutDateOrApprovers_throwsValidation() {
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, null, "CISO"))
@@ -137,6 +278,18 @@ class ComplianceRiskValidatorUnitTest {
                     .isInstanceOf(ValidationException.class);
         }
 
+        /**
+         * Purpose:
+         * Checks that a draft with a date, or with approvers, fails validation.
+         *
+         * Bigger picture:
+         * Approval data on a draft would suggest an approval that never happened.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void draftWithADateOrApprovers_throwsValidation() {
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, TODAY, null))
@@ -146,9 +299,33 @@ class ComplianceRiskValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the rule that accepting a risk needs a justification.
+     *
+     * Bigger picture:
+     * Accepting a risk instead of treating it is a decision an auditor asks to see justified.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class ValidateAcceptance {
 
+        /**
+         * Purpose:
+         * Checks that an acceptance with a justification passes, and another treatment without one.
+         *
+         * Bigger picture:
+         * Only acceptance needs the justification.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void acceptanceWithJustificationOrOtherTreatment_passes() {
             assertThatCode(() -> validator.validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, "Low impact"))
@@ -157,6 +334,18 @@ class ComplianceRiskValidatorUnitTest {
                     .doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Checks that an acceptance without a justification fails with KAZ_VAL_070.
+         *
+         * Bigger picture:
+         * The register must never hold an accepted risk without its reason.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void acceptanceWithoutJustification_throwsValidation() {
             assertThatThrownBy(() -> validator.validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, null))
@@ -166,14 +355,51 @@ class ComplianceRiskValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the check of the vulnerability IDs a risk is linked to.
+     *
+     * Bigger picture:
+     * The link table has no organization column, so this check keeps a risk from citing another organization's or a
+     * deleted vulnerability.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureVulnerabilitiesExist {
 
+        /**
+         * Purpose:
+         * Checks that an empty list returns no vulnerabilities.
+         *
+         * Bigger picture:
+         * An empty list clears the links, so it is valid.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noIds_returnsNone() {
             assertThat(validator.ensureVulnerabilitiesExist(organizationId, List.of())).isEmpty();
         }
 
+        /**
+         * Purpose:
+         * Checks that a list naming a live vulnerability of the organization twice returns it once.
+         *
+         * Bigger picture:
+         * A repeated ID in a request is harmless, so it must not count as a missing vulnerability.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void allLiveVulnerabilitiesOfTheOrganization_returnsThem() {
             UUID id = UUID.randomUUID();
@@ -185,6 +411,19 @@ class ComplianceRiskValidatorUnitTest {
                     .containsExactly(vulnerability);
         }
 
+        /**
+         * Purpose:
+         * Checks that a vulnerability that is missing, foreign or deleted fails with KAZ_VAL_071 and names it in the
+         * error values.
+         *
+         * Bigger picture:
+         * The client can point the user at the one wrong vulnerability.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void aMissingVulnerability_throwsValidationNamingIt() {
             UUID missing = UUID.randomUUID();
@@ -200,33 +439,83 @@ class ComplianceRiskValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the check that the requirement IDs a risk is linked to belong to the given framework.
+     *
+     * Bigger picture:
+     * A risk is linked to the requirements of one framework at a time, so a requirement of another framework would mix
+     * frameworks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureRequirementsInFramework {
 
+        // The framework the requirements must belong to.
         private final ComplianceFramework framework = ComplianceFramework.builder().id(UUID.randomUUID())
                 .key("ISO27001-2022").build();
 
+        /**
+         * Purpose:
+         * Checks that an empty list returns no requirements.
+         *
+         * Bigger picture:
+         * An empty list clears the links of the framework, so it is valid.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noIds_returnsNone() {
             assertThat(validator.ensureRequirementsInFramework(framework, List.of(), riskId, organizationId))
                     .isEmpty();
         }
 
+        /**
+         * Purpose:
+         * Checks that requirements of the framework are returned.
+         *
+         * Bigger picture:
+         * The service links exactly the requirements the validator returns.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void requirementsOfTheFramework_returnsThem() {
             UUID id = UUID.randomUUID();
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(id).build();
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(eq(framework.getId()),
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
                     anyCollection())).thenReturn(List.of(requirement));
 
             assertThat(validator.ensureRequirementsInFramework(framework, List.of(id), riskId, organizationId))
                     .containsExactly(requirement);
         }
 
+        /**
+         * Purpose:
+         * Checks that a requirement outside the framework fails with KAZ_VAL_068 naming the framework key and the ID.
+         *
+         * Bigger picture:
+         * The client can tell the user which requirement does not belong to the chosen framework.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void aRequirementOfAnotherFramework_throwsValidationNamingIt() {
             UUID foreign = UUID.randomUUID();
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(eq(framework.getId()),
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
                     anyCollection())).thenReturn(List.of());
 
             assertThatThrownBy(() -> validator.ensureRequirementsInFramework(framework, List.of(foreign), riskId,

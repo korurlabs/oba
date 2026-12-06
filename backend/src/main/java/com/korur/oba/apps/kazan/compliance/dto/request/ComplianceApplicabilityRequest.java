@@ -13,11 +13,20 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 
 /**
- * Request payload for setting whether a requirement applies to the organization.
+ * Purpose:
+ * Carries an organization's decision on whether a requirement applies to it.
  *
- * applicable is boxed on purpose: a primitive would read a missing field as false
+ * Bigger picture:
+ * Feeds the Statement of Applicability. applicable is boxed on purpose: a primitive would read a missing field as false
  * and silently exclude the requirement. The justification is stripped and a blank
  * one becomes null; it is required only when the requirement does not apply.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param applicable whether the requirement applies to the organization
+ * @param justification why the requirement applies or not; required when it does not
  */
 @Schema(description = "Requirement applicability request")
 public record ComplianceApplicabilityRequest(

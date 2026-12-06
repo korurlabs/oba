@@ -64,7 +64,10 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
     private final MailQueryService mailQueryService;
     private final RelationQueryService relationQueryService;
     private final CampaignContentQueryService campaignContentQueryService;
+
+    // Loads an evidence item for its organization when an attachment names it.
     private final ComplianceEvidenceQueryService evidenceQueryService;
+
     private final ResourceAccessValidator resourceAccessValidator;
 
     /**
@@ -129,6 +132,7 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
             }
             case EVIDENCE -> {
                 ComplianceEvidence evidence = evidenceQueryService.getEntityById(resourceId);
+
                 // Every member who may open Kazan reads every evidence item of the organization, and the
                 // type's write role keeps changes to admins, so the checks below are the whole rule.
                 yield new LoadedResource(evidence.getOrganizationId(), () -> { });

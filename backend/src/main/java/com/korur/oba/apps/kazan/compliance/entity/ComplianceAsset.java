@@ -40,11 +40,14 @@ import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Entity representing one asset in an organization's inventory, known by a key
- * such as BM-03.
+ * Purpose:
+ * Represents one asset in an organization's inventory, known by a key such as KAST-03.
  *
- * The criticality is not stored: it is the median of confidentiality, integrity and
- * availability, derived on every read by the asset criticality calculator.
+ * Bigger picture:
+ * Risks are scenarios on assets and controls protect them. The criticality is not
+ * stored: it is the median of confidentiality, integrity and availability, derived on
+ * every read by
+ * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator}.
  * Number and key come from the organization's asset counter and prefix in
  * {@link ComplianceSetting}, as for controls, so a deleted asset's number is never
  * handed out again. An asset no longer in use is retired with a reason rather than
@@ -55,6 +58,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * status; it gets its number, key, owner and C/I/A only when a review puts it IN_SCOPE,
  * so those columns are null until then. The provider columns are refreshed by every
  * sync; the reviewer's columns never are.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_assets", schema = "kazan")
@@ -67,24 +75,21 @@ public class ComplianceAsset extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization that owns the asset, set once on create from the request's
-     * checked organization and never from a body.
-     */
+    // Organization that owns the asset, set once on create from the checked organization, never from a body.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    // Null for a discovered asset until a review first puts it IN_SCOPE; never changed after.
+    // Number within the organization, from its asset counter, never reused; null for a discovered asset
+    // until a review first puts it IN_SCOPE, never changed after.
     @Column(name = "number", nullable = true)
     private Integer number;
 
-    /**
-     * Key as prefix, hyphen and number with at least two digits (BM-03), fixed at creation
-     * or at the first IN_SCOPE review of a discovered asset, and kept after that.
-     */
+    // Key as prefix, hyphen and number with at least two digits (KAST-03), fixed at creation or at the
+    // first IN_SCOPE review of a discovered asset, and kept after that.
     @Column(name = "key", length = ComplianceAssetConstant.KEY_MAX_LENGTH, nullable = true)
     private String key;
 
+    // Name the members know the asset by.
     @Column(name = "name", length = ComplianceAssetConstant.NAME_MAX_LENGTH, nullable = false)
     private String name;
 
@@ -92,10 +97,11 @@ public class ComplianceAsset extends BaseEntity {
     @Column(name = "owner_role", length = ComplianceAssetConstant.OWNER_ROLE_MAX_LENGTH, nullable = true)
     private String ownerRole;
 
+    // Where the asset lives, such as a cloud region or an office; optional.
     @Column(name = "location", length = ComplianceAssetConstant.LOCATION_MAX_LENGTH, nullable = true)
     private String location;
 
-    // Markdown.
+    // Optional detail in Markdown.
     @Column(name = "description", length = ComplianceAssetConstant.DESCRIPTION_MAX_LENGTH, nullable = true)
     private String description;
 
@@ -154,44 +160,50 @@ public class ComplianceAsset extends BaseEntity {
 
     // -------------Enums-----------//
 
+    // Where the asset comes from; MANUAL for one a member registered, fixed at creation.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "source", nullable = false, updatable = false)
     private ComplianceAssetSource source = ComplianceAssetSource.MANUAL;
 
-    // Null exactly for a MANUAL asset.
+    // Review state of a discovered asset; null exactly for a MANUAL asset.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "discovery_status", nullable = true)
     private ComplianceAssetDiscoveryStatus discoveryStatus;
 
-    // Null exactly for a MANUAL asset.
+    // Kind of provider object; null exactly for a MANUAL asset.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "resource_type", nullable = true, updatable = false)
     private ComplianceAssetResourceType resourceType;
 
+    // Kind of asset, as the inventory groups it.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "category", nullable = false)
     private ComplianceAssetCategory category;
 
+    // How much harm disclosure of the asset would do; one of the three levels the criticality comes from.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "confidentiality", nullable = true)
     private ComplianceAssetLevel confidentiality;
 
+    // How much harm an unwanted change to the asset would do; one of the three levels.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "integrity", nullable = true)
     private ComplianceAssetLevel integrity;
 
+    // How much harm losing access to the asset would do; one of the three levels.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "availability", nullable = true)
     private ComplianceAssetLevel availability;
 
+    // A new asset is in use; a retired one stays in the inventory with its reason.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
@@ -200,24 +212,14 @@ public class ComplianceAsset extends BaseEntity {
 
     // -------------Relations-----------//
 
-    /**
-     * Member who created the asset; null once that user is deleted.
-     *
-     * No cascade -- user lifecycle is independent of the asset.
-     *
-     * Fetch: EAGER, as for the other user references in kazan.
-     */
+    // Member who created the asset; null once that user is deleted. No cascade: user lifecycle is independent.
+    // Fetch EAGER, as for the other user references in kazan.
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
     private User createdBy;
 
-    /**
-     * Member who last saved the asset; null once that user is deleted.
-     *
-     * No cascade -- user lifecycle is independent of the asset.
-     *
-     * Fetch: EAGER, as for the other user references in kazan.
-     */
+    // Member who last saved the asset; null once that user is deleted. No cascade: user lifecycle is independent.
+    // Fetch EAGER, as for the other user references in kazan.
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "updated_by_id", nullable = true)
     private User updatedBy;

@@ -11,7 +11,21 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * A requirement a control is linked to.
+ * Purpose:
+ * Describes one requirement a control is linked to.
+ *
+ * Bigger picture:
+ * Sent with a control so the control screen shows which framework requirements it
+ * serves, across frameworks.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the requirement ID
+ * @param key the framework key, a slash and the code
+ * @param code the code as the framework publishes it
+ * @param title the short title
  */
 @Schema(description = "Requirement linked to a control")
 public record ComplianceControlRequirementResponse(

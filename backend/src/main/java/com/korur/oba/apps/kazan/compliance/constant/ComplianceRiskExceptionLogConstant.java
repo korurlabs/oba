@@ -1,41 +1,52 @@
 package com.korur.oba.apps.kazan.compliance.constant;
 
 /**
- * Log message constants for risk exception paths.
- * Kept final with a private constructor to prevent instantiation or extension.
+ * Purpose:
+ * Holds the log messages the risk validator writes before it refuses a risk lookup, its approval, its acceptance
+ * or its links.
+ *
+ * Bigger picture:
+ * Each refusal is logged with the values it concerns, so a 404 or 422 on the risk register can be traced to the
+ * request. Final with a private constructor, since it only holds constants.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceRiskExceptionLogConstant {
 
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     private ComplianceRiskExceptionLogConstant() {
-        // Private constructor to prevent instantiation
     }
 
-    /**
-     * Log message for a risk the organization does not have.
-     */
+    // Logged when the organization has no risk with the requested ID.
     public static final String RISK_NOT_FOUND = "Risk not found: riskId={}, organizationId={}";
 
-    /**
-     * Log message for approval fields that do not match the approval.
-     */
+    // Logged when the approval date and approvers do not match the approval state.
     public static final String RISK_APPROVAL_INCONSISTENT = "Risk approval inconsistent: approval={}, approvedOn={}, "
             + "approversGiven={}";
 
-    /**
-     * Log message for an acceptance without a justification.
-     */
+    // Logged when a risk is accepted without a justification.
     public static final String RISK_ACCEPTANCE_JUSTIFICATION_MISSING =
             "Risk acceptance without justification: treatment={}";
 
-    /**
-     * Log message for vulnerability IDs that are no live vulnerability of the organization.
-     */
+    // Logged when some linked vulnerability IDs are no live vulnerability of the organization.
     public static final String RISK_VULNERABILITIES_NOT_FOUND = "Vulnerabilities not found: vulnerabilityIds={}, "
             + "organizationId={}";
 
-    /**
-     * Log message for requirement IDs that are no requirement of the named framework.
-     */
+    // Logged when some linked requirement IDs are no requirement of the named framework.
     public static final String RISK_REQUIREMENTS_NOT_IN_FRAMEWORK = "Requirements not in framework: frameworkKey={}, "
             + "requirementIds={}, riskId={}, organizationId={}";
 }

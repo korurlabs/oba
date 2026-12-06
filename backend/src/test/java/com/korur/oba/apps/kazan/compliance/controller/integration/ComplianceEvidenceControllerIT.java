@@ -18,31 +18,122 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * The evidence endpoints against the migrated database: a create takes the next number
- * and records the collector, each source type carries its display fields, a source
- * that does not match the type or a validity before the collection answers 422, an
- * update can change the type, the control links are replaced, and a delete removes the
- * attached files with the item.
+ * Purpose:
+ * Pins the evidence endpoints against the migrated database: a create takes the next number and records the
+ * collector, each source type carries its display fields, a source that does not match the type or a validity before
+ * the collection answers 422, an update can change the type, the control links are replaced, a delete hides the item
+ * while its row, control links and files stay in the database, and the attachment endpoints refuse the files of
+ * deleted evidence.
+ *
+ * Bigger picture:
+ * Evidence is what proves to a certification auditor that a control works, so an item an audit cited must never
+ * be lost, and its source must be a real record of the organization.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
+    // Endpoint of the Shrine attachments that hold evidence files.
     private static final String ATTACHMENTS = "/storage/attachments";
 
+    /**
+     * Purpose:
+     * Builds the metadata part of an upload that attaches one file to the given evidence item.
+     *
+     * Bigger picture:
+     * Evidence files go through the shared Shrine attachment endpoint, which names the owner in the metadata.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param evidenceId ID of the evidence item
+     * @param fileName name of the file
+     * @return the metadata part
+     */
+    private static MockMultipartFile metadata(String evidenceId, String fileName) {
+        return new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                ("[{\"fileName\":\"" + fileName + "\",\"entityType\":\"EVIDENCE\",\"entityId\":\"" + evidenceId
+                        + "\"}]").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Purpose:
+     * Builds a PDF file part with the given name and content.
+     *
+     * Bigger picture:
+     * A PDF is the usual form of an exported report kept as evidence.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param fileName name of the file
+     * @param content the file content
+     * @return the file part
+     */
+    private static MockMultipartFile pdf(String fileName, String content) {
+        return new MockMultipartFile("files", fileName, MediaType.APPLICATION_PDF_VALUE,
+                content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Purpose:
+     * Uploads one PDF to the evidence item as the admin and expects 201.
+     *
+     * Bigger picture:
+     * The delete and access tests need an item that already holds a file.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param evidenceId ID of the evidence item
+     * @throws Exception if the request cannot be performed
+     */
     private void upload(Tenant tenant, String evidenceId) throws Exception {
-        MockMultipartFile metadata = new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
-                ("[{\"fileName\":\"report.pdf\",\"entityType\":\"EVIDENCE\",\"entityId\":\"" + evidenceId + "\"}]")
-                        .getBytes(StandardCharsets.UTF_8));
-        MockMultipartFile file = new MockMultipartFile("files", "report.pdf", MediaType.APPLICATION_PDF_VALUE,
-                "%PDF-1.4 audit".getBytes(StandardCharsets.UTF_8));
-        mockMvc.perform(in(tenant, multipart(ATTACHMENTS).file(metadata).file(file),
+        mockMvc.perform(in(tenant, multipart(ATTACHMENTS).file(metadata(evidenceId, "report.pdf"))
+                        .file(pdf("report.pdf", "%PDF-1.4 audit")),
                 jwtOf(tenant.admin().getUser()), null)).andExpect(status().isCreated());
     }
 
+    /**
+     * Purpose:
+     * Counts the attachment rows of the evidence item.
+     *
+     * Bigger picture:
+     * Files of evidence must survive a delete, so the tests count the rows in the database.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param evidenceId ID of the evidence item
+     * @return the number of attachment rows
+     */
     private long attachmentCount(String evidenceId) {
         return count("SELECT count(*) FROM shrine.attachments WHERE entity_type = 'EVIDENCE' AND entity_id = ?::uuid",
                 evidenceId);
     }
 
+    /**
+     * Purpose:
+     * Pins that a FILE item takes KEVD-01, keeps the collection date, records the admin as the collector and
+     * carries no pull request.
+     *
+     * Bigger picture:
+     * An auditor asks who collected a piece of evidence and when, so both are stored with the item.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createEvidence_file_takesTheKeyAndRecordsTheCollector() throws Exception {
         Tenant tenant = newTenant();
@@ -50,13 +141,26 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
         postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("BW-01"))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("FILE"))
                 .andExpect(jsonPath("$.data.collectedAt").value("2026-12-01"))
                 .andExpect(jsonPath("$.data.collectedById").value(adminId))
                 .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
     }
 
+    /**
+     * Purpose:
+     * Pins that PULL_REQUEST evidence answers the share ID with its title, number and repository.
+     *
+     * Bigger picture:
+     * The register shows which change proves the control without copying the pull request into the evidence row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createEvidence_pullRequestShare_carriesItsDisplayFields() throws Exception {
         Tenant tenant = newTenant();
@@ -70,6 +174,19 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.pullRequestRepository").value("acme/app"));
     }
 
+    /**
+     * Purpose:
+     * Pins that BACKUP_RUN evidence answers the run ID with its name and completion time.
+     *
+     * Bigger picture:
+     * A backup run proves a backup control, and the register shows which run and when it completed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createEvidence_backupRun_carriesItsDisplayFields() throws Exception {
         Tenant tenant = newTenant();
@@ -82,6 +199,21 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.backupRunCompletedAt").exists());
     }
 
+    /**
+     * Purpose:
+     * Pins that a FILE item with a ticket and a TICKET item without one answer 422 KAZ_VAL_074, and that
+     * the next valid item still takes KEVD-01.
+     *
+     * Bigger picture:
+     * The type says what proves the control, so the source must match it, and a refused create must not leave a
+     * gap in the numbering.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createEvidence_sourceOfAnotherType_answers422AndTakesNoNumber() throws Exception {
         Tenant tenant = newTenant();
@@ -94,9 +226,23 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"));
 
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null)).andExpect(jsonPath("$.data.key").value("BW-01"));
+        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"));
     }
 
+    /**
+     * Purpose:
+     * Pins that a validity date before the collection date answers 422 KAZ_VAL_075.
+     *
+     * Bigger picture:
+     * Evidence cannot expire before it was collected, so such dates are refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createEvidence_validUntilBeforeTheCollection_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -107,6 +253,19 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_075"));
     }
 
+    /**
+     * Purpose:
+     * Pins that changing PULL_REQUEST evidence to BACKUP_RUN stores the run, clears the share and keeps KEVD-01.
+     *
+     * Bigger picture:
+     * An item may be re-pointed at a better proof, while its key stays the one audits cited.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void updateEvidence_newType_replacesTheSource() throws Exception {
         Tenant tenant = newTenant();
@@ -117,12 +276,26 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
                         evidenceBody("BACKUP_RUN", "backupRunId", run.runId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("BW-01"))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
                 .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
                 .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
     }
 
+    /**
+     * Purpose:
+     * Pins that a control replace swaps the first control for the second, and that the list filtered by the
+     * second control finds only this item.
+     *
+     * Bigger picture:
+     * Auditors look up the evidence of a control, so the links must be exactly the last list sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void setEvidenceControls_replacesTheControlsAndTheListFiltersByThem() throws Exception {
         Tenant tenant = newTenant();
@@ -145,24 +318,103 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data[0].id").value(evidence));
     }
 
+    /**
+     * Purpose:
+     * Pins that a delete hides the item from every list and from updates (404 KAZ_NOT_028), while its row
+     * stays marked deleted with its control link and its file.
+     *
+     * Bigger picture:
+     * Evidence an audit relied on must stay retrievable in the database, so a delete is a soft delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
-    void deleteEvidence_removesItsFilesAndControlLinks() throws Exception {
+    void deleteEvidence_hidesTheItemAndKeepsItsRowControlLinksAndFiles() throws Exception {
         Tenant tenant = newTenant();
         String evidence = createFileEvidence(tenant);
+        String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                "{\"controlIds\":" + idArray(createControl(tenant, "Backups")) + "}")).andExpect(status().isOk());
+                "{\"controlIds\":" + idArray(control) + "}")).andExpect(status().isOk());
         upload(tenant, evidence);
         assertThat(attachmentCount(evidence)).isEqualTo(1);
 
         mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
 
-        assertThat(attachmentCount(evidence)).isZero();
-        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE id = ?::uuid", evidence)).isZero();
+        assertThat(attachmentCount(evidence)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE id = ?::uuid AND deleted", evidence))
+                .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_evidence_controls WHERE evidence_id = ?::uuid",
-                evidence)).isZero();
+                evidence)).isEqualTo(1);
+        mockMvc.perform(in(tenant, get(EVIDENCE), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(in(tenant, get(EVIDENCE + "?controlId=" + control), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
+                        evidenceBody("FILE", null, null)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
     }
 
+    /**
+     * Purpose:
+     * Pins that listing, uploading and deleting files of a deleted evidence item answer 404 KAZ_NOT_028, and
+     * that the stored file stays.
+     *
+     * Bigger picture:
+     * Files of deleted evidence must neither be reached through the attachment endpoints nor lost.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
+    @Test
+    void attachmentsOfDeletedEvidence_listUploadAndDeleteAnswer404() throws Exception {
+        Tenant tenant = newTenant();
+        String evidence = createFileEvidence(tenant);
+        upload(tenant, evidence);
+        String attachmentId = jdbcTemplate.queryForObject("SELECT id::text FROM shrine.attachments "
+                + "WHERE entity_type = 'EVIDENCE' AND entity_id = ?::uuid", String.class, UUID.fromString(evidence));
+        mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, get(ATTACHMENTS + "?entityType=EVIDENCE&entityId=" + evidence),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+        mockMvc.perform(in(tenant, multipart(ATTACHMENTS).file(metadata(evidence, "second.pdf"))
+                                .file(pdf("second.pdf", "%PDF-1.4 second")),
+                        jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+        mockMvc.perform(in(tenant, delete(ATTACHMENTS + "/" + attachmentId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+
+        assertThat(attachmentCount(evidence)).isEqualTo(1);
+    }
+
+    /**
+     * Purpose:
+     * Pins that a member lists the files of an evidence item.
+     *
+     * Bigger picture:
+     * Members read the register, and evidence files are part of it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void evidenceFiles_memberReadsThem() throws Exception {
         Tenant tenant = newTenant();

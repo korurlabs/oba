@@ -177,7 +177,7 @@ class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
         assertThat(first.getResponse().getStatus()).isEqualTo(200);
         List<String> keys = com.jayway.jsonpath.JsonPath.read(first.getResponse().getContentAsString(),
                 "$.data[*].key");
-        assertThat(keys).containsExactlyInAnyOrder("BM-01", "BM-02");
+        assertThat(keys).containsExactlyInAnyOrder("KAST-01", "KAST-02");
         assertThat(read(first, "$.data[0].criticality")).isEqualTo("HIGH");
         assertThat(read(first, "$.data[0].reviewedById")).isEqualTo(tenant.admin().getUser().getId().toString());
 
@@ -211,7 +211,7 @@ class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
                                 + oba + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].partOfAssetId").value(oba))
-                .andExpect(jsonPath("$.data[0].partOfAssetKey").value("BM-01"))
+                .andExpect(jsonPath("$.data[0].partOfAssetKey").value("KAST-01"))
                 .andExpect(jsonPath("$.data[0].key").doesNotExist());
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),

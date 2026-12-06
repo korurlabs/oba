@@ -36,7 +36,10 @@ public class BackupSourceValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupSourceValidator.class);
 
     private final BackupSourceRepository sourceRepository;
+
+    // Tells whether live compliance evidence cites a run of a source, which blocks its delete.
     private final ComplianceEvidenceQueryService evidenceQueryService;
+
     private final LoggingService loggingService;
 
     /**
@@ -115,10 +118,19 @@ public class BackupSourceValidator {
     }
 
     /**
-     * Ensures the source may be deleted: no compliance evidence of the organization
-     * refers to one of its runs. The runs are deleted with the source, and evidence of
-     * type BACKUP_RUN must keep its run, so the database would refuse the delete too.
+     * Purpose:
+     * Ensures the source may be deleted: no live compliance evidence of the organization
+     * refers to one of its runs.
      *
+     * Bigger picture:
+     * The runs are soft deleted with the source, and live evidence of type BACKUP_RUN
+     * must keep a run that reads. Deleted evidence does not count: it keeps pointing at
+     * the hidden run, whose row stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId organization of the request
      * @param sourceId       ID of the source
      * @throws ConflictException if evidence refers to a run of the source

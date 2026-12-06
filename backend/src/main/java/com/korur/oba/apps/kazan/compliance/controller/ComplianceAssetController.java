@@ -48,9 +48,20 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the asset inventory of an organization: what it protects.
- * Members and above may read it, guests may not; only organization admins may change
- * it. One asset is read with the key filter of the list; there is no by-key endpoint.
+ * Purpose:
+ * Serves the asset inventory of an organization: what it protects. One asset is read with the key
+ * filter of the list; there is no by-key endpoint.
+ *
+ * Bigger picture:
+ * Entry point of the asset inventory in Kazan Compliance. Members and above may read it, guests may
+ * not; only organization admins may change it. Risks are scenarios on these assets and controls
+ * protect them, so the inventory is what ties the risk register to the control register. Writes go to
+ * {@link ComplianceAssetService}, reads to {@link ComplianceAssetQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -58,14 +69,32 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance assets", description = "The asset inventory: what the organization protects")
 public class ComplianceAssetController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceAssetController.class);
 
+    // Writes the assets of the inventory.
     private final ComplianceAssetService assetService;
+
+    // Reads the inventory and builds its responses.
     private final ComplianceAssetQueryService assetQueryService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Lists the assets, optionally narrowed by search, key, category and status.
+     *
+     * Bigger picture:
+     * Feeds the inventory screen, and the asset pickers of risks and controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param query the optional filters and the sort
+     * @return the assets, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -97,7 +126,21 @@ public class ComplianceAssetController {
     }
 
     /**
-     * Creates an asset with the next key.
+     * Purpose:
+     * Creates an asset with the next number and key.
+     *
+     * Bigger picture:
+     * The key prefix comes from the compliance setting, so the organization chooses how its assets are
+     * labelled.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request the fields of the asset
+     * @return the created asset, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -129,7 +172,21 @@ public class ComplianceAssetController {
     }
 
     /**
+     * Purpose:
      * Replaces the fields of an asset.
+     *
+     * Bigger picture:
+     * Number and key never change, so audit records that cite the asset stay valid.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param assetId the asset to change
+     * @param request the fields of the asset
+     * @return the updated asset, wrapped in the standard response
      */
     @PutMapping("/{assetId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -164,7 +221,20 @@ public class ComplianceAssetController {
     }
 
     /**
+     * Purpose:
      * Deletes an asset that no risk links to.
+     *
+     * Bigger picture:
+     * A risk needs at least one asset, so a linked asset is refused with 409 and can be retired instead.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param assetId the asset to delete
+     * @return the standard response without data
      */
     @DeleteMapping("/{assetId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

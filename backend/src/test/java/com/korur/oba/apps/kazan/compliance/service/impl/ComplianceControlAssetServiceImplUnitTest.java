@@ -37,30 +37,62 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The control-asset write: the assets a control protects are replaced after the
- * validator checked them, and the response carries each asset with its criticality.
+ * Purpose:
+ * Pins the control to asset write: the assets a control protects are replaced only after the validator checked them,
+ * and the answer carries each asset with the criticality derived from its ratings.
+ *
+ * Bigger picture:
+ * The join table has no organization column, so the validator is the only guard that keeps a control from protecting an
+ * asset of another organization.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceControlAssetServiceImplUnitTest {
 
+    // The organization that owns the control.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The control whose assets every test replaces.
     private final UUID controlId = UUID.randomUUID();
+
+    // The admin who replaces the assets.
     private final User user = User.builder().id(UUID.randomUUID()).build();
 
+    // Saves the control with its new asset links.
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // Finds the control within the organization.
     @Mock
     private ComplianceControlValidator controlValidator;
 
+    // Checks that every asset belongs to the organization.
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Records each replace of the links.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, with the real mapper and criticality calculator.
     private ComplianceControlAssetServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with mocked lookups and the real asset mapper and criticality calculator.
+     *
+     * Bigger picture:
+     * The real calculator lets the test pin the criticality a client sees for each linked asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceControlAssetServiceImpl(controlRepository, controlValidator, assetValidator,
@@ -68,6 +100,19 @@ class ComplianceControlAssetServiceImplUnitTest {
                 loggingService);
     }
 
+    /**
+     * Purpose:
+     * Pins that valid assets replace the old links, the control is saved, and each asset comes back with its
+     * criticality, or none while a rating is missing.
+     *
+     * Bigger picture:
+     * A control lists what it protects, and the criticality shows which of those assets matter most in a review.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void assetsOfTheOrganization_replaceTheLinksAndComeBackWithTheirCriticality() {
         ComplianceControl control = ComplianceControl.builder().id(controlId).organizationId(organizationId).build();
@@ -91,6 +136,18 @@ class ComplianceControlAssetServiceImplUnitTest {
                 new ComplianceAssetSummaryResponse(unrated.getId(), "AST-02", "Laptop", null));
     }
 
+    /**
+     * Purpose:
+     * Pins that an asset of another organization is refused and the control is not saved.
+     *
+     * Bigger picture:
+     * Linking a foreign asset would leak its name into another organization, so the refusal must come before any write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void anAssetOfAnotherOrganization_changesNothing() {
         ComplianceControl control = ComplianceControl.builder().id(controlId).organizationId(organizationId).build();

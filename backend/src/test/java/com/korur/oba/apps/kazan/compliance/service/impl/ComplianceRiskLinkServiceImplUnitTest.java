@@ -41,40 +41,74 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The link writes of a risk: each replaces one set the risk owns after the validator
- * checked the new targets, keeps the requirements of other frameworks, and records the
- * caller as the last editor.
+ * Purpose:
+ * Pins the link writes of a risk: each replaces one set the risk owns only after the validator checked the new targets,
+ * keeps the requirements of other frameworks, and records the caller as the last editor.
+ *
+ * Bigger picture:
+ * The join tables have no organization column, so the validators are the only guard against links into another
+ * organization, and a risk often maps to several frameworks at once.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceRiskLinkServiceImplUnitTest {
 
+    // The organization that owns the risk.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The risk whose links every test replaces.
     private final UUID riskId = UUID.randomUUID();
+
+    // The admin who changes the links.
     private final User user = User.builder().id(UUID.randomUUID()).build();
 
+    // Saves the risk with its new links.
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Finds the risk and checks requirements and vulnerabilities.
     @Mock
     private ComplianceRiskValidator riskValidator;
 
+    // Checks that every asset belongs to the organization.
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Resolves the framework key of a requirements replace.
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
+    // Builds the answer after the write.
     @Mock
     private ComplianceRiskQueryService riskQueryService;
 
+    // Records each replace of the links.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, with every collaborator mocked.
     @InjectMocks
     private ComplianceRiskLinkServiceImpl service;
 
+    // The risk the validator finds, fresh for every test.
     private ComplianceRisk risk;
 
+    /**
+     * Purpose:
+     * Builds a fresh risk that the validator finds and lets a save answer the risk it was given.
+     *
+     * Bigger picture:
+     * Every link write starts from the same lookup and save, so the tests only state what differs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
@@ -83,6 +117,19 @@ class ComplianceRiskLinkServiceImplUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    /**
+     * Purpose:
+     * Pins that the new assets replace the old ones, the caller becomes the last editor and the risk is saved and
+     * answered.
+     *
+     * Bigger picture:
+     * A risk is a scenario on its assets, and the editor shows who last changed what the risk covers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void setRiskAssets_replacesTheAssetsAndRecordsTheEditor() {
         ComplianceAsset kept = ComplianceAsset.builder().id(UUID.randomUUID()).build();
@@ -97,6 +144,18 @@ class ComplianceRiskLinkServiceImplUnitTest {
         verify(riskQueryService).toResponse(organizationId, risk);
     }
 
+    /**
+     * Purpose:
+     * Pins that an asset of another organization is refused and the old links stay without a save.
+     *
+     * Bigger picture:
+     * A link into another organization would leak its asset into this register.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void setRiskAssets_anAssetOfAnotherOrganization_changesNothing() {
         ComplianceAsset linked = ComplianceAsset.builder().id(UUID.randomUUID()).build();
@@ -112,6 +171,18 @@ class ComplianceRiskLinkServiceImplUnitTest {
         verify(riskRepository, never()).saveAndFlush(any());
     }
 
+    /**
+     * Purpose:
+     * Pins that a requirements replace for ISO/IEC 27001 swaps only its requirements and keeps the NIS2 one.
+     *
+     * Bigger picture:
+     * One risk can be mapped to several frameworks, and editing one mapping must not erase the others.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void setRiskRequirements_replacesOnlyTheRequirementsOfTheNamedFramework() {
         ComplianceFramework iso = ComplianceFramework.builder().id(UUID.randomUUID()).key("ISO27001:2022").build();
@@ -133,6 +204,19 @@ class ComplianceRiskLinkServiceImplUnitTest {
         verify(riskRepository).saveAndFlush(risk);
     }
 
+    /**
+     * Purpose:
+     * Pins that the new vulnerabilities replace the old ones, the caller becomes the last editor and the risk is
+     * answered.
+     *
+     * Bigger picture:
+     * A vulnerability is what makes a risk scenario possible, so the links must follow what the admin chose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void setRiskVulnerabilities_replacesTheVulnerabilities() {
         Vulnerability vulnerability = Vulnerability.builder().id(UUID.randomUUID()).build();

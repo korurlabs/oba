@@ -11,7 +11,25 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Response payload for one compliance framework with the organization's readiness.
+ * Purpose:
+ * Describes one compliance framework together with the organization's readiness
+ * for it.
+ *
+ * Bigger picture:
+ * Rows of the framework list; the readiness is derived on every read from the
+ * requirements' applicability and the outcomes of their linked controls.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the framework ID
+ * @param key the key, unique with case ignored
+ * @param name the display name
+ * @param version the published edition
+ * @param publisher the body that publishes the framework
+ * @param description our own one-line description, never text of the framework
+ * @param readiness the readiness of the organization for the framework
  */
 @Schema(description = "Compliance framework response")
 public record ComplianceFrameworkResponse(
