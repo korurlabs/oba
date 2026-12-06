@@ -101,11 +101,18 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
 
         // 2. Turn the overall tally into the score
         boolean scorable = overall.hasWeight();
-        // With no scorable control there is no score yet: show 0 with UNKNOWN instead of a ratio over zero weight.
-        int scorePercentage = scorable ? overall.toPercentage() : 0;
-        ComplianceScoreLevel scoreLevel = scorable
-                ? ComplianceScoreLevel.fromPercentage(scorePercentage)
-                : ComplianceScoreLevel.UNKNOWN;
+        int scorePercentage;
+        ComplianceScoreLevel scoreLevel;
+        // Goal: the page always gets a score it can show. With at least one scorable control the score is the
+        // achieved share of the weight, and its band follows from that percentage.
+        if (scorable) {
+            scorePercentage = overall.toPercentage();
+            scoreLevel = ComplianceScoreLevel.fromPercentage(scorePercentage);
+        } else {
+            // A framework without anything to score shows 0% with UNKNOWN, not an error from dividing by zero weight.
+            scorePercentage = 0;
+            scoreLevel = ComplianceScoreLevel.UNKNOWN;
+        }
 
         // 3. Build the breakdown per category
 
