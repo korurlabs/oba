@@ -9,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -33,7 +32,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.agentsfile.entity.AgentsFile;
-import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.agentsfile.service.AgentsFileQueryService;
 import com.korur.oba.apps.kaya.blob.entity.Blob;
 import com.korur.oba.apps.kaya.blob.service.BlobQueryService;
@@ -48,22 +46,19 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.constant.service.RenderServiceLogConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
-import com.korur.oba.apps.kaya.render.dto.embedded.PathMappingCount;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolMapping;
-import com.korur.oba.apps.kaya.render.enums.AgentTool;
+import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparison;
+import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCount;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.IndexExtractor;
 import com.korur.oba.apps.kaya.render.helper.RenderRefusals;
 import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
-import com.korur.oba.apps.kaya.render.helper.ToolLinks;
-import com.korur.oba.apps.kaya.render.helper.ToolPaths;
+import com.korur.oba.apps.kaya.render.helper.ToolComparisons;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.role.service.RoleQueryService;
 import com.korur.oba.apps.kaya.rule.service.RuleQueryService;
@@ -201,24 +196,20 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     }
 
     @Override
-    public List<PathMappingCount> getPathMappings(UUID organizationId, Collection<UUID> versionIds) {
+    public List<ToolComparisonCount> getToolComparison(UUID organizationId, Collection<UUID> versionIds) {
         Map<PathMapping, Integer> counts = countMappings(organizationId, versionIds);
-        return DeliveryPaths.mappings().stream()
-                .map(mapping -> new PathMappingCount(mapping, counts == null ? null : counts.getOrDefault(mapping, 0)))
-                .toList();
-    }
-
-    @Override
-    public List<ToolMapping> getToolMappings(UUID organizationId, Collection<UUID> versionIds) {
-        Map<PathMapping, Integer> counts = countMappings(organizationId, versionIds);
-        return Arrays.stream(AgentTool.values())
-                .map(tool -> new ToolMapping(tool, ToolPaths.pathsOf(tool).stream().map(path -> ToolPaths.count(path, counts)).toList()))
-                .toList();
+        List<ToolComparisonCount> rows = new ArrayList<>();
+        // Give every row of the page its count from the one set of counts read above, so the versions are
+        // read once however many rows the page shows.
+        for (ToolComparison comparison : ToolComparisons.rows()) {
+            rows.add(ToolComparisons.count(comparison, counts));
+        }
+        return rows;
     }
 
     // The count of every path mapping row in the versions, read once per request: agents files and
-    // the counted kinds per version, skills and their parts for all versions at once, then the derived
-    // tool links from those counts.
+    // the counted kinds per version, skills and their parts for all versions at once. No version stores
+    // a tool link and the page shows none, so link rows are not counted.
     // Null when no version is asked for, so the rows show no count.
     private Map<PathMapping, Integer> countMappings(UUID organizationId, Collection<UUID> versionIds) {
         if (versionIds.isEmpty()) {
@@ -232,7 +223,6 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             countVersion(organizationId, versionId, counts);
         }
         countSkills(organizationId, distinctIds, counts);
-        countDerivedLinks(counts);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.PATH_MAPPINGS_COUNTED,
                 counts.values().stream().mapToInt(Integer::intValue).sum(), versionIds.size(), organizationId);
         return counts;
@@ -259,37 +249,6 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         counts.merge(DeliveryPaths.mappingOf(FileKind.SKILL_LINK, null, null, null), skills, Integer::sum);
         skillQueryService.countPartLinksByVersionIds(organizationId, versionIds)
                 .forEach((part, links) -> counts.merge(partMapping(part), links, Integer::sum));
-    }
-
-    /**
-     * Counts the tool links a release of these versions would hold, from the counts of their sources
-     * already in the map, so it reads nothing. No version stores a link: {@link ToolLinks#derivable} adds
-     * one to every release that delivers its source. Each link counts 1 when it is derived and 0 when it
-     * is not, however many versions deliver the source, because a release holds a link once.
-     *
-     * The root AGENTS.md link counts when .agents/AGENTS.md counts and no regular root AGENTS.md counts,
-     * as a pack's own root file takes the link's place. The .claude/rules link counts when a rule or a
-     * guardrail counts, as both lie below .agents/rules/, the folder in
-     * {@link RenderConstant#TOOL_LINK_SOURCES}.
-     *
-     * @param counts the counts of every other row of the versions, completed with the link rows
-     */
-    private static void countDerivedLinks(Map<PathMapping, Integer> counts) {
-        int agentsDirectoryFiles = counts.getOrDefault(
-                DeliveryPaths.mappingOf(FileKind.AGENTS_FILE, null, AgentsFilePlacement.AGENTS_DIR, null), 0);
-        int rootAgentsFiles = counts.getOrDefault(
-                DeliveryPaths.mappingOf(FileKind.AGENTS_FILE, null, AgentsFilePlacement.ROOT, null), 0);
-        int rulesFolderFiles = counts.getOrDefault(DeliveryPaths.mappingOf(FileKind.RULE, null, null, null), 0)
-                + counts.getOrDefault(DeliveryPaths.mappingOf(FileKind.GUARDRAIL, null, null, null), 0);
-        // Give every link row a count, so the page shows 0 for a link the release would not get instead
-        // of leaving the row without a number.
-        for (ToolLinkName link : ToolLinks.required()) {
-            boolean derived = switch (link) {
-                case ROOT_AGENTS_FILE -> agentsDirectoryFiles > 0 && rootAgentsFiles == 0;
-                case CLAUDE_RULES -> rulesFolderFiles > 0;
-            };
-            counts.put(DeliveryPaths.mappingOf(FileKind.TOOL_LINK, null, null, link), derived ? 1 : 0);
-        }
     }
 
     private static PathMapping partMapping(SkillPartKind part) {

@@ -42,6 +42,13 @@ public final class ClaudeCodePathConstant {
     public static final String TOOL_NOTE_SUBAGENT = "when Claude Code delegates a task to the subagent";
     public static final String TOOL_NOTE_HOOK = "runs when .claude/settings.json registers it";
 
+    // --- Tool comparison: where Claude Code finds each source, and why it skips one ---
+    public static final String COMPARE_PATH_SKILL = RenderConstant.CLAUDE_SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
+    public static final String COMPARE_PATH_SKILL_FILE = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
+            + RenderConstant.SKILL_FILE;
+    public static final String COMPARE_NOTE_GUARDRAIL = "the oba CLI merges the deny rules into permissions.deny";
+    public static final String COMPARE_NOTE_SKILL_OPENAI = "Claude Code does not read it";
+
     // --- Tool view: what Claude Code reads that Kaya does not deliver ---
     public static final String TOOL_GAP_CLAUDE_FILE = "CLAUDE.md";
     public static final String TOOL_GAP_CLAUDE_FILE_NOTE = "Claude Code's own instructions file; when one exists Claude Code reads it "

@@ -21,13 +21,11 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolGap;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolPath;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolPathCount;
 import com.korur.oba.apps.kaya.render.enums.AgentTool;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.ToolFileName;
 import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.enums.ToolLoading;
-import com.korur.oba.apps.kaya.render.enums.ToolPathState;
 
 /**
  * Which paths each {@link AgentTool} reads, when it loads them, the link it passes on the way and the
@@ -37,8 +35,8 @@ import com.korur.oba.apps.kaya.render.enums.ToolPathState;
  * {@link CursorPathConstant} or {@link GeminiCliPathConstant}) are the places to change.
  *
  * It sits beside {@link DeliveryPaths} and takes every source and link from its rows through
- * {@link DeliveryPaths#mappingOf}, so the tool view cannot name a path Kaya does not deliver, and the
- * state of each read follows from the same counts as the path mapping page.
+ * {@link DeliveryPaths#mappingOf}, so a read cannot name a path Kaya does not deliver.
+ * {@link ToolComparisons} takes the Cursor and Gemini CLI cells of the path mapping page from these reads.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -118,34 +116,6 @@ public final class ToolPaths {
             return DeliveryPaths.skillLinkTarget(RenderConstant.PATTERN_NAME);
         }
         throw new IllegalArgumentException(link.kind() + " is not a link");
-    }
-
-    /**
-     * What a scope delivers of one read, from the path mapping counts: DIRECT when a regular file
-     * counts at the read path, or when the tool reads the source directly and it counts; LINKED when
-     * the tool reads through a link and the source counts, because {@link ToolLinks#derivable} adds the
-     * link to every release that delivers the source; NOT_DELIVERED otherwise.
-     *
-     * @param path   the read
-     * @param counts the count of every row in the scope; null when no version was asked for
-     * @return the read with its state and count, both null without counts
-     */
-    public static ToolPathCount count(ToolPath path, Map<PathMapping, Integer> counts) {
-        if (counts == null) {
-            return new ToolPathCount(path, null, null);
-        }
-        int source = counts.getOrDefault(path.source(), 0);
-        int direct = path.direct() == null ? 0 : counts.getOrDefault(path.direct(), 0);
-        if (direct > 0) {
-            return new ToolPathCount(path, ToolPathState.DIRECT, direct);
-        }
-        if (source == 0) {
-            return new ToolPathCount(path, ToolPathState.NOT_DELIVERED, 0);
-        }
-        if (path.link() == null) {
-            return new ToolPathCount(path, ToolPathState.DIRECT, source);
-        }
-        return new ToolPathCount(path, ToolPathState.LINKED, source);
     }
 
     private static Map<AgentTool, List<ToolPath>> buildPaths() {

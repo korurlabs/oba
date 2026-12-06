@@ -110,6 +110,22 @@ public final class RenderConstant {
     public static final String TOOL_NOTE_NAMED_BY_AGENTS_FILE = "read when AGENTS.md names it";
     public static final String TOOL_NOTE_MOUNT_AGENTS_FILE = "AGENTS.md of a pack mounted in a folder; read when the tool works on files below <rootPath>";
 
+    // --- Tool comparison: the tool-neutral source of each row, and the notes shared by every tool ---
+    public static final String COMPARE_SOURCE_SKILL = SKILLS_FOLDER + PATTERN_NAME + PATH_SEPARATOR;
+    public static final String COMPARE_SOURCE_GUARDRAIL = GUARDRAILS_FOLDER + PATTERN_NAME + MARKDOWN_SUFFIX + " deny";
+    public static final String COMPARE_SOURCE_SKILL_ALLOWED_TOOLS = COMPARE_SOURCE_SKILL + SKILL_FILE + " allowed-tools";
+    public static final String COMPARE_SOURCE_SKILL_ARGUMENT_HINT = COMPARE_SOURCE_SKILL + SKILL_FILE + " argument-hint";
+    public static final String COMPARE_SOURCE_SKILL_HOOKS = COMPARE_SOURCE_SKILL + SKILL_FILE + " hooks";
+    public static final String COMPARE_SKILL_OPENAI_FILE = "agents/openai.yaml";
+    public static final String COMPARE_SOURCE_SKILL_OPENAI = COMPARE_SOURCE_SKILL + COMPARE_SKILL_OPENAI_FILE;
+    public static final String COMPARE_SOURCE_SUBAGENT = SUBAGENTS_FOLDER + PATTERN_NAME + MARKDOWN_SUFFIX;
+    public static final String COMPARE_SOURCE_SETTINGS_BASH = SETTINGS_FILE + " Bash permissions";
+    public static final String COMPARE_SOURCE_SETTINGS_FILE_DENY = SETTINGS_FILE + " Read and Edit denies";
+    public static final String COMPARE_SOURCE_SETTINGS_OTHER = SETTINGS_FILE + " other keys";
+    public static final String COMPARE_SOURCE_REFERENCED = ROLES_FOLDER + " " + WORKFLOWS_FOLDER + " " + TEMPLATES_FOLDER;
+    public static final String COMPARE_NOTE_NOT_CHECKED = "not checked for this tool";
+    public static final String COMPARE_NOTE_REFERENCED = "read when a skill points to it";
+
     // --- Path mapping request ---
     public static final int PATH_MAPPING_VERSION_IDS_MAX = 20;
     public static final String PATH_MAPPING_VERSION_IDS_SIZE_MESSAGE = "must name at most 20 version ids";

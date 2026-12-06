@@ -50,6 +50,19 @@ public final class CodexPathConstant {
     public static final String TOOL_GAP_CODEX_AGENTS = ".codex/agents/";
     public static final String TOOL_GAP_CODEX_AGENTS_NOTE = "TOML subagents, trusted project only";
 
+    // --- Tool comparison: where Codex finds each source, and why it skips one ---
+    public static final String COMPARE_PATH_SKILL = RenderConstant.SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
+    public static final String COMPARE_PATH_SKILL_OPENAI = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
+            + RenderConstant.COMPARE_SKILL_OPENAI_FILE;
+    public static final String COMPARE_NOTE_RULE = "Codex has no rules folder; it reads a rule only when AGENTS.md names its path";
+    public static final String COMPARE_NOTE_SKILL_ALLOWED_TOOLS = "Codex has no tool list per skill; it asks as usual";
+    public static final String COMPARE_NOTE_SKILL_ARGUMENT_HINT = "Codex shows no argument hint";
+    public static final String COMPARE_NOTE_SKILL_HOOKS = "Codex runs no hooks per skill";
+    public static final String COMPARE_NOTE_SUBAGENT = "Codex subagents are TOML files; Kaya does not convert them";
+    public static final String COMPARE_NOTE_SETTINGS_FILE_DENY = "Codex limits files per sandbox profile in its own config, "
+            + "not per tool";
+    public static final String COMPARE_NOTE_SETTINGS_OTHER = "Codex has no file for these settings";
+
     // --- Files Kaya generates for Codex from .claude/settings.json and the guardrails ---
     public static final String HOOKS_FILE = ".codex/hooks.json";
     public static final String RULES_FILE = ".codex/rules/kaya.rules";

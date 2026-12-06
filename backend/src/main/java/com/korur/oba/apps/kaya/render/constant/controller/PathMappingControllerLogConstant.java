@@ -18,8 +18,7 @@ public final class PathMappingControllerLogConstant {
     private PathMappingControllerLogConstant() {
     }
 
-    public static final String PATH_MAPPING_LIST_REQUEST = "Received request to list the path mappings for {} versions in organization {}";
-    public static final String PATH_MAPPING_LIST_COMPLETED = "Listed {} path mappings in organization {}";
-    public static final String TOOL_MAPPING_LIST_REQUEST = "Received request to list the tool mappings for {} versions in organization {}";
-    public static final String TOOL_MAPPING_LIST_COMPLETED = "Listed the reads of {} tools in organization {}";
+    public static final String TOOL_COMPARISON_LIST_REQUEST = "Received request to list the tool comparison for {} versions in "
+            + "organization {}";
+    public static final String TOOL_COMPARISON_LIST_COMPLETED = "Listed {} tool comparison rows in organization {}";
 }
