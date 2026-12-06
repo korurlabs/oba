@@ -64,7 +64,7 @@ class ComplianceFrameworkMapperUnitTest {
         frameworkMapper = new ComplianceFrameworkMapperImpl();
         ComplianceFramework framework = ComplianceFramework.builder().id(UUID.randomUUID()).key("ISO27001:2022")
                 .build();
-        requirement = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework)
+        requirement = ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId())
                 .key("ISO27001:2022/A.8.13").code("A.8.13").title("Information backup")
                 .description("Backups are made and tested.").guidance("Automated backups and test restores.")
                 .theme(ComplianceRequirementTheme.TECHNOLOGICAL).build();
@@ -85,8 +85,8 @@ class ComplianceFrameworkMapperUnitTest {
      */
     @Test
     void toRequirementResponse_noApplicabilityRow_isApplicableWithoutDecider() {
-        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, null,
-                ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022",
+                null, null, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.id()).isEqualTo(requirement.getId());
         assertThat(response.frameworkKey()).isEqualTo("ISO27001:2022");
@@ -120,7 +120,7 @@ class ComplianceFrameworkMapperUnitTest {
         User decider = User.builder().id(UUID.randomUUID())
                 .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
         ComplianceApplicability row = ComplianceApplicability.builder().applicable(false)
-                .justification("No premises").updatedBy(decider).build();
+                .justification("No premises").updatedById(decider.getId()).build();
         ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
         UUID controlId = UUID.randomUUID();
         when(link.getControlId()).thenReturn(controlId);
@@ -128,8 +128,8 @@ class ComplianceFrameworkMapperUnitTest {
         when(link.getControlName()).thenReturn("Backups");
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
 
-        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, row,
-                ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link));
+        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022",
+                row, decider, ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link));
 
         assertThat(response.applicable()).isFalse();
         assertThat(response.justification()).isEqualTo("No premises");
@@ -159,8 +159,8 @@ class ComplianceFrameworkMapperUnitTest {
     void toRequirementResponse_deletedDecider_leavesTheDeciderFieldsNull() {
         ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).build();
 
-        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, row,
-                ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022",
+                row, null, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.applicable()).isTrue();
         assertThat(response.applicabilityUpdatedById()).isNull();
@@ -182,10 +182,11 @@ class ComplianceFrameworkMapperUnitTest {
     @Test
     void toRequirementResponse_deciderWithoutProfile_showsOnlyTheId() {
         User decider = User.builder().id(UUID.randomUUID()).profile(null).build();
-        ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).updatedBy(decider).build();
+        ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).updatedById(decider.getId())
+                .build();
 
-        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, row,
-                ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+        ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022",
+                row, decider, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.applicabilityUpdatedById()).isEqualTo(decider.getId());
         assertThat(response.applicabilityUpdatedByFirstName()).isNull();

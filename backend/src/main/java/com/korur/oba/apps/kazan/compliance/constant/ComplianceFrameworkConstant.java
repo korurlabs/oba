@@ -53,19 +53,18 @@ public final class ComplianceFrameworkConstant {
     // Framework or requirement description, matched by search.
     public static final String FIELD_DESCRIPTION = "description";
 
-    // Relation from a requirement to its framework, joined by the specifications.
-    public static final String FIELD_FRAMEWORK = "framework";
+    // Framework ID column of a requirement, matched by the framework key filter.
+    public static final String FIELD_FRAMEWORK_ID = "frameworkId";
 
-    // Framework key reached through the requirement, the first default sort of the requirement list.
-    public static final String FIELD_FRAMEWORK_KEY = "framework.key";
+    // First default sort of the requirement list. A requirement holds only its framework ID, so the database groups
+    // the rows by that ID and the requirement query service puts the groups in framework key order.
+    public static final String FIELD_FRAMEWORK_KEY = FIELD_FRAMEWORK_ID;
 
     // Tenant column of the applicability rows, so one organization never sees another's decisions.
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
 
-    // Relation from an applicability row to its requirement, joined by the applicable filter.
-    public static final String FIELD_REQUIREMENT = "requirement";
-
-    // Requirement ID named in error values of the applicability write.
+    // Requirement ID column of an applicability row, matched by the applicable filter, and named in error values
+    // of the applicability write.
     public static final String FIELD_REQUIREMENT_ID = "requirementId";
 
     // Applicability flag of an organization's decision on a requirement.

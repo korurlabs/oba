@@ -81,7 +81,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
      *
      * Step 2 - Derive the status of every requirement:
      * All requirements of those frameworks are read at once through
-     * {@link ComplianceRequirementRepository#findByFramework_IdIn} and the organization's status
+     * {@link ComplianceRequirementRepository#findByFrameworkIdIn} and the organization's status
      * of each is derived in one pass, so the cost does not grow with the number of frameworks.
      *
      * Step 3 - Group the statuses by framework:
@@ -120,7 +120,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         for (ComplianceFramework framework : frameworks) {
             frameworkIds.add(framework.getId());
         }
-        List<ComplianceRequirement> requirements = requirementRepository.findByFramework_IdIn(frameworkIds);
+        List<ComplianceRequirement> requirements = requirementRepository.findByFrameworkIdIn(frameworkIds);
         List<ComplianceRequirementStatus> statuses = requirementQueryService.deriveStatuses(organizationId,
                 requirements);
 
@@ -131,7 +131,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         // Goal: each framework's readiness counts only its own requirements. We walk the requirements by index,
         // because index i of the requirement list and of the status list belong to the same requirement.
         for (int i = 0; i < requirements.size(); i++) {
-            UUID frameworkId = requirements.get(i).getFramework().getId();
+            UUID frameworkId = requirements.get(i).getFrameworkId();
             List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(frameworkId);
             // The first requirement of a framework we meet has no list yet, so we start one and file it in the map.
             if (frameworkStatuses == null) {
