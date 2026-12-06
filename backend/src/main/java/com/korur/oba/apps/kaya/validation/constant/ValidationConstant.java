@@ -24,7 +24,6 @@ public final class ValidationConstant {
     public static final String FIELD_VIOLATIONS = "violations";
     public static final String FIELD_RULE = "rule";
     public static final String FIELD_PROBLEM = "problem";
-    public static final String FIELD_LIST = "list";
     public static final String FIELD_FOLDER = "folder";
     public static final String FIELD_PACK = "pack";
     public static final String FIELD_PATH = "path";
@@ -32,13 +31,10 @@ public final class ValidationConstant {
     // --- Permission rules: the syntax as the allowlist parses a rule, a tool name optionally followed
     // by a specifier in parentheses; tool names start upper case, or are MCP tools ---
     public static final String RULE_PATTERN = "^(?:[A-Z][A-Za-z0-9]*|mcp__[A-Za-z0-9_-]+)(?:\\((.+)\\))?$";
-    public static final String LIST_ALLOW = "allow";
-    public static final String LIST_ASK = "ask";
 
     // --- Why a permission rule was refused, in the problem of each refused rule ---
     public static final String RULE_PROBLEM_UNPARSABLE = "UNPARSABLE";
     public static final String RULE_PROBLEM_DUPLICATE = "DUPLICATE";
-    public static final String RULE_PROBLEM_NOT_DENY = "NOT_DENY";
 
     // --- Delivered paths ---
     public static final String AGENTS_FILE = "AGENTS.md";

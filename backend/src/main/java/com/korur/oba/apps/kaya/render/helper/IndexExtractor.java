@@ -18,6 +18,7 @@ import com.korur.oba.apps.kaya.guardrail.constant.GuardrailConstant;
 import com.korur.oba.apps.kaya.guardrail.dto.embedded.GuardrailIndex;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.hook.dto.embedded.HookIndex;
 import com.korur.oba.apps.kaya.reference.dto.embedded.ReferenceIndex;
@@ -70,11 +71,17 @@ public final class IndexExtractor {
 
     /**
      * The index of a guardrail. The file name must match {@link GuardrailConstant#NAME_PATTERN}; the
-     * frontmatter holds only category, description and deny, the category is one of
-     * {@link GuardrailCategory}; at most 20 deny rules, each read by {@link PermissionRules} as Claude Code
-     * reads it and none twice, because the CLI merges them into permissions.deny as they are; and the
-     * instruction text after the frontmatter holds 1 to 4000 characters, not counting surrounding
-     * whitespace, since it loads in every session.
+     * frontmatter names a {@link GuardrailType} and holds only the keys of that type
+     * ({@link RenderConstant#GUARDRAIL_PERMISSION_KEYS} or {@link RenderConstant#GUARDRAIL_HOOK_KEYS}), so
+     * a key the type ignores is never believed to apply; the category is one of
+     * {@link GuardrailCategory}; and the instruction text after the frontmatter holds 1 to 4000
+     * characters, not counting surrounding whitespace, since it loads in every session.
+     *
+     * A PERMISSION guardrail names a {@link GuardrailDecision} and 1 to 20 patterns, each read by
+     * {@link PermissionRules} as Claude Code reads it and none twice, because Kaya renders them into
+     * the settings as they are. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
+     * of {@link GuardrailConstant#MATCHER_PATTERN} and a script below .agents/hooks/ of
+     * {@link GuardrailConstant#SCRIPT_PATTERN}.
      */
     public static Function<UUID, GuardrailIndex> guardrail(DeliveryPath delivery, SourceFile file) {
         String path = delivery.path();
@@ -84,16 +91,19 @@ public final class IndexExtractor {
         }
         String text = IndexFields.text(path, file.content());
         Frontmatter frontmatter = IndexFields.frontmatter(path, text);
-        for (String key : frontmatter.values().keySet()) {
-            if (!RenderConstant.GUARDRAIL_FRONTMATTER_KEYS.contains(key)) {
-                throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_KEY_UNKNOWN_REASON, key));
-            }
-        }
-        GuardrailCategory category = guardrailCategory(path,
+        GuardrailType type = guardrailValue(path, RenderConstant.FRONTMATTER_TYPE, GuardrailType.class,
+                IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_TYPE, RenderConstant.NAME_MAX));
+        requireGuardrailKeys(path, frontmatter, type);
+        GuardrailCategory category = guardrailValue(path, RenderConstant.FRONTMATTER_CATEGORY, GuardrailCategory.class,
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_CATEGORY, RenderConstant.NAME_MAX));
         String description = IndexFields.optionalText(path, frontmatter, RenderConstant.FRONTMATTER_DESCRIPTION,
                 RenderConstant.DESCRIPTION_MAX);
-        List<String> deny = guardrailDeny(path, IndexFields.textList(path, frontmatter, RenderConstant.FRONTMATTER_DENY));
+        Function<UUID, GuardrailIndex> index;
+        if (type == GuardrailType.HOOK) {
+            index = hookGuardrail(path, frontmatter, name, category, description);
+        } else {
+            index = permissionGuardrail(path, frontmatter, name, category, description);
+        }
         int bodyLength = IndexFields.body(text, frontmatter).strip().length();
         if (bodyLength == 0) {
             throw RenderRefusals.invalidFile(path, RenderConstant.GUARDRAIL_BODY_EMPTY_REASON);
@@ -102,8 +112,7 @@ public final class IndexExtractor {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_BODY_TOO_LONG_REASON, bodyLength,
                     GuardrailConstant.BODY_MAX_CHARACTERS));
         }
-        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION,
-                GuardrailDecision.DENY, deny, null, null, null);
+        return index;
     }
 
     /**
@@ -118,35 +127,93 @@ public final class IndexExtractor {
         return relativePath.substring(0, relativePath.length() - RenderConstant.MARKDOWN_SUFFIX.length());
     }
 
-    private static GuardrailCategory guardrailCategory(String path, String value) {
-        try {
-            return GuardrailCategory.valueOf(value);
-        } catch (IllegalArgumentException e) {
-            // An unknown category is the file's fault: it is refused with the categories it may name.
-            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_CATEGORY_UNKNOWN_REASON, value,
-                    Arrays.toString(GuardrailCategory.values())));
+    // Refuses a key the type does not take, naming the keys it does take.
+    private static void requireGuardrailKeys(String path, Frontmatter frontmatter, GuardrailType type) {
+        List<String> allowed = RenderConstant.GUARDRAIL_PERMISSION_KEYS;
+        if (type == GuardrailType.HOOK) {
+            allowed = RenderConstant.GUARDRAIL_HOOK_KEYS;
+        }
+        // Every key of the frontmatter must be one the type takes.
+        for (String key : frontmatter.values().keySet()) {
+            // A key of the other type, or of no guardrail at all, refuses the file.
+            if (!allowed.contains(key)) {
+                throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_KEY_UNKNOWN_REASON, key, type.name(),
+                        String.join(RenderConstant.GUARDRAIL_KEYS_SEPARATOR, allowed)));
+            }
         }
     }
 
-    private static List<String> guardrailDeny(String path, List<String> deny) {
-        if (deny == null) {
-            return List.of();
+    private static Function<UUID, GuardrailIndex> permissionGuardrail(String path, Frontmatter frontmatter, String name,
+                                                                      GuardrailCategory category, String description) {
+        GuardrailDecision decision = guardrailValue(path, RenderConstant.FRONTMATTER_DECISION, GuardrailDecision.class,
+                IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_DECISION, RenderConstant.NAME_MAX));
+        List<String> patterns = guardrailPatterns(path,
+                IndexFields.textList(path, frontmatter, RenderConstant.FRONTMATTER_PATTERNS));
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION, decision,
+                patterns, null, null, null);
+    }
+
+    private static Function<UUID, GuardrailIndex> hookGuardrail(String path, Frontmatter frontmatter, String name,
+                                                                GuardrailCategory category, String description) {
+        GuardrailHookEvent event = guardrailValue(path, RenderConstant.FRONTMATTER_EVENT, GuardrailHookEvent.class,
+                IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_EVENT, RenderConstant.NAME_MAX));
+        String matcher = IndexFields.optionalText(path, frontmatter, RenderConstant.FRONTMATTER_MATCHER,
+                GuardrailConstant.MATCHER_MAX_LENGTH);
+        if (matcher != null && !matcher.matches(GuardrailConstant.MATCHER_PATTERN)) {
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_MATCHER_REASON, matcher));
         }
-        if (deny.size() > GuardrailConstant.PATTERNS_MAX) {
-            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_DENY_TOO_MANY_REASON, deny.size(),
+        String storedMatcher = storedMatcher(matcher);
+        String script = IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_SCRIPT,
+                GuardrailConstant.SCRIPT_MAX_LENGTH);
+        if (!script.matches(GuardrailConstant.SCRIPT_PATTERN)) {
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_SCRIPT_REASON, script));
+        }
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.HOOK, null, List.of(), event,
+                storedMatcher, script);
+    }
+
+    // An empty matcher matches every tool, as no matcher does, so both are stored as none.
+    private static String storedMatcher(String matcher) {
+        if (matcher == null || matcher.isEmpty()) {
+            return null;
+        }
+        return matcher;
+    }
+
+    private static <E extends Enum<E>> E guardrailValue(String path, String key, Class<E> enumType, String value) {
+        try {
+            return Enum.valueOf(enumType, value);
+        } catch (IllegalArgumentException e) {
+            // An unknown value is the file's fault: it is refused with the values it may name.
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_VALUE_UNKNOWN_REASON, key, value,
+                    Arrays.toString(enumType.getEnumConstants())));
+        }
+    }
+
+    private static List<String> guardrailPatterns(String path, List<String> patterns) {
+        if (patterns == null || patterns.isEmpty()) {
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERNS_MISSING_REASON,
                     GuardrailConstant.PATTERNS_MAX));
         }
-        if (deny.stream().anyMatch(rule -> rule.length() > GuardrailConstant.PATTERN_MAX_LENGTH)) {
-            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_DENY_TOO_LONG_REASON,
-                    GuardrailConstant.PATTERN_MAX_LENGTH));
+        if (patterns.size() > GuardrailConstant.PATTERNS_MAX) {
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERNS_TOO_MANY_REASON,
+                    patterns.size(), GuardrailConstant.PATTERNS_MAX));
         }
-        List<Map<String, Object>> problems = PermissionRules.findProblems(deny, null, null);
+        // Each pattern must fit the column before its syntax is read.
+        for (String pattern : patterns) {
+            // A longer pattern is refused with the limit.
+            if (pattern.length() > GuardrailConstant.PATTERN_MAX_LENGTH) {
+                throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERN_TOO_LONG_REASON,
+                        GuardrailConstant.PATTERN_MAX_LENGTH));
+            }
+        }
+        List<Map<String, Object>> problems = PermissionRules.findProblems(patterns);
         if (!problems.isEmpty()) {
             Map<String, Object> first = problems.getFirst();
-            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_DENY_REFUSED_REASON,
+            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERN_REFUSED_REASON,
                     first.get(ValidationConstant.FIELD_RULE), first.get(ValidationConstant.FIELD_PROBLEM)));
         }
-        return List.copyOf(deny);
+        return List.copyOf(patterns);
     }
 
     /**

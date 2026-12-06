@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -65,6 +66,7 @@ import com.korur.oba.apps.kaya.script.entity.Script;
 import com.korur.oba.apps.kaya.script.service.ScriptQueryService;
 import com.korur.oba.apps.kaya.script.service.ScriptService;
 import com.korur.oba.apps.kaya.settings.dto.embedded.SettingsIndex;
+import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.settings.service.SettingsService;
 import com.korur.oba.apps.kaya.skill.dto.embedded.SkillIndex;
@@ -655,9 +657,19 @@ public class RenderServiceImpl implements RenderService {
         return FileCandidates.of(file.path(), file.mode(), file.symlinkTarget(), file.content());
     }
 
+    /**
+     * Refuses a settings source that is not a JSON object, or that writes a key Kaya generates from the
+     * guardrails ({@link SettingsParser#generatedKeys}), since a release would replace it.
+     */
     private byte[] requireSettings(SourceFile file) {
-        if (settingsParser.parse(file.content()).isEmpty()) {
+        Optional<SettingsDocument> document = settingsParser.parse(file.content());
+        if (document.isEmpty()) {
             throw RenderRefusals.invalidFile(file.path(), RenderConstant.SETTINGS_NOT_OBJECT_REASON);
+        }
+        List<String> generatedKeys = SettingsParser.generatedKeys(document.get());
+        if (!generatedKeys.isEmpty()) {
+            throw RenderRefusals.invalidFile(file.path(),
+                    String.format(RenderConstant.SETTINGS_GENERATED_KEY_REASON, generatedKeys.getFirst()));
         }
         return file.content();
     }

@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.render.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -139,9 +140,20 @@ public final class RenderConstant {
     public static final String FRONTMATTER_TOOLS = "tools";
     public static final String FRONTMATTER_WHEN_TO_USE = "when_to_use";
     public static final String FRONTMATTER_CATEGORY = "category";
-    public static final String FRONTMATTER_DENY = "deny";
-    // The only keys a guardrail may hold: paths and overrides would make it a scoped or narrowing rule.
-    public static final Set<String> GUARDRAIL_FRONTMATTER_KEYS = Set.of(FRONTMATTER_CATEGORY, FRONTMATTER_DESCRIPTION, FRONTMATTER_DENY);
+    public static final String FRONTMATTER_TYPE = "type";
+    public static final String FRONTMATTER_DECISION = "decision";
+    public static final String FRONTMATTER_PATTERNS = "patterns";
+    public static final String FRONTMATTER_EVENT = "event";
+    public static final String FRONTMATTER_MATCHER = "matcher";
+    public static final String FRONTMATTER_SCRIPT = "script";
+    // The only keys each guardrail type may hold, in the order a refusal names them: paths and
+    // overrides would make it a scoped or narrowing rule, and a key of the other type would be ignored
+    // while the author believes it applies.
+    public static final List<String> GUARDRAIL_PERMISSION_KEYS = List.of(FRONTMATTER_TYPE, FRONTMATTER_CATEGORY,
+            FRONTMATTER_DESCRIPTION, FRONTMATTER_DECISION, FRONTMATTER_PATTERNS);
+    public static final List<String> GUARDRAIL_HOOK_KEYS = List.of(FRONTMATTER_TYPE, FRONTMATTER_CATEGORY,
+            FRONTMATTER_DESCRIPTION, FRONTMATTER_EVENT, FRONTMATTER_MATCHER, FRONTMATTER_SCRIPT);
+    public static final String GUARDRAIL_KEYS_SEPARATOR = ", ";
 
     public static final String MARKDOWN_HEADING_PREFIX = "# ";
 
@@ -175,14 +187,20 @@ public final class RenderConstant {
     public static final String VALIDATION_FAILED_REASON = "the file breaks a delivery rule";
     public static final String GUARDRAIL_NAME_REASON = "a guardrail is .agents/rules/guardrails/<name>.md with a name of 1 to 60 "
             + "lower case letters, digits and hyphens that starts with a letter or digit";
-    public static final String GUARDRAIL_KEY_UNKNOWN_REASON = "the frontmatter key %s is not allowed in a guardrail; it takes "
-            + "category, description and deny";
-    public static final String GUARDRAIL_CATEGORY_UNKNOWN_REASON = "the category %s is not one of %s";
+    public static final String GUARDRAIL_KEY_UNKNOWN_REASON = "the frontmatter key %s is not allowed in a %s guardrail; it takes %s";
+    public static final String GUARDRAIL_VALUE_UNKNOWN_REASON = "the %s %s is not one of %s";
     public static final String GUARDRAIL_BODY_EMPTY_REASON = "the guardrail has no instruction text after its frontmatter";
     public static final String GUARDRAIL_BODY_TOO_LONG_REASON = "the instruction text has %d characters; a guardrail holds at most %d";
-    public static final String GUARDRAIL_DENY_TOO_MANY_REASON = "the guardrail has %d deny rules; it holds at most %d";
-    public static final String GUARDRAIL_DENY_TOO_LONG_REASON = "a deny rule is longer than %d characters";
-    public static final String GUARDRAIL_DENY_REFUSED_REASON = "the deny rule %s is refused: %s";
+    public static final String GUARDRAIL_PATTERNS_MISSING_REASON = "a PERMISSION guardrail names 1 to %d patterns";
+    public static final String GUARDRAIL_PATTERNS_TOO_MANY_REASON = "the guardrail has %d patterns; it holds at most %d";
+    public static final String GUARDRAIL_PATTERN_TOO_LONG_REASON = "a pattern is longer than %d characters";
+    public static final String GUARDRAIL_PATTERN_REFUSED_REASON = "the pattern %s is refused: %s";
+    public static final String GUARDRAIL_MATCHER_REASON = "the matcher %s may hold only letters, digits, _, | and *, so Claude "
+            + "Code and Codex read it alike";
+    public static final String GUARDRAIL_SCRIPT_REASON = "the script %s must be a path below .agents/hooks/ without .., "
+            + "ending in .sh or .py";
+    public static final String SETTINGS_GENERATED_KEY_REASON = "%s comes from the guardrails; write a PERMISSION or HOOK "
+            + "guardrail instead";
     public static final String REMOVAL_IN_TREE_REASON = "a whole file tree holds files only; a removal is a single-file change";
 
     // --- Column limits of the kind tables ---

@@ -26,6 +26,12 @@ import com.korur.oba.apps.kaya.settings.constant.SettingsConstant;
 @RequiredArgsConstructor
 public class SettingsParser {
 
+    // Joins a key to the object that holds it, as a refusal names permissions.deny.
+    private static final String KEY_SEPARATOR = ".";
+    // The permission lists Kaya generates from PERMISSION guardrails, in the order a refusal names them.
+    private static final List<String> GENERATED_PERMISSION_KEYS = List.of(SettingsConstant.SETTINGS_ALLOW,
+            SettingsConstant.SETTINGS_ASK, SettingsConstant.SETTINGS_DENY);
+
     private final ObjectMapper objectMapper;
 
     /**
@@ -55,6 +61,35 @@ public class SettingsParser {
                 hooks(hooks),
                 permissions,
                 hooks));
+    }
+
+    /**
+     * The keys of a settings source that Kaya generates from the guardrails in every release: hooks
+     * from HOOK guardrails, and permissions.allow, ask and deny from PERMISSION guardrails. A source
+     * that writes one of them would be overwritten, or would drift from the guardrails it duplicates,
+     * so the parse of a source refuses it. Other permissions keys, such as defaultMode, stay the
+     * source's own.
+     *
+     * @param document the parsed source
+     * @return the generated keys it holds, such as hooks or permissions.deny; empty when it holds none
+     */
+    public static List<String> generatedKeys(SettingsDocument document) {
+        List<String> keys = new ArrayList<>();
+        if (document.hooksNode() != null) {
+            keys.add(SettingsConstant.SETTINGS_HOOKS);
+        }
+        JsonNode permissions = document.permissions();
+        if (permissions == null || !permissions.isObject()) {
+            return keys;
+        }
+        // Each generated list counts when present at all, even empty, as the guardrails own it.
+        for (String key : GENERATED_PERMISSION_KEYS) {
+            // A present list is named with the object that holds it.
+            if (permissions.has(key)) {
+                keys.add(SettingsConstant.SETTINGS_PERMISSIONS + KEY_SEPARATOR + key);
+            }
+        }
+        return keys;
     }
 
     private static List<String> rules(JsonNode permissions, String key) {

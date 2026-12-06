@@ -17,14 +17,14 @@ import java.util.regex.Pattern;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 
 /**
- * Checks Claude Code permission rules that Kaya signs into a delivery: the deny rules of a
- * guardrail. Every rule must read as the allowlist reads a permission rule (a
- * tool name, optionally a specifier in parentheses), exactly as given: the CLI merges the signed text
- * into permissions.deny byte for byte, so a rule Claude Code would read differently, or not at all,
- * would deny nothing while the issuer believes it does. A rule given in allow or ask is refused,
- * because both only ever take rights away.
+ * Checks the Claude Code permission patterns of a PERMISSION guardrail, which Kaya renders into
+ * permissions.allow, ask or deny of the delivered settings. Every pattern must read as Claude Code
+ * reads a permission rule (a tool name, optionally a specifier in parentheses), exactly as given:
+ * Kaya writes the text into the settings byte for byte, so a pattern Claude Code would read
+ * differently, or not at all, would decide nothing while the pack owner believes it does. The
+ * decision is the guardrail's own, so every pattern of one guardrail goes to the same list.
  *
- * Used by the render domain when it parses a guardrail.
+ * Used by {@link com.korur.oba.apps.kaya.render.helper.IndexExtractor} when it parses a guardrail.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -36,23 +36,22 @@ public final class PermissionRules {
     }
 
     /**
-     * Lists every refused rule with the reason it was refused.
+     * Lists every refused pattern with the reason it was refused.
      *
-     * @param deny  the deny rules, not null
-     * @param allow rules sent as allow, may be null
-     * @param ask   rules sent as ask, may be null; a guardrail passes null for both
-     * @return one entry per refused rule ({rule, problem, list}); empty when all are accepted
+     * @param patterns the patterns of one guardrail, not null
+     * @return one entry per refused pattern ({rule, problem}); empty when all are accepted
      */
-    public static List<Map<String, Object>> findProblems(List<String> deny, List<String> allow, List<String> ask) {
+    public static List<Map<String, Object>> findProblems(List<String> patterns) {
         List<Map<String, Object>> problems = new ArrayList<>();
-        notDeny(problems, allow, ValidationConstant.LIST_ALLOW);
-        notDeny(problems, ask, ValidationConstant.LIST_ASK);
         Set<String> seen = new HashSet<>();
-        for (String rule : deny) {
+        // Each pattern is read on its own, then against the ones before it.
+        for (String rule : patterns) {
+            // A pattern Claude Code would not read as written is refused first.
             if (!isParsable(rule)) {
-                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_UNPARSABLE, null));
+                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_UNPARSABLE));
+            // A pattern given twice would be rendered twice into the same list.
             } else if (!seen.add(rule)) {
-                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_DUPLICATE, null));
+                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_DUPLICATE));
             }
         }
         return problems;
@@ -70,7 +69,9 @@ public final class PermissionRules {
         if (rule == null || rule.isEmpty() || !rule.equals(rule.strip())) {
             return false;
         }
+        // A control character would split or hide the pattern in the settings file.
         for (int index = 0; index < rule.length(); index++) {
+            // One such character is enough to refuse the pattern.
             if (Character.isISOControl(rule.charAt(index))) {
                 return false;
             }
@@ -78,23 +79,11 @@ public final class PermissionRules {
         return RULE.matcher(rule).matches();
     }
 
-    private static void notDeny(List<Map<String, Object>> problems, List<String> rules, String list) {
-        if (rules == null) {
-            return;
-        }
-        for (String rule : rules) {
-            problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_NOT_DENY, list));
-        }
-    }
-
-    private static Map<String, Object> problem(String rule, String problem, String list) {
-        // LinkedHashMap, not Map.of: a null rule from the request must still be reported.
+    private static Map<String, Object> problem(String rule, String problem) {
+        // LinkedHashMap, not Map.of: a null pattern must still be reported.
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put(ValidationConstant.FIELD_RULE, rule);
         entry.put(ValidationConstant.FIELD_PROBLEM, problem);
-        if (list != null) {
-            entry.put(ValidationConstant.FIELD_LIST, list);
-        }
         return entry;
     }
 }
