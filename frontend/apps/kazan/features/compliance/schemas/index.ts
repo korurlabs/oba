@@ -55,6 +55,8 @@ export const APPLICABILITY_ERROR_CODES = {
 export const ASSET_ERROR_CODES = {
   /** The asset is gone, or belongs to another organization (404). */
   notFound: "KAZ_NOT_027",
+  /** Risks link to the asset, so it cannot be deleted (409). */
+  hasRisks: "KAZ_STA_026",
   /** A retired asset without a reason, or an active one with a reason (422). */
   retirementInconsistent: "KAZ_VAL_073",
   /** The member is not an organization admin (403). */
@@ -440,6 +442,11 @@ export type RiskLevel = z.infer<typeof RiskLevelSchema>;
 export const RiskLevel = RiskLevelSchema.enum;
 export const RISK_LEVELS: readonly RiskLevel[] = RiskLevelSchema.options;
 
+// ── Limits of the register list filters (mirror the query requests) ──
+
+export const REGISTER_SEARCH_MAX_LENGTH = 255;
+export const REGISTER_KEY_MAX_LENGTH = 32;
+
 // ══ Assets ═════════════════════════════════════════════════════════
 
 // ── Limits (mirror the asset request on the server) ──────────────────
@@ -493,8 +500,8 @@ export const ASSET_SORT_BY: readonly AssetSortBy[] = AssetSortBySchema.options;
 
 /** Query of the asset list, which is not paged. `key` is an exact match. */
 export const assetListParamsSchema = z.object({
-  search: z.string().optional(),
-  key: z.string().optional(),
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
   category: AssetCategorySchema.optional(),
   status: AssetStatusSchema.optional(),
   sortBy: AssetSortBySchema,
@@ -596,7 +603,8 @@ export const assetSchema = z.object({
   confidentiality: CiaLevelSchema,
   integrity: CiaLevelSchema,
   availability: CiaLevelSchema,
-  criticality: CiaLevelSchema,
+  /** Null while a level is unset, as on a discovered asset not yet reviewed. */
+  criticality: CiaLevelSchema.nullish(),
   description: z.string().nullable(),
   status: AssetStatusSchema,
   retirementReason: z.string().nullable(),
@@ -676,8 +684,8 @@ export const RISK_SORT_BY: readonly RiskSortBy[] = RiskSortBySchema.options;
 
 /** Query of the risk list, which is not paged. `key` and `ownerRole` are exact matches. */
 export const riskListParamsSchema = z.object({
-  search: z.string().optional(),
-  key: z.string().optional(),
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
   status: RiskStatusSchema.optional(),
   treatment: RiskTreatmentSchema.optional(),
   approval: RiskApprovalSchema.optional(),
@@ -815,7 +823,8 @@ export const riskAssetSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
-  criticality: CiaLevelSchema,
+  /** Null while a level is unset, as on a discovered asset not yet reviewed. */
+  criticality: CiaLevelSchema.nullish(),
 });
 
 export const riskRequirementSchema = z.object({
@@ -918,8 +927,8 @@ export const EVIDENCE_SORT_BY: readonly EvidenceSortBy[] = EvidenceSortBySchema.
 
 /** Query of the evidence list, which is not paged. `key` is an exact match. */
 export const evidenceListParamsSchema = z.object({
-  search: z.string().optional(),
-  key: z.string().optional(),
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
   type: EvidenceTypeSchema.optional(),
   controlId: z.string().optional(),
   sortBy: EvidenceSortBySchema,

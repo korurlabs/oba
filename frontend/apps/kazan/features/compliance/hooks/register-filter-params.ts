@@ -8,6 +8,7 @@ import {
   EVIDENCE_TYPES,
   RISK_SORT_BY,
   RISK_STATUSES,
+  REGISTER_SEARCH_MAX_LENGTH,
   RISK_TREATMENTS,
   SortDirectionSchema,
   type AssetCategory,
@@ -73,9 +74,12 @@ export const loadAssetFilterParams = createLoader(assetFilterParams);
 export const loadRiskFilterParams = createLoader(riskFilterParams);
 export const loadEvidenceFilterParams = createLoader(evidenceFilterParams);
 
-/** A trimmed search, or undefined when blank, so a blank box sends nothing. */
+/**
+ * A trimmed search cut to the server's limit, or undefined when blank, so a
+ * blank box sends nothing and a long URL value is never refused.
+ */
 function searchOf(value: string | null): string | undefined {
-  const trimmed = value?.trim();
+  const trimmed = value?.trim().slice(0, REGISTER_SEARCH_MAX_LENGTH).trim();
   return trimmed ? trimmed : undefined;
 }
 

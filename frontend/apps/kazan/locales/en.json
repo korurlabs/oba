@@ -1966,7 +1966,8 @@
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This asset no longer exists.",
-        "retirementInconsistent": "A retired asset needs a reason; an active asset has none."
+        "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
+        "hasRisks": "This asset can't be deleted while risks are linked to it. Unlink or move the risks first."
       },
       "toast": {
         "created": "Asset added",

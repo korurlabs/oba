@@ -1,4 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import {
+  REGISTER_KEY_MAX_LENGTH,
+  REGISTER_SEARCH_MAX_LENGTH,
+  assetListParamsSchema,
+  evidenceListParamsSchema,
+} from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 import {
   loadAssetFilterParams,
@@ -89,5 +95,26 @@ describe("toEvidenceListParams", () => {
         loadEvidenceFilterParams("?type=PULL_REQUEST&sortBy=key&sortDirection=asc&search=deploy")
       )
     ).toEqual({ search: "deploy", type: "PULL_REQUEST", sortBy: "key", sortDirection: "asc" });
+  });
+
+  test("a search longer than the server allows is cut to its limit", () => {
+    const params = toEvidenceListParams(loadEvidenceFilterParams(`?search=${"a".repeat(300)}`));
+    expect(params.search).toHaveLength(REGISTER_SEARCH_MAX_LENGTH);
+    expect(evidenceListParamsSchema.safeParse(params).success).toBe(true);
+  });
+
+  test("the list query refuses a search or key over the server's limits", () => {
+    const base = { sortBy: "key", sortDirection: "asc" } as const;
+    expect(
+      assetListParamsSchema.safeParse({
+        ...base,
+        search: "a".repeat(REGISTER_SEARCH_MAX_LENGTH + 1),
+      }).success
+    ).toBe(false);
+    expect(
+      assetListParamsSchema.safeParse({ ...base, key: "K".repeat(REGISTER_KEY_MAX_LENGTH + 1) })
+        .success
+    ).toBe(false);
+    expect(assetListParamsSchema.safeParse({ ...base, key: "BM-03" }).success).toBe(true);
   });
 });

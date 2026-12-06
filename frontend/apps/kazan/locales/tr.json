@@ -1966,7 +1966,8 @@
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu varlık artık yok.",
-        "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz."
+        "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
+        "hasRisks": "Bu varlığa bağlı riskler varken silinemez. Önce riskleri ayırın veya başka bir varlığa taşıyın."
       },
       "toast": {
         "created": "Varlık eklendi",

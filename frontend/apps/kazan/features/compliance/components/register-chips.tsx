@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { NO_VALUE } from "../lib/display";
 import { RISK_LEVEL_CHIP_CLASSES } from "../lib/risk-register";
 import { CiaLevel, RiskLevel, type CiaLevel as CiaLevelValue } from "../schemas";
 
@@ -22,15 +23,16 @@ const CRITICALITY_CHIP_CLASSES: Record<CiaLevelValue, string> = {
   [CiaLevel.LOW]: RISK_LEVEL_CHIP_CLASSES[RiskLevel.LOW],
 };
 
-/** An asset's derived criticality as a coloured chip. */
+/** An asset's derived criticality as a coloured chip, or the dash while a level is unset. */
 export function CriticalityChip({
   criticality,
   className,
 }: {
-  criticality: CiaLevelValue;
+  criticality: CiaLevelValue | null | undefined;
   className?: string;
 }) {
   const t = useTranslations("compliance.assets");
+  if (!criticality) return <span className="text-muted-foreground">{NO_VALUE}</span>;
   return (
     <span className={cn("kazan-grid-chip", CRITICALITY_CHIP_CLASSES[criticality], className)}>
       {t(`cia.${criticality}`)}

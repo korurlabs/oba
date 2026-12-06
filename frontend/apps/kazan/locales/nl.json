@@ -1966,7 +1966,8 @@
         "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit asset bestaat niet meer.",
-        "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen."
+        "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
+        "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn. Ontkoppel of verplaats de risico's eerst."
       },
       "toast": {
         "created": "Asset toegevoegd",

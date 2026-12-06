@@ -30,6 +30,10 @@ describe("asset and evidence error keys", () => {
     expect(evidenceErrorKey(new ApiError("refused", { code: "GEN_VAL_001" }))).toBe("invalid");
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_NOT_026" }))).toBeNull();
   });
+
+  test("an asset that risks link to is refused in the app's words", () => {
+    expect(assetErrorKey(new ApiError("refused", { code: "KAZ_STA_026" }))).toBe("hasRisks");
+  });
 });
 
 describe("error messages", () => {
