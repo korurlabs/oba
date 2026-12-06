@@ -97,7 +97,7 @@ func answer(w http.ResponseWriter, status int, data any, failure *errorBody) {
 }
 
 // releaseOf is the release the server would compose from the plan: every set's files and the
-// tool links it derives from them.
+// provider links it derives from them.
 func releaseOf(plan Plan) client.Release {
 	release := client.Release{Number: 1, RepositoryID: "repo-1"}
 	for _, set := range plan.Request.Sets {
@@ -108,7 +108,7 @@ func releaseOf(plan Plan) client.Release {
 	return withDerivedLinks(release)
 }
 
-// withDerivedLinks adds the tool links the server derives: AGENTS.md when the release delivers
+// withDerivedLinks adds the provider links the server derives: AGENTS.md when the release delivers
 // .agents/AGENTS.md and no root AGENTS.md, .claude/rules when it delivers a rule.
 func withDerivedLinks(release client.Release) client.Release {
 	agentsFile, rootFile, rules := false, false, false

@@ -103,7 +103,7 @@ func TestScanRepo_splitsDeliveredFromNotImported(t *testing.T) {
 	}
 }
 
-func TestScanRepo_leavesTheToolLinksToKaya(t *testing.T) {
+func TestScanRepo_leavesTheProviderLinksToKaya(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, ".agents/AGENTS.md", "agents\n", 0o644)
 	write(t, root, ".agents/rules/core.md", "core\n", 0o644)

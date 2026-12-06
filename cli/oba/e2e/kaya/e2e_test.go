@@ -9,11 +9,12 @@
 //     packs of a korurlabs/agents clone under the root pack org (mdf reported as a deprecated
 //     pack, not imported), the repository's own files in its family pack village, and a pack
 //     kagi mounted in the folder projects/kagi whose folder AGENTS.md is sent as AGENTS.md.
-//  2. The stored tree, the repository's pack list with the mount folder, and the tool comparison
-//     of the family pack read as the seed planned them: Claude Code reaches .agents/AGENTS.md and
-//     the rules through the tool links Kaya derives, which no pack stores.
+//  2. The stored tree, the repository's pack list with the mount folder, and the provider
+//     comparison of the family pack read as the seed planned them: Claude Code reaches
+//     .agents/AGENTS.md and the rules through the provider links Kaya derives, which no pack
+//     stores.
 //  3. oba kaya launch puts the signed release into a scratch checkout: the delivered files, the two
-//     derived tool links (AGENTS.md, .claude/rules) and the mounted pack's rule and folder
+//     derived provider links (AGENTS.md, .claude/rules) and the mounted pack's rule and folder
 //     AGENTS.md appear, .claude/templates does not, and the launched command sees KAYA_RELEASE.
 //  4. Real Claude Code loads the kagi rule (seen by an InstructionsLoaded hook) only when it
 //     reads a file under projects/kagi. AGENTS.md files come from Claude Code's built-in
@@ -445,7 +446,7 @@ func copyConfig(t *testing.T, repoRoot, dst string) {
 		"kaya.yaml", "AGENTS.md", ".agents/AGENTS.md", ".agents/.managed.json",
 		".agents/rules", ".agents/skills", ".agents/roles", ".agents/workflows", ".agents/templates", ".agents/hooks",
 		".claude/agents", ".claude/skills", ".claude/settings.json",
-		// The tool links, which a seed reports as not imported and a release derives.
+		// The provider links, which a seed reports as not imported and a release derives.
 		".claude/rules", ".claude/templates",
 	}
 	for _, rel := range paths {
@@ -547,15 +548,15 @@ type seedPlan struct {
 	} `json:"notImported"`
 }
 
-// toolComparison is one row of GET /path-mappings/comparison, the parts the test reads.
-type toolComparison struct {
-	Source string `json:"source"`
-	Kind   string `json:"kind"`
-	Tools  []struct {
-		Tool     string  `json:"tool"`
+// providerComparison is one row of GET /path-mappings/comparison, the parts the test reads.
+type providerComparison struct {
+	Source    string `json:"source"`
+	Kind      string `json:"kind"`
+	Providers []struct {
+		Provider string  `json:"provider"`
 		Path     *string `json:"path"`
 		Delivery string  `json:"delivery"`
-	} `json:"tools"`
+	} `json:"providers"`
 	Count *int `json:"count"`
 }
 
@@ -565,8 +566,8 @@ var toolLinks = map[string]string{
 	".claude/rules": "../.agents/rules",
 }
 
-// requireToolLinks fails unless every tool link of dir is a real link with its target, the rules
-// read through .claude/rules, and the link no tool reads, .claude/templates, is absent.
+// requireToolLinks fails unless every provider link of dir is a real link with its target, the
+// rules read through .claude/rules, and the link no provider reads, .claude/templates, is absent.
 func requireToolLinks(t *testing.T, dir string) {
 	t.Helper()
 	for link, want := range toolLinks {
@@ -839,15 +840,15 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 			t.Fatalf("the root pack holds the repository's own file %s", ownFile)
 		}
 
-		// The family pack stores no tool link: Kaya derives them in each release.
+		// The family pack stores no provider link: Kaya derives them in each release.
 		for link := range toolLinks {
 			if _, ok := family[link]; ok {
-				t.Fatalf("the family pack stores the tool link %s", link)
+				t.Fatalf("the family pack stores the provider link %s", link)
 			}
 		}
 		// Claude Code reaches the family pack's .agents/AGENTS.md and rules through a shortcut,
-		// the tool link Kaya derives, and the pack holds a source file of each.
-		var rows []toolComparison
+		// the provider link Kaya derives, and the pack holds a source file of each.
+		var rows []providerComparison
 		s.must("dev", http.MethodGet, "/path-mappings/comparison?versionId="+*stored[familyPack].CurrentVersionID, nil, http.StatusOK, &rows)
 		wantShortcut := map[string]string{"AGENTS_FILE": "AGENTS.md", "RULE": ".claude/rules"}
 		found := map[string]bool{}
@@ -856,8 +857,8 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 			if !ok {
 				continue
 			}
-			for _, cell := range row.Tools {
-				if cell.Tool == "CLAUDE_CODE" && cell.Delivery == "SHORTCUT" && cell.Path != nil && *cell.Path == wantPath &&
+			for _, cell := range row.Providers {
+				if cell.Provider == "CLAUDE_CODE" && cell.Delivery == "SHORTCUT" && cell.Path != nil && *cell.Path == wantPath &&
 					row.Count != nil && *row.Count > 0 {
 					found[row.Kind] = true
 				}

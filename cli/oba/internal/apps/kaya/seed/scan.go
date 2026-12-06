@@ -83,7 +83,7 @@ func hashFile(abs string) (string, error) {
 type RepoScan struct {
 	// Delivered are the files on the allow-list, by path.
 	Delivered map[string]Entry
-	// WrittenByKaya are the tool links and generated files on disk that Kaya writes into a
+	// WrittenByKaya are the provider links and generated files on disk that Kaya writes into a
 	// release itself, by path. They are reported as not imported and never uploaded, but a
 	// release holds them, so the release comparison reads them.
 	WrittenByKaya map[string]Entry
