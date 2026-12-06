@@ -1,8 +1,10 @@
 package compliance
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -163,6 +165,9 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := checkApplicable(obj); err != nil {
+				return err
+			}
 			c, err := session.OrganizationClient()
 			if err != nil {
 				return err
@@ -187,6 +192,23 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 	cmd.SetHelpFunc(applicabilityFieldHelp)
 	return cmd
 }
+
+// checkApplicable refuses an object without "applicable" as true or false before anything is sent.
+// The API reads the flag as a required boolean, so a missing or null one would only come back as its
+// validation error after the requirement lookup; false is a real answer and is always sent.
+func checkApplicable(obj map[string]json.RawMessage) error {
+	value, ok := obj[applicableField]
+	if ok {
+		text := strings.TrimSpace(string(value))
+		if text == "true" || text == "false" {
+			return nil
+		}
+	}
+	return fmt.Errorf("%q is required: true or false", applicableField)
+}
+
+// applicableField is the key of the required flag in the applicability object.
+const applicableField = "applicable"
 
 // applicabilityStdin returns the input of applicability set. A terminal on stdin means nothing was
 // piped in, so the command fails at once instead of waiting for typed input.

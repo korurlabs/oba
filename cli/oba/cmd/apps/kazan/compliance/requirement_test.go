@@ -240,10 +240,13 @@ func TestApplicabilitySetRefusals(t *testing.T) {
 		stdin string
 		want  string
 	}{
-		"empty stdin":   {"", "no JSON on stdin"},
-		"not an object": {`[true]`, "stdin must hold one JSON object, not an array"},
-		"unknown field": {`{"applicable": false, "reason": "x"}`, `unknown field "reason"`},
-		"flag typo":     {`{"applicable": true, "justifcation": "x"}`, `Did you mean "justification"?`},
+		"empty stdin":     {"", "no JSON on stdin"},
+		"not an object":   {`[true]`, "stdin must hold one JSON object, not an array"},
+		"unknown field":   {`{"applicable": false, "reason": "x"}`, `unknown field "reason"`},
+		"flag typo":       {`{"applicable": true, "justifcation": "x"}`, `Did you mean "justification"?`},
+		"no applicable":   {`{"justification": "x"}`, `"applicable" is required: true or false`},
+		"null applicable": {`{"applicable": null}`, `"applicable" is required: true or false`},
+		"text applicable": {`{"applicable": "false"}`, `"applicable" is required: true or false`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := newApplicabilityAPI(t)
