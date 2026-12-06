@@ -17,6 +17,8 @@ import com.korur.oba.apps.kaya.convention.dto.embedded.ConventionIndex;
 import com.korur.oba.apps.kaya.guardrail.constant.GuardrailConstant;
 import com.korur.oba.apps.kaya.guardrail.dto.embedded.GuardrailIndex;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.hook.dto.embedded.HookIndex;
 import com.korur.oba.apps.kaya.reference.dto.embedded.ReferenceIndex;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
@@ -100,7 +102,8 @@ public final class IndexExtractor {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_BODY_TOO_LONG_REASON, bodyLength,
                     GuardrailConstant.BODY_MAX_CHARACTERS));
         }
-        return blobId -> new GuardrailIndex(name, blobId, category, description, deny);
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION,
+                GuardrailDecision.DENY, deny, null, null, null);
     }
 
     /**
@@ -129,13 +132,13 @@ public final class IndexExtractor {
         if (deny == null) {
             return List.of();
         }
-        if (deny.size() > GuardrailConstant.DENY_MAX) {
+        if (deny.size() > GuardrailConstant.PATTERNS_MAX) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_DENY_TOO_MANY_REASON, deny.size(),
-                    GuardrailConstant.DENY_MAX));
+                    GuardrailConstant.PATTERNS_MAX));
         }
-        if (deny.stream().anyMatch(rule -> rule.length() > GuardrailConstant.DENY_RULE_MAX_LENGTH)) {
+        if (deny.stream().anyMatch(rule -> rule.length() > GuardrailConstant.PATTERN_MAX_LENGTH)) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_DENY_TOO_LONG_REASON,
-                    GuardrailConstant.DENY_RULE_MAX_LENGTH));
+                    GuardrailConstant.PATTERN_MAX_LENGTH));
         }
         List<Map<String, Object>> problems = PermissionRules.findProblems(deny, null, null);
         if (!problems.isEmpty()) {

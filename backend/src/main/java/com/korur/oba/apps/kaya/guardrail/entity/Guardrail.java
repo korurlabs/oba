@@ -27,6 +27,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 
 /**
  * A guardrail of one {@link com.korur.oba.apps.kaya.version.entity.Version}: a standing limit for the
@@ -34,10 +37,13 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
  * project.
  *
  * The whole file is the blob named by contentBlobId and is delivered byte-exact, so its body loads as an
- * always-on rule; the category, the description and the deny rules are an index extracted from its
- * frontmatter and never rendered back. The deny rules are Claude Code permission rules that the delivered
- * settings deny, at most 20, which the database also checks. The name is the file name without .md and is
- * unique within its version.
+ * always-on rule that gives the reason; the other fields are an index extracted from its frontmatter, from
+ * which a release renders each tool's permissions and hooks.
+ *
+ * A {@link GuardrailType#PERMISSION} has a {@link GuardrailDecision} and 1 to 20 Claude Code permission
+ * patterns, and no event, matcher or script. A {@link GuardrailType#HOOK} has a {@link GuardrailHookEvent},
+ * an optional matcher and a script below .agents/hooks/, and no decision or patterns. The database checks
+ * both shapes. The name is the file name without .md and is unique within its version.
  *
  * The organization, the version and the blob are plain ids, so this domain sits below the version domain
  * and loads no entity of another domain.
@@ -78,9 +84,35 @@ public class Guardrail extends BaseEntity {
     @Column(name = "description", length = 4000)
     private String description;
 
-    // The permission rules the delivered .claude/settings.json denies; empty for an instruction only.
+    // Mapped to the PostgreSQL enum guardrail_guardrail_type_enum.
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "type", nullable = false)
+    private GuardrailType type;
+
+    // Mapped to the PostgreSQL enum guardrail_guardrail_decision_enum; null for a HOOK.
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "decision")
+    private GuardrailDecision decision;
+
+    // The Claude Code permission patterns of a PERMISSION, in file order; empty for a HOOK.
     @Builder.Default
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "deny", columnDefinition = "jsonb", nullable = false)
-    private List<String> deny = new ArrayList<>();
+    @Column(name = "patterns", columnDefinition = "jsonb", nullable = false)
+    private List<String> patterns = new ArrayList<>();
+
+    // Mapped to the PostgreSQL enum guardrail_guardrail_hook_event_enum; null for a PERMISSION.
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "event")
+    private GuardrailHookEvent event;
+
+    // The tool names a HOOK runs for, joined by |; null or * for every tool, and always null for a PERMISSION.
+    @Column(name = "matcher", length = 200)
+    private String matcher;
+
+    // The script of a HOOK, relative to .agents/hooks/; null for a PERMISSION.
+    @Column(name = "script", length = 500)
+    private String script;
 }

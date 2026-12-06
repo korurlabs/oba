@@ -10,10 +10,12 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -28,8 +30,8 @@ import com.korur.oba.apps.kaya.guardrail.constant.service.GuardrailServiceLogCon
 import com.korur.oba.apps.kaya.guardrail.dto.request.GuardrailQueryRequest;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailDetailResponse;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailListResponse;
+import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailToolEffect;
 import com.korur.oba.apps.kaya.guardrail.entity.Guardrail;
-import com.korur.oba.apps.kaya.guardrail.enums.GuardrailEnforcement;
 import com.korur.oba.apps.kaya.guardrail.mapper.GuardrailMapper;
 import com.korur.oba.apps.kaya.guardrail.repository.GuardrailRepository;
 import com.korur.oba.apps.kaya.guardrail.service.GuardrailQueryService;
@@ -63,13 +65,19 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         if (guardrails.isEmpty()) {
             return List.of();
         }
-        // The sizes are read in one query, not once per guardrail.
-        Map<UUID, Integer> sizes = blobQueryService.getSizesByIds(organizationId,
-                guardrails.stream().map(Guardrail::getContentBlobId).collect(Collectors.toSet()));
-        return guardrails.stream()
-                .map(guardrail -> guardrailMapper.toListResponse(guardrail, pathOf(guardrail), enforcementOf(guardrail),
-                        sizes.get(guardrail.getContentBlobId())))
-                .toList();
+        Set<UUID> blobIds = new HashSet<>();
+        // Collect each guardrail's blob, so the sizes are read in one query, not once per guardrail.
+        for (Guardrail guardrail : guardrails) {
+            blobIds.add(guardrail.getContentBlobId());
+        }
+        Map<UUID, Integer> sizes = blobQueryService.getSizesByIds(organizationId, blobIds);
+        List<GuardrailListResponse> responses = new ArrayList<>();
+        // Map each guardrail in list order with its path, tool effects and size.
+        for (Guardrail guardrail : guardrails) {
+            responses.add(guardrailMapper.toListResponse(guardrail, pathOf(guardrail), toolsOf(guardrail),
+                    sizes.get(guardrail.getContentBlobId())));
+        }
+        return responses;
     }
 
     @Override
@@ -78,7 +86,7 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
                 organizationId);
         Guardrail guardrail = getEntityById(organizationId, guardrailId);
         Blob blob = blobQueryService.getEntityById(organizationId, guardrail.getContentBlobId());
-        return guardrailMapper.toDetailResponse(guardrail, pathOf(guardrail), enforcementOf(guardrail), blob.getSize(),
+        return guardrailMapper.toDetailResponse(guardrail, pathOf(guardrail), toolsOf(guardrail), blob.getSize(),
                 new String(blob.getContent(), StandardCharsets.UTF_8));
     }
 
@@ -104,10 +112,9 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         return guardrail.getName() + GuardrailConstant.FILE_SUFFIX;
     }
 
-    // Derived rather than stored, so it always agrees with the deny rules.
-    private static GuardrailEnforcement enforcementOf(Guardrail guardrail) {
-        return guardrail.getDeny() == null || guardrail.getDeny().isEmpty()
-                ? GuardrailEnforcement.INSTRUCT
-                : GuardrailEnforcement.BLOCK;
+    // What each tool enforces is derived from the stored fields on every read, so it always agrees with
+    // the rendering of the current release code. No tool effect is derived yet, so the list is empty.
+    private static List<GuardrailToolEffect> toolsOf(Guardrail guardrail) {
+        return List.of();
     }
 }

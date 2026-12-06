@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailToolEffect;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
-import com.korur.oba.apps.kaya.guardrail.enums.GuardrailEnforcement;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 
 /**
  * A row of the guardrail list: a guardrail's index fields and size, without its content.
@@ -37,12 +40,30 @@ public record GuardrailListResponse(
                 example = "Agents never read or print secrets.")
         String description,
 
-        @Schema(description = "Permission rules the delivered settings deny; empty for an instruction only",
-                example = "[\"Read(./.env)\", \"Bash(cat .env:*)\"]")
-        List<String> deny,
+        @Schema(description = "PERMISSION for a decision on patterns, HOOK for a script run on an event",
+                example = "PERMISSION")
+        GuardrailType type,
 
-        @Schema(description = "BLOCK when the guardrail has deny rules, INSTRUCT otherwise", example = "BLOCK")
-        GuardrailEnforcement enforcement,
+        @Schema(description = "Decision of a PERMISSION; null for a HOOK", nullable = true, example = "DENY")
+        GuardrailDecision decision,
+
+        @Schema(description = "Claude Code permission patterns of a PERMISSION; empty for a HOOK",
+                example = "[\"Bash(kagi secrets delete *)\", \"Read(**/.env)\"]")
+        List<String> patterns,
+
+        @Schema(description = "Event a HOOK runs on; null for a PERMISSION", nullable = true, example = "PRE_TOOL_USE")
+        GuardrailHookEvent event,
+
+        @Schema(description = "Tool names a HOOK runs for, joined by |; null for every tool and for a PERMISSION",
+                nullable = true, example = "Bash")
+        String matcher,
+
+        @Schema(description = "Script of a HOOK, relative to .agents/hooks/; null for a PERMISSION", nullable = true,
+                example = "pre-bash-attribution.sh")
+        String script,
+
+        @Schema(description = "What Claude Code and Codex each enforce of the guardrail, in that order")
+        List<GuardrailToolEffect> tools,
 
         @Schema(description = "Byte length of the file", example = "512")
         Integer sizeBytes
