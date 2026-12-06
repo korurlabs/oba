@@ -11,6 +11,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -45,6 +46,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * handed out again. An asset no longer in use is retired with a reason rather than
  * deleted, and one that a risk links to cannot be deleted. Deleting an asset removes
  * the row and its control links.
+ *
+ * The version is Hibernate's optimistic lock. Every client write names the version
+ * it read, from {@link #getVersion()}, and the write is refused with 409 when the
+ * stored version differs, so two admins who edit the same asset cannot overwrite
+ * each other unseen.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -93,6 +99,12 @@ public class ComplianceAsset extends BaseEntity {
     // Set exactly when the asset is retired; the database checks it.
     @Column(name = "retirement_reason", length = ComplianceAssetConstant.RETIREMENT_REASON_MAX_LENGTH, nullable = true)
     private String retirementReason;
+
+    // Optimistic locking counter, bumped by every write of the asset, so a client that edits an older version
+    // is refused instead of overwriting a newer change.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     // -------------Enums-----------//
 

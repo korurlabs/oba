@@ -14,7 +14,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
@@ -70,7 +71,7 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an active software asset request with a padded owner role and the given texts.
+     * Builds an active software asset create request with a padded owner role and the given texts.
      *
      * Bigger picture:
      * Tests vary only the name, location and description, the texts whose stripping and clearing they check.
@@ -82,12 +83,37 @@ class ComplianceAssetMapperUnitTest {
      * @param name the asset name
      * @param location the location, possibly blank or null
      * @param description the description, possibly blank or null
-     * @return the asset request
+     * @return the {@link ComplianceAssetCreateRequest}
      */
-    private static ComplianceAssetRequest assetRequest(String name, String location, String description) {
-        return new ComplianceAssetRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+    private static ComplianceAssetCreateRequest assetRequest(String name, String location, String description) {
+        return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null);
+    }
+
+    /**
+     * Purpose:
+     * Builds an active software asset update request with a padded owner role, the given texts and version.
+     *
+     * Bigger picture:
+     * An edit names the version the client read; tests pass one that differs from the asset's to show the mapper
+     * never copies it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param name the asset name
+     * @param location the location, possibly blank or null
+     * @param description the description, possibly blank or null
+     * @param version the version the client read
+     * @return the {@link ComplianceAssetUpdateRequest}
+     */
+    private static ComplianceAssetUpdateRequest assetUpdateRequest(String name, String location, String description,
+                                                                   long version) {
+        return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
+                ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
+                ComplianceAssetStatus.ACTIVE, null, version);
     }
 
     /**
@@ -189,14 +215,16 @@ class ComplianceAssetMapperUnitTest {
         assertThat(asset.getKey()).isNull();
         assertThat(asset.getCreatedBy()).isNull();
         assertThat(asset.getUpdatedBy()).isNull();
+        assertThat(asset.getVersion()).isZero();
     }
 
     /**
      * Purpose:
-     * Checks that an update clears an optional text sent as null and keeps the key.
+     * Checks that an update clears an optional text sent as null and keeps the key and the stored version.
      *
      * Bigger picture:
-     * An update replaces the whole asset, but the key identifies it for good and must not change.
+     * An update replaces the whole asset, but the key identifies it for good and must not change. The version in the
+     * request is only compared by the service; copying it would let a client reset the optimistic lock.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -204,23 +232,26 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void updateEntity_nullOptional_clearsItAndKeepsTheKey() {
-        ComplianceAsset asset = ComplianceAsset.builder().key("KAST-03").name("old").location("Azure").build();
+    void updateEntity_nullOptional_clearsItAndKeepsTheKeyAndTheVersion() {
+        ComplianceAsset asset = ComplianceAsset.builder().key("KAST-03").name("old").location("Azure").version(2)
+                .build();
 
-        assetMapper.updateEntity(asset, assetRequest("new", null, null));
+        assetMapper.updateEntity(asset, assetUpdateRequest("new", null, null, 9));
 
         assertThat(asset.getName()).isEqualTo("new");
         assertThat(asset.getLocation()).isNull();
         assertThat(asset.getKey()).isEqualTo("KAST-03");
+        assertThat(asset.getVersion()).isEqualTo(2);
     }
 
     /**
      * Purpose:
      * Checks that the response carries the given criticality, the linked risks with their level, the linked controls
-     * with their outcome and the editor's name.
+     * with their outcome, the editor's name and the version.
      *
      * Bigger picture:
-     * The asset detail shows what threatens the asset and what protects it in one response.
+     * The asset detail shows what threatens the asset and what protects it in one response, and the client sends the
+     * version back with its next edit.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -228,14 +259,14 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_links_carriesCriticalityRisksControlsAndEditor() {
+    void toResponse_links_carriesCriticalityRisksControlsEditorAndVersion() {
         UUID riskId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
         ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
                 .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
-                .updatedBy(user("Ada", "Lovelace")).build();
+                .updatedBy(user("Ada", "Lovelace")).version(4).build();
 
         ComplianceAssetResponse response = assetMapper.toResponse(asset, ComplianceAssetLevel.HIGH,
                 List.of(assetMapper.toAssetRisk(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
@@ -251,6 +282,7 @@ class ComplianceAssetMapperUnitTest {
         assertThat(response.controls().get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
+        assertThat(response.version()).isEqualTo(4);
     }
 
     /**

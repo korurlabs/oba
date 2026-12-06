@@ -31,8 +31,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceAssetControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceAssetControllerResponseConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
@@ -159,7 +160,7 @@ public class ComplianceAssetController {
     public ResponseEntity<CustomResponse<ComplianceAssetResponse>> createAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceAssetRequest request) {
+            @RequestBody @Valid ComplianceAssetCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_CREATE_REQUEST);
 
@@ -176,7 +177,9 @@ public class ComplianceAssetController {
      * Replaces the fields of an asset.
      *
      * Bigger picture:
-     * Number and key never change, so audit records that cite the asset stay valid.
+     * Number and key never change, so audit records that cite the asset stay valid. The body names the
+     * version the client read, so an edit against an asset that changed since, a status change included, is
+     * refused instead of overwriting it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -185,8 +188,8 @@ public class ComplianceAssetController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param assetId the asset to change
-     * @param request the fields of the asset
-     * @return the updated asset, wrapped in the standard response
+     * @param request the fields of the asset and the version they are based on
+     * @return the updated asset with its new version, wrapped in the standard response
      */
     @PutMapping("/{assetId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -200,15 +203,17 @@ public class ComplianceAssetController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Asset not found or of another organization "
                     + "(KAZ_NOT_027)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073)"),
+            @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
+                    + "(KAZ_STA_032, error values carry the stored version)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
+                    + "or a retirement reason that does not match the status (KAZ_VAL_073)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceAssetResponse>> updateAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID assetId,
-            @RequestBody @Valid ComplianceAssetRequest request) {
+            @RequestBody @Valid ComplianceAssetUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_UPDATE_REQUEST);
 

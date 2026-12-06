@@ -18,12 +18,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
  * Purpose:
- * Carries the fields to create an asset or to replace them.
+ * Carries the new fields of an asset and the version they were edited against.
  *
  * Bigger picture:
- * Feeds the asset inventory. Key and number are handed out on create and never sent;
- * the criticality is derived from the three levels, so it is not sent either. Texts are
- * stored stripped, a blank optional text as null.
+ * An edit replaces what the client owns, so an absent optional text clears it; a
+ * missing status keeps the current one. Key, number and criticality are never sent.
+ * The version is the one the client read from the asset response: when the asset
+ * changed since, the edit is refused with 409 and the stored version instead of
+ * overwriting the newer change. A new asset is created through
+ * {@link ComplianceAssetCreateRequest}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,22 +40,26 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param integrity the integrity level
  * @param availability the availability level
  * @param description the description in Markdown; optional
- * @param status ACTIVE or RETIRED; null means ACTIVE on create and no change on update
+ * @param status ACTIVE or RETIRED; null keeps the current status
  * @param retirementReason why the asset was retired; required when RETIRED, refused when ACTIVE
+ * @param version the asset version the edit is based on
  */
-@Schema(description = "Asset request")
-public record ComplianceAssetRequest(
+@Schema(description = "Asset update request")
+public record ComplianceAssetUpdateRequest(
 
+        // Name the members know the asset by; stored stripped.
         @Schema(description = "Name", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "AKS production cluster (Azure Kubernetes Service)")
         @NotBlank(message = ComplianceAssetConstant.NAME_REQUIRED_MESSAGE)
         @Size(max = ComplianceAssetConstant.NAME_MAX_LENGTH, message = ComplianceAssetConstant.NAME_SIZE_MESSAGE)
         String name,
 
+        // Kind of asset, as the inventory groups it.
         @Schema(description = "Category", requiredMode = Schema.RequiredMode.REQUIRED, example = "INFRASTRUCTURE")
         @NotNull(message = ComplianceAssetConstant.CATEGORY_REQUIRED_MESSAGE)
         ComplianceAssetCategory category,
 
+        // A role, never a person, so the inventory stays valid when someone changes role.
         @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "Lead Engineer")
         @NotBlank(message = ComplianceAssetConstant.OWNER_ROLE_REQUIRED_MESSAGE)
@@ -60,35 +67,46 @@ public record ComplianceAssetRequest(
                 message = ComplianceAssetConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
 
+        // Where the asset lives; optional, a blank one is stored as null.
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")
         @Size(max = ComplianceAssetConstant.LOCATION_MAX_LENGTH,
                 message = ComplianceAssetConstant.LOCATION_SIZE_MESSAGE)
         String location,
 
+        // Harm a disclosure would do; one of the three levels the criticality comes from.
         @Schema(description = "Confidentiality level", requiredMode = Schema.RequiredMode.REQUIRED, example = "HIGH")
         @NotNull(message = ComplianceAssetConstant.CONFIDENTIALITY_REQUIRED_MESSAGE)
         ComplianceAssetLevel confidentiality,
 
+        // Harm an unwanted change would do; one of the three levels.
         @Schema(description = "Integrity level", requiredMode = Schema.RequiredMode.REQUIRED, example = "HIGH")
         @NotNull(message = ComplianceAssetConstant.INTEGRITY_REQUIRED_MESSAGE)
         ComplianceAssetLevel integrity,
 
+        // Harm a loss of access would do; one of the three levels.
         @Schema(description = "Availability level", requiredMode = Schema.RequiredMode.REQUIRED, example = "HIGH")
         @NotNull(message = ComplianceAssetConstant.AVAILABILITY_REQUIRED_MESSAGE)
         ComplianceAssetLevel availability,
 
+        // Optional detail in Markdown; a blank one is stored as null.
         @Schema(description = "Description, Markdown", nullable = true)
         @Size(max = ComplianceAssetConstant.DESCRIPTION_MAX_LENGTH,
                 message = ComplianceAssetConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
-        @Schema(description = "Status; null means ACTIVE on create and keeps the current status on update",
-                nullable = true, example = "ACTIVE")
+        // ACTIVE or RETIRED; null keeps the current status, so a text edit cannot retire the asset.
+        @Schema(description = "Status; null keeps the current status", nullable = true, example = "ACTIVE")
         ComplianceAssetStatus status,
 
+        // Why the asset was retired; required when RETIRED, refused when ACTIVE.
         @Schema(description = "Why the asset was retired; required when RETIRED, refused when ACTIVE", nullable = true)
         @Size(max = ComplianceAssetConstant.RETIREMENT_REASON_MAX_LENGTH,
                 message = ComplianceAssetConstant.RETIREMENT_REASON_SIZE_MESSAGE)
-        String retirementReason
+        String retirementReason,
+
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
+        @Schema(description = "The asset version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "3")
+        long version
 ) {
 }

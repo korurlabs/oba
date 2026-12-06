@@ -191,6 +191,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
     // A write of a compliance control names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_031", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance asset names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_ASSET_VERSION_OUTDATED("KAZ_STA_032", "The asset was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance risk or its links names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

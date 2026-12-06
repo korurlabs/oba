@@ -25,7 +25,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * Bigger picture:
  * Feeds the risk register and the risk detail. The last editor is sent as flat
  * fields, all null once that user is deleted, so a deleted user never breaks the read.
- *
+ * The version is the one a client sends back with its next write of the risk or of
+ * its links, so a write against a risk that changed since is refused instead of
+ * overwriting it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -58,94 +60,127 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
+ * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
  */
 @Schema(description = "Risk response")
 public record ComplianceRiskResponse(
 
+        // The risk ID.
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
         UUID id,
 
+        // The risk key, such as KRSK-07.
         @Schema(description = "Key, unique in the organization and never reused", example = "KRSK-07")
         String key,
 
+        // The number the key is built from.
         @Schema(description = "Number within the organization, from 1", example = "7")
         int number,
 
+        // The risk title.
         @Schema(description = "Title", example = "No single source of truth for critical infrastructure")
         String title,
 
+        // The category, free text, or null.
         @Schema(description = "Category, free text", nullable = true, example = "Configuration management")
         String category,
 
+        // The description in Markdown, or null.
         @Schema(description = "Description, Markdown", nullable = true)
         String description,
 
+        // The role that owns the risk.
         @Schema(description = "Owner, a role rather than a person", example = "CISO")
         String ownerRole,
 
+        // The likelihood, 1 to 5.
         @Schema(description = "Likelihood, 1 to 5", example = "4")
         int likelihood,
 
+        // The impact, 1 to 5.
         @Schema(description = "Impact, 1 to 5", example = "4")
         int impact,
 
+        // Likelihood times impact.
         @Schema(description = "Score, likelihood x impact", example = "16")
         int score,
 
+        // The level of the score.
         @Schema(description = "Level of the score; derived, never stored", example = "CRITICAL")
         ComplianceRiskLevel level,
 
+        // The treatment option.
         @Schema(description = "Treatment option", example = "REDUCTION")
         ComplianceRiskTreatment treatment,
 
+        // The treatment plan in Markdown, or null.
         @Schema(description = "Treatment plan, Markdown", nullable = true)
         String treatmentPlan,
 
+        // The level left after treatment, or null until assessed.
         @Schema(description = "Residual level after treatment; null until assessed", nullable = true, example = "MEDIUM")
         ComplianceRiskLevel residualLevel,
 
+        // The lifecycle status.
         @Schema(description = "Status", example = "CONTROLLED")
         ComplianceRiskStatus status,
 
+        // Whether the risk owners approved the risk.
         @Schema(description = "Approval", example = "APPROVED")
         ComplianceRiskApproval approval,
 
+        // The approval date, or null for a draft.
         @Schema(description = "Approval date; null for a draft", nullable = true, example = "2026-11-18")
         LocalDate approvedOn,
 
+        // The approvers with their roles, or null for a draft.
         @Schema(description = "Approvers; null for a draft", nullable = true,
                 example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         String approvedBy,
 
+        // Why the risk is accepted, or null.
         @Schema(description = "Acceptance justification", nullable = true)
         String acceptanceJustification,
 
+        // The assets the risk is a scenario on.
         @Schema(description = "Assets the risk is a scenario on, by asset number; never empty")
         List<ComplianceAssetSummaryResponse> assets,
 
+        // The requirements the risk relates to.
         @Schema(description = "Linked requirements, in framework and document order")
         List<ComplianceControlRequirementResponse> requirements,
 
+        // The controls linked to those requirements.
         @Schema(description = "Controls linked to any of the risk's requirements, distinct, by control number; "
                 + "derived, read-only")
         List<ComplianceRequirementControlResponse> controls,
 
+        // The vulnerabilities that make the risk more likely.
         @Schema(description = "Linked live vulnerabilities, by vulnerability number")
         List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
 
+        // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true)
         UUID updatedById,
 
+        // The first name of the last editor, or null.
         @Schema(description = "First name of the member who last saved it", nullable = true, example = "Ada")
         String updatedByFirstName,
 
+        // The last name of the last editor, or null.
         @Schema(description = "Last name of the member who last saved it", nullable = true, example = "Lovelace")
         String updatedByLastName,
 
+        // When the risk was created.
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
 
+        // The optimistic locking counter the client sends back with its next write.
+        @Schema(description = "Version to send with the next change", example = "3")
+        long version,
+
+        // When the risk was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
         Instant updatedAt
 ) {

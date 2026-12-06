@@ -26,6 +26,11 @@
 -- data) and that a risk has at least one asset. An asset that a live risk links to
 -- cannot be deleted; the application refuses it.
 --
+-- version is the optimistic locking counter. Every write of a risk by a client names
+-- the version it read, and a write against an older version is refused instead of
+-- overwriting a newer change, also a change of the risk's links, since the risk owns
+-- the join tables. New risks start at 0.
+--
 -- Delete rules:
 --   compliance_risks_organization_id_fk ON DELETE CASCADE: deleting an organization
 --     deletes its risks, soft deleted ones included.
@@ -98,6 +103,7 @@ CREATE TABLE kazan.compliance_risks (
     approved_on DATE NULL,
     approved_by VARCHAR(255) NULL,
     acceptance_justification VARCHAR(2000) NULL,
+    version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     deleted BOOLEAN NOT NULL DEFAULT FALSE,

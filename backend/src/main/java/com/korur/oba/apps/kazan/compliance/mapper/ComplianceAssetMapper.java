@@ -17,7 +17,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
@@ -36,7 +37,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * organization comes from the checked request header, number and key from the
  * organization's counter and prefix, never from a body. Texts are stored stripped,
  * a blank optional text as null. The criticality and the risk levels are derived by
- * the calculators of the caller on every read, so they are never stored stale.
+ * the calculators of the caller on every read, so they are never stored stale. The
+ * version is never mapped from a request: Hibernate counts it, and the response
+ * returns it for the client's next write.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -53,7 +56,8 @@ public interface ComplianceAssetMapper {
      *
      * Bigger picture:
      * Fills only the fields a client may set; the service adds the rest before the
-     * insert, so a body can never choose another organization or a key.
+     * insert, so a body can never choose another organization or a key. The version
+     * starts at 0 and is Hibernate's to count.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -71,12 +75,13 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
     @Mapping(target = "location", source = "location", qualifiedByName = "assetBlankToNull")
     @Mapping(target = "description", source = "description", qualifiedByName = "assetBlankToNull")
     @Mapping(target = "retirementReason", source = "retirementReason", qualifiedByName = "assetBlankToNull")
-    ComplianceAsset toEntity(ComplianceAssetRequest request);
+    ComplianceAsset toEntity(ComplianceAssetCreateRequest request);
 
     /**
      * Purpose:
@@ -84,7 +89,9 @@ public interface ComplianceAssetMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so an absent optional text
-     * clears instead of keeping its old value. Number and key never change.
+     * clears instead of keeping its old value. Number and key never change. The
+     * version in the request is only compared with the stored one by the service and
+     * never copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -102,12 +109,13 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
     @Mapping(target = "location", source = "location", qualifiedByName = "assetBlankToNull")
     @Mapping(target = "description", source = "description", qualifiedByName = "assetBlankToNull")
     @Mapping(target = "retirementReason", source = "retirementReason", qualifiedByName = "assetBlankToNull")
-    void updateEntity(@MappingTarget ComplianceAsset asset, ComplianceAssetRequest request);
+    void updateEntity(@MappingTarget ComplianceAsset asset, ComplianceAssetUpdateRequest request);
 
     /**
      * Purpose:
@@ -163,6 +171,7 @@ public interface ComplianceAssetMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 asset.getCreatedAt(),
+                asset.getVersion(),
                 asset.getUpdatedAt());
     }
 

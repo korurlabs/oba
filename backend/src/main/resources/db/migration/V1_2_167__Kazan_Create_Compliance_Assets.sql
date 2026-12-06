@@ -18,6 +18,10 @@
 -- handed out is never handed out again. An asset that a risk links to cannot be
 -- deleted; the application refuses it.
 --
+-- version is the optimistic locking counter. Every write of an asset by a client
+-- names the version it read, and a write against an older version is refused
+-- instead of overwriting a newer change. New assets start at 0.
+--
 -- kazan.compliance_control_assets is the join table of the many-to-many from a
 -- control to the assets it protects; the control owns it. It holds only the pair.
 -- The application checks that control and asset belong to the same organization.
@@ -82,6 +86,7 @@ CREATE TABLE kazan.compliance_assets (
     description VARCHAR(20000) NULL,
     status kazan_compliance_asset_status_enum NOT NULL DEFAULT 'ACTIVE',
     retirement_reason VARCHAR(2000) NULL,
+    version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,

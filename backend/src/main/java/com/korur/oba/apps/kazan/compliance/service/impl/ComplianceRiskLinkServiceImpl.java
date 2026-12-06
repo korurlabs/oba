@@ -50,7 +50,7 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the asset IDs
+     * @param request the asset IDs and the risk version they are based on
      * @return the risk with its new assets
      * @throws NotImplementedException always, until the logic is built
      */
@@ -76,7 +76,7 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the framework key and the requirement IDs
+     * @param request the framework key, the requirement IDs and the risk version they are based on
      * @return the risk with its new requirements and derived controls
      * @throws NotImplementedException always, until the logic is built
      */
@@ -102,7 +102,7 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the vulnerability IDs
+     * @param request the vulnerability IDs and the risk version they are based on
      * @return the risk with its new vulnerabilities
      * @throws NotImplementedException always, until the logic is built
      */

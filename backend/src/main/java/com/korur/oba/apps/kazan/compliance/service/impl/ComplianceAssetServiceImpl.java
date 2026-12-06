@@ -10,7 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
@@ -53,7 +54,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request) {
+    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request) {
         throw new NotImplementedException();
     }
 
@@ -72,14 +73,14 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param assetId the asset
-     * @param request the new fields
+     * @param request the new fields and the version they are based on
      * @return the updated asset
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
     @Transactional
     public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
-            ComplianceAssetRequest request) {
+            ComplianceAssetUpdateRequest request) {
         throw new NotImplementedException();
     }
 
