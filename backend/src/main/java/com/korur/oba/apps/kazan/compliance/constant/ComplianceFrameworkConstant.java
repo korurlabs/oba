@@ -53,19 +53,16 @@ public final class ComplianceFrameworkConstant {
     // Framework or requirement description, matched by search.
     public static final String FIELD_DESCRIPTION = "description";
 
-    // Relation from a requirement to its framework, joined by the specifications.
-    public static final String FIELD_FRAMEWORK = "framework";
-
-    // Framework key reached through the requirement, the first default sort of the requirement list.
-    public static final String FIELD_FRAMEWORK_KEY = "framework.key";
+    // Framework ID column of a requirement, matched by the framework key filter. It is also the first default sort
+    // of the requirement list: the database groups the rows by framework ID, and the requirement query service then
+    // puts the groups in framework key order.
+    public static final String FIELD_FRAMEWORK_ID = "frameworkId";
 
     // Tenant column of the applicability rows, so one organization never sees another's decisions.
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
 
-    // Relation from an applicability row to its requirement, joined by the applicable filter.
-    public static final String FIELD_REQUIREMENT = "requirement";
-
-    // Requirement ID named in error values of the applicability write.
+    // Requirement ID column of an applicability row, matched by the applicable filter, and named in error values
+    // of the applicability write.
     public static final String FIELD_REQUIREMENT_ID = "requirementId";
 
     // Applicability flag of an organization's decision on a requirement.
@@ -78,7 +75,7 @@ public final class ComplianceFrameworkConstant {
     // Error value key naming the framework key a request referred to.
     public static final String FIELD_FRAMEWORK_KEY_VALUE = "frameworkKey";
 
-    // Error value key naming the requirement IDs that are not in the framework.
+    // Error value key naming the requirement IDs of a control update that name no requirement.
     public static final String FIELD_REQUIREMENT_IDS = "requirementIds";
 
     // -------------------------------------------------------------------------
@@ -94,7 +91,7 @@ public final class ComplianceFrameworkConstant {
     // Longest justification; the column uses the same limit.
     public static final int JUSTIFICATION_MAX_LENGTH = 2000;
 
-    // Most requirement IDs in one replace of a control's links, to bound the request size.
+    // Most requirement IDs in one control update, to bound the request size; a control rarely serves more.
     public static final int REQUIREMENT_IDS_MAX_SIZE = 200;
 
     // Longest search text; nothing longer than a title can match one.
@@ -133,25 +130,19 @@ public final class ComplianceFrameworkConstant {
     // Shown when a framework key is longer than the column.
     public static final String FRAMEWORK_KEY_SIZE_MESSAGE = "Framework key must be at most 32 characters";
 
-    // Shown when a link replace names no framework, which scopes the replace.
-    public static final String FRAMEWORK_KEY_REQUIRED_MESSAGE = "Framework key is required";
-
     // Shown when search text is longer than any title it could match.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";
-
-    // Shown when an applicability write leaves out the decision itself.
-    public static final String APPLICABLE_REQUIRED_MESSAGE = "Applicable is required";
 
     // Shown when a justification is longer than the column.
     public static final String JUSTIFICATION_SIZE_MESSAGE = "Justification must not exceed 2000 characters";
 
-    // Shown when a link replace sends no list; an empty list is the explicit way to unlink all.
+    // Shown when a control update sends no list; an empty list is the explicit way to unlink all.
     public static final String REQUIREMENT_IDS_REQUIRED_MESSAGE = "Requirement IDs are required; send an empty list "
-            + "to unlink every requirement of the framework";
+            + "to unlink every requirement";
 
-    // Shown when a link replace sends more IDs than the limit.
+    // Shown when a control update sends more requirement IDs than the limit.
     public static final String REQUIREMENT_IDS_SIZE_MESSAGE = "At most 200 requirement IDs";
 
-    // Shown when a link replace contains a null ID.
+    // Shown when the requirement IDs of a control update contain a null.
     public static final String REQUIREMENT_ID_REQUIRED_MESSAGE = "A requirement ID must not be null";
 }

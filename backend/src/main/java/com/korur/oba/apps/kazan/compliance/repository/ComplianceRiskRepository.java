@@ -164,7 +164,9 @@ public interface ComplianceRiskRepository
      *
      * Bigger picture:
      * Fills the requirements of many risks in one query, from which their controls
-     * are derived; a deleted risk among the IDs yields no links.
+     * are derived; a deleted risk among the IDs yields no links. A requirement holds
+     * its framework as a plain ID, so the framework is joined on that ID to sort by
+     * its key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -179,8 +181,9 @@ public interface ComplianceRiskRepository
                 q.title AS title
             FROM ComplianceRisk r
             JOIN r.requirements q
+            JOIN ComplianceFramework f ON f.id = q.frameworkId
             WHERE r.organizationId = :organizationId AND r.id IN :riskIds
-            ORDER BY q.framework.key ASC, q.code ASC
+            ORDER BY f.key ASC, q.code ASC
             """)
     List<ComplianceRiskRequirementLinkProjection> findRequirementLinksByRiskIds(
             @Param("organizationId") UUID organizationId, @Param("riskIds") Collection<UUID> riskIds);

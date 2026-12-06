@@ -8,23 +8,17 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceApplicabilityServiceLogConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -37,10 +31,12 @@ import com.korur.oba.shrine.identity.entity.User;
  * applies to an organization, with its justification.
  *
  * Bigger picture:
- * The first save inserts the row unless it exists, so two first saves at once
- * cannot collide; a later save locks the row and updates it, so auditing sets
- * updatedAt. The row is kept when a requirement is set back to applicable. The
- * organization ADMIN role is checked once per request by the access interceptor.
+ * Every save is one upsert through {@link ComplianceApplicabilityRepository#upsert}:
+ * the first save inserts the row, a later one updates it and sets updatedAt, and two
+ * saves at once cannot collide. The row is kept when a requirement is set back to
+ * applicable, so the Statement of Applicability keeps who decided and when. The
+ * organization ADMIN role is checked once per request by the access interceptor
+ * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}).
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -54,7 +50,7 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceApplicabilityServiceImpl.class);
 
-    // Inserts, locks and updates the organization's applicability rows.
+    // Inserts or updates the organization's applicability row in one statement.
     private final ComplianceApplicabilityRepository applicabilityRepository;
 
     // Builds the recomputed row the save answers with.
@@ -67,29 +63,32 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
     private final LoggingService loggingService;
 
     /**
-     * Saves the organization's decision on whether a requirement applies, with its justification.
+     * Saves the organization's decision on whether a requirement applies, with its
+     * justification. This decision is one row of the Statement of Applicability.
      *
      * Step 1 - Ensure the requirement exists:
-     * The requirement is read by ID through the framework validator. An ID that names
+     * The requirement is read by ID through
+     * {@link ComplianceFrameworkValidator#ensureRequirementExists}. An ID that names
      * no requirement fails with not found before anything is written.
      *
      * Step 2 - Normalise and validate the justification:
      * A blank justification counts as none and a filled one is stripped, so surrounding
      * spaces never reach the record. A requirement set as not applicable must have a
      * justification, as ISO/IEC 27001 6.1.3 d asks; an applicable one may carry one as
-     * the reason for inclusion, and saving it without one clears the stored text.
+     * the reason for inclusion, and saving it without one clears the stored text. The
+     * rule is checked by {@link ComplianceFrameworkValidator#validateJustification}.
      *
-     * Step 3 - Insert the row, or lock and update the existing one:
-     * The first save inserts the organization's row unless it exists, so two first saves
-     * at once cannot collide. When the row exists it is read with a row lock, so a
-     * concurrent save of the same requirement waits, and applicable, the justification and
-     * the last editor are updated. If the row was deleted between the insert and the
-     * lock, the save is logged and refused with not found instead of answering success
-     * for a decision that was never stored.
+     * Step 3 - Insert or update the row:
+     * One native upsert, {@link ComplianceApplicabilityRepository#upsert}, inserts the
+     * organization's row, or updates applicable, the
+     * justification, the last editor and updated_at of the existing one. PostgreSQL
+     * locks the row it updates, so a concurrent save of the same requirement waits and
+     * the last save wins.
      *
      * Step 4 - Log the decision and return the recomputed row:
      * The decision is logged with the requirement, the organization and the value, and
-     * the requirement's row is recomputed so the client shows the new status at once.
+     * the requirement's row is recomputed by {@link ComplianceRequirementQueryService#toDetail}
+     * so the client shows the new status at once.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -99,50 +98,35 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
      * @param organizationId the organization of the request
      * @param requirementId  the requirement
      * @param request        applicable and the justification
-     * @return the requirement's recomputed row
-     * @throws NotFoundException if the requirement does not exist, or its existing row vanished before the lock
+     * @return the requirement's recomputed {@link ComplianceRequirementDetailResponse}
+     * @throws NotFoundException if the requirement does not exist
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a not applicable
+     *         requirement has no justification
      */
     @Override
     @Transactional
-    public ComplianceRequirementResponse setApplicability(User user, UUID organizationId, UUID requirementId,
-                                                          ComplianceApplicabilityRequest request) {
+    public ComplianceRequirementDetailResponse setApplicability(User user, UUID organizationId, UUID requirementId,
+                                                                ComplianceApplicabilityUpdateRequest request) {
         // 1. Ensure the requirement exists
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
 
         // 2. Normalise and validate the justification
         boolean applicable = request.applicable();
         String justification = null;
+        // Goal: the Statement of Applicability shows a clean reason or none. A blank text counts as no reason,
+        // and a filled one loses its surrounding spaces before the not-applicable check reads it.
         if (request.justification() != null && !request.justification().isBlank()) {
             justification = request.justification().strip();
         }
         frameworkValidator.validateJustification(applicable, justification, requirementId, organizationId);
 
-        // 3. Insert the row, or lock and update the existing one
-        boolean inserted = applicabilityRepository.insertIfAbsent(organizationId, requirementId, applicable,
-                justification, user.getId()) > 0;
-        if (!inserted) {
-            // The row exists: lock it so a concurrent save of the same requirement waits, then update it.
-            Optional<ComplianceApplicability> existing = applicabilityRepository.findForUpdate(organizationId,
-                    requirementId);
-            if (existing.isEmpty()) {
-                // The row was deleted between the insert and the lock: refuse instead of answering success unsaved.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                        ComplianceFrameworkExceptionLogConstant.APPLICABILITY_ROW_VANISHED, requirementId,
-                        organizationId);
-                throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND,
-                        Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID, requirementId));
-            }
-            ComplianceApplicability row = existing.get();
-            row.setApplicable(applicable);
-            row.setJustification(justification);
-            row.setUpdatedBy(user);
-            applicabilityRepository.saveAndFlush(row);
-        }
+        // 3. Insert or update the row
+        applicabilityRepository.upsert(organizationId, requirementId, applicable, justification, user.getId());
 
         // 4. Log the decision and return the recomputed row
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceApplicabilityServiceLogConstant.APPLICABILITY_SET,
                 requirementId, organizationId, applicable);
 
-        return requirementQueryService.toRow(organizationId, requirement);
+        return requirementQueryService.toDetail(organizationId, requirement);
     }
 }

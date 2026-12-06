@@ -5,9 +5,6 @@ package com.korur.oba.apps.kazan.compliance.entity;
 // 2. Third-party
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -21,7 +18,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.dojo.entity.BaseEntity;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -31,12 +27,16 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * No row reads as applicable with no justification. A requirement that does not
  * apply needs a justification, which a check constraint enforces. Organization and
- * requirement are unique together: the first save inserts the row through
- * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository#insertIfAbsent},
- * and a later save locks and updates it. It is never deleted through the API, so
- * updatedBy and updatedAt show who decided last also after a requirement is set
- * back to applicable. The requirement is LAZY because reads key rows by requirement
- * ID, which the proxy gives without loading the requirement.
+ * requirement are unique together: every save goes through the one upsert
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository#upsert},
+ * which inserts the first row and updates it later. It is never deleted through the API, so
+ * updatedById and updatedAt show who decided last also after a requirement is set
+ * back to applicable. The requirement and both members are plain ID columns, not
+ * relations: reads key rows by requirement ID, and the decider's name is read for a
+ * whole list at once through
+ * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
+ * The database foreign keys still guard the requirement and set a deleted member's
+ * ID to null.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -66,20 +66,15 @@ public class ComplianceApplicability extends BaseEntity {
     @Column(name = "justification", length = ComplianceFrameworkConstant.JUSTIFICATION_MAX_LENGTH, nullable = true)
     private String justification;
 
-    // -------------Relations-----------//
+    // ID of the requirement the decision is about, set once by the upsert.
+    @Column(name = "requirement_id", nullable = false, updatable = false)
+    private UUID requirementId;
 
-    // Requirement the decision is about; LAZY, since reads only need its ID.
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "requirement_id", nullable = false, updatable = false)
-    private ComplianceRequirement requirement;
+    // ID of the member who created the row; null once that user is deleted.
+    @Column(name = "created_by_id", nullable = true, updatable = false)
+    private UUID createdById;
 
-    // The member who created the row; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
-    private User createdBy;
-
-    // The member who saved the row last; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "updated_by_id", nullable = true)
-    private User updatedBy;
+    // ID of the member who saved the row last; null once that user is deleted.
+    @Column(name = "updated_by_id", nullable = true)
+    private UUID updatedById;
 }

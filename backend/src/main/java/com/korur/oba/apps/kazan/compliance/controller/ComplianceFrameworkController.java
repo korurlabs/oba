@@ -26,7 +26,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceFrameworkControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceFrameworkControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceFrameworkQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -76,6 +76,7 @@ public class ComplianceFrameworkController {
      * Feeds the framework cards of the compliance overview. Filters and sorting come
      * from {@link ComplianceFrameworkQueryRequest}, so lookups by key go through the
      * same list endpoint.
+     * The work is done by {@link ComplianceFrameworkQueryService#listFrameworks}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -83,7 +84,8 @@ public class ComplianceFrameworkController {
      * @updated 2026-12-06
      * @param organizationId the organization whose readiness is computed
      * @param query the optional key, search and sort of the list
-     * @return the frameworks with their readiness, wrapped in the standard response
+     * @return the frameworks with their readiness as {@link ComplianceFrameworkListResponse} rows, wrapped in the
+     *         standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -101,13 +103,14 @@ public class ComplianceFrameworkController {
                     + "than asc or desc (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceFrameworkResponse>>> listFrameworks(
+    public ResponseEntity<CustomResponse<List<ComplianceFrameworkListResponse>>> listFrameworks(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceFrameworkQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceFrameworkControllerLogConstant.FRAMEWORK_LIST_REQUEST);
 
-        List<ComplianceFrameworkResponse> response = frameworkQueryService.listFrameworks(organizationId, query);
+        List<ComplianceFrameworkListResponse> response = frameworkQueryService.listFrameworks(organizationId,
+                query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceFrameworkControllerLogConstant.FRAMEWORK_LIST_COMPLETED);

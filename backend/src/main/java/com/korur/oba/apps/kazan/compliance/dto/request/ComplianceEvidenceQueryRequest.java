@@ -106,7 +106,7 @@ public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
     /**
      * Purpose:
      * Maps a requested sortBy to an entity property, offering only the fields of
-     * SORTABLE_FIELDS plus key.
+     * {@link #SORTABLE_FIELDS} plus key.
      *
      * Bigger picture:
      * key sorts by number, since the text of a key puts KEVD-100 before KEVD-99. Any
@@ -122,9 +122,12 @@ public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
+        // A key sorts by number, so KEVD-100 comes after KEVD-99 and a prefix change does not mix the order.
         if (ComplianceEvidenceConstant.SORT_BY_KEY.equals(requestedSortBy)) {
             return ComplianceEvidenceConstant.FIELD_NUMBER;
         }
+
+        // Only an offered field reaches the sort, so sortBy cannot order by any other column.
         if (SORTABLE_FIELDS.contains(requestedSortBy)) {
             return requestedSortBy;
         }

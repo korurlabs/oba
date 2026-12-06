@@ -163,4 +163,15 @@ public interface PullRequestShareQueryService {
      * @return the share; empty when absent, deleted or of another organization
      */
     Optional<PullRequestShare> findShare(UUID organizationId, UUID shareId);
+
+    /**
+     * Finds the live shares of the organization among the given IDs, without a reader. The batch form of
+     * {@link #findShare}: a domain that shows the shares it cites, such as the compliance evidence register,
+     * reads them for a whole list in one query.
+     *
+     * @param organizationId the organization
+     * @param shareIds       the shares; empty returns an empty list
+     * @return the shares found, in no particular order; a deleted one or one of another organization is absent
+     */
+    List<PullRequestShare> findSharesByIds(UUID organizationId, Collection<UUID> shareIds);
 }

@@ -46,7 +46,11 @@ public final class ComplianceRiskExceptionLogConstant {
     public static final String RISK_VULNERABILITIES_NOT_FOUND = "Vulnerabilities not found: vulnerabilityIds={}, "
             + "organizationId={}";
 
-    // Logged when some linked requirement IDs are no requirement of the named framework.
-    public static final String RISK_REQUIREMENTS_NOT_IN_FRAMEWORK = "Requirements not in framework: frameworkKey={}, "
-            + "requirementIds={}, riskId={}, organizationId={}";
+    // Logged when some linked requirement IDs are no requirement of the catalogue.
+    public static final String RISK_REQUIREMENTS_NOT_FOUND = "Requirements not found: requirementIds={}, riskId={}, "
+            + "organizationId={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of risk {} in organization {}: version {} "
+            + "sent, {} stored";
 }

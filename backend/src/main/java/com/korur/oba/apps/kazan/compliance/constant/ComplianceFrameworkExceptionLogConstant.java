@@ -38,15 +38,11 @@ public final class ComplianceFrameworkExceptionLogConstant {
     // Logged when a request names a requirement ID that does not exist.
     public static final String REQUIREMENT_NOT_FOUND = "Compliance requirement not found: requirementId={}";
 
-    // Logged when an applicability row seen by the insert was deleted before the save could lock it.
-    public static final String APPLICABILITY_ROW_VANISHED = "Applicability row deleted before it could be locked: "
-            + "requirementId={}, organizationId={}";
-
     // Logged when a requirement is set not applicable without the justification a Statement of Applicability needs.
     public static final String JUSTIFICATION_REQUIRED = "Justification required to set a requirement not "
             + "applicable: requirementId={}, organizationId={}";
 
-    // Logged when a link replace names requirements of another framework than the one in the request.
-    public static final String REQUIREMENTS_NOT_IN_FRAMEWORK = "Requirements not in framework: frameworkKey={}, "
-            + "requirementIds={}, controlId={}, organizationId={}";
+    // Logged when a control update links IDs that name no requirement, with the offending IDs.
+    public static final String REQUIREMENTS_NOT_FOUND = "Requirements not found: requirementIds={}, controlId={}, "
+            + "organizationId={}";
 }

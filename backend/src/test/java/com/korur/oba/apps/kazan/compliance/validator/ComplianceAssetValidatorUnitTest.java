@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -467,6 +468,91 @@ class ComplianceAssetValidatorUnitTest {
                     .isInstanceOfSatisfying(ConflictException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_DISCOVERED));
             verify(riskRepository, never()).findByOrganizationIdAndAssets_Id(organizationId, assetId);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the version a client write of an asset is based on.
+     *
+     * Bigger picture:
+     * The version check keeps two admins from overwriting each other's edit of the same asset unseen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class EnsureVersion {
+
+        // The ID of the asset the cases check.
+        private final UUID assetId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Checks that the stored version passes and nothing is logged.
+         *
+         * Bigger picture:
+         * A client that read the asset as it is now may write it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void storedVersion_passes() {
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+
+            assertThatCode(() -> validator.ensureVersion(organizationId, asset, 3L)).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an older version is refused with KAZ_STA_032, the asset ID and the stored version.
+         *
+         * Bigger picture:
+         * Someone saved the asset after the client read it, so the client must reload first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void olderVersion_throwsConflictWithTheStoredVersion() {
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, asset, 2L))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_VERSION_OUTDATED.getCode());
+                        assertThat(exception.getErrorValues())
+                                .containsEntry("version", 3L)
+                                .containsEntry("assetId", assetId.toString());
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a version newer than the stored one is refused too.
+         *
+         * Bigger picture:
+         * No client can have read a version that was never stored, so it is not trusted either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void newerVersion_throwsConflict() {
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, asset, 4L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 }

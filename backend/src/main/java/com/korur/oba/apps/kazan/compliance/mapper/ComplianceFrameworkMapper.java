@@ -8,17 +8,15 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 // 3. Java SDK
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -27,11 +25,17 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Maps frameworks, requirements and control links to their responses.
+ * Maps frameworks ({@link ComplianceFramework}), requirements
+ * ({@link ComplianceRequirement}) and control links
+ * ({@link ComplianceRequirementControlLinkProjection}) to their responses.
  *
  * Bigger picture:
- * Readiness and status are derived by the services and passed in, never stored, so
- * the mapper only shapes data and holds no rule.
+ * Readiness and status are derived by
+ * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator} in the
+ * services ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}) and passed in,
+ * never stored, and so is whether a requirement without an applicability row applies,
+ * so the mapper only copies fields and holds no rule.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -43,10 +47,11 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Maps a framework and the organization's readiness for it to its response.
+     * Maps a framework and the organization's {@link ComplianceReadinessResponse} for it
+     * to its {@link ComplianceFrameworkListResponse}.
      *
      * Bigger picture:
-     * Shapes each card of the framework list.
+     * Shapes each card of the framework list, GET /kazan/compliance/frameworks.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -63,43 +68,13 @@ public interface ComplianceFrameworkMapper {
     @Mapping(target = "publisher", source = "framework.publisher")
     @Mapping(target = "description", source = "framework.description")
     @Mapping(target = "readiness", source = "readiness")
-    ComplianceFrameworkResponse toResponse(ComplianceFramework framework, ComplianceReadinessResponse readiness);
+    ComplianceFrameworkListResponse toListResponse(ComplianceFramework framework,
+                                                   ComplianceReadinessResponse readiness);
 
     /**
      * Purpose:
-     * Maps a requirement to the short form a control's links show.
-     *
-     * Bigger picture:
-     * Lets a control list the requirements it serves without the full requirement row.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirement the requirement
-     * @return the short form
-     */
-    ComplianceControlRequirementResponse toControlRequirementResponse(ComplianceRequirement requirement);
-
-    /**
-     * Purpose:
-     * Maps requirements to the short form, keeping their order.
-     *
-     * Bigger picture:
-     * Keeps the natural code order the validator returned.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirements the requirements, in natural code order
-     * @return the short forms, in the same order
-     */
-    List<ComplianceControlRequirementResponse> toControlRequirementResponses(List<ComplianceRequirement> requirements);
-
-    /**
-     * Purpose:
-     * Maps a link to the linked control as a requirement row shows it.
+     * Maps a link to the linked control as a requirement row shows it, a
+     * {@link ComplianceRequirementControlResponse}.
      *
      * Bigger picture:
      * Shows in each Statement of Applicability row which controls implement it.
@@ -121,7 +96,9 @@ public interface ComplianceFrameworkMapper {
      * Maps links to the linked controls, keeping their order.
      *
      * Bigger picture:
-     * Keeps the control number order the link query chose.
+     * Keeps the control number order the link query
+     * ({@link com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository#findRequirementLinks})
+     * chose. MapStruct calls {@link #toControlResponse} for each one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -135,70 +112,75 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Builds one row of the Statement of Applicability. A missing applicability row
-     * reads as applicable with no justification; a row whose last decider was deleted
-     * leaves the decider fields null.
+     * Builds one {@link ComplianceRequirementListResponse}, a row of the Statement of
+     * Applicability, from a requirement, the organization's optional
+     * {@link ComplianceApplicability} row, its last decider and the linked controls.
      *
      * Bigger picture:
-     * Hand-written because the row joins a requirement, the organization's optional
-     * applicability row, a derived status and the links, which MapStruct cannot combine
-     * with these defaults.
+     * The requirement and the row hold only IDs, so the caller
+     * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl})
+     * passes the framework key and the deciding {@link User}, both read once for the whole
+     * list, and decides whether the requirement applies, since a missing row counting as
+     * applicable is a rule of the service, not of the mapping. The decision fields read
+     * through the row and the names through the decider's profile; MapStruct leaves a field
+     * null when the row, the decider or the profile is missing, so an undecided requirement,
+     * a deleted decider and a decider without a profile still map to a valid row. The links
+     * go through {@link #toControlResponses}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param requirement the requirement
+     * @param frameworkKey the key of the requirement's framework
      * @param applicability the organization's applicability row, or null
+     * @param updatedBy the member the row names as its last editor, or null when there is none
+     * @param applicable whether the requirement applies to the organization, decided by the service
      * @param status the derived status
      * @param links the organization's links to the requirement
      * @return the row
      */
-    default ComplianceRequirementResponse toRequirementResponse(ComplianceRequirement requirement,
+    @Mapping(target = "id", source = "requirement.id")
+    @Mapping(target = "key", source = "requirement.key")
+    @Mapping(target = "frameworkKey", source = "frameworkKey")
+    @Mapping(target = "code", source = "requirement.code")
+    @Mapping(target = "title", source = "requirement.title")
+    @Mapping(target = "description", source = "requirement.description")
+    @Mapping(target = "guidance", source = "requirement.guidance")
+    @Mapping(target = "theme", source = "requirement.theme")
+    @Mapping(target = "applicable", source = "applicable")
+    @Mapping(target = "justification", source = "applicability.justification")
+    @Mapping(target = "applicabilityUpdatedAt", source = "applicability.updatedAt")
+    @Mapping(target = "applicabilityUpdatedById", source = "applicability.updatedById")
+    @Mapping(target = "applicabilityUpdatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "applicabilityUpdatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "status", source = "status")
+    @Mapping(target = "controls", source = "links")
+    ComplianceRequirementListResponse toRequirementListResponse(ComplianceRequirement requirement,
+                                                                String frameworkKey,
                                                                 ComplianceApplicability applicability,
+                                                                User updatedBy,
+                                                                boolean applicable,
                                                                 ComplianceRequirementStatus status,
-                                                                List<ComplianceRequirementControlLinkProjection> links) {
-        // 1. Read the decision, applicable by default
-        boolean applicable = true;
-        String justification = null;
-        Instant applicabilityUpdatedAt = null;
-        User updatedBy = null;
-        if (applicability != null) {
-            applicable = applicability.isApplicable();
-            justification = applicability.getJustification();
-            applicabilityUpdatedAt = applicability.getUpdatedAt();
-            updatedBy = applicability.getUpdatedBy();
-        }
+                                                                List<ComplianceRequirementControlLinkProjection> links);
 
-        // 2. Read the decider, absent when the member was deleted
-        UUID updatedById = null;
-        String updatedByFirstName = null;
-        String updatedByLastName = null;
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
-        }
-
-        // 3. Build the row
-        return new ComplianceRequirementResponse(
-                requirement.getId(),
-                requirement.getKey(),
-                requirement.getFramework().getKey(),
-                requirement.getCode(),
-                requirement.getTitle(),
-                requirement.getDescription(),
-                requirement.getGuidance(),
-                requirement.getTheme(),
-                applicable,
-                justification,
-                applicabilityUpdatedAt,
-                updatedById,
-                updatedByFirstName,
-                updatedByLastName,
-                status,
-                toControlResponses(links));
-    }
+    /**
+     * Purpose:
+     * Turns a requirement's list row into its {@link ComplianceRequirementDetailResponse}.
+     *
+     * Bigger picture:
+     * The applicability write, PUT /kazan/compliance/requirements/{requirementId}/applicability,
+     * answers with the detail. Building it from the row that
+     * {@link #toRequirementListResponse} made keeps one place for the defaults of a
+     * missing decision, so the answer and the list row can never disagree. MapStruct
+     * copies every component by name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param row the requirement's list row
+     * @return the detail response with the same values
+     */
+    ComplianceRequirementDetailResponse toRequirementDetailResponse(ComplianceRequirementListResponse row);
 }

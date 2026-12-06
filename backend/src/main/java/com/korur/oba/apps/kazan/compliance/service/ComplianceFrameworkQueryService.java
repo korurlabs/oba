@@ -10,15 +10,18 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 
 /**
  * Purpose:
  * Read service of the compliance frameworks.
  *
  * Bigger picture:
- * Feeds the framework overview, where each framework shows how ready the
- * organization is for it.
+ * Feeds the framework overview on the Compliance Score page, where each framework
+ * (ISO/IEC 27001 now, NIS2 and SOC 2 later) shows how ready the organization is for
+ * certification. The readiness is derived from the requirement statuses of
+ * {@link ComplianceRequirementQueryService#deriveStatuses}. Implemented by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -43,5 +46,6 @@ public interface ComplianceFrameworkQueryService {
      * @param query          the optional key filter, search and sort
      * @return the matching frameworks
      */
-    List<ComplianceFrameworkResponse> listFrameworks(UUID organizationId, ComplianceFrameworkQueryRequest query);
+    List<ComplianceFrameworkListResponse> listFrameworks(UUID organizationId,
+                                                         ComplianceFrameworkQueryRequest query);
 }

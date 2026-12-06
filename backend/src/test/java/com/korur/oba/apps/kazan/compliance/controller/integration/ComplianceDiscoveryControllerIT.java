@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,7 +42,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
@@ -84,8 +85,35 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         return mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()), body)).andReturn();
     }
 
-    private static String inScope(String... ids) {
-        return "{\"assetIds\":[\"" + String.join("\",\"", ids) + "\"],\"discoveryStatus\":\"IN_SCOPE\","
+    /**
+     * Purpose:
+     * Builds the assets member of a review body: each find with the version stored for it now.
+     *
+     * Bigger picture:
+     * A review names the version of every selected find, as a review table that is up to date sends it, so the
+     * tests read it from the row instead of guessing it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param ids the IDs of the finds
+     * @return the JSON member, without braces
+     */
+    private String items(String... ids) {
+        List<String> entries = new ArrayList<>();
+        // Each find is sent with its stored version, so the review is based on the current row; an ID with no
+        // row (an access check) is sent with version 0.
+        for (String id : ids) {
+            entries.add("{\"assetId\":\"" + id + "\",\"version\":"
+                    + count("SELECT COALESCE((SELECT version FROM kazan.compliance_assets WHERE id = ?::uuid), 0)", id)
+                    + "}");
+        }
+        return "\"assets\":[" + String.join(",", entries) + "]";
+    }
+
+    private String inScope(String... ids) {
+        return "{" + items(ids) + ",\"discoveryStatus\":\"IN_SCOPE\","
                 + "\"ownerRole\":\"Kalseer Lead Engineer\",\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\","
                 + "\"availability\":\"MEDIUM\"}";
     }
@@ -197,7 +225,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         assertThat(read(first, "$.data[0].reviewedById")).isEqualTo(tenant.admin().getUser().getId().toString());
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"NEW\"}"))
+                        "{" + items(oba) + ",\"discoveryStatus\":\"NEW\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].discoveryStatus").value("NEW"))
                 .andExpect(jsonPath("$.data[0].reviewedById").doesNotExist());
@@ -205,7 +233,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                 String.class, oba);
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"IN_SCOPE\"}"))
+                        "{" + items(oba) + ",\"discoveryStatus\":\"IN_SCOPE\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].key").value(obaKey));
         assertThat(count("SELECT asset_key_counter FROM kazan.compliance_settings WHERE organization_id = ?",
@@ -222,7 +250,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         review(tenant, inScope(oba));
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + docs + "\"],\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
+                        "{" + items(docs) + ",\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
                                 + oba + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].partOfAssetId").value(oba))
@@ -230,11 +258,11 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data[0].key").doesNotExist());
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + docs + "\"],\"discoveryStatus\":\"IGNORED\",\"reviewNote\":\" \"}"))
+                        "{" + items(docs) + ",\"discoveryStatus\":\"IGNORED\",\"reviewNote\":\" \"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_079"));
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + docs + "\"],\"discoveryStatus\":\"IGNORED\","
+                        "{" + items(docs) + ",\"discoveryStatus\":\"IGNORED\","
                                 + "\"reviewNote\":\"docs only\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].reviewNote").value("docs only"))
@@ -249,7 +277,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         String oba = findId(tenant, "101");
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"IN_SCOPE\",\"ownerRole\":\"CTO\"}"))
+                        "{" + items(oba) + ",\"discoveryStatus\":\"IN_SCOPE\",\"ownerRole\":\"CTO\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_077"));
 
@@ -297,7 +325,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isCreated()).andReturn();
         String platform = read(created, "$.data.id");
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
+                        "{" + items(oba) + ",\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
                                 + platform + "\"}"))
                 .andExpect(status().isOk());
 
@@ -311,7 +339,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
     }
 
     private String linkTo(Tenant tenant, String partId, String parentId) throws Exception {
-        return review(tenant, "{\"assetIds\":[\"" + partId + "\"],\"discoveryStatus\":\"LINKED\","
+        return review(tenant, "{" + items(partId) + ",\"discoveryStatus\":\"LINKED\","
                 + "\"partOfAssetId\":\"" + parentId + "\"}").getResponse().getContentAsString();
     }
 
@@ -340,7 +368,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         String oba = findId(tenant, "101");
         String retired = createdId(postAsAdmin(tenant, ASSETS, assetBody("Old cluster", "RETIRED", "replaced")));
 
-        MvcResult result = review(tenant, "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"LINKED\","
+        MvcResult result = review(tenant, "{" + items(oba) + ",\"discoveryStatus\":\"LINKED\","
                 + "\"partOfAssetId\":\"" + retired + "\"}");
 
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
@@ -359,7 +387,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         String docs = findId(tenant, "102");
         linkTo(tenant, docs, platform);
 
-        MvcResult result = review(tenant, "{\"assetIds\":[\"" + findId(tenant, "103") + "\"],"
+        MvcResult result = review(tenant, "{" + items(findId(tenant, "103")) + ","
                 + "\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\"" + docs + "\"}");
 
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
@@ -376,7 +404,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         createRisk(tenant, "Source code leak", oba);
 
         mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"IGNORED\","
+                        "{" + items(oba) + ",\"discoveryStatus\":\"IGNORED\","
                                 + "\"reviewNote\":\"dev sandbox\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_028"))
@@ -397,7 +425,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         String ignored = findId(tenant, "103");
         String platform = createAsset(tenant, "Oba platform");
         linkTo(tenant, part, platform);
-        review(tenant, "{\"assetIds\":[\"" + ignored + "\"],\"discoveryStatus\":\"IGNORED\","
+        review(tenant, "{" + items(ignored) + ",\"discoveryStatus\":\"IGNORED\","
                 + "\"reviewNote\":\"dev sandbox\"}");
 
         for (String unkeyed : List.of(fresh, part, ignored)) {
@@ -407,12 +435,80 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(unkeyed));
         }
         String control = createControl(tenant, "Branch protection");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(fresh) + "}"))
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Branch protection", idArray(fresh),
+                controlVersion(control)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_080"));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
                 tenant.organization().getId())).isZero();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a review naming an older version of a find is refused with 409, the find's ID and its stored
+     * version, and writes nothing; the answer of a review carries each find's new version.
+     *
+     * Bigger picture:
+     * Two admins can review the same finds; the later review must not overwrite the earlier one unseen, and the
+     * table sends the versions of its rows with the next review.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void review_withAnOlderVersion_isAConflictAndWritesNothing() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        String staleBody = inScope(oba);
+        MvcResult first = review(tenant, staleBody);
+        assertThat(first.getResponse().getStatus()).isEqualTo(200);
+        long stored = count("SELECT version FROM kazan.compliance_assets WHERE id = ?::uuid", oba);
+        assertThat(((Number) com.jayway.jsonpath.JsonPath.read(first.getResponse().getContentAsString(),
+                "$.data[0].version")).longValue()).isEqualTo(stored);
+
+        mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
+                        staleBody.replace("IN_SCOPE", "NEW")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_032"))
+                .andExpect(jsonPath("$.error.errorValues.assetId").value(oba))
+                .andExpect(jsonPath("$.error.errorValues.version").value(stored));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
+                + "AND discovery_status = 'IN_SCOPE'", oba)).isEqualTo(1);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a review whose asset carries no version is refused with 422 before anything is read.
+     *
+     * Bigger picture:
+     * The version is a required primitive, so a client that forgets it gets a clear validation error instead of a
+     * review based on version 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void review_withoutAVersion_isRefused() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+
+        mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
+                        "{\"assets\":[{\"assetId\":\"" + oba + "\"}],\"discoveryStatus\":\"IGNORED\","
+                                + "\"reviewNote\":\"dev sandbox\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
+                + "AND discovery_status = 'NEW'", oba)).isEqualTo(1);
     }
 }

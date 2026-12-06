@@ -29,15 +29,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Compliance settings response")
 public record ComplianceSettingResponse(
 
+        // Prefix of the keys of controls created from now on.
         @Schema(description = "Key prefix of new controls", example = "KCTL")
         String controlKeyPrefix,
 
+        // Prefix of the keys of risks created from now on.
         @Schema(description = "Key prefix of new risks", example = "KRSK")
         String riskKeyPrefix,
 
+        // Prefix of the keys of assets created from now on.
         @Schema(description = "Key prefix of new assets", example = "KAST")
         String assetKeyPrefix,
 
+        // Prefix of the keys of evidence created from now on.
         @Schema(description = "Key prefix of new evidence", example = "KEVD")
         String evidenceKeyPrefix
 ) {

@@ -17,7 +17,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 
 /**
  * Purpose:
- * Reads the requirements of the compliance frameworks.
+ * Reads the {@link ComplianceRequirement}s of the compliance frameworks.
  *
  * Bigger picture:
  * Requirements are global seed data, so no lookup takes an organization. The list
@@ -38,7 +38,8 @@ public interface ComplianceRequirementRepository
      * Finds every requirement of these frameworks.
      *
      * Bigger picture:
-     * Feeds the readiness of the framework list, computed over all requirements of each framework.
+     * Feeds the readiness of the framework list, computed over all requirements of each
+     * framework by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -47,23 +48,5 @@ public interface ComplianceRequirementRepository
      * @param frameworkIds IDs of the frameworks
      * @return their requirements, in no particular order
      */
-    List<ComplianceRequirement> findByFramework_IdIn(Collection<UUID> frameworkIds);
-
-    /**
-     * Purpose:
-     * Finds the requirements of one framework among these IDs.
-     *
-     * Bigger picture:
-     * Lets the link validation spot the IDs of another framework or of no requirement:
-     * they are the ones missing from the result.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param frameworkId ID of the framework
-     * @param ids IDs of the requirements
-     * @return the requirements of the framework among the IDs, in natural code order
-     */
-    List<ComplianceRequirement> findByFramework_IdAndIdInOrderByCodeAsc(UUID frameworkId, Collection<UUID> ids);
+    List<ComplianceRequirement> findByFrameworkIdIn(Collection<UUID> frameworkIds);
 }

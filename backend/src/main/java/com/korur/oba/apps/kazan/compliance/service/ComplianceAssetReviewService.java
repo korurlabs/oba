@@ -10,7 +10,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -36,22 +36,23 @@ public interface ComplianceAssetReviewService {
      *
      * Bigger picture:
      * Linking, ignoring or going back to NEW takes an asset out of the inventory, so it is refused while risks link
-     * to the asset; the user moves those risks first.
+     * to the asset; the user moves those risks first. Each selected asset carries the version the reviewer read, so
+     * a find changed since is refused instead of overwritten.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user the reviewing admin
      * @param organizationId the organization of the request
-     * @param request the selected assets and the review
-     * @return the reviewed assets, by number
+     * @param request the selected assets with their versions and the review
+     * @return the reviewed assets as list rows with their new versions, by number
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if an ID is not a discovered asset
      *         of the organization, or the parent is not an asset of it
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if IN_SCOPE lacks owner role or
      *         C/I/A, LINKED lacks a valid parent, or IGNORED lacks a reason
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if risks link to an asset being
-     *         linked, ignored or set back to NEW
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if an asset changed since the
+     *         reviewer read it, or risks link to an asset being linked, ignored or set back to NEW
      */
-    List<ComplianceAssetResponse> reviewAssets(User user, UUID organizationId, ComplianceAssetReviewRequest request);
+    List<ComplianceAssetListResponse> reviewAssets(User user, UUID organizationId, ComplianceAssetReviewRequest request);
 }

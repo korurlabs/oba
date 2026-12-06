@@ -156,7 +156,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
                 .discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE), 1));
 
         ComplianceAsset part = save(find(organizationId, "106").discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED)
-                .partOf(parent));
+                .partOfId(parent.getId()));
 
         assertEquals(parent.getId(), jdbc.queryForObject(
                 "SELECT part_of_asset_id FROM kazan.compliance_assets WHERE id = ?", UUID.class, part.getId()));
@@ -168,7 +168,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
                 .discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE), 1));
 
         assertThrows(DataIntegrityViolationException.class, () -> save(find(organizationId, "108")
-                .discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED).partOf(parent)));
+                .discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED).partOfId(parent.getId())));
     }
 
     @Test

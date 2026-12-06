@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -16,18 +15,22 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
+import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -69,8 +72,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     // Checks that the risk exists and that its approval and acceptance are consistent.
     private final ComplianceRiskValidator riskValidator;
 
-    // Checks that every asset ID names an asset of the organization.
-    private final ComplianceAssetValidator assetValidator;
+    // Resolves the asset, requirement and vulnerability IDs of a write and applies them to the risk's link sets.
+    private final ComplianceRiskMapperHelper riskMapperHelper;
 
     // Builds the answer of a write in the same shape as a register row.
     private final ComplianceRiskQueryService riskQueryService;
@@ -88,9 +91,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Creates a risk of the organization on its assets, with the next key of its risk counter.
      *
      * Step 1 - Validate the assessment and the assets:
-     * The request is mapped to a new risk, whose approval and acceptance are checked,
-     * and every asset ID must name an asset of the organization. All of this happens
-     * before any number is taken, so a refused request never uses up a number.
+     * The request is mapped to a new risk, whose approval and acceptance are checked.
+     * One {@link ComplianceRiskMapperHelper#replaceAssets} call links the requested
+     * assets, and every asset ID must name an asset of the organization. All of this
+     * happens before any number is taken, so a refused request never uses up a number.
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's risk counter, whose upsert holds the
@@ -99,7 +103,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
      * Step 3 - Store the risk:
-     * Organization, number, key, assets, creator and last editor are set before the
+     * Organization, number, key, creator and last editor are set before the
      * first flush, so the row is never written without them. The database generates
      * the score and Hibernate reads it back.
      *
@@ -118,11 +122,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskRequest request) {
+    public ComplianceRiskDetailResponse createRisk(User user, UUID organizationId,
+                                                   ComplianceRiskCreateRequest request) {
         // 1. Validate the assessment and the assets
         ComplianceRisk risk = riskMapper.toEntity(request);
+        normalizeTexts(risk);
         validateAssessment(risk);
-        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, request.assetIds());
+        ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
+                request.assetIds());
 
         // 2. Take the next number and build the key
         int number = settingService.nextRiskNumber(organizationId);
@@ -135,56 +142,87 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk.setOrganizationId(organizationId);
         risk.setNumber(number);
         risk.setKey(key);
-        risk.getAssets().addAll(assets);
-        risk.setCreatedBy(user);
-        risk.setUpdatedBy(user);
+        risk.setCreatedById(user.getId());
+        risk.setUpdatedById(user.getId());
         risk = riskRepository.saveAndFlush(risk);
 
         // 4. Log the create and return the risk
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATED, risk.getId(), organizationId, key,
-                risk.getScore(), assets.size());
+                risk.getScore(), assets.linked().size());
 
-        return riskQueryService.toResponse(organizationId, risk);
+        return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
     /**
-     * Purpose:
-     * Replaces the fields and the assets of a risk of the organization; the key and
-     * number stay.
+     * Replaces the fields and the asset, requirement and vulnerability links of a risk of
+     * the organization; the key and the number stay.
      *
-     * Bigger picture:
-     * The approval and acceptance are checked on the resulting fields, so an approved
-     * risk always names its date and approvers and an accepted one its justification.
-     * The database recomputes the score, so the answer carries the new level.
+     * Step 1 - Load the risk and check its version:
+     * A risk of another organization or a deleted one answers 404. The version the client
+     * read must be the stored one, checked by {@link ComplianceRiskValidator#ensureVersion},
+     * so an edit from an older screen is refused with 409 instead of overwriting a newer
+     * change of the fields or the links.
      *
-     * @docType STANDARD
+     * Step 2 - Copy the fields and check the assessment:
+     * {@link ComplianceRiskMapper#updateEntity} copies the client's fields, and the approval
+     * and acceptance are checked on the result, so an approved risk always names its date
+     * and approvers and an accepted one its justification.
+     *
+     * Step 3 - Replace the three link sets:
+     * One {@link ComplianceRiskMapperHelper} call per list makes each set exactly the
+     * requested one: {@link ComplianceRiskMapperHelper#replaceAssets} (at least one asset of
+     * the organization), {@link ComplianceRiskMapperHelper#replaceRequirements} (any
+     * requirement of the catalogue) and {@link ComplianceRiskMapperHelper#replaceVulnerabilities}
+     * (live vulnerabilities of the organization, read through their own query service). A
+     * foreign or unknown ID refuses the whole edit, so nothing is half saved.
+     *
+     * Step 4 - Save, log and return the risk:
+     * The caller is recorded as the last editor and the save bumps the version. The
+     * database recomputes the score, so the answer carries the new level; the link counts
+     * are logged.
+     *
+     * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the new risk fields and the IDs of its assets
+     * @param request        the new risk fields, the asset, requirement and vulnerability IDs and the version they are
+     *                       based on
      * @return the updated risk
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId,
-                                             ComplianceRiskRequest request) {
+    public ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
+                                                   ComplianceRiskUpdateRequest request) {
+        // 1. Load the risk and check its version
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
-        riskMapper.updateEntity(risk, request);
-        validateAssessment(risk);
-        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, request.assetIds());
+        riskValidator.ensureVersion(organizationId, risk, request.version());
 
-        risk.getAssets().clear();
-        risk.getAssets().addAll(assets);
-        risk.setUpdatedBy(user);
+        // 2. Copy the fields and check the assessment
+        riskMapper.updateEntity(risk, request);
+        normalizeTexts(risk);
+        validateAssessment(risk);
+
+        // 3. Replace the three link sets
+        ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
+                request.assetIds());
+        ComplianceLinkReplacement<ComplianceRequirement> requirements = riskMapperHelper.replaceRequirements(
+                organizationId, risk, request.requirementIds());
+        ComplianceLinkReplacement<Vulnerability> vulnerabilities = riskMapperHelper.replaceVulnerabilities(
+                organizationId, risk, request.vulnerabilityIds());
+
+        // 4. Save, log and return the risk
+        risk.setUpdatedById(user.getId());
         risk = riskRepository.saveAndFlush(risk);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
-                assets.size());
+                assets.linked().size(), requirements.linked().size(), vulnerabilities.linked().size());
 
-        return riskQueryService.toResponse(organizationId, risk);
+        return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
     /**
@@ -234,5 +272,77 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     private void validateAssessment(ComplianceRisk risk) {
         riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
+    }
+
+    /**
+     * Purpose:
+     * Normalises the texts the mapper copied onto a risk as sent: strips the required
+     * texts (title, ownerRole) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
+     *
+     * Bigger picture:
+     * Runs right after the mapper on a create and an update, before any check reads the
+     * texts, so the stored values never carry stray whitespace and an optional text has a
+     * single empty state that the checks and the clients can rely on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param risk the ComplianceRisk with the request's fields, changed in place
+     */
+    private static void normalizeTexts(ComplianceRisk risk) {
+        risk.setTitle(strip(risk.getTitle()));
+        risk.setOwnerRole(strip(risk.getOwnerRole()));
+        risk.setCategory(blankToNull(risk.getCategory()));
+        risk.setDescription(blankToNull(risk.getDescription()));
+        risk.setTreatmentPlan(blankToNull(risk.getTreatmentPlan()));
+        risk.setApprovedBy(blankToNull(risk.getApprovedBy()));
+        risk.setAcceptanceJustification(blankToNull(risk.getAcceptanceJustification()));
+    }
+
+    /**
+     * Purpose:
+     * Strips a required text, keeping a missing one missing.
+     *
+     * Bigger picture:
+     * Bean validation has already refused a blank required text, so only the
+     * surrounding whitespace is left to remove.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when there was none
+     */
+    private static String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
+        if (value == null) {
+            return null;
+        }
+        return value.strip();
+    }
+
+    /**
+     * Purpose:
+     * Strips an optional text and turns a blank one into null.
+     *
+     * Bigger picture:
+     * Gives an optional field one empty state, so a client clearing it with spaces stores
+     * the same null as a client leaving it out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when it was missing or blank
+     */
+    private static String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
     }
 }

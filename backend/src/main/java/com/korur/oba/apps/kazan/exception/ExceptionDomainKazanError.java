@@ -95,8 +95,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A Statement of Applicability must justify every excluded requirement.
     VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
 
-    // Control links are replaced per framework, so a foreign requirement is refused.
-    VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
+    // A control or a risk may link only requirements that exist, so an unknown requirement id is refused.
+    VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
     // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
     VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
@@ -196,6 +196,14 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Deleting an asset would leave its risks without the asset they were assessed on.
     STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
+    // A write of a compliance control names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_031", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance asset names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_ASSET_VERSION_OUTDATED("KAZ_STA_032", "The asset was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance risk or its links names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

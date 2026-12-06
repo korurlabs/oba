@@ -25,8 +25,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * JPA Specification builder for {@link ComplianceAsset} entity queries.
  *
  * Bigger picture:
- * Every public builder starts with byOrganization, so an asset is only ever listed
- * within its own organization. Uses noOp() with cb.conjunction() for null
+ * Every public builder starts with {@link #byOrganization}, so an asset is only ever listed
+ * within its own organization. Uses {@link #noOp()} with cb.conjunction() for null
  * parameters to ensure correct AND chaining.
  *
  * @docType STANDARD
@@ -58,8 +58,8 @@ public final class ComplianceAssetSpecification {
      * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
      *
      * Bigger picture:
-     * Stands in for an absent filter, so the AND chain of filterBy stays unbroken.
-     * Specification.anyOf() must not be used here: with no arguments it matches nothing.
+     * Stands in for an absent filter, so the AND chain of {@link #filterBy} stays unbroken.
+     * {@link Specification#anyOf} must not be used here: with no arguments it matches nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -88,6 +88,7 @@ public final class ComplianceAssetSpecification {
      * @return the organization filter
      */
     private static Specification<ComplianceAsset> byOrganization(UUID organizationId) {
+        // Without an organization we must not fall back to "all organizations"; we return nothing instead.
         if (organizationId == null) {
             return (root, query, cb) -> cb.disjunction();
         }
@@ -110,6 +111,7 @@ public final class ComplianceAssetSpecification {
      * @return the category filter
      */
     private static Specification<ComplianceAsset> byCategory(ComplianceAssetCategory category) {
+        // No category chosen means every category is shown, so the filter adds no condition.
         if (category == null) {
             return noOp();
         }
@@ -131,6 +133,7 @@ public final class ComplianceAssetSpecification {
      * @return the status filter
      */
     private static Specification<ComplianceAsset> byStatus(ComplianceAssetStatus status) {
+        // No status chosen means every status is shown, so the filter adds no condition.
         if (status == null) {
             return noOp();
         }
@@ -220,6 +223,7 @@ public final class ComplianceAssetSpecification {
      * @return the key filter
      */
     private static Specification<ComplianceAsset> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -243,6 +247,7 @@ public final class ComplianceAssetSpecification {
      * @return the search filter
      */
     private static Specification<ComplianceAsset> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -277,6 +282,7 @@ public final class ComplianceAssetSpecification {
      */
     public static Specification<ComplianceAsset> filterBy(UUID organizationId, ComplianceAssetQueryRequest request) {
         Specification<ComplianceAsset> spec = byOrganization(organizationId);
+        // Without a query request only the organization filter applies.
         if (request == null) {
             return spec;
         }

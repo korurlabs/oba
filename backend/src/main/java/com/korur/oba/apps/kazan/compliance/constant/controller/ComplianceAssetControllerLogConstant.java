@@ -38,6 +38,12 @@ public final class ComplianceAssetControllerLogConstant {
     // Logged when an asset list request completes.
     public static final String ASSET_LIST_COMPLETED = "List assets request completed";
 
+    // Logged when a request to read one asset arrives.
+    public static final String ASSET_GET_REQUEST = "Received request to get asset";
+
+    // Logged when a request to read one asset completes.
+    public static final String ASSET_GET_COMPLETED = "Get asset request completed";
+
     // Logged when an asset create request arrives.
     public static final String ASSET_CREATE_REQUEST = "Received request to create asset";
 

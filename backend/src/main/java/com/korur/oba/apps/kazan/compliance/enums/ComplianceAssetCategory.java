@@ -4,7 +4,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * Purpose:
  * Names the category of an asset, as the asset inventory method names them. Each
  * value is the inventory's category text in upper snake case ("Third-party service"
- * is THIRD_PARTY_SERVICE).
+ * is {@link #THIRD_PARTY_SERVICE}).
  *
  * Bigger picture:
  * Groups the asset register the way the inventory method does, so the register and

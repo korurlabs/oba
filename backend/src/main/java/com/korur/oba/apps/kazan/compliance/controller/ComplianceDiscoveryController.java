@@ -28,7 +28,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceDiscoveryControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceDiscoveryControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceDiscoverySourceResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetReviewService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryQueryService;
@@ -68,7 +68,8 @@ public class ComplianceDiscoveryController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Review discovered assets", description = "Moves 1 to 200 discovered assets to "
             + "IN_SCOPE (next key, needs owner role and C/I/A), LINKED (part of a keyed active asset), IGNORED "
-            + "(needs a reason) or back to NEW, all or nothing; organization admins only")
+            + "(needs a reason) or back to NEW, all or nothing; each asset carries the version it was read at; "
+            + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
@@ -78,20 +79,22 @@ public class ComplianceDiscoveryController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "An ID that is not a discovered asset of the "
                     + "organization (KAZ_NOT_029), or a parent of another organization (KAZ_NOT_027)"),
-            @ApiResponse(responseCode = "409", description = "Risks link to an asset being linked, ignored or set "
-                    + "back to NEW (KAZ_STA_028)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), IN_SCOPE without owner "
+            @ApiResponse(responseCode = "409", description = "An asset changed since the reviewer read it "
+                    + "(KAZ_STA_032, error values carry its ID and stored version), or risks link to an asset being "
+                    + "linked, ignored or set back to NEW (KAZ_STA_028)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as an asset "
+                    + "without its version, IN_SCOPE without owner "
                     + "role or C/I/A (KAZ_VAL_077), a parent that is not keyed, active and unlinked (KAZ_VAL_078), "
                     + "or IGNORED without a reason (KAZ_VAL_079)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceAssetResponse>>> reviewAssets(
+    public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> reviewAssets(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestBody @Valid ComplianceAssetReviewRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceDiscoveryControllerLogConstant.REVIEW_REQUEST);
 
-        List<ComplianceAssetResponse> response = reviewService.reviewAssets(user, organizationId, request);
+        List<ComplianceAssetListResponse> response = reviewService.reviewAssets(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceDiscoveryControllerLogConstant.REVIEW_COMPLETED);

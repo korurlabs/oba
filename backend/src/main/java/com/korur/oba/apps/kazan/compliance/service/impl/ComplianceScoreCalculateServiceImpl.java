@@ -21,23 +21,66 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreLevel;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreCalculateService;
 
 /**
- * Implements the weighted compliance score formula.
+ * Purpose:
+ * Implements {@link ComplianceScoreCalculateService}: the weighted compliance score formula.
  *
- * A control counts with its weight times its outcome factor; outcomes without a
- * factor (no license, not applicable) are left out of both the achieved and the
- * possible weight, so they neither raise nor lower the score.
+ * Bigger picture:
+ * A control counts with its weight times its outcome factor
+ * ({@link com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome#scoreFactor});
+ * outcomes without a factor (no license, not applicable) are left out of both the
+ * achieved and the possible weight, so they neither raise nor lower the score. The
+ * class holds no state and reads nothing, so the stored score and the breakdown shown
+ * on the Compliance Score page always come from the same formula.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Service
 public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalculateService {
 
+    /**
+     * Scores the controls overall and per category with the weighted formula.
+     *
+     * Step 1 - Tally the weights:
+     * Each control whose outcome has a factor adds its weight to the possible weight
+     * and weight times factor to the achieved weight, through
+     * {@link ComplianceScoreWeightTally#add}. The overall tally takes every scorable
+     * control; a control with a category also feeds that category's tally, and one
+     * without a category counts only overall.
+     *
+     * Step 2 - Turn the overall tally into the score:
+     * When at least one control is scorable ({@link ComplianceScoreWeightTally#hasWeight}),
+     * the percentage is the rounded ratio of {@link ComplianceScoreWeightTally#toPercentage}
+     * and the level comes from {@link ComplianceScoreLevel#fromPercentage}. Otherwise the
+     * score is 0 with {@link ComplianceScoreLevel#UNKNOWN}, so "nothing to score" is never
+     * shown as a critical score.
+     *
+     * Step 3 - Build the breakdown per category:
+     * Each category's tally becomes its percentage, in the declaration order of
+     * {@link ComplianceControlCategory}, which is the display order of the page.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param controls the controls of one organization
+     * @return the score, {@link ComplianceScoreLevel#UNKNOWN} with 0 when no control is scorable
+     */
     @Override
     public ComplianceScoreCalculation calculate(List<ComplianceControl> controls) {
+        // 1. Tally the weights
         ComplianceScoreWeightTally overall = ComplianceScoreWeightTally.EMPTY;
         Map<ComplianceControlCategory, ComplianceScoreWeightTally> byCategory = new EnumMap<>(ComplianceControlCategory.class);
 
+        // Goal: the Compliance Score weighs each control by how important it is. We walk every control
+        // and add its weight to the overall tally and to its category's tally.
         for (ComplianceControl control : controls) {
             OptionalDouble factor = control.getOutcome().scoreFactor();
+            // No license or not applicable: the control cannot be judged, so it neither raises nor lowers the score.
             if (factor.isEmpty()) {
+                // Move on to the next control; this one adds nothing to the achieved or the possible weight.
                 continue;
             }
             double outcomeFactor = factor.getAsDouble();
@@ -45,8 +88,10 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
 
             overall = overall.add(weight, outcomeFactor);
             ComplianceControlCategory category = control.getCategory();
+            // A control without a category counts only overall; one with a category also feeds its category's tally.
             if (category != null) {
                 ComplianceScoreWeightTally categoryTally = byCategory.get(category);
+                // The first control of a category we meet finds no tally yet, so it starts from the empty tally.
                 if (categoryTally == null) {
                     categoryTally = ComplianceScoreWeightTally.EMPTY;
                 }
@@ -54,14 +99,26 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
             }
         }
 
+        // 2. Turn the overall tally into the score
         boolean scorable = overall.hasWeight();
-        int scorePercentage = scorable ? overall.toPercentage() : 0;
-        ComplianceScoreLevel scoreLevel = scorable
-                ? ComplianceScoreLevel.fromPercentage(scorePercentage)
-                : ComplianceScoreLevel.UNKNOWN;
+        int scorePercentage;
+        ComplianceScoreLevel scoreLevel;
+        // Goal: the page always gets a score it can show. With at least one scorable control the score is the
+        // achieved share of the weight, and its band follows from that percentage.
+        if (scorable) {
+            scorePercentage = overall.toPercentage();
+            scoreLevel = ComplianceScoreLevel.fromPercentage(scorePercentage);
+        } else {
+            // A framework without anything to score shows 0% with UNKNOWN, not an error from dividing by zero weight.
+            scorePercentage = 0;
+            scoreLevel = ComplianceScoreLevel.UNKNOWN;
+        }
+
+        // 3. Build the breakdown per category
 
         // The enum map iterates in declaration order, which is the display order of the categories.
         Map<String, Integer> breakdownByCategory = new LinkedHashMap<>();
+        // Goal: the page shows one percentage per category. Each category tally becomes its percentage, keyed by name.
         for (Map.Entry<ComplianceControlCategory, ComplianceScoreWeightTally> entry : byCategory.entrySet()) {
             breakdownByCategory.put(entry.getKey().name(), entry.getValue().toPercentage());
         }

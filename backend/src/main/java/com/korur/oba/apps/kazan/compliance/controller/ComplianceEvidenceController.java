@@ -31,10 +31,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenceControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenceControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -114,18 +115,64 @@ public class ComplianceEvidenceController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceEvidenceResponse>>> listEvidence(
+    public ResponseEntity<CustomResponse<List<ComplianceEvidenceListResponse>>> listEvidence(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceEvidenceQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_REQUEST);
 
-        List<ComplianceEvidenceResponse> response = evidenceQueryService.listEvidence(organizationId, query);
+        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceEvidenceControllerResponseConstant.RESPONSE_EVIDENCE_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Reads one evidence item with its version and the IDs of the controls it proves.
+     *
+     * Bigger picture:
+     * The edit screen of an evidence item loads this first, because the list rows carry
+     * neither the version nor the control IDs, and the update must send both back. Members
+     * and above may read it, like the list. The work is done by
+     * {@link ComplianceEvidenceQueryService#getEvidence}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param evidenceId the evidence item to read
+     * @return the evidence item as a {@link ComplianceEvidenceDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{evidenceId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get evidence", description = "One evidence item with its version and controlIds, the "
+            + "full sorted set an update sends back unless it edits the links")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Evidence not found, deleted or of another "
+                    + "organization (KAZ_NOT_028)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> getEvidence(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID evidenceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_REQUEST);
+
+        ComplianceEvidenceDetailResponse response = evidenceQueryService.getEvidence(organizationId, evidenceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceEvidenceControllerResponseConstant.RESPONSE_EVIDENCE_RETRIEVED, response);
     }
 
     /**
@@ -161,14 +208,14 @@ public class ComplianceEvidenceController {
                     + "collected at (KAZ_VAL_075)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> createEvidence(
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> createEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_REQUEST);
 
-        ComplianceEvidenceResponse response = evidenceService.createEvidence(user, organizationId, request);
+        ComplianceEvidenceDetailResponse response = evidenceService.createEvidence(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_COMPLETED);
@@ -178,10 +225,14 @@ public class ComplianceEvidenceController {
 
     /**
      * Purpose:
-     * Replaces the fields of evidence.
+     * Replaces the fields of evidence and the full set of controls it proves.
      *
      * Bigger picture:
-     * Number, key and collector never change, so audit records that cite the item stay valid.
+     * Number, key and collector never change, so audit records that cite the item stay valid. One item may
+     * prove several controls; the control list travels in the same body as a full replace, described on
+     * {@link ComplianceEvidenceUpdateRequest}, so the client sends what it shows. An edit based on another
+     * version than the stored one is refused with 409 and the stored version. The work is done by
+     * {@link ComplianceEvidenceService#updateEvidence}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -190,13 +241,14 @@ public class ComplianceEvidenceController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence to change
-     * @param request the fields of the evidence
+     * @param request the fields of the evidence, the IDs of the controls it proves and the version they are based on
      * @return the updated evidence, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update evidence", description = "Replaces the fields of evidence, with the source rules "
-            + "of a create; organization admins only")
+            + "of a create, and the full set of controls it proves; an empty list unlinks them all and "
+            + "duplicate IDs collapse; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -205,19 +257,22 @@ public class ComplianceEvidenceController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
                     + "(KAZ_NOT_028)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), KAZ_VAL_074 or "
-                    + "KAZ_VAL_075 as on create"),
+            @ApiResponse(responseCode = "409", description = "The evidence changed since the client read it "
+                    + "(KAZ_STA_034, error values carry the stored version)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
+                    + "control list; KAZ_VAL_074 or KAZ_VAL_075 as on create; a control of no or another "
+                    + "organization (KAZ_VAL_076)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> updateEvidence(
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> updateEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID evidenceId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_UPDATE_REQUEST);
 
-        ComplianceEvidenceResponse response = evidenceService.updateEvidence(user, organizationId, evidenceId,
+        ComplianceEvidenceDetailResponse response = evidenceService.updateEvidence(user, organizationId, evidenceId,
                 request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -272,56 +327,5 @@ public class ComplianceEvidenceController {
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_DELETE_COMPLETED);
 
         return ResponseUtil.ok(ComplianceEvidenceControllerResponseConstant.RESPONSE_EVIDENCE_DELETED);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the controls evidence proves.
-     *
-     * Bigger picture:
-     * One item may prove several controls; the whole list is replaced, so the client sends what it shows.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param evidenceId the evidence to change
-     * @param request the control IDs
-     * @return the evidence with its new controls, wrapped in the standard response
-     */
-    @PutMapping("/{evidenceId}/controls")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set evidence controls", description = "Replaces the controls the evidence proves; an "
-            + "empty list unlinks them all and duplicate IDs collapse; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
-                    + "(KAZ_NOT_028)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a control of no or "
-                    + "another organization (KAZ_VAL_076)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> setEvidenceControls(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID evidenceId,
-            @RequestBody @Valid ComplianceEvidenceControlsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceEvidenceControllerLogConstant.EVIDENCE_CONTROLS_REQUEST);
-
-        ComplianceEvidenceResponse response = evidenceService.setEvidenceControls(user, organizationId, evidenceId,
-                request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceEvidenceControllerLogConstant.EVIDENCE_CONTROLS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceEvidenceControllerResponseConstant.RESPONSE_EVIDENCE_CONTROLS_UPDATED,
-                response);
     }
 }

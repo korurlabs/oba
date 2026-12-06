@@ -11,7 +11,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 
@@ -22,7 +23,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
  *
  * Bigger picture:
  * The status is derived on every read and never stored, so the requirement list,
- * the framework readiness and the write services all share this one derivation.
+ * the framework readiness of {@link ComplianceFrameworkQueryService} and the write
+ * services such as {@link ComplianceApplicabilityService} all share this one
+ * derivation and can never disagree. Implemented by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -48,15 +52,17 @@ public interface ComplianceRequirementQueryService {
      * @param query          the optional framework, search and applicable filters and sort
      * @return the matching rows
      */
-    List<ComplianceRequirementResponse> listRequirements(UUID organizationId, ComplianceRequirementQueryRequest query);
+    List<ComplianceRequirementListResponse> listRequirements(UUID organizationId,
+                                                             ComplianceRequirementQueryRequest query);
 
     /**
      * Purpose:
-     * Builds the row of one requirement for the organization.
+     * Builds the {@link ComplianceRequirementDetailResponse} of one requirement for the organization.
      *
      * Bigger picture:
-     * Lets a write service answer with the same row shape the list returns, so the
-     * client can replace the row in place.
+     * Lets a write service such as {@link ComplianceApplicabilityService} answer with
+     * the same values the {@link ComplianceRequirementListResponse} rows of
+     * {@link #listRequirements} carry, so the client can replace the row in place.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -64,16 +70,17 @@ public interface ComplianceRequirementQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param requirement    the requirement
-     * @return the row
+     * @return the requirement's detail, with the same values as its list row
      */
-    ComplianceRequirementResponse toRow(UUID organizationId, ComplianceRequirement requirement);
+    ComplianceRequirementDetailResponse toDetail(UUID organizationId, ComplianceRequirement requirement);
 
     /**
      * Purpose:
      * Derives the organization's status of each requirement.
      *
      * Bigger picture:
-     * Used by the framework reads to compute readiness without building full rows.
+     * Used by {@link ComplianceFrameworkQueryService} to compute readiness without
+     * building full rows.
      *
      * @docType STANDARD
      * @author Merthan Tukus

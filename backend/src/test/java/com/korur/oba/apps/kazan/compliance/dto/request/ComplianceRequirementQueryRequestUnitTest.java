@@ -40,7 +40,7 @@ class ComplianceRequirementQueryRequestUnitTest {
     @Test
     void requirementSort_default_isFrameworkKeyThenCodeThenId() {
         assertThat(new ComplianceRequirementQueryRequest().toSort())
-                .isEqualTo(Sort.by("framework.key", "code", "id"));
+                .isEqualTo(Sort.by("frameworkId", "code", "id"));
     }
 
     /**
@@ -103,7 +103,7 @@ class ComplianceRequirementQueryRequestUnitTest {
         ComplianceRequirementQueryRequest query = new ComplianceRequirementQueryRequest();
         query.setSortBy("theme");
 
-        assertThat(query.toSort()).isEqualTo(Sort.by("framework.key", "code", "id"));
+        assertThat(query.toSort()).isEqualTo(Sort.by("frameworkId", "code", "id"));
         assertThat(query.resolveDroppedSortField()).contains("theme");
     }
 

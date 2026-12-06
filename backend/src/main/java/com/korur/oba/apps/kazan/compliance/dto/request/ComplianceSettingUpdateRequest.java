@@ -15,7 +15,9 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
  * Purpose:
- * Carries the key prefixes an admin saves for the compliance items of an organization.
+ * Carries the new compliance settings of an organization, the body of
+ * PUT /kazan/compliance/settings, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceSettingController#updateComplianceSetting}.
  *
  * Bigger picture:
  * A new control key prefix applies to controls created afterwards; existing keys keep their prefix and the numbering
@@ -34,6 +36,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 @Schema(description = "Compliance settings update request")
 public record ComplianceSettingUpdateRequest(
 
+        // Prefix of the keys of controls created from now on, such as KCTL.
         @Schema(description = "Key prefix of new controls, 2 to 10 upper-case letters and digits starting with a "
                 + "letter", requiredMode = Schema.RequiredMode.REQUIRED, example = "KCTL")
         @NotBlank(message = ComplianceSettingConstant.CONTROL_KEY_PREFIX_REQUIRED_MESSAGE)
@@ -41,18 +44,21 @@ public record ComplianceSettingUpdateRequest(
                 message = ComplianceSettingConstant.CONTROL_KEY_PREFIX_PATTERN_MESSAGE)
         String controlKeyPrefix,
 
+        // Prefix of the keys of risks created from now on, such as KRSK; null keeps the saved one.
         @Schema(description = "Key prefix of new risks, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "KRSK")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.RISK_KEY_PREFIX_PATTERN_MESSAGE)
         String riskKeyPrefix,
 
+        // Prefix of the keys of assets created from now on, such as KAST; null keeps the saved one.
         @Schema(description = "Key prefix of new assets, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "KAST")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.ASSET_KEY_PREFIX_PATTERN_MESSAGE)
         String assetKeyPrefix,
 
+        // Prefix of the keys of evidence created from now on, such as KEVD; null keeps the saved one.
         @Schema(description = "Key prefix of new evidence, 2 to 10 upper-case letters and digits starting with a "
                 + "letter; null keeps the saved prefix", nullable = true, example = "KEVD")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,

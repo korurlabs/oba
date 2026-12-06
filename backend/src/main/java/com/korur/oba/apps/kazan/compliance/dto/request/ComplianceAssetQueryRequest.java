@@ -124,7 +124,7 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
     /**
      * Purpose:
      * Maps a requested sortBy to an entity property, offering only the fields of
-     * SORTABLE_FIELDS plus key.
+     * {@link #SORTABLE_FIELDS} plus key.
      *
      * Bigger picture:
      * key sorts by number, since the text of a key puts KAST-100 before KAST-99. Any
@@ -140,9 +140,12 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
+        // A key sorts by number, so KAST-100 comes after KAST-99 and a prefix change does not mix the order.
         if (ComplianceAssetConstant.SORT_BY_KEY.equals(requestedSortBy)) {
             return ComplianceAssetConstant.FIELD_NUMBER;
         }
+
+        // Only an offered field reaches the sort, so sortBy cannot order by any other column.
         if (SORTABLE_FIELDS.contains(requestedSortBy)) {
             return requestedSortBy;
         }

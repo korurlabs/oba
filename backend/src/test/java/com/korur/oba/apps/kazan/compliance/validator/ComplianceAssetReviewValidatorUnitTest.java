@@ -25,6 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewItemRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
@@ -148,14 +149,14 @@ class ComplianceAssetReviewValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param ownerRole the owner role, may be null or blank
      * @param level the level used for confidentiality, integrity and availability, may be null
      * @return the request
      */
     private static ComplianceAssetReviewRequest inScopeRequest(String ownerRole, ComplianceAssetLevel level) {
-        return new ComplianceAssetReviewRequest(List.of(UUID.randomUUID()), ComplianceAssetDiscoveryStatus.IN_SCOPE,
-                ownerRole, level, level, level, null, null);
+        return new ComplianceAssetReviewRequest(List.of(new ComplianceAssetReviewItemRequest(UUID.randomUUID(), 0)),
+                ComplianceAssetDiscoveryStatus.IN_SCOPE, ownerRole, level, level, level, null, null);
     }
 
     /**

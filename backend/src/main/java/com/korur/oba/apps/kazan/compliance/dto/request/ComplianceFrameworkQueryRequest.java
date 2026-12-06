@@ -20,7 +20,9 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
  * Purpose:
- * Holds the query parameters for listing the compliance frameworks.
+ * Holds the query parameters for listing the compliance frameworks, the query of
+ * GET /kazan/compliance/frameworks, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceFrameworkController#listFrameworks}.
  *
  * Bigger picture:
  * Not paged: there are a handful of frameworks. Sorting goes through

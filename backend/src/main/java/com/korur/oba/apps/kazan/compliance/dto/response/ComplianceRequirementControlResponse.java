@@ -34,15 +34,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 @Schema(description = "Control linked to a requirement, an asset, a risk or evidence")
 public record ComplianceRequirementControlResponse(
 
+        // Unique ID of the linked control.
         @Schema(description = "Control id", example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
         UUID id,
 
+        // Key of the control, such as KCTL-51.
         @Schema(description = "Control key", example = "KCTL-51")
         String key,
 
+        // Name of the control.
         @Schema(description = "Control name", example = "Immutable database backups")
         String name,
 
+        // Answer of the control's last check, which drives the requirement's status.
         @Schema(description = "Current outcome of the control", example = "PASS")
         ComplianceControlOutcome outcome
 ) {

@@ -77,6 +77,9 @@ public final class ComplianceAssetConstant {
     // Names the asset that was not found or could not be deleted.
     public static final String FIELD_ASSET_ID = "assetId";
 
+    // Key of the stored version in the error values of a write based on an older version.
+    public static final String FIELD_VERSION = "version";
+
     // Names the asset list of a link replace or a review that holds an asset it may not name.
     public static final String FIELD_ASSET_IDS = "assetIds";
 

@@ -21,7 +21,8 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 /**
  * Purpose:
  * Holds the query parameters for listing requirements as the rows of an
- * organization's Statement of Applicability.
+ * organization's Statement of Applicability, the query of GET /kazan/compliance/requirements,
+ * served by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRequirementController#listRequirements}.
  *
  * Bigger picture:
  * Not paged: a framework has about a hundred requirements. Sorting goes through
@@ -101,7 +102,7 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
      */
     @Override
     protected Sort defaultSort() {
-        return Sort.by(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY, ComplianceFrameworkConstant.FIELD_CODE);
+        return Sort.by(ComplianceFrameworkConstant.FIELD_FRAMEWORK_ID, ComplianceFrameworkConstant.FIELD_CODE);
     }
 
     /**

@@ -29,9 +29,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRequirementControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -90,6 +91,7 @@ public class ComplianceRequirementController {
      * Feeds the requirement table of Kazan Compliance. The list is not paged, since a
      * framework holds about a hundred requirements; filters and sorting come from
      * {@link ComplianceRequirementQueryRequest}.
+     * The work is done by {@link ComplianceRequirementQueryService#listRequirements}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -97,7 +99,7 @@ public class ComplianceRequirementController {
      * @updated 2026-12-06
      * @param organizationId the organization whose applicability and links are shown
      * @param query the optional framework key, key, search, applicability filter and sort
-     * @return the requirement rows, wrapped in the standard response
+     * @return the {@link ComplianceRequirementListResponse} rows, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -116,13 +118,14 @@ public class ComplianceRequirementController {
                     + "boolean, or a sortDirection other than asc or desc (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceRequirementResponse>>> listRequirements(
+    public ResponseEntity<CustomResponse<List<ComplianceRequirementListResponse>>> listRequirements(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceRequirementQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRequirementControllerLogConstant.REQUIREMENT_LIST_REQUEST);
 
-        List<ComplianceRequirementResponse> response = requirementQueryService.listRequirements(organizationId, query);
+        List<ComplianceRequirementListResponse> response = requirementQueryService.listRequirements(organizationId,
+                query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRequirementControllerLogConstant.REQUIREMENT_LIST_COMPLETED);
@@ -140,6 +143,7 @@ public class ComplianceRequirementController {
      * The one write on requirements, kept to organization admins because the
      * Statement of Applicability is a formal ISMS record. The compliance score is not
      * touched; the returned row carries the newly derived status.
+     * The work is done by {@link ComplianceApplicabilityService#setApplicability}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -149,7 +153,8 @@ public class ComplianceRequirementController {
      * @param organizationId the organization the decision belongs to
      * @param requirementId the requirement the decision is about
      * @param request whether the requirement applies, and the justification
-     * @return the updated requirement row, wrapped in the standard response
+     * @return the updated requirement as a {@link ComplianceRequirementDetailResponse}, wrapped in the standard
+     *         response
      */
     @PutMapping("/{requirementId}/applicability")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -167,15 +172,15 @@ public class ComplianceRequirementController {
                     + "(GEN_VAL_001), or not applicable without a justification (KAZ_VAL_067)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceRequirementResponse>> setRequirementApplicability(
+    public ResponseEntity<CustomResponse<ComplianceRequirementDetailResponse>> setRequirementApplicability(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID requirementId,
-            @RequestBody @Valid ComplianceApplicabilityRequest request) {
+            @RequestBody @Valid ComplianceApplicabilityUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRequirementControllerLogConstant.APPLICABILITY_REQUEST);
 
-        ComplianceRequirementResponse response = applicabilityService.setApplicability(user, organizationId,
+        ComplianceRequirementDetailResponse response = applicabilityService.setApplicability(user, organizationId,
                 requirementId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

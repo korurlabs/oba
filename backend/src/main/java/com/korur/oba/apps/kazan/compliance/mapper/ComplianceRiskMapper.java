@@ -7,24 +7,22 @@ import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
-import org.mapstruct.Named;
 
 // 3. Java SDK
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
@@ -38,10 +36,16 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
- * computed by the database, never taken from a body. The assets of a request are
- * written as links by the service. Texts are stored stripped, a blank optional text
- * as null. The level of the score and the controls of the risk are derived on every
- * read, so a changed control link shows on the risk at once.
+ * computed by the database, never taken from a body. The assets of a create request,
+ * and the asset, requirement and vulnerability sets of an update request, are written
+ * as links by the service, never by this mapper. The
+ * version is never mapped from a request: Hibernate counts it, and the detail
+ * response returns it for the client's next write. Texts are copied as sent: stripping
+ * them, and storing a blank optional text as null, is input normalisation the command
+ * service does, not a field copy. The level of the score, the severities of the
+ * vulnerabilities, the controls of the risk and the sorted ID lists are derived by the
+ * caller on every read and passed in, so a changed control link shows on the risk at
+ * once and this mapper only copies.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -59,7 +63,7 @@ public interface ComplianceRiskMapper {
      * Bigger picture:
      * Fills only the fields a client may set; links are written by the service, and the
      * score is a generated column, so a body can never set a score that disagrees with
-     * its likelihood and impact.
+     * its likelihood and impact. The version starts at 0 and is Hibernate's to count.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -77,18 +81,11 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
-    @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
-    @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "riskStrip")
-    @Mapping(target = "category", source = "category", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "description", source = "description", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "treatmentPlan", source = "treatmentPlan", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "approvedBy", source = "approvedBy", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "acceptanceJustification", source = "acceptanceJustification",
-            qualifiedByName = "riskBlankToNull")
-    ComplianceRisk toEntity(ComplianceRiskRequest request);
+    @Mapping(target = "version", ignore = true)
+    ComplianceRisk toEntity(ComplianceRiskCreateRequest request);
 
     /**
      * Purpose:
@@ -96,8 +93,10 @@ public interface ComplianceRiskMapper {
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so a risk register entry
-     * always shows the last submitted assessment. Number, key and links never change
-     * here.
+     * always shows the last submitted assessment. Number and key never change, and the
+     * ID lists of the {@link ComplianceRiskUpdateRequest} are not read here: the
+     * service replaces the links from them after this call. The version in the request is only compared with the stored one by the
+     * service and never copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -115,152 +114,237 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
-    @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
-    @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "riskStrip")
-    @Mapping(target = "category", source = "category", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "description", source = "description", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "treatmentPlan", source = "treatmentPlan", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "approvedBy", source = "approvedBy", qualifiedByName = "riskBlankToNull")
-    @Mapping(target = "acceptanceJustification", source = "acceptanceJustification",
-            qualifiedByName = "riskBlankToNull")
-    void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskRequest request);
-
-    /**
-     * Builds the response of a risk with its links and its derived controls.
-     *
-     * Step 1 - Map the requirements:
-     * Each requirement link becomes a requirement summary, and its ID is kept to tell
-     * which control links belong to this risk.
-     *
-     * Step 2 - Map the vulnerabilities:
-     * Each link to a live vulnerability becomes a summary whose severity is derived
-     * from the impact score, the same way the vulnerability register derives it.
-     *
-     * Step 3 - Resolve the editor:
-     * A deleted editor leaves the editor fields null instead of failing the read.
-     *
-     * Step 4 - Build the response:
-     * The level and the asset criticalities come from the caller, which holds the
-     * calculators; the controls are derived from the requirement IDs of step 1.
-     *
-     * @docType GUIDE
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param risk               the risk
-     * @param level              the level of the risk's score
-     * @param assets             the risk's assets with their criticality, by asset number
-     * @param requirementLinks   the risk's requirement links, in framework and document order
-     * @param controlLinks       the organization's control links of the risk's requirements, by control number
-     * @param vulnerabilityLinks the risk's links to live vulnerabilities, by vulnerability number
-     * @return the response
-     */
-    default ComplianceRiskResponse toResponse(ComplianceRisk risk, ComplianceRiskLevel level,
-                                              List<ComplianceAssetSummaryResponse> assets,
-                                              List<ComplianceRiskRequirementLinkProjection> requirementLinks,
-                                              List<ComplianceRequirementControlLinkProjection> controlLinks,
-                                              List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
-        User updatedBy = risk.getUpdatedBy();
-
-        // 1. Map the requirements
-        List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
-        Set<UUID> requirementIds = new HashSet<>();
-        for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
-            requirements.add(new ComplianceControlRequirementResponse(link.getRequirementId(), link.getRequirementKey(),
-                    link.getCode(), link.getTitle()));
-            requirementIds.add(link.getRequirementId());
-        }
-
-        // 2. Map the vulnerabilities
-        List<ComplianceRiskVulnerabilityResponse> vulnerabilities = new ArrayList<>();
-        for (ComplianceRiskVulnerabilityLinkProjection link : vulnerabilityLinks) {
-            vulnerabilities.add(new ComplianceRiskVulnerabilityResponse(link.getVulnerabilityId(),
-                    link.getVulnerabilityKey(), link.getVulnerabilityTitle(),
-                    VulnerabilitySeverity.fromScore(link.getImpactScore()), link.getStatus()));
-        }
-
-        // 3. Resolve the editor
-        UUID updatedById = null;
-        String updatedByFirstName = null;
-        String updatedByLastName = null;
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
-        }
-
-        // 4. Build the response
-        return new ComplianceRiskResponse(
-                risk.getId(),
-                risk.getKey(),
-                risk.getNumber(),
-                risk.getTitle(),
-                risk.getCategory(),
-                risk.getDescription(),
-                risk.getOwnerRole(),
-                risk.getLikelihood(),
-                risk.getImpact(),
-                risk.getScore(),
-                level,
-                risk.getTreatment(),
-                risk.getTreatmentPlan(),
-                risk.getResidualLevel(),
-                risk.getStatus(),
-                risk.getApproval(),
-                risk.getApprovedOn(),
-                risk.getApprovedBy(),
-                risk.getAcceptanceJustification(),
-                assets,
-                requirements,
-                deriveControls(requirementIds, controlLinks),
-                vulnerabilities,
-                updatedById,
-                updatedByFirstName,
-                updatedByLastName,
-                risk.getCreatedAt(),
-                risk.getUpdatedAt());
-    }
+    @Mapping(target = "version", ignore = true)
+    void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskUpdateRequest request);
 
     /**
      * Purpose:
-     * The controls of a risk: the distinct controls linked to any of its
-     * requirements, in the order of the links, which is by control number.
+     * Maps a risk, its links and the values its caller derived to its
+     * {@link ComplianceRiskListResponse}, one row of the risk register. A missing editor
+     * or profile leaves the editor names null.
      *
      * Bigger picture:
-     * A risk is treated by the controls that meet its requirements, so the controls
-     * are derived, never stored on the risk. One control that meets two of the
-     * requirements is shown once.
+     * Shapes the rows of GET /kazan/compliance/risks. The level, the asset criticalities,
+     * the vulnerability severities and the controls (the distinct controls of the risk's
+     * requirements) come from the caller, which holds the calculators and the link
+     * queries, so the mapper stays free of rules. The requirement links are copied through
+     * {@link #toRequirementResponses}. The editor's id is the risk's own
+     * {@link ComplianceRisk#getUpdatedById()}; its name comes from the {@link User} the caller
+     * resolved, for a whole page at once, through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param requirementIds the IDs of the risk's requirements
-     * @param controlLinks   control links of requirements, by control number; links of other requirements are skipped
-     * @return the distinct controls
+     * @param risk             the risk
+     * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
+     * @param level            the level of the risk's score
+     * @param assets           the risk's assets with their criticality, by asset number
+     * @param requirementLinks the risk's requirement links, in framework and document order
+     * @param controls         the distinct controls of the risk's requirements, by control number
+     * @param vulnerabilities  the risk's live vulnerabilities with their severity, by vulnerability number
+     * @return the list row
      */
-    default List<ComplianceRequirementControlResponse> deriveControls(Set<UUID> requirementIds,
-                                                                     List<ComplianceRequirementControlLinkProjection> controlLinks) {
-        List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
-        Set<UUID> seen = new HashSet<>();
-        for (ComplianceRequirementControlLinkProjection link : controlLinks) {
-            if (requirementIds.contains(link.getRequirementId()) && seen.add(link.getControlId())) {
-                controls.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
-                        link.getControlName(), link.getOutcome()));
-            }
-        }
-        return controls;
-    }
+    @Mapping(target = "id", source = "risk.id")
+    @Mapping(target = "key", source = "risk.key")
+    @Mapping(target = "number", source = "risk.number")
+    @Mapping(target = "title", source = "risk.title")
+    @Mapping(target = "category", source = "risk.category")
+    @Mapping(target = "description", source = "risk.description")
+    @Mapping(target = "ownerRole", source = "risk.ownerRole")
+    @Mapping(target = "likelihood", source = "risk.likelihood")
+    @Mapping(target = "impact", source = "risk.impact")
+    @Mapping(target = "score", source = "risk.score")
+    @Mapping(target = "level", source = "level")
+    @Mapping(target = "treatment", source = "risk.treatment")
+    @Mapping(target = "treatmentPlan", source = "risk.treatmentPlan")
+    @Mapping(target = "residualLevel", source = "risk.residualLevel")
+    @Mapping(target = "status", source = "risk.status")
+    @Mapping(target = "approval", source = "risk.approval")
+    @Mapping(target = "approvedOn", source = "risk.approvedOn")
+    @Mapping(target = "approvedBy", source = "risk.approvedBy")
+    @Mapping(target = "acceptanceJustification", source = "risk.acceptanceJustification")
+    @Mapping(target = "assets", source = "assets")
+    @Mapping(target = "requirements", source = "requirementLinks")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "vulnerabilities", source = "vulnerabilities")
+    @Mapping(target = "updatedById", source = "risk.updatedById")
+    @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "createdAt", source = "risk.createdAt")
+    @Mapping(target = "updatedAt", source = "risk.updatedAt")
+    ComplianceRiskListResponse toListResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+                                              List<ComplianceAssetSummaryResponse> assets,
+                                              List<ComplianceRiskRequirementLinkProjection> requirementLinks,
+                                              List<ComplianceRequirementControlResponse> controls,
+                                              List<ComplianceRiskVulnerabilityResponse> vulnerabilities);
 
     /**
      * Purpose:
-     * Maps the risk side of a vulnerability link to the summary the vulnerability
-     * response lists.
+     * Maps a risk, its links and the values its caller derived to its
+     * {@link ComplianceRiskDetailResponse}: the fields of its list row, the sorted IDs of its
+     * assets, requirements and vulnerabilities, and its version.
+     *
+     * Bigger picture:
+     * Shapes the single risk that GET and PUT /kazan/compliance/risks/{riskId} and
+     * POST /kazan/compliance/risks return. It copies the same sources as
+     * {@link #toListResponse}, so a row and a detail always show the same values. The
+     * caller reads the IDs from the risk's own link sets, not from the display links, so a
+     * link to a vulnerability that was deleted since still travels back with an unchanged
+     * update, and sorts them by their text form, since the order is a promise of the API.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param risk             the risk
+     * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
+     * @param level            the level of the risk's score
+     * @param assets           the risk's assets with their criticality, by asset number
+     * @param requirementLinks the risk's requirement links, in framework and document order
+     * @param controls         the distinct controls of the risk's requirements, by control number
+     * @param vulnerabilities  the risk's live vulnerabilities with their severity, by vulnerability number
+     * @param assetIds         the IDs of the risk's assets, sorted, never null
+     * @param requirementIds   the IDs of the risk's requirements, of every framework, sorted, never null
+     * @param vulnerabilityIds the IDs of the risk's vulnerabilities, sorted, never null
+     * @return the detail response
+     */
+    @Mapping(target = "id", source = "risk.id")
+    @Mapping(target = "key", source = "risk.key")
+    @Mapping(target = "number", source = "risk.number")
+    @Mapping(target = "title", source = "risk.title")
+    @Mapping(target = "category", source = "risk.category")
+    @Mapping(target = "description", source = "risk.description")
+    @Mapping(target = "ownerRole", source = "risk.ownerRole")
+    @Mapping(target = "likelihood", source = "risk.likelihood")
+    @Mapping(target = "impact", source = "risk.impact")
+    @Mapping(target = "score", source = "risk.score")
+    @Mapping(target = "level", source = "level")
+    @Mapping(target = "treatment", source = "risk.treatment")
+    @Mapping(target = "treatmentPlan", source = "risk.treatmentPlan")
+    @Mapping(target = "residualLevel", source = "risk.residualLevel")
+    @Mapping(target = "status", source = "risk.status")
+    @Mapping(target = "approval", source = "risk.approval")
+    @Mapping(target = "approvedOn", source = "risk.approvedOn")
+    @Mapping(target = "approvedBy", source = "risk.approvedBy")
+    @Mapping(target = "acceptanceJustification", source = "risk.acceptanceJustification")
+    @Mapping(target = "assets", source = "assets")
+    @Mapping(target = "requirements", source = "requirementLinks")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "vulnerabilities", source = "vulnerabilities")
+    @Mapping(target = "updatedById", source = "risk.updatedById")
+    @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "createdAt", source = "risk.createdAt")
+    @Mapping(target = "updatedAt", source = "risk.updatedAt")
+    @Mapping(target = "assetIds", source = "assetIds")
+    @Mapping(target = "requirementIds", source = "requirementIds")
+    @Mapping(target = "vulnerabilityIds", source = "vulnerabilityIds")
+    @Mapping(target = "version", source = "risk.version")
+    ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+                                                  List<ComplianceAssetSummaryResponse> assets,
+                                                  List<ComplianceRiskRequirementLinkProjection> requirementLinks,
+                                                  List<ComplianceRequirementControlResponse> controls,
+                                                  List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
+                                                  List<UUID> assetIds, List<UUID> requirementIds,
+                                                  List<UUID> vulnerabilityIds);
+
+    /**
+     * Purpose:
+     * Maps a requirement link to the linked requirement as the risk shows it.
+     *
+     * Bigger picture:
+     * Shows on a risk a requirement it relates to, without loading the requirement
+     * entity. {@link #toRequirementResponses} calls it for each link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param link the link
+     * @return the requirement summary
+     */
+    @Mapping(target = "id", source = "requirementId")
+    @Mapping(target = "key", source = "requirementKey")
+    @Mapping(target = "code", source = "code")
+    @Mapping(target = "title", source = "title")
+    ComplianceControlRequirementResponse toRequirementResponse(ComplianceRiskRequirementLinkProjection link);
+
+    /**
+     * Purpose:
+     * Maps requirement links to the linked requirements, keeping their order.
+     *
+     * Bigger picture:
+     * Keeps the framework and document order the link query returned. MapStruct calls
+     * {@link #toRequirementResponse} for each link, and {@link #toListResponse} and
+     * {@link #toDetailResponse} use it for their requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param links the links, in framework and document order
+     * @return the requirements, in the same order
+     */
+    List<ComplianceControlRequirementResponse> toRequirementResponses(
+            List<ComplianceRiskRequirementLinkProjection> links);
+
+    /**
+     * Purpose:
+     * Maps a requirement's control link to the control as the risk shows it.
+     *
+     * Bigger picture:
+     * The caller picks the distinct controls of the risk's requirements from the control
+     * links and maps each with this method, so the rule which controls treat a risk stays
+     * with the caller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param link the control link of one of the risk's requirements
+     * @return the control summary
+     */
+    @Mapping(target = "id", source = "controlId")
+    @Mapping(target = "key", source = "controlKey")
+    @Mapping(target = "name", source = "controlName")
+    @Mapping(target = "outcome", source = "outcome")
+    ComplianceRequirementControlResponse toControlResponse(ComplianceRequirementControlLinkProjection link);
+
+    /**
+     * Purpose:
+     * Maps a vulnerability link and the severity its caller derived to the vulnerability as
+     * the risk shows it.
+     *
+     * Bigger picture:
+     * The caller derives the severity from the impact score with
+     * {@link VulnerabilitySeverity#fromScore}, the
+     * same way the vulnerability register does, so both show the same band.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param link     the link to a live vulnerability
+     * @param severity the severity band of the link's impact score
+     * @return the vulnerability summary
+     */
+    @Mapping(target = "id", source = "link.vulnerabilityId")
+    @Mapping(target = "key", source = "link.vulnerabilityKey")
+    @Mapping(target = "title", source = "link.vulnerabilityTitle")
+    @Mapping(target = "severity", source = "severity")
+    @Mapping(target = "status", source = "link.status")
+    ComplianceRiskVulnerabilityResponse toVulnerabilityResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                                VulnerabilitySeverity severity);
+
+    /**
+     * Purpose:
+     * Maps the risk side of a vulnerability link and the level its caller derived to the
+     * summary the vulnerability response lists.
      *
      * Bigger picture:
      * The vulnerability detail shows its risks from the link projection, so no risk
@@ -270,59 +354,15 @@ public interface ComplianceRiskMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param link  the vulnerability link with the risk's key, title and score
      * @param level the level of the risk score
      * @return the risk summary
      */
-    default ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
-                                                            ComplianceRiskLevel level) {
-        return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
-    }
-
-    /**
-     * Purpose:
-     * Strips a required text before it is stored; validation already refused a blank one.
-     *
-     * Bigger picture:
-     * Keeps stray spaces out of risk titles and owner roles, so search and display
-     * match what the user meant.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param value the text from the request
-     * @return the stripped text, or null when none was given
-     */
-    @Named("riskStrip")
-    default String strip(String value) {
-        if (value == null) {
-            return null;
-        }
-        return value.strip();
-    }
-
-    /**
-     * Purpose:
-     * Stores a blank optional text as null and strips any other.
-     *
-     * Bigger picture:
-     * One empty state per optional field, so a cleared text and a missing text read
-     * the same everywhere.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param value the optional text from the request
-     * @return the stripped text, or null when it is blank
-     */
-    @Named("riskBlankToNull")
-    default String blankToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
-    }
+    @Mapping(target = "id", source = "link.riskId")
+    @Mapping(target = "key", source = "link.riskKey")
+    @Mapping(target = "title", source = "link.riskTitle")
+    @Mapping(target = "level", source = "level")
+    ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                    ComplianceRiskLevel level);
 }

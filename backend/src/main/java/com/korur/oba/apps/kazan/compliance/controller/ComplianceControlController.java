@@ -31,18 +31,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlAssetsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlAssetService;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -62,10 +58,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Bigger picture:
  * Entry point of the control register in Kazan Compliance. Members and above may read
- * the controls, guests may not; only organization admins may change them. Writes that
- * move the score go to {@link ComplianceControlService}, reads to
- * {@link ComplianceControlQueryService}, and requirement links to
- * {@link ComplianceControlRequirementService}.
+ * the controls, guests may not; only organization admins may change them. Writes go to
+ * {@link ComplianceControlService}, reads to {@link ComplianceControlQueryService}. A
+ * control's requirement links are part of its update body, so fields and links change
+ * in one write with one version check.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -87,12 +83,6 @@ public class ComplianceControlController {
     // Reads the controls of the organization.
     private final ComplianceControlQueryService controlQueryService;
 
-    // Replaces a control's links to the requirements of one framework.
-    private final ComplianceControlRequirementService controlRequirementService;
-
-    // Replaces the assets a control protects.
-    private final ComplianceControlAssetService controlAssetService;
-
     // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
@@ -104,6 +94,7 @@ public class ComplianceControlController {
      * Bigger picture:
      * Feeds the control register. Filters come from
      * {@link ComplianceControlQueryRequest}, so lookups by key go through this list.
+     * The work is done by {@link ComplianceControlQueryService#listControls}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -111,7 +102,7 @@ public class ComplianceControlController {
      * @updated 2026-12-06
      * @param organizationId the organization the controls belong to
      * @param query the optional status, key and search
-     * @return the controls, wrapped in the standard response
+     * @return the controls as {@link ComplianceControlListResponse} rows, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -127,18 +118,63 @@ public class ComplianceControlController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceControlResponse>>> listControls(
+    public ResponseEntity<CustomResponse<List<ComplianceControlListResponse>>> listControls(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceControlQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_LIST_REQUEST);
 
-        List<ComplianceControlResponse> response = controlQueryService.listControls(organizationId, query);
+        List<ComplianceControlListResponse> response = controlQueryService.listControls(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Reads one control with its version and the IDs of every requirement it serves.
+     *
+     * Bigger picture:
+     * The edit screen of a control loads this first, because the list rows carry neither
+     * the version nor the requirement IDs, and the update must send both back. Members and
+     * above may read it, like the list. The work is done by
+     * {@link ComplianceControlQueryService#getControl}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to read
+     * @return the control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{controlId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get control", description = "One control with its version and requirementIds, the full "
+            + "sorted set over every framework, which an update sends back unless it edits the links")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
+                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
+                    + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> getControl(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID controlId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_GET_REQUEST);
+
+        ComplianceControlDetailResponse response = controlQueryService.getControl(organizationId, controlId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_RETRIEVED, response);
     }
 
     /**
@@ -149,6 +185,7 @@ public class ComplianceControlController {
      * Bigger picture:
      * A new control changes the weight the score is computed over, so the score is
      * recalculated in the same request; organization admins only.
+     * The work is done by {@link ComplianceControlService#createControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -157,7 +194,7 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param request the fields of the new control
-     * @return the created control, wrapped in the standard response
+     * @return the created control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -173,14 +210,14 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> createControl(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> createControl(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceControlRequest request) {
+            @RequestBody @Valid ComplianceControlCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_CREATE_REQUEST);
 
-        ComplianceControlResponse response = controlService.createControl(user, organizationId, request);
+        ComplianceControlDetailResponse response = controlService.createControl(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_CREATE_COMPLETED);
@@ -190,11 +227,18 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces the fields of a control.
+     * Replaces the fields of a control, its requirement links and the full set of assets it
+     * protects against the version the client read.
      *
      * Bigger picture:
      * The score is recalculated only when weight, category or outcome changed, since
-     * the other fields do not take part in it; organization admins only.
+     * the other fields and the asset links do not take part in it; organization admins
+     * only. The requirement IDs are the control's full set over every framework, and the
+     * asset IDs the full set of assets it protects; both travel in the same body as full
+     * replaces, described on {@link ComplianceControlUpdateRequest}, and an empty list
+     * unlinks all. One write is checked against one version: a control that changed since
+     * the client read it is refused with 409 and its stored version. The work is done by
+     * {@link ComplianceControlService#updateControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -203,13 +247,15 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new fields of the control
-     * @return the updated control, wrapped in the standard response
+     * @param request the new fields, the full sets of requirement and asset IDs and the version they are based on
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update control", description = "Replaces the fields of a control; recalculates the "
-            + "compliance score when weight, category or outcome changed; organization admins only")
+    @Operation(summary = "Update control", description = "Replaces the fields of a control, its links to "
+            + "requirements and the full set of assets it protects; requirementIds is the full set over every "
+            + "framework, assetIds the full set of assets, an empty list unlinks all and duplicate IDs collapse. "
+            + "Recalculates the compliance score when weight, category or outcome changed; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -218,19 +264,23 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
-                    + "(KAZ_STA_020)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
+                    + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_031, error values "
+                    + "carry the stored version)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
+                    + "requirement or asset list, a requirement ID that names no requirement (KAZ_VAL_068, error "
+                    + "values name the IDs), an asset of no or another organization (KAZ_VAL_072), or an asset outside "
+                    + "the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> updateControl(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> updateControl(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlRequest request) {
+            @RequestBody @Valid ComplianceControlUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_UPDATE_REQUEST);
 
-        ComplianceControlResponse response = controlService.updateControl(user, organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.updateControl(user, organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_UPDATE_COMPLETED);
@@ -244,7 +294,9 @@ public class ComplianceControlController {
      *
      * Bigger picture:
      * The outcome is what the score counts, so a changed outcome recalculates the
-     * score; organization admins only.
+     * score; organization admins only. A control that changed since the client read
+     * it is refused with 409 and its stored version.
+     * The work is done by {@link ComplianceControlService#setControlOutcome}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -253,8 +305,8 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new outcome
-     * @return the updated control, wrapped in the standard response
+     * @param request the new outcome and the version it is based on
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}/outcome")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -267,18 +319,20 @@ public class ComplianceControlController {
                     + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
+                    + "(KAZ_STA_031, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> setControlOutcome(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> setControlOutcome(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlOutcomeRequest request) {
+            @RequestBody @Valid ComplianceControlOutcomeUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_OUTCOME_REQUEST);
 
-        ComplianceControlResponse response = controlService.setControlOutcome(user, organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.setControlOutcome(user, organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_OUTCOME_COMPLETED);
@@ -292,7 +346,9 @@ public class ComplianceControlController {
      *
      * Bigger picture:
      * The status tracks the work on a control and never changes the compliance score;
-     * organization admins only.
+     * organization admins only. A control that changed since the client read it is
+     * refused with 409 and its stored version.
+     * The work is done by {@link ComplianceControlService#setControlStatus}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -300,8 +356,8 @@ public class ComplianceControlController {
      * @updated 2026-12-06
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new status
-     * @return the updated control, wrapped in the standard response
+     * @param request the new status and the version it is based on
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}/status")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -314,17 +370,19 @@ public class ComplianceControlController {
                     + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
+                    + "(KAZ_STA_031, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> setControlStatus(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> setControlStatus(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlStatusRequest request) {
+            @RequestBody @Valid ComplianceControlStatusUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_REQUEST);
 
-        ComplianceControlResponse response = controlService.setControlStatus(organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.setControlStatus(organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_COMPLETED);
@@ -334,119 +392,12 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces a control's links to the requirements of one framework with the given
-     * IDs. Links to other frameworks stay, an empty list unlinks the framework and
-     * duplicate IDs collapse.
-     *
-     * Bigger picture:
-     * One control can serve requirements of several frameworks, and these links drive
-     * the derived status of each requirement. The compliance score is not touched;
-     * organization admins only.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-05
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization the controls belong to
-     * @param controlId the control to change
-     * @param request the framework and the requirement IDs to link
-     * @return the control's links after the change, wrapped in the standard response
-     */
-    @PutMapping("/{controlId}/requirements")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set control requirements", description = "Replaces the control's links to the "
-            + "requirements of one framework with the given IDs; links to other frameworks stay, an empty list "
-            + "unlinks the framework and duplicate IDs collapse. The compliance score is not touched; organization "
-            + "admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or organization "
-                    + "disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
-                    + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
-                    + "requirement of the framework (KAZ_VAL_068)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<List<ComplianceControlRequirementResponse>>> setControlRequirements(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlRequirementsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_REQUEST);
-
-        List<ComplianceControlRequirementResponse> response = controlRequirementService.setControlRequirements(user,
-                organizationId, controlId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_REQUIREMENTS_UPDATED,
-                response);
-    }
-
-    /**
-     * Purpose:
-     * Replaces the assets a control protects with the given set.
-     *
-     * Bigger picture:
-     * Links the control to the assets of the inventory it protects, so the asset
-     * view shows its controls. An empty list unlinks them all; organization admins only.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization the control and assets belong to
-     * @param controlId the control whose asset links are replaced
-     * @param request the IDs of the assets to link
-     * @return the linked assets, wrapped in the standard response
-     */
-    @PutMapping("/{controlId}/assets")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set control assets", description = "Replaces the assets the control protects with the "
-            + "given IDs; an empty list unlinks them all and duplicate IDs collapse; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
-                    + "(KAZ_NOT_020)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), an asset of no or "
-                    + "another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<List<ComplianceAssetSummaryResponse>>> setControlAssets(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlAssetsRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_ASSETS_REQUEST);
-
-        List<ComplianceAssetSummaryResponse> response = controlAssetService.setControlAssets(user, organizationId,
-                controlId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_ASSETS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_ASSETS_UPDATED, response);
-    }
-
-    /**
-     * Purpose:
      * Deletes a control and recalculates the compliance score.
      *
      * Bigger picture:
      * Removing a control changes the weight the score is computed over, and its
      * requirement links go with it; organization admins only.
+     * The work is done by {@link ComplianceControlService#deleteControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

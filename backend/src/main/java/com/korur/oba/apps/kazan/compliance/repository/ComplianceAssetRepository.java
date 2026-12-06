@@ -114,5 +114,5 @@ public interface ComplianceAssetRepository
      * @param partOfId       ID of the asset they are part of
      * @return the parts
      */
-    List<ComplianceAsset> findByOrganizationIdAndPartOf_Id(UUID organizationId, UUID partOfId);
+    List<ComplianceAsset> findByOrganizationIdAndPartOfId(UUID organizationId, UUID partOfId);
 }

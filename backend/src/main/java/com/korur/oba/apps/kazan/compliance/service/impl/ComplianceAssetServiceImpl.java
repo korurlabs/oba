@@ -16,8 +16,9 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
@@ -51,7 +52,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -114,13 +115,15 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request) {
+    public ComplianceAssetDetailResponse createAsset(User user, UUID organizationId,
+                                                     ComplianceAssetCreateRequest request) {
         // 1. Resolve the status and validate the retirement
         ComplianceAssetStatus status = request.status();
         if (status == null) {
             status = ComplianceAssetStatus.ACTIVE;
         }
         ComplianceAsset asset = assetMapper.toEntity(request);
+        normalizeTexts(asset);
         assetValidator.validateRetirement(status, asset.getRetirementReason());
 
         // 2. Take the next number and build the key
@@ -135,14 +138,14 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         asset.setNumber(number);
         asset.setKey(key);
         asset.setStatus(status);
-        asset.setCreatedBy(user);
-        asset.setUpdatedBy(user);
+        asset.setCreatedById(user.getId());
+        asset.setUpdatedById(user.getId());
         asset = assetRepository.saveAndFlush(asset);
 
         // 4. Log the create and return the asset
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_CREATED, asset.getId(), organizationId, key, status);
 
-        return assetQueryService.toResponse(organizationId, asset);
+        return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
     /**
@@ -152,7 +155,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * Bigger picture:
      * A missing status keeps the current one, so a client that edits only the ratings
      * does not reset the lifecycle. The retirement reason is checked against the
-     * resulting status, so a retired asset always says why.
+     * resulting status, so a retired asset always says why. The version the client read
+     * must be the stored one, checked by {@link ComplianceAssetValidator#ensureVersion},
+     * so an edit from an older screen is refused with 409 instead of overwriting a newer
+     * change.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -161,14 +167,18 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param assetId        the asset
-     * @param request        the new asset fields
+     * @param request        the new fields and the version they are based on
      * @return the updated asset
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the asset changed since
+     *         the client read it
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
-                                               ComplianceAssetRequest request) {
+    public ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
+                                                     ComplianceAssetUpdateRequest request) {
+        // Load the asset of this organization and refuse the edit when someone saved the asset after this client read it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
+        assetValidator.ensureVersion(organizationId, asset, request.version());
 
         // A missing status keeps the current one.
         ComplianceAssetStatus status = request.status();
@@ -177,14 +187,15 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         }
 
         assetMapper.updateEntity(asset, request);
+        normalizeTexts(asset);
         assetValidator.validateRetirement(status, asset.getRetirementReason());
         asset.setStatus(status);
-        asset.setUpdatedBy(user);
+        asset.setUpdatedById(user.getId());
         asset = assetRepository.saveAndFlush(asset);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_UPDATED, assetId, organizationId, status);
 
-        return assetQueryService.toResponse(organizationId, asset);
+        return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
     /**
@@ -219,24 +230,112 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     }
 
     /**
+     * Purpose:
      * Sets the discovered assets that are part of the asset back to NEW, clearing the
-     * part-of and the review, so they wait for a new review rather than point at a row
-     * that is about to go.
+     * part-of and the review.
+     *
+     * Bigger picture:
+     * Runs before the delete of a keyed asset, so its parts wait for a new review rather
+     * than point at a row that is about to go. This is a consequence of the delete, not a
+     * client edit of the parts, so no version of theirs is checked; Hibernate still bumps
+     * each part's version, so a client holding an older one is refused later.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param asset the asset about to be deleted
      */
     private void resetParts(UUID organizationId, ComplianceAsset asset) {
-        List<ComplianceAsset> parts = assetRepository.findByOrganizationIdAndPartOf_Id(organizationId, asset.getId());
+        List<ComplianceAsset> parts = assetRepository.findByOrganizationIdAndPartOfId(organizationId, asset.getId());
+
+        // No find is part of the asset, so there is nothing to reset and nothing to log.
         if (parts.isEmpty()) {
             return;
         }
+
+        // Goal: no find points at a deleted parent. Each part goes back to NEW without parent or reviewer, so the
+        // next review decides again where it belongs.
         for (ComplianceAsset part : parts) {
             part.setDiscoveryStatus(ComplianceAssetDiscoveryStatus.NEW);
-            part.setPartOf(null);
+            part.setPartOfId(null);
             part.setReviewNote(null);
-            part.setReviewedBy(null);
+            part.setReviewedById(null);
             part.setReviewedAt(null);
         }
         assetRepository.saveAllAndFlush(parts);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_PARTS_RESET, asset.getId(), organizationId,
                 parts.size());
+    }
+
+    /**
+     * Purpose:
+     * Normalises the texts the mapper copied onto an asset as sent: strips the required
+     * texts (name, ownerRole) and stores a blank optional text (location, description, retirementReason) as null, stripping the others.
+     *
+     * Bigger picture:
+     * Runs right after the mapper on a create and an update, before any check reads the
+     * texts, so the stored values never carry stray whitespace and an optional text has a
+     * single empty state that the checks and the clients can rely on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param asset the ComplianceAsset with the request's fields, changed in place
+     */
+    private static void normalizeTexts(ComplianceAsset asset) {
+        asset.setName(strip(asset.getName()));
+        asset.setOwnerRole(strip(asset.getOwnerRole()));
+        asset.setLocation(blankToNull(asset.getLocation()));
+        asset.setDescription(blankToNull(asset.getDescription()));
+        asset.setRetirementReason(blankToNull(asset.getRetirementReason()));
+    }
+
+    /**
+     * Purpose:
+     * Strips a required text, keeping a missing one missing.
+     *
+     * Bigger picture:
+     * Bean validation has already refused a blank required text, so only the
+     * surrounding whitespace is left to remove.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when there was none
+     */
+    private static String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
+        if (value == null) {
+            return null;
+        }
+        return value.strip();
+    }
+
+    /**
+     * Purpose:
+     * Strips an optional text and turns a blank one into null.
+     *
+     * Bigger picture:
+     * Gives an optional field one empty state, so a client clearing it with spaces stores
+     * the same null as a client leaving it out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when it was missing or blank
+     */
+    private static String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
     }
 }

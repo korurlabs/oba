@@ -10,7 +10,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 
 /**
@@ -18,9 +19,10 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
  * Read service of an organization's asset inventory.
  *
  * Bigger picture:
- * Called by ComplianceAssetController for the inventory list, and by the asset write service to answer
- * a write with the same shape the list shows. Reads only; the implementation runs in a read-only
- * transaction.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for the inventory
+ * list and the single read, and by {@link ComplianceAssetService} to answer a write with
+ * the {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse} an edit screen needs.
+ * Reads only; the implementation runs in a read-only transaction.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,16 +48,16 @@ public interface ComplianceAssetQueryService {
      * @param query the optional search, key, category and status filters and the sort
      * @return the matching assets
      */
-    List<ComplianceAssetResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
+    List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
 
     /**
      * Purpose:
-     * Builds the response of one asset of the organization, with its risks, controls and last editor, for
+     * Builds the detail response of one asset of the organization, with its risks, controls and last editor, for
      * the answer of a write.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the list, so the client can replace the row
-     * without reading the list again.
+     * Lets a write answer with everything the edit screen needs: the fields of a list row plus
+     * its version, so the client can send its next update without reading the asset again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -63,14 +65,14 @@ public interface ComplianceAssetQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param asset the asset
-     * @return the response
+     * @return the detail response
      */
-    ComplianceAssetResponse toResponse(UUID organizationId, ComplianceAsset asset);
+    ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset);
 
     /**
      * Purpose:
-     * Builds the responses of several assets of the organization, in their order, with their risks and
-     * controls, for the answer of a write that changes many assets at once.
+     * Builds the list rows of several assets of the organization, in their order, with their risks,
+     * controls, editors and parents, for the answer of a write that changes many assets at once.
      *
      * Bigger picture:
      * Lets a bulk write such as a discovery review answer with rows of the list's shape, and reads the
@@ -79,10 +81,32 @@ public interface ComplianceAssetQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param assets the assets, in the order of the answer
-     * @return one response per asset; empty for no assets
+     * @return one row per asset; empty for no assets
      */
-    List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets);
+    List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets);
+
+    /**
+     * Purpose:
+     * Reads one asset of the organization with its criticality, risks, controls and
+     * version.
+     *
+     * Bigger picture:
+     * Feeds the edit screen of an asset, which sends the version of the
+     * {@link ComplianceAssetDetailResponse} back with its update. An asset of another
+     * organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param assetId        the asset
+     * @return the asset's detail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no asset with the ID
+     */
+    ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId);
 }

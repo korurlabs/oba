@@ -1,0 +1,264 @@
+package com.korur.oba.apps.kazan.compliance.dto.response;
+
+// 1. Framework-level
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+
+/**
+ * Purpose:
+ * Returns one asset with everything its edit form needs: the fields of the list row
+ * ({@link ComplianceAssetListResponse}) and the version.
+ *
+ * Bigger picture:
+ * Returned by GET and PUT /kazan/compliance/assets/{assetId} and POST /kazan/compliance/assets,
+ * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper#toDetailResponse}.
+ * An edit screen sends the version back with its update
+ * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest}),
+ * so a write against an asset that changed since is refused instead of overwriting
+ * the newer change. An asset update carries no link list, so the detail carries no
+ * ID list either. The last editor and the reviewer are sent as flat fields, all null
+ * once that user is deleted, so a deleted user never breaks the read. A discovered
+ * asset that is not IN_SCOPE has no key, number, owner, levels or criticality yet.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
+ * @param id the asset ID
+ * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
+ * @param number the number the key is built from, or null when the key is
+ * @param name the asset name
+ * @param category the kind of asset
+ * @param ownerRole the role that owns the asset, or null for a discovered asset not yet in scope
+ * @param location where the asset lives, or null
+ * @param confidentiality the confidentiality level, or null
+ * @param integrity the integrity level, or null
+ * @param availability the availability level, or null
+ * @param criticality the level derived from the three levels, or null while a level is
+ * @param description the description in Markdown, or null
+ * @param status ACTIVE or RETIRED
+ * @param retirementReason why the asset was retired, or null while active
+ * @param risks the risks that are scenarios on the asset
+ * @param controls the controls that protect the asset
+ * @param source where the asset comes from, MANUAL or a discovery connector
+ * @param discoveryStatus the review state of a discovered asset, or null for a MANUAL asset
+ * @param resourceType the kind of provider object, or null for a MANUAL asset
+ * @param externalId the provider's stable id, or null for a MANUAL asset
+ * @param resourceName the provider's name, or null
+ * @param subscriptionId the Azure subscription of the resource, or null
+ * @param resourceGroup the Azure resource group of the resource, or null
+ * @param region the Azure region of the resource, or null
+ * @param tags the Azure tags, or GitHub topics as keys with empty values, or null
+ * @param detail a short provider detail, or null
+ * @param firstSeenAt when a sync first saw the asset, or null for a MANUAL asset
+ * @param lastSeenAt when a successful sync last saw the asset, or null for a MANUAL asset
+ * @param partOfAssetId the ID of the keyed asset it is part of when LINKED, or null
+ * @param partOfAssetKey the key of the keyed asset it is part of when LINKED, or null
+ * @param partOfAssetName the name of the keyed asset it is part of when LINKED, or null
+ * @param reviewNote why the asset is outside the ISMS scope when IGNORED, or null
+ * @param reviewedAt when the asset was last reviewed, or null
+ * @param reviewedById the ID of the admin who last reviewed it, or null
+ * @param reviewedByFirstName the first name of that admin, or null
+ * @param reviewedByLastName the last name of that admin, or null
+ * @param updatedById the ID of the last editor, or null
+ * @param updatedByFirstName the first name of the last editor, or null
+ * @param updatedByLastName the last name of the last editor, or null
+ * @param createdAt when the asset was created
+ * @param version the version to send with the next write of the asset
+ * @param updatedAt when the asset was last changed
+ */
+@Schema(description = "Asset detail response")
+public record ComplianceAssetDetailResponse(
+
+        // The asset ID.
+        @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+        UUID id,
+
+        // The asset key, such as KAST-03, or null for a discovered asset never in scope.
+        @Schema(description = "Key, unique in the organization and never reused; null for a discovered "
+                + "asset never reviewed IN_SCOPE", nullable = true, example = "KAST-03")
+        String key,
+
+        // The number the key is built from, or null when the key is.
+        @Schema(description = "Number within the organization, from 1; null when the key is", nullable = true,
+                example = "3")
+        Integer number,
+
+        // The asset name.
+        @Schema(description = "Name", example = "AKS production cluster (Azure Kubernetes Service)")
+        String name,
+
+        // The kind of asset.
+        @Schema(description = "Category", example = "INFRASTRUCTURE")
+        ComplianceAssetCategory category,
+
+        // The role that owns the asset, or null for a discovered asset not yet in scope.
+        @Schema(description = "Owner, a role rather than a person; null for a discovered asset not yet in scope",
+                nullable = true, example = "Lead Engineer")
+        String ownerRole,
+
+        // Where the asset lives, or null.
+        @Schema(description = "Location", nullable = true, example = "Azure West Europe")
+        String location,
+
+        // The confidentiality level, or null for a discovered asset not yet in scope.
+        @Schema(description = "Confidentiality level", nullable = true, example = "HIGH")
+        ComplianceAssetLevel confidentiality,
+
+        // The integrity level, or null for a discovered asset not yet in scope.
+        @Schema(description = "Integrity level", nullable = true, example = "HIGH")
+        ComplianceAssetLevel integrity,
+
+        // The availability level, or null for a discovered asset not yet in scope.
+        @Schema(description = "Availability level", nullable = true, example = "HIGH")
+        ComplianceAssetLevel availability,
+
+        // The level derived from the three levels, or null while one of them is unset.
+        @Schema(description = "Criticality, the median of the three levels; derived, never stored; null "
+                + "while a level is", nullable = true, example = "HIGH")
+        ComplianceAssetLevel criticality,
+
+        // The description in Markdown, or null.
+        @Schema(description = "Description, Markdown", nullable = true)
+        String description,
+
+        // ACTIVE or RETIRED.
+        @Schema(description = "Status", example = "ACTIVE")
+        ComplianceAssetStatus status,
+
+        // Why the asset was retired, or null while active.
+        @Schema(description = "Why the asset was retired; null when active", nullable = true)
+        String retirementReason,
+
+        // The risks that are scenarios on the asset.
+        @Schema(description = "Risks that are scenarios on the asset, by risk number")
+        List<ComplianceRiskSummaryResponse> risks,
+
+        // The controls that protect the asset.
+        @Schema(description = "Controls that protect the asset, by control number")
+        List<ComplianceRequirementControlResponse> controls,
+
+        // Where the asset comes from, MANUAL or a discovery connector.
+        @Schema(description = "Where the asset comes from", example = "AZURE")
+        ComplianceAssetSource source,
+
+        // The review state of a discovered asset, or null for a MANUAL asset.
+        @Schema(description = "Review state of a discovered asset; null for a MANUAL asset", nullable = true,
+                example = "NEW")
+        ComplianceAssetDiscoveryStatus discoveryStatus,
+
+        // The kind of provider object, or null for a MANUAL asset.
+        @Schema(description = "Kind of provider object; null for a MANUAL asset", nullable = true,
+                example = "AZURE_AKS_CLUSTER")
+        ComplianceAssetResourceType resourceType,
+
+        // The provider's stable id, or null for a MANUAL asset.
+        @Schema(description = "The provider's stable id; null for a MANUAL asset", nullable = true,
+                example = "/subscriptions/0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d/resourcegroups/prod/providers/"
+                        + "microsoft.containerservice/managedclusters/sensey-prod-aks")
+        String externalId,
+
+        // The provider's name, or null.
+        @Schema(description = "The provider's name", nullable = true, example = "sensey-prod-aks")
+        String resourceName,
+
+        // The Azure subscription of the resource, or null.
+        @Schema(description = "Azure subscription of the resource", nullable = true)
+        UUID subscriptionId,
+
+        // The Azure resource group of the resource, or null.
+        @Schema(description = "Azure resource group of the resource", nullable = true, example = "rg-sensey-prod")
+        String resourceGroup,
+
+        // The Azure region of the resource, or null.
+        @Schema(description = "Azure region of the resource", nullable = true, example = "westeurope")
+        String region,
+
+        // The Azure tags, or GitHub topics as keys with empty values, or null.
+        @Schema(description = "Azure tags, or GitHub topics as keys with empty values", nullable = true)
+        Map<String, String> tags,
+
+        // A short provider detail, or null.
+        @Schema(description = "Short provider detail", nullable = true, example = "private · archived")
+        String detail,
+
+        // When a sync first saw the asset, or null for a MANUAL asset.
+        @Schema(description = "When a sync first saw it; null for a MANUAL asset", nullable = true)
+        Instant firstSeenAt,
+
+        // When a successful sync last saw the asset, or null for a MANUAL asset.
+        @Schema(description = "When a successful sync last saw it; null for a MANUAL asset", nullable = true)
+        Instant lastSeenAt,
+
+        // The ID of the keyed asset it is part of when LINKED, or null.
+        @Schema(description = "Id of the keyed asset it is part of, when LINKED", nullable = true)
+        UUID partOfAssetId,
+
+        // The key of the keyed asset it is part of when LINKED, or null.
+        @Schema(description = "Key of the keyed asset it is part of, when LINKED", nullable = true, example = "KAST-03")
+        String partOfAssetKey,
+
+        // The name of the keyed asset it is part of when LINKED, or null.
+        @Schema(description = "Name of the keyed asset it is part of, when LINKED", nullable = true)
+        String partOfAssetName,
+
+        // Why the asset is outside the ISMS scope when IGNORED, or null.
+        @Schema(description = "Why it is outside the ISMS scope, when IGNORED", nullable = true)
+        String reviewNote,
+
+        // When the asset was last reviewed, or null.
+        @Schema(description = "When it was last reviewed (UTC)", nullable = true)
+        Instant reviewedAt,
+
+        // The ID of the admin who last reviewed it, or null.
+        @Schema(description = "User id of the admin who last reviewed it", nullable = true)
+        UUID reviewedById,
+
+        // The first name of that admin, or null.
+        @Schema(description = "First name of the admin who last reviewed it", nullable = true, example = "Ada")
+        String reviewedByFirstName,
+
+        // The last name of that admin, or null.
+        @Schema(description = "Last name of the admin who last reviewed it", nullable = true, example = "Lovelace")
+        String reviewedByLastName,
+
+        // The ID of the last editor, or null.
+        @Schema(description = "User id of the member who last saved it", nullable = true)
+        UUID updatedById,
+
+        // The first name of the last editor, or null.
+        @Schema(description = "First name of the member who last saved it", nullable = true, example = "Ada")
+        String updatedByFirstName,
+
+        // The last name of the last editor, or null.
+        @Schema(description = "Last name of the member who last saved it", nullable = true, example = "Lovelace")
+        String updatedByLastName,
+
+        // When the asset was created.
+        @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
+        Instant createdAt,
+
+        // The optimistic locking counter the client sends back with its next write.
+        @Schema(description = "Version to send with the next change", example = "3")
+        long version,
+
+        // When the asset was last changed.
+        @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
+        Instant updatedAt
+) {
+}

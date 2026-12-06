@@ -63,6 +63,8 @@ public final class ComplianceDiscoveryConstant {
     public static final String REVIEW_ASSET_IDS_REQUIRED_MESSAGE = "Select at least one asset to review";
     public static final String REVIEW_ASSET_IDS_SIZE_MESSAGE = "Review at most 200 assets at once";
     public static final String REVIEW_ASSET_ID_REQUIRED_MESSAGE = "Asset IDs must not be null";
+    // Refuses a null entry in the list of assets to review.
+    public static final String REVIEW_ASSET_REQUIRED_MESSAGE = "Assets to review must not be null";
     public static final String REVIEW_STATUS_REQUIRED_MESSAGE = "Discovery status is required";
     public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must be at most 100 characters";
     public static final String REVIEW_NOTE_SIZE_MESSAGE = "Review note must be at most 1000 characters";

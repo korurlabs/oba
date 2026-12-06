@@ -11,6 +11,8 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -74,6 +76,24 @@ public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUI
      * @return the run, or empty when the organization has no such run
      */
     Optional<BackupRun> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the live runs of the organization among the given IDs.
+     *
+     * Bigger picture:
+     * Lets a domain that cites runs, such as compliance evidence, read the runs of a whole
+     * list in one query; a run of another organization or a deleted one is left out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId ID of the organization of the request
+     * @param ids            IDs of the runs, not empty
+     * @return the runs found, in no particular order
+     */
+    List<BackupRun> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
 
     /**
      * Purpose:

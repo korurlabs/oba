@@ -8,8 +8,9 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -18,9 +19,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * access interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceAssetController for create, update and delete. The asset inventory is what risks
- * are scenarios on and what controls protect, so its rules keep a risk from losing its last asset.
- * Answers go through {@link ComplianceAssetQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for create, update
+ * and delete. The asset inventory is what risks are scenarios on and what controls protect, so its rules keep a
+ * risk from losing its last asset. Answers go through {@link ComplianceAssetQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -47,7 +48,7 @@ public interface ComplianceAssetService {
      * @param request the fields of the asset
      * @return the created asset
      */
-    ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request);
+    ComplianceAssetDetailResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request);
 
     /**
      * Purpose:
@@ -55,7 +56,10 @@ public interface ComplianceAssetService {
      * and key never change.
      *
      * Bigger picture:
-     * Number and key identify the asset in audit records, so an edit keeps them.
+     * Number and key identify the asset in audit records, so an edit keeps them. The request names the
+     * version the client read, and the edit is refused with 409 and the stored version when the asset
+     * changed since, so two admins cannot overwrite each other unseen; a status change is part of this
+     * edit and checked the same way.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -64,10 +68,11 @@ public interface ComplianceAssetService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param assetId the asset
-     * @param request the new fields
-     * @return the updated asset
+     * @param request the new fields and the version they are based on
+     * @return the updated asset with its new version
      */
-    ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId, ComplianceAssetRequest request);
+    ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
+                                        ComplianceAssetUpdateRequest request);
 
     /**
      * Purpose:

@@ -8,8 +8,9 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -18,9 +19,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * access interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceRiskController. The risk register records the risk assessment of ISO/IEC 27001
- * 6.1.2 and the treatment of 6.1.3; links beyond the assets go through {@link ComplianceRiskLinkService}, and
- * answers through {@link ComplianceRiskQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController}. The risk register
+ * records the risk assessment of ISO/IEC 27001 6.1.2 and the treatment of 6.1.3. The links to assets,
+ * requirements and vulnerabilities are written together with the fields, and answers go through
+ * {@link ComplianceRiskQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -50,16 +52,21 @@ public interface ComplianceRiskService {
      * @param request the fields and assets of the risk
      * @return the created risk
      */
-    ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskRequest request);
+    ComplianceRiskDetailResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request);
 
     /**
      * Purpose:
-     * Replaces the fields and the assets of a risk of the organization, with the same rules as a create.
-     * Number and key never change; the approval is not reset by a change of the assessment.
+     * Replaces the fields of a risk of the organization, with the same rules as a create, and its full sets
+     * of assets, requirements and vulnerabilities. The asset set must name at least one asset of the
+     * organization, every requirement must exist and every vulnerability must be a live one of the
+     * organization; an empty requirement or vulnerability set unlinks them all. Number and key never change;
+     * the approval is not reset by a change of the assessment.
      *
      * Bigger picture:
      * Number and key identify the risk in audit records, so an edit keeps them; the approval stays until
-     * the owner records a new one.
+     * the owner records a new one. Fields and links come in one {@link ComplianceRiskUpdateRequest}, so one
+     * write is checked against one version: the edit is refused with 409 and the stored version when the
+     * risk changed since, so two admins cannot overwrite each other unseen.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -68,10 +75,11 @@ public interface ComplianceRiskService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the new fields and assets
-     * @return the updated risk
+     * @param request the new fields, the link sets and the version they are based on
+     * @return the updated risk with its new version
      */
-    ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId, ComplianceRiskRequest request);
+    ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
+                                            ComplianceRiskUpdateRequest request);
 
     /**
      * Purpose:

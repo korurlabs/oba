@@ -51,4 +51,8 @@ public final class ComplianceEvidenceExceptionLogConstant {
 
     // Logged when some linked control IDs are no control of the organization.
     public static final String EVIDENCE_CONTROLS_NOT_FOUND = "Controls not found: controlIds={}, organizationId={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of evidence item {} in organization {}: version {} "
+            + "sent, {} stored";
 }

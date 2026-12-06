@@ -71,4 +71,8 @@ public final class ComplianceAssetExceptionLogConstant {
     // Logged when risks still link to assets a review would take out of the inventory.
     public static final String REVIEW_ASSETS_HAVE_RISKS = "Review refused, risks link to the assets: assetIds={}, "
             + "organizationId={}, target={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of asset {} in organization {}: version {} "
+            + "sent, {} stored";
 }

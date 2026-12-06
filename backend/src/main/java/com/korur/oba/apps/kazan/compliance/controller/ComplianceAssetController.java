@@ -31,9 +31,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceAssetControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceAssetControllerResponseConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -112,17 +114,62 @@ public class ComplianceAssetController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceAssetResponse>>> listAssets(
+    public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> listAssets(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceAssetQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceAssetControllerLogConstant.ASSET_LIST_REQUEST);
 
-        List<ComplianceAssetResponse> response = assetQueryService.listAssets(organizationId, query);
+        List<ComplianceAssetListResponse> response = assetQueryService.listAssets(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceAssetControllerResponseConstant.RESPONSE_ASSET_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Reads one asset with its criticality, risks, controls and version.
+     *
+     * Bigger picture:
+     * The edit screen of an asset loads this first, because the list rows carry no
+     * version and the update must send it back. Members and above may read it, like the
+     * list. The work is done by {@link ComplianceAssetQueryService#getAsset}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param assetId the asset to read
+     * @return the asset as a {@link ComplianceAssetDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{assetId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get asset", description = "One asset with its derived criticality, risks, controls "
+            + "and version, which an update sends back")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Asset not found or of another organization "
+                    + "(KAZ_NOT_027)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> getAsset(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID assetId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceAssetControllerLogConstant.ASSET_GET_REQUEST);
+
+        ComplianceAssetDetailResponse response = assetQueryService.getAsset(organizationId, assetId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceAssetControllerLogConstant.ASSET_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceAssetControllerResponseConstant.RESPONSE_ASSET_RETRIEVED, response);
     }
 
     /**
@@ -156,14 +203,14 @@ public class ComplianceAssetController {
                     + "reason that does not match the status (KAZ_VAL_073)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceAssetResponse>> createAsset(
+    public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceAssetRequest request) {
+            @RequestBody @Valid ComplianceAssetCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_CREATE_REQUEST);
 
-        ComplianceAssetResponse response = assetService.createAsset(user, organizationId, request);
+        ComplianceAssetDetailResponse response = assetService.createAsset(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_CREATE_COMPLETED);
@@ -176,7 +223,9 @@ public class ComplianceAssetController {
      * Replaces the fields of an asset.
      *
      * Bigger picture:
-     * Number and key never change, so audit records that cite the asset stay valid.
+     * Number and key never change, so audit records that cite the asset stay valid. The body names the
+     * version the client read, so an edit against an asset that changed since, a status change included, is
+     * refused instead of overwriting it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -185,8 +234,8 @@ public class ComplianceAssetController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param assetId the asset to change
-     * @param request the fields of the asset
-     * @return the updated asset, wrapped in the standard response
+     * @param request the fields of the asset and the version they are based on
+     * @return the updated asset with its new version, wrapped in the standard response
      */
     @PutMapping("/{assetId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -200,19 +249,21 @@ public class ComplianceAssetController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Asset not found or of another organization "
                     + "(KAZ_NOT_027)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a retirement "
-                    + "reason that does not match the status (KAZ_VAL_073)"),
+            @ApiResponse(responseCode = "409", description = "The asset changed since the client read it "
+                    + "(KAZ_STA_032, error values carry the stored version)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
+                    + "or a retirement reason that does not match the status (KAZ_VAL_073)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceAssetResponse>> updateAsset(
+    public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID assetId,
-            @RequestBody @Valid ComplianceAssetRequest request) {
+            @RequestBody @Valid ComplianceAssetUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_UPDATE_REQUEST);
 
-        ComplianceAssetResponse response = assetService.updateAsset(user, organizationId, assetId, request);
+        ComplianceAssetDetailResponse response = assetService.updateAsset(user, organizationId, assetId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_UPDATE_COMPLETED);

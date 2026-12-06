@@ -35,6 +35,9 @@ public final class ComplianceEvidenceControllerResponseConstant {
     // Returned with the evidence list.
     public static final String RESPONSE_EVIDENCE_LIST_RETRIEVED = "Evidence retrieved successfully";
 
+    // Returned with one evidence item read by its ID.
+    public static final String RESPONSE_EVIDENCE_RETRIEVED = "Evidence retrieved successfully";
+
     // Returned after an evidence item is created.
     public static final String RESPONSE_EVIDENCE_CREATED = "Evidence created successfully";
 
@@ -43,7 +46,4 @@ public final class ComplianceEvidenceControllerResponseConstant {
 
     // Returned after an evidence item is deleted.
     public static final String RESPONSE_EVIDENCE_DELETED = "Evidence deleted successfully";
-
-    // Returned after the controls an evidence item supports are replaced.
-    public static final String RESPONSE_EVIDENCE_CONTROLS_UPDATED = "Evidence controls updated successfully";
 }

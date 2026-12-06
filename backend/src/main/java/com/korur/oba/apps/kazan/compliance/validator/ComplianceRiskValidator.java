@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,10 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
@@ -33,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -102,6 +102,44 @@ public class ComplianceRiskValidator {
                     Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
         }
         return risk.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a client write of a risk is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same risk and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceRisk#getVersion()}; when the stored
+     * version differs, someone changed the risk since, and the write is refused with
+     * 409 instead of overwriting that change unseen. A change of its asset, requirement or
+     * vulnerability links bumps the version too, so a stale link replace is refused the
+     * same way. The error values carry the
+     * stored version, so the client can tell the user to reload. Imports and other
+     * server-side writes do not call this check, since they read the risk in the same
+     * transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param risk the loaded risk
+     * @param version the version the client sent; a body without it is refused with 422 before this check
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceRisk risk, long version) {
+        // Goal: no admin silently overwrites another admin's edit of the same risk.
+        // A different number means someone saved the risk after this client read it, so we refuse with 409.
+        if (version != risk.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.VERSION_OUTDATED,
+                    risk.getId(), organizationId, version, risk.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceRiskConstant.FIELD_RISK_ID, risk.getId().toString());
+            errorValues.put(ComplianceRiskConstant.FIELD_VERSION, risk.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, errorValues);
+        }
     }
 
     /**
@@ -207,45 +245,42 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
-     * Ensures every ID is a requirement of the framework and returns those requirements in natural code order.
-     * Duplicate IDs count once.
+     * Ensures every ID is a requirement of the catalogue and returns those requirements. Duplicate IDs count once.
      *
      * Bigger picture:
-     * Used before the requirements of a risk in one framework are replaced. Requirements are shared catalogue rows, so
-     * the check is by framework; the controls of a risk are derived from these requirements.
+     * Used before the requirements of a risk are replaced. Requirements are shared catalogue rows of every framework,
+     * so the check is by ID alone; the controls of a risk are derived from these requirements.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param framework the framework the IDs must belong to
      * @param requirementIds the requirement IDs
      * @param riskId ID of the risk being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in natural code order; empty for no IDs
-     * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
+     * @return the requirements; empty for no IDs
+     * @throws ValidationException if an ID is no requirement, naming the IDs
      */
-    public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
-                                                                     Collection<UUID> requirementIds, UUID riskId,
-                                                                     UUID organizationId) {
+    public List<ComplianceRequirement> ensureRequirementsExist(Collection<UUID> requirementIds, UUID riskId,
+                                                               UUID organizationId) {
         Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
         List<ComplianceRequirement> requirements = new ArrayList<>();
         if (wanted.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(), wanted);
+        requirements = requirementRepository.findAllById(wanted);
         if (requirements.size() == wanted.size()) {
             return requirements;
         }
 
+        // Goal: the refusal names exactly the IDs that are no requirement, so the client can fix its list.
+        // Every ID that was found is taken out of the wanted set; what stays is unknown.
         for (ComplianceRequirement requirement : requirements) {
             wanted.remove(requirement.getId());
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), wanted,
-                riskId, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
-                Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, framework.getKey(),
-                        ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
+                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
+                Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
     }
 }

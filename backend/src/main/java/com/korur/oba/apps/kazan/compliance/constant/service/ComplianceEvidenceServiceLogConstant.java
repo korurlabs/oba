@@ -35,13 +35,10 @@ public final class ComplianceEvidenceServiceLogConstant {
     // Logged after a new evidence item is saved with its key.
     public static final String EVIDENCE_CREATED = "Evidence created: id={}, organizationId={}, key={}, type={}";
 
-    // Logged after an evidence item is saved with its new fields.
-    public static final String EVIDENCE_UPDATED = "Evidence updated: id={}, organizationId={}, type={}";
+    // Logged after an evidence item is saved with its new fields and controls, with the link counts of the replace.
+    public static final String EVIDENCE_UPDATED = "Evidence updated: id={}, organizationId={}, type={}, controls={}, "
+            + "added={}, removed={}";
 
     // Logged after an evidence item is marked deleted.
     public static final String EVIDENCE_DELETED = "Evidence deleted: id={}, organizationId={}";
-
-    // Logged after the controls an evidence item proves are replaced.
-    public static final String EVIDENCE_CONTROLS_SET = "Evidence controls set: evidenceId={}, organizationId={}, "
-            + "controls={}";
 }

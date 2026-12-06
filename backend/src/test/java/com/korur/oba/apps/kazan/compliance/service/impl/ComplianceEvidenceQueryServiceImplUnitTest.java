@@ -11,8 +11,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,22 +22,36 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -65,6 +81,22 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     @Mock
     private ComplianceEvidenceValidator evidenceValidator;
 
+    // Answers the collectors and last editors of the listed items.
+    @Mock
+    private UserQueryService userQueryService;
+
+    // Answers the pull request shares the listed items cite.
+    @Mock
+    private PullRequestShareQueryService pullRequestShareQueryService;
+
+    // Answers the tickets the listed items cite.
+    @Mock
+    private TicketQueryService ticketQueryService;
+
+    // Answers the backup runs the listed items cite.
+    @Mock
+    private BackupRunQueryService backupRunQueryService;
+
     // The service under test, with the real mapper, link grouper and sort resolver.
     private ComplianceEvidenceQueryServiceImpl service;
 
@@ -84,7 +116,8 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     void setUp() {
         service = new ComplianceEvidenceQueryServiceImpl(evidenceRepository,
                 Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator, new ComplianceLinkGrouper(),
-                new SortResolver(new LoggingService()));
+                new ComplianceUserLookup(userQueryService), pullRequestShareQueryService, ticketQueryService,
+                backupRunQueryService, new SortResolver(new LoggingService()));
     }
 
     /**
@@ -114,7 +147,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findControlLinksByEvidenceIds(organizationId, List.of(linked.getId(), bare.getId())))
                 .thenReturn(List.of(link));
 
-        List<ComplianceEvidenceResponse> responses = service.listEvidence(organizationId,
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
                 new ComplianceEvidenceQueryRequest());
 
         assertThat(responses.get(0).controls()).extracting(ComplianceRequirementControlResponse::key)
@@ -140,6 +173,114 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 
         assertThat(service.listEvidence(organizationId, new ComplianceEvidenceQueryRequest())).isEmpty();
+
+        verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Pins that reading one evidence item answers its detail with the IDs of its linked controls and its version.
+     *
+     * Bigger picture:
+     * An update replaces the control links with the IDs it sends, so the edit screen must read the real link set
+     * and the version the save sends back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void getEvidence_evidenceExists_returnsItsDetailWithControlIdsAndVersion() {
+        ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).key("KEVD-04")
+                .type(ComplianceEvidenceType.FILE).version(3).build();
+        evidence.getControls().add(control);
+        when(evidenceValidator.ensureEvidenceExists(organizationId, evidence.getId())).thenReturn(evidence);
+
+        ComplianceEvidenceDetailResponse response = service.getEvidence(organizationId, evidence.getId());
+
+        assertThat(response.id()).isEqualTo(evidence.getId());
+        assertThat(response.key()).isEqualTo("KEVD-04");
+        assertThat(response.controlIds()).containsExactly(control.getId());
+        assertThat(response.version()).isEqualTo(3);
+    }
+
+    /**
+     * Purpose:
+     * Pins that the detail lists the IDs of the stored control links sorted by their text form, so an ID starting with
+     * "ff" comes after one starting with "00".
+     *
+     * Bigger picture:
+     * The edit screen sends the list back unchanged as the full set of the update and compares it with what it read,
+     * so it needs the order PostgreSQL gives UUIDs; Java's UUID order compares signed numbers and would put the "ff"
+     * ID first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void toDetailResponse_storedControls_answersTheControlIdsSortedByText() {
+        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        evidence.getControls().add(ComplianceControl.builder().id(high).build());
+        evidence.getControls().add(ComplianceControl.builder().id(low).build());
+
+        ComplianceEvidenceDetailResponse response = service.toDetailResponse(organizationId, evidence);
+
+        assertThat(response.controlIds()).containsExactly(low, high);
+    }
+
+    /**
+     * Purpose:
+     * Pins that evidence without control links, and evidence whose link set was never loaded, both answer an empty
+     * control ID list.
+     *
+     * Bigger picture:
+     * A client sends the list back as it came, so a null list would clear or break the next update.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void toDetailResponse_noOrMissingControlSet_answersAnEmptyList() {
+        ComplianceEvidence unlinked = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        ComplianceEvidence unloaded = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        unloaded.setControls(null);
+
+        assertThat(service.toDetailResponse(organizationId, unlinked).controlIds()).isNotNull().isEmpty();
+        assertThat(service.toDetailResponse(organizationId, unloaded).controlIds()).isNotNull().isEmpty();
+    }
+
+    /**
+     * Purpose:
+     * Pins that an evidence item the organization does not have answers not found and reads no links.
+     *
+     * Bigger picture:
+     * An item of another organization, a deleted one and a missing one answer the same, so a caller cannot probe
+     * IDs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void getEvidence_evidenceNotFound_throwsNotFoundException() {
+        UUID evidenceId = UUID.randomUUID();
+        when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenThrow(new NotFoundException(
+                ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND, Map.of("evidenceId", evidenceId)));
+
+        assertThatThrownBy(() -> service.getEvidence(organizationId, evidenceId))
+                .isInstanceOf(NotFoundException.class);
 
         verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
     }
@@ -181,9 +322,55 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     @Test
     void isBackupSourceInUse_readsTheRepository() {
         UUID sourceId = UUID.randomUUID();
-        when(evidenceRepository.existsByOrganizationIdAndBackupRun_SourceId(organizationId, sourceId))
+        when(evidenceRepository.existsByOrganizationIdAndBackupRunSourceId(organizationId, sourceId))
                 .thenReturn(true);
 
         assertThat(service.isBackupSourceInUse(organizationId, sourceId)).isTrue();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a list of a ticket item and a backup run item reads each source kind and the members once and
+     * fills the display fields of each row from its own source.
+     *
+     * Bigger picture:
+     * Evidence keeps its source and members as plain IDs, so the register gets ticket keys, run names and member names
+     * from one query per kind for the whole list, through each domain's own query service.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void listEvidence_ticketAndRunItems_loadEachSourceKindAndTheMembersOnce() {
+        User collector = User.builder().id(UUID.randomUUID()).build();
+        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).key("OPS-42").title("Restore test").build();
+        BackupRun run = BackupRun.builder().id(UUID.randomUUID()).externalName("vm-prod-01").build();
+        ComplianceEvidence ticketItem = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.TICKET).ticketId(ticket.getId()).collectedById(collector.getId()).build();
+        ComplianceEvidence runItem = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(run.getId()).collectedById(collector.getId())
+                .build();
+        when(evidenceRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(ticketItem, runItem));
+        when(userQueryService.getUserEntitiesByIds(List.of(collector.getId()))).thenReturn(List.of(collector));
+        when(ticketQueryService.findEntitiesByIds(anyCollection())).thenReturn(List.of(ticket));
+        when(backupRunQueryService.findRunsByIds(eq(organizationId), anyCollection())).thenReturn(List.of(run));
+        when(pullRequestShareQueryService.findSharesByIds(eq(organizationId), anyCollection()))
+                .thenReturn(List.<PullRequestShare>of());
+
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
+                new ComplianceEvidenceQueryRequest());
+
+        assertThat(responses.get(0).ticketKey()).isEqualTo("OPS-42");
+        assertThat(responses.get(0).backupRunName()).isNull();
+        assertThat(responses.get(1).backupRunName()).isEqualTo("vm-prod-01");
+        assertThat(responses.get(1).ticketKey()).isNull();
+        assertThat(responses).extracting(ComplianceEvidenceListResponse::collectedById)
+                .containsExactly(collector.getId(), collector.getId());
+        verify(userQueryService).getUserEntitiesByIds(List.of(collector.getId()));
+        verify(ticketQueryService).findEntitiesByIds(anyCollection());
+        verify(backupRunQueryService).findRunsByIds(eq(organizationId), anyCollection());
     }
 }

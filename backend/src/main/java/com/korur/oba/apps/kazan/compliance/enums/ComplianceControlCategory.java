@@ -1,41 +1,50 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Layer of the organization's IT a control belongs to, after the ten layers of a
- * cyberscan from the top of the stack down.
+ * Purpose:
+ * Names the layer of the organization's IT a control belongs to, after the ten
+ * layers of a cyberscan from the top of the stack down.
  *
- * The declaration order is the display order. Mapped to the PostgreSQL enum
- * kazan_compliance_control_category_enum, whose values must stay in the same order.
+ * Bigger picture:
+ * The score is broken down per category, so the clients can show which layer is
+ * weakest. The declaration order is the display order. Mapped to the PostgreSQL
+ * enum kazan_compliance_control_category_enum, whose values must stay in the same
+ * order.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 public enum ComplianceControlCategory {
 
-    // Identity.
+    // Accounts, sign-in and access rights of people and services.
     IDENTITY,
 
-    // Office.
+    // Office tools such as mail, calendars and shared documents.
     OFFICE,
 
-    // Network and edge.
+    // The network and its edge: firewalls, VPN, DNS and anything reachable from the internet.
     NETWORK_EDGE,
 
-    // Cloud platform.
+    // The cloud accounts and subscriptions the organization runs its systems in.
     CLOUD_PLATFORM,
 
-    // Applications.
+    // The applications the organization builds or uses.
     APPLICATIONS,
 
-    // Data.
+    // The organization's data: where it lives, who can read it and how it is backed up.
     DATA,
 
-    // Devices.
+    // Laptops, phones and other devices of the staff.
     DEVICES,
 
-    // Development and supply chain.
+    // How software is built and shipped, and the outside code and suppliers it depends on.
     DEVELOPMENT_SUPPLY_CHAIN,
 
-    // Detection and response.
+    // Spotting an attack and acting on it: logging, alerts and incident handling.
     DETECTION_RESPONSE,
 
-    // Compliance.
+    // Policies, records and other paperwork that standards and laws ask for.
     COMPLIANCE
 }

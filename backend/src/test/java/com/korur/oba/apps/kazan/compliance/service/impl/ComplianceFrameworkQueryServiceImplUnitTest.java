@@ -119,7 +119,7 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
 
         assertThat(service.listFrameworks(organizationId, query)).isEmpty();
 
-        verify(requirementRepository, never()).findByFramework_IdIn(anyCollection());
+        verify(requirementRepository, never()).findByFrameworkIdIn(anyCollection());
     }
 
     /**
@@ -145,7 +145,7 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
         List<ComplianceRequirement> requirements = List.of(requirement(iso), requirement(iso), requirement(other));
         when(frameworkRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(iso, other, empty));
-        when(requirementRepository.findByFramework_IdIn(List.of(iso.getId(), other.getId(), empty.getId())))
+        when(requirementRepository.findByFrameworkIdIn(List.of(iso.getId(), other.getId(), empty.getId())))
                 .thenReturn(requirements);
         when(requirementQueryService.deriveStatuses(organizationId, requirements)).thenReturn(List.of(
                 ComplianceRequirementStatus.IMPLEMENTED, ComplianceRequirementStatus.NOT_IMPLEMENTED,
@@ -153,9 +153,9 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
 
         service.listFrameworks(organizationId, query);
 
-        verify(frameworkMapper).toResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
-        verify(frameworkMapper).toResponse(other, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
-        verify(frameworkMapper).toResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
+        verify(frameworkMapper).toListResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
+        verify(frameworkMapper).toListResponse(other, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
+        verify(frameworkMapper).toListResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
     }
 
     /**
@@ -190,6 +190,6 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
      * @return a requirement with an id and its framework
      */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId()).build();
     }
 }

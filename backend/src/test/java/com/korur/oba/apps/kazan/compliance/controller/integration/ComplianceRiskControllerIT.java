@@ -8,16 +8,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// 3. Java SDK
+import java.util.UUID;
 
 /**
  * Purpose:
  * Pins the risk endpoints against the migrated database: a create takes the next number, stores the score and
- * links its assets, the approval and acceptance rules answer 422, a full update replaces the assets, the three link
- * writes replace their sets (the requirements only within the named framework), an unknown framework answers 404,
- * and a delete hides the risk while its row and links stay in the database.
+ * links its assets, the approval and acceptance rules answer 422, an update replaces the asset, requirement and
+ * vulnerability sets with the lists in its body, an unknown requirement answers 422, and a delete hides the risk
+ * while its row and links stay in the database.
  *
  * Bigger picture:
  * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment, so every
@@ -179,10 +181,13 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a full update with a new asset list replaces the old asset and keeps KRSK-01.
+     * Pins that an update replaces every link list with the lists in the body: the asset is swapped, A.5.9 and
+     * the vulnerability are linked, and a second update swaps A.5.9 for A.8.13, answers the control linked to
+     * A.8.13 and drops the vulnerability, while the risk keeps KRSK-01.
      *
      * Bigger picture:
-     * A full update sets the whole risk, so the asset list is the one sent, while the key stays the cited one.
+     * Each list in an update is the full new set, so the links are exactly what the client sent last, and the
+     * controls of a risk are derived from its requirements on every read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -191,90 +196,50 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void updateRisk_newAssets_replaceTheOldOnes() throws Exception {
+    void updateRisk_linkListsInTheBody_replaceEveryLinkAndKeepTheKey() throws Exception {
         Tenant tenant = newTenant();
         String oldAsset = createAsset(tenant, "AKS");
         String newAsset = createAsset(tenant, "Laptop");
         String risk = createRisk(tenant, "Leak", oldAsset);
+        String a59 = requirementId(tenant, "A.5.9");
+        String a813 = requirementId(tenant, "A.8.13");
+        String vulnerability = createVulnerability(tenant, "Open port");
+        String control = createControl(tenant, "Backups");
+        putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5,"
+                + "\"requirementIds\":" + idArray(a813) + ",\"assetIds\":[],\"version\":0}")
+                .andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()),
-                        riskBody("Leak of data", newAsset)))
+        putAsAdmin(tenant, RISKS + "/" + risk,
+                riskUpdateBody("Leak of data", idArray(newAsset), idArray(a59), idArray(vulnerability), 0))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KRSK-01"))
                 .andExpect(jsonPath("$.data.title").value("Leak of data"))
                 .andExpect(jsonPath("$.data.assets.length()").value(1))
-                .andExpect(jsonPath("$.data.assets[0].id").value(newAsset));
-    }
+                .andExpect(jsonPath("$.data.assets[0].id").value(newAsset))
+                .andExpect(jsonPath("$.data.requirements.length()").value(1))
+                .andExpect(jsonPath("$.data.requirements[0].code").value("A.5.9"))
+                .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
+                .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
 
-    /**
-     * Purpose:
-     * Pins that the risk asset replace swaps the first asset for the second.
-     *
-     * Bigger picture:
-     * A replace sets the full list, so the links are exactly what the client sent.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void setRiskAssets_replacesTheAssets() throws Exception {
-        Tenant tenant = newTenant();
-        String first = createAsset(tenant, "AKS");
-        String second = createAsset(tenant, "Laptop");
-        String risk = createRisk(tenant, "Leak", first);
-
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(second) + "}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.assets.length()").value(1))
-                .andExpect(jsonPath("$.data.assets[0].id").value(second));
-    }
-
-    /**
-     * Purpose:
-     * Pins that replacing the ISO/IEC 27001:2022 requirements of a risk swaps A.5.9 for A.8.13, and that the
-     * risk answers the control linked to A.8.13.
-     *
-     * Bigger picture:
-     * Controls of a risk are derived from its requirements on every read, so they follow the replaced list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void setRiskRequirements_replacesTheFrameworkRequirementsAndDerivesTheirControls() throws Exception {
-        Tenant tenant = newTenant();
-        String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
-        String a59 = requirementId(tenant, "A.5.9");
-        String a813 = requirementId(tenant, "A.8.13");
-        String control = createControl(tenant, "Backups");
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + "}"))
-                .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a59) + "}"))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + "}"))
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data", idArray(newAsset), idArray(a813),
+                "[]", 1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.requirements.length()").value(1))
                 .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))
-                .andExpect(jsonPath("$.data.controls[0].id").value(control));
+                .andExpect(jsonPath("$.data.controls[0].id").value(control))
+                .andExpect(jsonPath("$.data.vulnerabilities.length()").value(0));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid", risk))
+                .isZero();
     }
 
     /**
      * Purpose:
-     * Pins that a requirement replace naming an unknown framework answers 404 KAZ_NOT_025.
+     * Pins that an update naming an unknown requirement ID answers 422 KAZ_VAL_068 naming only that ID, and that
+     * the linked requirement stays.
      *
      * Bigger picture:
-     * Requirements are replaced per framework, so a wrong framework key must be reported, not treated as empty.
+     * A risk may only name requirements of the catalogue, and a refused update must change nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -283,40 +248,23 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void setRiskRequirements_unknownFramework_answers404() throws Exception {
+    void updateRisk_unknownRequirement_answers422NamingItAndKeepsTheLinks() throws Exception {
         Tenant tenant = newTenant();
-        String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+        String asset = createAsset(tenant, "AKS");
+        String risk = createRisk(tenant, "Leak", asset);
+        String a59 = requirementId(tenant, "A.5.9");
+        String unknown = UUID.randomUUID().toString();
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(a59), "[]", 0))
+                .andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"NOPE:1\",\"requirementIds\":[]}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_025"));
-    }
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(a59, unknown), "[]", 1))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_068"))
+                .andExpect(jsonPath("$.error.errorValues.requirementIds.length()").value(1))
+                .andExpect(jsonPath("$.error.errorValues.requirementIds[0]").value(unknown));
 
-    /**
-     * Purpose:
-     * Pins that the vulnerability replace links the vulnerability and answers it with severity CRITICAL.
-     *
-     * Bigger picture:
-     * The register shows which known weaknesses make a risk likely and how severe they are.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void setRiskVulnerabilities_replacesTheVulnerabilities() throws Exception {
-        Tenant tenant = newTenant();
-        String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
-        String vulnerability = createVulnerability(tenant, "Open port");
-
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + "}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
-                .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_requirements WHERE risk_id = ?::uuid "
+                + "AND requirement_id = ?::uuid", risk, a59)).isEqualTo(1);
     }
 
     /**
@@ -338,8 +286,8 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         Tenant tenant = newTenant();
         String asset = createAsset(tenant, "AKS");
         String risk = createRisk(tenant, "Leak", asset);
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                "{\"vulnerabilityIds\":" + idArray(createVulnerability(tenant, "Open port")) + "}"))
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
+                idArray(createVulnerability(tenant, "Open port")), 0))
                 .andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
@@ -354,7 +302,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), riskBody("Leak", asset)))
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))

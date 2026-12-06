@@ -32,7 +32,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
 
     /**
      * Purpose:
-     * Pins that a risk create and a risk asset replace naming an asset of another organization answer 422
+     * Pins that a risk create and a risk update naming an asset of another organization answer 422
      * KAZ_VAL_072 with the asset ID, and that no link row names that asset.
      *
      * Bigger picture:
@@ -45,20 +45,21 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void riskLinks_assetOfAnotherOrganization_answers422AndLinksNothing() throws Exception {
+    void riskAssets_assetOfAnotherOrganization_answers422AndLinksNothing() throws Exception {
         Tenant tenant = newTenant();
         Tenant other = newTenant();
         String foreignAsset = createAsset(other, "Foreign");
-        String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+        String asset = createAsset(tenant, "AKS");
+        String risk = createRisk(tenant, "Leak", asset);
 
         postAsAdmin(tenant, RISKS, riskBody("Leak", foreignAsset))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"))
                 .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(foreignAsset));
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(foreignAsset) + "}"))
+        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset, foreignAsset), "[]", "[]", 0))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"))
+                .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(foreignAsset));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE asset_id = ?::uuid",
                 foreignAsset)).isZero();
@@ -66,8 +67,8 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
 
     /**
      * Purpose:
-     * Pins that a control asset replace naming an asset of another organization answers 422 KAZ_VAL_072 and
-     * stores no link.
+     * Pins that a control update naming an asset of another organization answers 422 KAZ_VAL_072 and stores no
+     * link.
      *
      * Bigger picture:
      * A control may only protect assets of its own organization.
@@ -79,14 +80,13 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void controlAssets_assetOfAnotherOrganization_answers422() throws Exception {
+    void updateControl_assetOfAnotherOrganization_answers422() throws Exception {
         Tenant tenant = newTenant();
         Tenant other = newTenant();
         String foreignAsset = createAsset(other, "Foreign");
         String control = createControl(tenant, "Backups");
 
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(foreignAsset) + "}"))
+        putAsAdmin(tenant, CONTROLS + "/" + control, controlUpdateBody("Backups", idArray(foreignAsset), 0))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"));
 
@@ -129,7 +129,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
 
     /**
      * Purpose:
-     * Pins that an evidence control replace naming a control of another organization answers 422
+     * Pins that an evidence update naming a control of another organization answers 422
      * KAZ_VAL_076 with the control ID and stores no link.
      *
      * Bigger picture:
@@ -142,14 +142,14 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void evidenceControls_controlOfAnotherOrganization_answers422() throws Exception {
+    void updateEvidence_controlOfAnotherOrganization_answers422() throws Exception {
         Tenant tenant = newTenant();
         Tenant other = newTenant();
         String foreignControl = createControl(other, "Foreign");
         String evidence = createFileEvidence(tenant);
 
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                        "{\"controlIds\":" + idArray(foreignControl) + "}"))
+        putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(foreignControl),
+                0))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_076"))
                 .andExpect(jsonPath("$.error.errorValues.controlIds[0]").value(foreignControl));
@@ -188,7 +188,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 .andExpect(jsonPath("$.data.length()").value(0));
 
         mockMvc.perform(in(tenant, put(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()),
-                assetBody("Mine", null, null))).andExpect(status().isNotFound())
+                withVersion(assetBody("Mine", null, null), 0))).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_027"));
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));

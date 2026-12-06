@@ -13,6 +13,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -26,9 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
@@ -38,6 +39,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -441,11 +443,11 @@ class ComplianceRiskValidatorUnitTest {
 
     /**
      * Purpose:
-     * Groups the check that the requirement IDs a risk is linked to belong to the given framework.
+     * Groups the check that the requirement IDs a risk is linked to name requirements of the catalogue.
      *
      * Bigger picture:
-     * A risk is linked to the requirements of one framework at a time, so a requirement of another framework would mix
-     * frameworks.
+     * A risk update carries the full requirement set of every framework, so each ID only has to name a requirement;
+     * an unknown ID is refused so the client can fix its list.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -453,18 +455,14 @@ class ComplianceRiskValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
-    class EnsureRequirementsInFramework {
-
-        // The framework the requirements must belong to.
-        private final ComplianceFramework framework = ComplianceFramework.builder().id(UUID.randomUUID())
-                .key("ISO27001-2022").build();
+    class EnsureRequirementsExist {
 
         /**
          * Purpose:
-         * Checks that an empty list returns no requirements.
+         * Checks that an empty list returns no requirements without a query.
          *
          * Bigger picture:
-         * An empty list clears the links of the framework, so it is valid.
+         * An empty list unlinks every requirement, so it is valid.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -473,13 +471,13 @@ class ComplianceRiskValidatorUnitTest {
          */
         @Test
         void noIds_returnsNone() {
-            assertThat(validator.ensureRequirementsInFramework(framework, List.of(), riskId, organizationId))
-                    .isEmpty();
+            assertThat(validator.ensureRequirementsExist(List.of(), riskId, organizationId)).isEmpty();
+            verify(requirementRepository, never()).findAllById(anyCollection());
         }
 
         /**
          * Purpose:
-         * Checks that requirements of the framework are returned.
+         * Checks that known requirements are returned, a duplicate ID counting once.
          *
          * Bigger picture:
          * The service links exactly the requirements the validator returns.
@@ -490,22 +488,21 @@ class ComplianceRiskValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void requirementsOfTheFramework_returnsThem() {
+        void knownRequirements_returnsThem() {
             UUID id = UUID.randomUUID();
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(id).build();
-            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
-                    anyCollection())).thenReturn(List.of(requirement));
+            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of(requirement));
 
-            assertThat(validator.ensureRequirementsInFramework(framework, List.of(id), riskId, organizationId))
+            assertThat(validator.ensureRequirementsExist(List.of(id, id), riskId, organizationId))
                     .containsExactly(requirement);
         }
 
         /**
          * Purpose:
-         * Checks that a requirement outside the framework fails with KAZ_VAL_068 naming the framework key and the ID.
+         * Checks that an unknown requirement ID fails with KAZ_VAL_068 naming the ID under requirementIds.
          *
          * Bigger picture:
-         * The client can tell the user which requirement does not belong to the chosen framework.
+         * The client can tell the user which requirement in the list does not exist.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -513,19 +510,101 @@ class ComplianceRiskValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void aRequirementOfAnotherFramework_throwsValidationNamingIt() {
-            UUID foreign = UUID.randomUUID();
-            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
-                    anyCollection())).thenReturn(List.of());
+        void anUnknownRequirement_throwsValidationNamingIt() {
+            UUID unknown = UUID.randomUUID();
+            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of());
 
-            assertThatThrownBy(() -> validator.ensureRequirementsInFramework(framework, List.of(foreign), riskId,
-                    organizationId))
+            assertThatThrownBy(() -> validator.ensureRequirementsExist(List.of(unknown), riskId, organizationId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK);
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND);
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
-                                ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, "ISO27001-2022",
-                                ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, List.of(foreign)));
+                                ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, List.of(unknown)));
                     });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the version a client write of a risk is based on.
+     *
+     * Bigger picture:
+     * The version check keeps two admins from overwriting each other's edit of the same risk unseen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class EnsureVersion {
+
+        // The ID of the risk the cases check.
+        private final UUID riskId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Checks that the stored version passes and nothing is logged.
+         *
+         * Bigger picture:
+         * A client that read the risk as it is now may write it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void storedVersion_passes() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatCode(() -> validator.ensureVersion(organizationId, risk, 3L)).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an older version is refused with KAZ_STA_033, the risk ID and the stored version.
+         *
+         * Bigger picture:
+         * Someone saved the risk after the client read it, so the client must reload first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void olderVersion_throwsConflictWithTheStoredVersion() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 2L))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED.getCode());
+                        assertThat(exception.getErrorValues())
+                                .containsEntry("version", 3L)
+                                .containsEntry("riskId", riskId.toString());
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a version newer than the stored one is refused too.
+         *
+         * Bigger picture:
+         * No client can have read a version that was never stored, so it is not trusted either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void newerVersion_throwsConflict() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 4L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 }
