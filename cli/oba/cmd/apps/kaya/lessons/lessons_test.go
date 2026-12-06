@@ -381,6 +381,32 @@ func TestLessonsShow_printsTheWholeLesson(t *testing.T) {
 	}
 }
 
+func TestLessons_textFromKayaReachesTheTerminalWithoutControls(t *testing.T) {
+	lk, _ := kayatest.SetupLessons(t)
+	title := "Run the \x1b]0;pwned\x07migration \u202efirst\x1b[2J"
+	lk.Set(kayatest.StoredLesson{ID: "l1", Title: title, Body: "Step \x1b[31mone\x1b[0m.\nStep \u202etwo.", UpdatedAt: "2026-10-01T10:00:00Z"})
+
+	list, err := run(t, "", "lessons", "list")
+	if err != nil || list != "- l1 Run the migration first\n" {
+		t.Fatalf("list = %q, err = %v", list, err)
+	}
+	search, err := run(t, "", "lessons", "list", "--search", "Step")
+	if err != nil || search != "- l1 Run the migration first\n  Step one.\n  Step two.\n\n" {
+		t.Fatalf("search = %q, err = %v", search, err)
+	}
+	show, err := run(t, "", "lessons", "show", "l1")
+	if err != nil || !strings.HasPrefix(show, "Run the migration first\n\n") || !strings.HasSuffix(show, "\nStep one.\nStep two.\n") {
+		t.Fatalf("show = %q, err = %v", show, err)
+	}
+
+	// --json is for scripts, which get the values exactly as Kaya sent them.
+	raw, err := run(t, "", "lessons", "list", "--json")
+	var rows []struct{ Title string }
+	if err != nil || json.Unmarshal([]byte(raw), &rows) != nil || len(rows) != 1 || rows[0].Title != title {
+		t.Fatalf("json = %q, err = %v", raw, err)
+	}
+}
+
 func TestLessonsRemove_deletesOneLesson(t *testing.T) {
 	lk, _ := kayatest.SetupLessons(t)
 	lk.Set(sampleLessons()...)

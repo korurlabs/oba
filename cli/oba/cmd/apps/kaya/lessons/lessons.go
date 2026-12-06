@@ -16,6 +16,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/lessons"
+	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
@@ -70,8 +71,8 @@ list and show do not find it.
 --source, --url and --excerpt-file name the correction the lesson comes from, all three or none,
 for the person who approves it; sessions never get them. The source is PLAN_CHANGES_REQUESTED,
 PR_REVIEW, CI_FAILURE or HUMAN_CORRECTION; the URL links the correction over https, on github.com
-or on the Kazan web app Kaya knows; the file holds the correction's own words (1 to 2000
-characters).
+or on the host of the ticket URL template of one of the organization's repositories in Kaya; the
+file holds the correction's own words (1 to 2000 characters).
 
 Without --repo-wide the lesson belongs to this checkout's repository; with it, to the organization.
 The session is --session, else the session of the Claude Code process that runs the command, else
@@ -156,7 +157,7 @@ counts and leaves the file in place.`,
 func addEvidenceFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
 	flags.StringVar(&lessonsOpts.source, "source", "", "the kind of correction: "+strings.Join(lessons.Sources, ", "))
-	flags.StringVar(&lessonsOpts.url, "url", "", "https link to the correction, on github.com or the Kazan web app")
+	flags.StringVar(&lessonsOpts.url, "url", "", "https link to the correction, on github.com or a ticket host of the organization's repositories")
 	flags.StringVar(&lessonsOpts.excerptFile, "excerpt-file", "", "file with the correction's own words, 1 to 2000 characters")
 }
 
@@ -203,7 +204,7 @@ func runLessonsAdd(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "Lesson %s: %s\n", created.ID, created.URL)
+	_, _ = fmt.Fprintf(w, "Lesson %s: %s\n", guardrail.OneLine(created.ID), guardrail.OneLine(created.URL))
 	_, _ = fmt.Fprintln(w, "It waits for a person to approve it in Kaya; sessions get it only then.")
 	return nil
 }
@@ -280,10 +281,12 @@ func runLessonsList(cmd *cobra.Command, _ []string) error {
 		_, _ = fmt.Fprintln(w, "No lessons found.")
 		return nil
 	}
+	// Lessons are written by agents and people through Kaya, so their text may carry terminal
+	// escape sequences or bidi overrides; --json above keeps the values as Kaya sent them.
 	for _, row := range rows {
-		_, _ = fmt.Fprintf(w, "- %s %s\n", row.ID, row.Title)
+		_, _ = fmt.Fprintf(w, "- %s %s\n", guardrail.OneLine(row.ID), guardrail.OneLine(row.Title))
 		if row.Body != "" {
-			_, _ = fmt.Fprintf(w, "  %s\n\n", strings.ReplaceAll(row.Body, "\n", "\n  "))
+			_, _ = fmt.Fprintf(w, "  %s\n\n", strings.ReplaceAll(guardrail.Sanitize(row.Body), "\n", "\n  "))
 		}
 	}
 	return nil
@@ -298,16 +301,18 @@ func runLessonsShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Every field comes from Kaya and is cleaned as in list; --json prints the lesson as sent.
 	w := cmd.OutOrStdout()
 	repository := "Organization-wide"
 	if lesson.Repository != nil {
 		repository = lesson.Repository.Name
 	}
-	_, _ = fmt.Fprintf(w, "%s\n\nRepository: %s\nAuthor: %s\nUpdated: %s\n", lesson.Title, repository, lesson.User.Name, lesson.UpdatedAt)
+	_, _ = fmt.Fprintf(w, "%s\n\nRepository: %s\nAuthor: %s\nUpdated: %s\n", guardrail.OneLine(lesson.Title),
+		guardrail.OneLine(repository), guardrail.OneLine(lesson.User.Name), guardrail.OneLine(lesson.UpdatedAt))
 	if lesson.ClaudeSessionID != "" {
-		_, _ = fmt.Fprintf(w, "Session: %s\n", lesson.ClaudeSessionID)
+		_, _ = fmt.Fprintf(w, "Session: %s\n", guardrail.OneLine(lesson.ClaudeSessionID))
 	}
-	_, _ = fmt.Fprintf(w, "\n%s\n", lesson.Body)
+	_, _ = fmt.Fprintf(w, "\n%s\n", guardrail.Sanitize(lesson.Body))
 	return nil
 }
 

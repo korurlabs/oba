@@ -60,8 +60,9 @@ func ReadEvidence(source, link, excerptFile string) (*Evidence, error) {
 	return &evidence, nil
 }
 
-// checkEvidence refuses evidence Kaya would refuse. Kaya also takes only a URL on github.com or
-// on the Kazan web app it is configured with, which only Kaya can check.
+// checkEvidence refuses evidence Kaya would refuse. Kaya also takes only a URL on github.com or on
+// the host of the ticket URL template of one of the organization's repositories, which only Kaya
+// can check.
 func checkEvidence(evidence Evidence) error {
 	if !slices.Contains(Sources, evidence.Source) {
 		return fmt.Errorf("--source %q is none of %s", evidence.Source, strings.Join(Sources, ", "))
