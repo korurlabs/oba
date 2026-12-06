@@ -34,8 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * no configuration, takes over no person's spec and ends when the agent is disabled, deleted or loses its Kaya
  * grant, on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
  * agent's and a person's, record nothing but stay valid, and record again once it is enabled; once it is deleted,
- * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads too, which a
- * person's JWT still reaches.
+ * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads and pull request
+ * shares too, which a person's JWT still reaches.
  */
 class AgentKayaAccessIT extends AbstractAgentIT {
 
@@ -171,6 +171,37 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         mockMvc.perform(in(tenant, get("/kazan/github/repositories"), ownerJwt(tenant), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_016"));
+    }
+
+    @Test
+    void agentToken_onKazanPullRequestShares_answers403AgentActionRefused() throws Exception {
+        Tenant tenant = newTenant();
+        String token = issueToken(tenant, routineAgent(tenant));
+        String share = "{\"githubRepositoryId\":1,\"number\":1,\"status\":\"IN_REVIEW\","
+                + "\"reviewerIds\":[],\"relatedTicketIds\":[]}";
+        List<MockHttpServletRequestBuilder> requests = List.of(
+                get("/kazan/pull-request-shares"),
+                get("/kazan/pull-request-shares/" + UUID.randomUUID()),
+                post("/kazan/pull-request-shares/preview").contentType(MediaType.APPLICATION_JSON).content(share),
+                post("/kazan/pull-request-shares").contentType(MediaType.APPLICATION_JSON).content(share));
+
+        for (MockHttpServletRequestBuilder request : requests) {
+            mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+        }
+    }
+
+    @Test
+    void personJwt_onKazanPullRequestShares_stillReachesTheHandler() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get("/kazan/pull-request-shares"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
+        // An unknown share answers the handler's 404, past the token checks
+        mockMvc.perform(in(tenant, get("/kazan/pull-request-shares/" + UUID.randomUUID()), ownerJwt(tenant), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_019"));
     }
 
     @Test
