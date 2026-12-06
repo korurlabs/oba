@@ -109,7 +109,7 @@ public class CompositionRules {
      * path it affects may come from different packs: no delivered path lies below a delivered link,
      * and every link, followed through the other delivered links as the file system follows them,
      * ends inside the repository, at a path on the allow-list or a directory a delivered path can lie
-     * below (the tool link .claude/rules to .agents/rules), at a path the composition delivers as a file
+     * below (the provider shortcut .claude/rules to .agents/rules), at a path the composition delivers as a file
      * or as a directory with files below it. The first part keeps the CLI from writing a file
      * through a link (.agents/skills/x -> ../../.git/hooks with .agents/skills/x/pre-commit); the
      * second keeps a link from leaving the repository through a chain or pointing anywhere Kaya
@@ -145,11 +145,11 @@ public class CompositionRules {
 
     /**
      * Every file of a mounted pack lies in that pack's namespace, so a mounted pack can neither
-     * replace a path of the packs at the root nor reach settings, hooks, the tool links or another
+     * replace a path of the packs at the root nor reach settings, hooks, the provider shortcuts or another
      * mounted pack's files. A file below .agents/rules/guardrails/ is a guardrail and reported as
      * GUARDRAIL_SCOPE instead, even for a pack named guardrails, whose rule namespace is that folder:
      * a guardrail limits every session of the repository, which a pack mounted in one folder may not
-     * decide. A tool link of {@link DeliveryPaths#toolLinkOf} is skipped: no pack stores it, the
+     * decide. A provider shortcut of {@link DeliveryPaths#providerShortcutOf} is skipped: no pack stores it, the
      * release derives it and names the pack of its source as owner, which is a mounted pack when only
      * mounted packs deliver that source.
      */
@@ -162,9 +162,9 @@ public class CompositionRules {
             if (mount == null) {
                 continue;
             }
-            // A derived tool link lies outside every namespace by design and no pack stored it, so the
+            // A derived provider shortcut lies outside every namespace by design and no pack stored it, so the
             // mounted pack that owns its source is not reaching outside its own files.
-            if (file.symlink() && DeliveryPaths.toolLinkOf(file.path()).isPresent()) {
+            if (file.symlink() && DeliveryPaths.providerShortcutOf(file.path()).isPresent()) {
                 continue;
             }
             String name = mount.name();

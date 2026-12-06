@@ -3,35 +3,35 @@ import { ArrowRight } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 
 import {
-  ToolDeliverySchema,
-  type AgentTool,
-  type ToolComparisonResponse,
-  type ToolDelivery,
-  type ToolDeliveryResponse,
+  ProviderDeliveryMethodSchema,
+  type AgentProvider,
+  type ProviderComparisonResponse,
+  type ProviderDeliveryMethod,
+  type ProviderDeliveryResponse,
 } from "../schemas";
-import { cellOf } from "./tool-comparison";
-import { DELIVERY_LABELS, TOOL_LABELS } from "./tool-labels";
+import { cellOf } from "./provider-comparison";
+import { DELIVERY_LABELS, PROVIDER_LABELS } from "./provider-labels";
 
-export type ToolComparisonTableProps = {
-  rows: readonly ToolComparisonResponse[];
-  /** The tool columns, left to right, in the server's order. */
-  tools: readonly AgentTool[];
+export type ProviderComparisonTableProps = {
+  rows: readonly ProviderComparisonResponse[];
+  /** The provider columns, left to right, in the server's order. */
+  providers: readonly AgentProvider[];
 };
 
-/** The column heading of a tool, led by the arrow that reads the row from the source onwards. */
-function ToolHead({ tool }: { tool: AgentTool }) {
+/** The column heading of a provider, led by the arrow that reads the row from the source onwards. */
+function ProviderHead({ provider }: { provider: AgentProvider }) {
   return (
     <TableHead>
       <span className="inline-flex items-center gap-2">
         <ArrowRight aria-hidden className="text-muted-foreground size-3.5" />
-        {TOOL_LABELS[tool]}
+        {PROVIDER_LABELS[provider]}
       </span>
     </TableHead>
   );
 }
 
 /** The source, and the number of its files in the scope beside it; no number when it is unknown. */
-function SourceCell({ row }: { row: ToolComparisonResponse }) {
+function SourceCell({ row }: { row: ProviderComparisonResponse }) {
   const count = row.count ?? null;
   return (
     <TableCell className="whitespace-normal">
@@ -47,10 +47,10 @@ function SourceCell({ row }: { row: ToolComparisonResponse }) {
 }
 
 /**
- * How the source reaches one tool: the path the tool opens and the word for
- * how it gets there; for a source the tool does not read, "not read" and why.
+ * How the source reaches one provider: the path the provider opens and the word for
+ * how it gets there; for a source the provider does not read, "not read" and why.
  */
-function DeliveryCell({ cell }: { cell: ToolDeliveryResponse | undefined }) {
+function DeliveryCell({ cell }: { cell: ProviderDeliveryResponse | undefined }) {
   if (!cell) {
     return (
       <TableCell>
@@ -93,7 +93,7 @@ function DeliveryCell({ cell }: { cell: ToolDeliveryResponse | undefined }) {
 export function DeliveryLegend() {
   return (
     <dl className="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-      {ToolDeliverySchema.options.map((delivery: ToolDelivery) => (
+      {ProviderDeliveryMethodSchema.options.map((delivery: ProviderDeliveryMethod) => (
         <div key={delivery} className="contents">
           <dt className="text-foreground">{DELIVERY_LABELS[delivery].label}</dt>
           <dd>{DELIVERY_LABELS[delivery].description}</dd>
@@ -105,26 +105,26 @@ export function DeliveryLegend() {
 
 /**
  * One row per source under `.agents/`, read left to right: the source with
- * its file count, then for each shown tool the path it opens and how the
+ * its file count, then for each shown provider the path it opens and how the
  * source gets there.
  */
-export function ToolComparisonTable({ rows, tools }: ToolComparisonTableProps) {
+export function ProviderComparisonTable({ rows, providers }: ProviderComparisonTableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>In .agents/ (source)</TableHead>
-          {tools.map((tool: AgentTool) => (
-            <ToolHead key={tool} tool={tool} />
+          {providers.map((provider: AgentProvider) => (
+            <ProviderHead key={provider} provider={provider} />
           ))}
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row: ToolComparisonResponse) => (
+        {rows.map((row: ProviderComparisonResponse) => (
           <TableRow key={`${row.kind}:${row.source}`} className="align-top">
             <SourceCell row={row} />
-            {tools.map((tool: AgentTool) => (
-              <DeliveryCell key={tool} cell={cellOf(row, tool)} />
+            {providers.map((provider: AgentProvider) => (
+              <DeliveryCell key={provider} cell={cellOf(row, provider)} />
             ))}
           </TableRow>
         ))}

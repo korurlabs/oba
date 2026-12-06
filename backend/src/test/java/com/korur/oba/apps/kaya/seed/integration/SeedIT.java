@@ -543,7 +543,7 @@ class SeedIT extends AbstractTenantIT {
     }
 
     @Test
-    void seed_packWithTheClaudeToolLinks_refusesThemAndTheReleaseDerivesTheRulesLink() throws Exception {
+    void seed_packWithTheClaudeProviderShortcuts_refusesThemAndTheReleaseDerivesTheRulesLink() throws Exception {
         // Arrange
         uploadOrgPack("# Agents\n");
         upload("# Handoff\n");

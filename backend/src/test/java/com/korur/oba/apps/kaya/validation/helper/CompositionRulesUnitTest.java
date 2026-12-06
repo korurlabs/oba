@@ -73,14 +73,14 @@ class CompositionRulesUnitTest {
     }
 
     @Test
-    void validate_toolLinksToDeliveredDirectories_areFine() {
+    void validate_providerShortcutsToDeliveredDirectories_areFine() {
         List<PathCandidate> files = List.of(file(".agents/rules/core.md", 10, true), file(".agents/templates/HANDOFF.md", 10, false),
                 link(".claude/rules", "../.agents/rules"), link(".claude/templates", "../.agents/templates"));
         assertEquals(List.of(), rulesOf(files, null));
     }
 
     @Test
-    void validate_toolLinkToADirectoryWithoutFiles_isDangling() {
+    void validate_providerShortcutToADirectoryWithoutFiles_isDangling() {
         List<PathCandidate> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/templates", "../.agents/templates"));
         assertEquals(List.of(ViolationRule.SYMLINK_DANGLING), rulesOf(files, null));
     }
@@ -94,7 +94,7 @@ class CompositionRulesUnitTest {
     }
 
     @Test
-    void validateLinks_toolLinkOfAVersion_isFine() {
+    void validateLinks_providerShortcutOfAVersion_isFine() {
         assertEquals(List.of(), linkRulesOf(List.of(candidateLink(".claude/rules", "../.agents/rules"))));
     }
 

@@ -345,7 +345,7 @@ public class SeedServiceImpl implements SeedService {
      * limits is imported and its violations are kept as warnings. What render cannot store (a path
      * no kind takes, a file that does not parse, a skill directory without SKILL.md) is left out
      * next, with its reason; a file Kaya generates in every release (a path of
-     * {@link DeliveryPaths#toolFileOf}) skips the file rules and is refused there as generated. The
+     * {@link DeliveryPaths#providerGeneratedFileOf}) skips the file rules and is refused there as generated. The
      * link rules depend on the other files, and leaving a file out can break another one (a file below
      * a link that pointed into it), so only they repeat on the remaining files until those keep them;
      * each round removes at least one file. A violation that names no file of the set cannot be
@@ -359,7 +359,7 @@ public class SeedServiceImpl implements SeedService {
             SeedFile seedFile = SeedFile.of(file, file.sha256() == null ? null : contents.get(file.sha256()));
             // A file Kaya generates in every release goes straight to render's screen, which refuses it
             // as generated; the file rules would refuse its path first as not allowed and hide why.
-            if (DeliveryPaths.toolFileOf(file.path()).isPresent()) {
+            if (DeliveryPaths.providerGeneratedFileOf(file.path()).isPresent()) {
                 generated.add(seedFile.toSource());
                 continue;
             }

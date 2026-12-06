@@ -9,17 +9,17 @@ import {
 } from "nuqs";
 import type { Values } from "nuqs";
 
-import { AgentToolSchema, SourceKindSchema, ToolDeliverySchema } from "../schemas";
+import { AgentProviderSchema, SourceKindSchema, ProviderDeliveryMethodSchema } from "../schemas";
 
 /**
  * The page's search and filters, kept in the URL so a reload or a shared link
- * shows the same rows. No tool shows Claude Code and Codex; no kind and no
- * delivery keep every row; `diff` keeps only the rows where the shown tools differ.
+ * shows the same rows. Choosing no provider shows Claude Code and Codex; no kind and no
+ * delivery keep every row; `diff` keeps only the rows where the shown providers differ.
  */
 export const pathMappingFilterParams = {
-  tools: parseAsArrayOf(parseAsStringEnum(AgentToolSchema.options)).withDefault([]),
+  providers: parseAsArrayOf(parseAsStringEnum(AgentProviderSchema.options)).withDefault([]),
   kinds: parseAsArrayOf(parseAsStringEnum(SourceKindSchema.options)).withDefault([]),
-  delivery: parseAsArrayOf(parseAsStringEnum(ToolDeliverySchema.options)).withDefault([]),
+  delivery: parseAsArrayOf(parseAsStringEnum(ProviderDeliveryMethodSchema.options)).withDefault([]),
   diff: parseAsBoolean.withDefault(false),
   search: parseAsString.withDefault(""),
 };

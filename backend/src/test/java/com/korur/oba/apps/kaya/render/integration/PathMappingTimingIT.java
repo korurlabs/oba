@@ -83,7 +83,7 @@ class PathMappingTimingIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_twentyRealisticVersions_costsAFixedNumberOfStatementsPerVersion() throws Exception {
+    void getProviderComparison_twentyRealisticVersions_costsAFixedNumberOfStatementsPerVersion() throws Exception {
         // Arrange
         StringBuilder query = new StringBuilder("/kaya/path-mappings/comparison?versionId=" + versionIds.getFirst());
         versionIds.stream().skip(1).forEach(versionId -> query.append("&versionId=").append(versionId));

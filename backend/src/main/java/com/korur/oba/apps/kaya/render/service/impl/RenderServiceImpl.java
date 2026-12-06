@@ -232,9 +232,9 @@ public class RenderServiceImpl implements RenderService {
                 case SETTINGS -> tree.settings = requireSettings(file);
                 case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                 case SKILL_LINK -> skillLinks.add(delivery.skillName());
-                // A tool link never gets here: requireDeliverable above refuses it, because Kaya derives
+                // A provider shortcut never gets here: requireDeliverable above refuses it, because Kaya derives
                 // the link in every release that delivers its source and no pack stores it.
-                case TOOL_LINK -> throw new IllegalArgumentException(delivery.kind().name());
+                case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
             }
         }
         skillFiles.forEach((name, folder) -> tree.skills.add(SkillFolderParser.parse(name, folder)));
@@ -429,9 +429,9 @@ public class RenderServiceImpl implements RenderService {
                     file.isRemoval() ? null : new SettingsIndex(store(organizationId, requireSettings(file))));
             case SKILL_LINK -> requireSkillForLink(file, delivery, current);
             case SKILL -> replaceSkill(organizationId, versionId, delivery, file, current);
-            // A tool link never gets here: requireDeliverable above refuses its save and its removal,
+            // A provider shortcut never gets here: requireDeliverable above refuses its save and its removal,
             // because Kaya derives the link in every release that delivers its source.
-            case TOOL_LINK -> throw new IllegalArgumentException(delivery.kind().name());
+            case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.FILE_PARSED, delivery.kind(), file.path(),
                 versionId, organizationId);

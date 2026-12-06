@@ -10,12 +10,12 @@ import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
 /**
  * What OpenAI Codex reads in a repository: the links it needs into .agents/, the files Kaya generates
  * for it, and the paths and notes of its cells on the path mapping page, which
- * {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons} builds.
+ * {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons} builds.
  *
  * Verified against Codex CLI 0.163.0 and its documentation: learn.chatgpt.com/docs/agent-configuration/agents-md
  * (AGENTS.override.md or AGENTS.md from the git root down to the working directory, symlinks followed),
@@ -37,9 +37,9 @@ public final class CodexPathConstant {
     }
 
     // The links a release needs so that Codex loads the shared instructions.
-    public static final Set<ToolLinkName> LINKS = Set.of(ToolLinkName.ROOT_AGENTS_FILE);
+    public static final Set<ProviderShortcutName> LINKS = Set.of(ProviderShortcutName.ROOT_AGENTS_FILE);
 
-    // --- Tool comparison: where Codex finds each source, and why it skips one ---
+    // --- Provider comparison: where Codex finds each source, and why it skips one ---
     public static final String COMPARE_PATH_SKILL = RenderConstant.SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
     public static final String COMPARE_PATH_SKILL_OPENAI = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
             + RenderConstant.COMPARE_SKILL_OPENAI_FILE;
@@ -50,16 +50,16 @@ public final class CodexPathConstant {
     public static final String COMPARE_NOTE_SUBAGENT = "Codex subagents are TOML files; Kaya does not convert them";
     public static final String COMPARE_NOTE_GUARDRAIL_PERMISSION = "partly: only ASK and DENY COMMAND patterns become prefix "
             + "rules; FILE, DOMAIN and ALLOW are not mapped";
-    public static final String TOOL_NOTE_HOOK = "runs when a HOOK guardrail names it and its matcher keeps a Codex tool; Kaya "
+    public static final String PROVIDER_NOTE_HOOK = "runs when a HOOK guardrail names it and its matcher keeps a Codex tool; Kaya "
             + "registers it in .codex/hooks.json";
     public static final String COMPARE_NOTE_SETTINGS_OTHER = "Codex has no file for these settings";
 
     // --- Files Kaya generates for Codex from .claude/settings.json and the guardrails ---
     public static final String HOOKS_FILE = ".codex/hooks.json";
     public static final String RULES_FILE = ".codex/rules/permissions.rules";
-    public static final String TOOL_NOTE_HOOKS_FILE = "Kaya writes the HOOK guardrails here; Codex runs them in a trusted project "
+    public static final String PROVIDER_NOTE_HOOKS_FILE = "Kaya writes the HOOK guardrails here; Codex runs them in a trusted project "
             + "after you approve them";
-    public static final String TOOL_NOTE_RULES_FILE = "Kaya writes the ASK and DENY COMMAND patterns of the PERMISSION guardrails "
+    public static final String PROVIDER_NOTE_RULES_FILE = "Kaya writes the ASK and DENY COMMAND patterns of the PERMISSION guardrails "
             + "here; Codex applies them in a trusted project";
 
     // --- hooks.json: keys, values and the command rewrite ---

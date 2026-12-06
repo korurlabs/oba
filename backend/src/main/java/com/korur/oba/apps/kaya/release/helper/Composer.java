@@ -34,7 +34,7 @@ import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
 import com.korur.oba.apps.kaya.render.helper.CodexFiles;
@@ -42,7 +42,7 @@ import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
 import com.korur.oba.apps.kaya.render.helper.GuardrailSource;
-import com.korur.oba.apps.kaya.render.helper.ToolLinks;
+import com.korur.oba.apps.kaya.render.helper.ProviderShortcuts;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
@@ -73,7 +73,7 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * {@link VersionQueryService}, so the composed bytes are the stored file bytes. A rule's
  * frontmatter decides whether it is always-on and how a mounted pack's override narrows it.
  *
- * Once every pack is composed, the composition gets the tool links of {@link ToolLinks#derivable},
+ * Once every pack is composed, the composition gets the provider shortcuts of {@link ProviderShortcuts#derivable},
  * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
  * stores a link, and deriving it for the whole release gives one link even when several packs
  * deliver rules. Then every guardrail the release delivers, read as a {@link GuardrailSource}, is rendered
@@ -236,7 +236,7 @@ public class Composer {
         Map<String, byte[]> narrowedContents = new LinkedHashMap<>();
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
-        addToolLinks(byPath, mountList);
+        addProviderShortcuts(byPath, mountList);
         List<GuardrailSource> guardrails = guardrailSources(byPath, contents);
         addGuardrailFiles(byPath, contents, guardrails);
 
@@ -306,7 +306,7 @@ public class Composer {
     /**
      * The path a mounted pack's file is delivered at: its AGENTS.md in the mount folder, where a
      * session working there loads it, and every other file at its stored path. A symlink at
-     * AGENTS.md would be the root tool link, which only the release derives and
+     * AGENTS.md would be the root provider shortcut, which only the release derives and
      * {@link DeliveryPaths#requireDeliverable} refuses to store, so it stays where it is.
      */
     private static String mountedPath(RenderedFile file, String rootPath) {
@@ -317,11 +317,11 @@ public class Composer {
     }
 
     /**
-     * Adds the tool links of {@link ToolLinks#derivable} to the composition, once for the whole
-     * release: no pack stores a link, so a tool that needs one to find a source under .agents/ gets it
+     * Adds the provider shortcuts of {@link ProviderShortcuts#derivable} to the composition, once for the whole
+     * release: no pack stores a link, so a provider that needs one to find a source under .agents/ gets it
      * whenever the release delivers that source. Deriving here and not per pack version is what lets
      * two sibling packs that both deliver rules give one .claude/rules link instead of a conflict, and
-     * a pack's own root AGENTS.md file keeps its place because {@link ToolLinks#derivable} skips a
+     * a pack's own root AGENTS.md file keeps its place because {@link ProviderShortcuts#derivable} skips a
      * taken path. Each link is owned by the pack and version of its source, so the release names the
      * pack that made the link necessary; {@link #withAlwaysOn} later marks the root AGENTS.md link as
      * always loaded, like the file it points at.
@@ -331,7 +331,7 @@ public class Composer {
      * @param mounts the packs mounted in a folder, whose sources own a link only when no pack at the
      *               root delivers one
      */
-    private static void addToolLinks(Map<String, ComposedFile> byPath, List<MountCandidate> mounts) {
+    private static void addProviderShortcuts(Map<String, ComposedFile> byPath, List<MountCandidate> mounts) {
         List<String> paths = new ArrayList<>(byPath.keySet());
         paths.sort(Comparator.naturalOrder());
         Set<UUID> mountedPackIds = new HashSet<>();
@@ -339,24 +339,24 @@ public class Composer {
         for (MountCandidate mount : mounts) {
             mountedPackIds.add(mount.packId());
         }
-        // Add each link whose source the release delivers and whose path is free, so every tool finds
+        // Add each link whose source the release delivers and whose path is free, so every provider finds
         // its entry point without a pack maintaining the link by hand.
-        for (ToolLinkName link : ToolLinks.derivable(byPath.keySet())) {
+        for (ProviderShortcutName link : ProviderShortcuts.derivable(byPath.keySet())) {
             ComposedFile source = firstSource(link, paths, byPath, mountedPackIds);
             // derivable only returns a link with a delivered source, so a missing one means the two
             // checks disagree; fail loudly rather than deliver a link without an owner.
             if (source == null) {
                 throw new IllegalStateException(link.name());
             }
-            String linkPath = DeliveryPaths.toolLinkPath(link);
-            byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.toolLinkTarget(link),
+            String linkPath = DeliveryPaths.providerShortcutPath(link);
+            byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.providerShortcutTarget(link),
                     false, source.ownerId(), source.versionId(), null, null));
         }
     }
 
     /**
-     * Adds the files the guardrails are rendered into, once for the whole release and after the tool
-     * links, as regular files: .claude/settings.json from {@link ClaudeSettingsFile#render} in place of the
+     * Adds the files the guardrails are rendered into, once for the whole release and after the provider
+     * shortcuts, as regular files: .claude/settings.json from {@link ClaudeSettingsFile#render} in place of the
      * settings source, and the Codex files of {@link CodexFiles#render}, which Codex skips when they are
      * symlinks. Each file is owned by the pack and version of the settings source, whose other keys it
      * carries, or of the first guardrail when no pack delivers a settings source, and its bytes join the
@@ -464,14 +464,14 @@ public class Composer {
      * @param mountedPackIds the ids of the packs mounted in a folder
      * @return the first source; null when the composition delivers none
      */
-    private static ComposedFile firstSource(ToolLinkName link, List<String> paths, Map<String, ComposedFile> byPath,
+    private static ComposedFile firstSource(ProviderShortcutName link, List<String> paths, Map<String, ComposedFile> byPath,
                                             Set<UUID> mountedPackIds) {
         ComposedFile firstMounted = null;
         // Walk the paths in sorted order, so the owner of the link does not depend on the order in
         // which the packs were composed.
         for (String path : paths) {
             // A path that is no source of the link cannot own it, so look at the next one.
-            if (!ToolLinks.isSource(link, path)) {
+            if (!ProviderShortcuts.isSource(link, path)) {
                 continue;
             }
             ComposedFile source = byPath.get(path);

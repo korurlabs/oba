@@ -1,34 +1,45 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { TOOL_COMPARISON_ROWS, withCounts } from "../schemas/tool-comparison.fixture";
-import type { AgentTool, ToolComparisonResponse } from "../schemas";
-import { DeliveryLegend, ToolComparisonTable } from "./tool-comparison-table";
+import { PROVIDER_COMPARISON_ROWS, withCounts } from "../schemas/provider-comparison.fixture";
+import type { AgentProvider, ProviderComparisonResponse } from "../schemas";
+import { DeliveryLegend, ProviderComparisonTable } from "./provider-comparison-table";
 
-function rowAt(index: number): ToolComparisonResponse {
-  const row = TOOL_COMPARISON_ROWS[index];
+function rowAt(index: number): ProviderComparisonResponse {
+  const row = PROVIDER_COMPARISON_ROWS[index];
   if (!row) throw new Error(`fixture has no row ${index}`);
   return row;
 }
 
-const TWO: AgentTool[] = ["CLAUDE_CODE", "CODEX"];
+const TWO: AgentProvider[] = ["CLAUDE_CODE", "CODEX"];
 
-function table(tools: AgentTool[] = TWO, rows = TOOL_COMPARISON_ROWS): string {
-  return renderToStaticMarkup(<ToolComparisonTable rows={rows} tools={tools} />);
+function table(providers: AgentProvider[] = TWO, rows = PROVIDER_COMPARISON_ROWS): string {
+  return renderToStaticMarkup(<ProviderComparisonTable rows={rows} providers={providers} />);
+}
+
+/** Removes tags until none is left, so that a tag split by another cannot survive one pass. */
+function textOf(markup: string): string {
+  let text = markup;
+  let previous = "";
+  while (text !== previous) {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  }
+  return text;
 }
 
 function headings(html: string): string[] {
   return [...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((match: RegExpMatchArray) =>
-    (match[1] ?? "").replace(/<[^>]*>/g, "")
+    textOf(match[1] ?? "")
   );
 }
 
-describe("ToolComparisonTable", () => {
-  test("reads left to right: the source, then one column per tool", () => {
+describe("ProviderComparisonTable", () => {
+  test("reads left to right: the source, then one column per provider", () => {
     expect(headings(table())).toEqual(["In .agents/ (source)", "Claude Code", "Codex"]);
   });
 
-  test("a tool column is headed by an arrow", () => {
+  test("a provider column is headed by an arrow", () => {
     const html = table();
     const head = html.slice(html.indexOf("Claude Code") - 200, html.indexOf("Claude Code"));
     expect(head).toContain("lucide-arrow-right");
@@ -57,7 +68,7 @@ describe("ToolComparisonTable", () => {
     expect(html).toContain(".codex/hooks.json");
   });
 
-  test("a source a tool does not read shows 'not read' with its reason", () => {
+  test("a source a provider does not read shows 'not read' with its reason", () => {
     const html = table(TWO, [rowAt(1)]);
     expect(html).toContain(
       "not read (Codex has no rules folder; it reads a rule only when AGENTS.md names its path)"
@@ -81,9 +92,9 @@ describe("ToolComparisonTable", () => {
     expect(table(TWO, withCounts([0]))).toContain("(0)");
   });
 
-  test("a tool the server left out of a row shows a dash", () => {
+  test("a provider the server left out of a row shows a dash", () => {
     const first = rowAt(0);
-    const row: ToolComparisonResponse = { ...first, tools: first.tools.slice(0, 1) };
+    const row: ProviderComparisonResponse = { ...first, providers: first.providers.slice(0, 1) };
     expect(table(TWO, [row])).toContain(">-<");
   });
 });

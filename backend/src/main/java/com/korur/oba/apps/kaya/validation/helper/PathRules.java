@@ -29,7 +29,7 @@ import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
  */
 public final class PathRules {
 
-    // .claude/rules is the tool link into .agents/rules that a release derives; it is allowed exactly and
+    // .claude/rules is the provider shortcut into .agents/rules that a release derives; it is allowed exactly and
     // nothing below it, so no file is ever written through the link.
     private static final Pattern ALLOWED_PATH = Pattern.compile(
             "^(AGENTS\\.md|\\.agents/AGENTS\\.md|\\.claude/settings\\.json|\\.claude/rules"
@@ -66,7 +66,7 @@ public final class PathRules {
     /**
      * Whether a delivered path can lie below a directory, such as .agents/rules: a file of any name
      * there, or a Markdown file for the convention docs, is on the allow-list. A link may point at such
-     * a directory, as the tool link .claude/rules points at .agents/rules. The CLI's IsAllowedDir
+     * a directory, as the provider shortcut .claude/rules points at .agents/rules. The CLI's IsAllowedDir
      * applies the same probe.
      *
      * @param directory the directory, relative to the repository root, without a trailing slash

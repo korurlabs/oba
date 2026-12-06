@@ -13,14 +13,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparison;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparison;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCount;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.enums.SourceKind;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
-import com.korur.oba.apps.kaya.render.helper.ToolComparisons;
+import com.korur.oba.apps.kaya.render.helper.ProviderComparisons;
 import com.korur.oba.apps.kaya.render.mock_data.RenderStore;
 import com.korur.oba.apps.kaya.render.mock_data.RenderTrees;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
@@ -32,12 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link RenderQueryServiceImpl#getToolComparison}: one entry per row of {@link ToolComparisons} in
+ * {@link RenderQueryServiceImpl#getProviderComparison}: one entry per row of {@link ProviderComparisons} in
  * its order, counts from the version's stored files, a shared skill part counted once per skill, nothing
  * for another organization, null counts without a version; and the screen's refusal of the files and
  * links Kaya writes itself.
  */
-class RenderQueryServiceToolComparisonUnitTest {
+class RenderQueryServiceProviderComparisonUnitTest {
 
     private RenderStore store;
 
@@ -47,15 +47,15 @@ class RenderQueryServiceToolComparisonUnitTest {
     }
 
     @Test
-    void getToolComparison_versionWithEveryKind_countsTheFilesOfEachSource() {
+    void getProviderComparison_versionWithEveryKind_countsTheFilesOfEachSource() {
         // Arrange
         store.renderService.parse(store.organizationId, store.versionId, everyKind());
 
         // Act
-        List<ToolComparisonCount> rows = store.renderQueryService.getToolComparison(store.organizationId, List.of(store.versionId));
+        List<ProviderComparisonCount> rows = store.renderQueryService.getProviderComparison(store.organizationId, List.of(store.versionId));
 
         // Assert
-        assertEquals(ToolComparisons.rows().size(), rows.size());
+        assertEquals(ProviderComparisons.rows().size(), rows.size());
         assertEquals(1, countOf(rows, SourceKind.AGENTS_FILE));
         assertEquals(2, countOf(rows, SourceKind.RULE));
         assertEquals(1, countOf(rows, SourceKind.GUARDRAIL));
@@ -67,16 +67,16 @@ class RenderQueryServiceToolComparisonUnitTest {
     }
 
     @Test
-    void getToolComparison_rowsThatArePartOfAFile_haveNullCounts() {
+    void getProviderComparison_rowsThatArePartOfAFile_haveNullCounts() {
         // Arrange
         store.renderService.parse(store.organizationId, store.versionId, everyKind());
 
         // Act
-        List<ToolComparisonCount> rows = store.renderQueryService.getToolComparison(store.organizationId, List.of(store.versionId));
+        List<ProviderComparisonCount> rows = store.renderQueryService.getProviderComparison(store.organizationId, List.of(store.versionId));
 
         // Assert
         int nullCounts = 0;
-        for (ToolComparisonCount row : rows) {
+        for (ProviderComparisonCount row : rows) {
             if (row.comparison().counted().isEmpty()) {
                 assertNull(row.count(), row.comparison().source());
                 nullCounts++;
@@ -88,7 +88,7 @@ class RenderQueryServiceToolComparisonUnitTest {
     }
 
     @Test
-    void getToolComparison_partSharedByTwoSkills_countsOncePerSkill() {
+    void getProviderComparison_partSharedByTwoSkills_countsOncePerSkill() {
         // Arrange
         byte[] shared = utf8("interface:\n  display_name: Shared\n");
         store.renderService.parse(store.organizationId, store.versionId, List.of(
@@ -96,13 +96,13 @@ class RenderQueryServiceToolComparisonUnitTest {
                 skillFile("beta"), SourceFile.of(".agents/skills/beta/agents/openai.yml", FileMode.FILE, shared)));
 
         // Act
-        List<ToolComparisonCount> rows = store.renderQueryService.getToolComparison(store.organizationId, List.of(store.versionId));
+        List<ProviderComparisonCount> rows = store.renderQueryService.getProviderComparison(store.organizationId, List.of(store.versionId));
 
         // Assert
         assertEquals(1, store.toolParameters.size());
         assertEquals(2, countOf(rows, SourceKind.SKILL));
         Integer openai = null;
-        for (ToolComparisonCount row : rows) {
+        for (ProviderComparisonCount row : rows) {
             if (row.comparison().counted().contains(
                     DeliveryPaths.mappingOf(FileKind.SKILL,
                             SkillPartKind.TOOL_PARAMETER, null, null))) {
@@ -113,15 +113,15 @@ class RenderQueryServiceToolComparisonUnitTest {
     }
 
     @Test
-    void getToolComparison_versionOfAnotherOrganization_countsZero() {
+    void getProviderComparison_versionOfAnotherOrganization_countsZero() {
         // Arrange
         store.renderService.parse(store.organizationId, store.versionId, everyKind());
 
         // Act
-        List<ToolComparisonCount> rows = store.renderQueryService.getToolComparison(UUID.randomUUID(), List.of(store.versionId));
+        List<ProviderComparisonCount> rows = store.renderQueryService.getProviderComparison(UUID.randomUUID(), List.of(store.versionId));
 
         // Assert
-        for (ToolComparisonCount row : rows) {
+        for (ProviderComparisonCount row : rows) {
             if (!row.comparison().counted().isEmpty()) {
                 assertEquals(0, row.count(), row.comparison().source());
             }
@@ -129,17 +129,17 @@ class RenderQueryServiceToolComparisonUnitTest {
     }
 
     @Test
-    void getToolComparison_noVersion_returnsEveryRowWithNullCounts() {
-        List<ToolComparisonCount> rows = store.renderQueryService.getToolComparison(store.organizationId, List.of());
+    void getProviderComparison_noVersion_returnsEveryRowWithNullCounts() {
+        List<ProviderComparisonCount> rows = store.renderQueryService.getProviderComparison(store.organizationId, List.of());
 
-        assertEquals(ToolComparisons.rows(), rows.stream().map(ToolComparisonCount::comparison).toList());
-        for (ToolComparisonCount row : rows) {
+        assertEquals(ProviderComparisons.rows(), rows.stream().map(ProviderComparisonCount::comparison).toList());
+        for (ProviderComparisonCount row : rows) {
             assertNull(row.count());
         }
     }
 
     @Test
-    void screen_codexFilesAndToolLinks_areRefusedAsGeneratedOrDerived() {
+    void screen_codexFilesAndProviderShortcuts_areRefusedAsGeneratedOrDerived() {
         // Act
         List<FileRefusal> refusals = store.renderQueryService.screen(List.of(
                 SourceFile.of(".codex/hooks.json", FileMode.FILE, utf8("{}\n")),
@@ -157,9 +157,9 @@ class RenderQueryServiceToolComparisonUnitTest {
         assertTrue(refusals.get(2).reason().contains("adds the link .claude/rules"), refusals.get(2).reason());
     }
 
-    private static int countOf(List<ToolComparisonCount> rows, SourceKind kind) {
-        for (ToolComparisonCount row : rows) {
-            ToolComparison comparison = row.comparison();
+    private static int countOf(List<ProviderComparisonCount> rows, SourceKind kind) {
+        for (ProviderComparisonCount row : rows) {
+            ProviderComparison comparison = row.comparison();
             if (comparison.kind() == kind && !comparison.counted().isEmpty()) {
                 return row.count();
             }

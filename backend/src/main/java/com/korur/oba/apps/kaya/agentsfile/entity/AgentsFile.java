@@ -36,9 +36,9 @@ import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
  * A version stores its agents files at the placements its own files name, the repository root or
  * .agents/. {@link AgentsFilePlacement#MOUNT_ROOT} is not stored: when a release composes a pack mounted
  * in a folder, {@link com.korur.oba.apps.kaya.release.helper.Composer} moves the pack's root AGENTS.md into
- * that folder, so a session working there loads it. No version stores a tool link, such as CLAUDE.md:
+ * that folder, so a session working there loads it. No version stores a provider shortcut, such as CLAUDE.md:
  * {@link com.korur.oba.apps.kaya.release.helper.Composer} derives the links for each release from
- * {@link com.korur.oba.apps.kaya.render.helper.ToolLinks}, whenever the release delivers their source.
+ * {@link com.korur.oba.apps.kaya.render.helper.ProviderShortcuts}, whenever the release delivers their source.
  *
  * The organization, the version and the blob are plain ids, so this domain sits below the version
  * domain and loads no entity of another domain.
