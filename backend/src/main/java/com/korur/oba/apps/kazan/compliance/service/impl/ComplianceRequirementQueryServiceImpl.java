@@ -164,7 +164,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * {@link ComplianceRequirementSpecification#filterBy} and the sort from the request
      * through the whitelisting {@link SortResolver}. A requirement holds only its
      * framework ID, so the default sort groups the rows by framework ID in the database
-     * ({@link ComplianceFrameworkConstant#FIELD_FRAMEWORK_KEY}), and {@link #toRows}
+     * ({@link ComplianceFrameworkConstant#FIELD_FRAMEWORK_ID}), and {@link #toRows}
      * puts the groups in framework key order, keeping the database order (natural code
      * order) within each framework.
      *

@@ -33,8 +33,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -366,7 +366,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, current, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(outcome, 0L));
+                    new ComplianceControlOutcomeUpdateRequest(outcome, 0L));
 
             assertThat(response.outcome()).isEqualTo(outcome);
             assertThat(response.status()).isEqualTo(expected);
@@ -378,7 +378,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L));
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
@@ -389,7 +389,7 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 0L))).isInstanceOf(NotFoundException.class);
         }
 
         /**
@@ -411,7 +411,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 1L)))
+                    new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 1L)))
                     .isInstanceOf(ConflictException.class);
 
             assertThat(control.getOutcome()).isEqualTo(ComplianceControlOutcome.FAIL);
@@ -428,7 +428,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
             ComplianceControlResponse response = service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
@@ -441,7 +441,7 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.DONE, 0L))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.DONE, 0L))).isInstanceOf(NotFoundException.class);
         }
 
         /**
@@ -463,7 +463,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 8L)))
+                    new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.IN_PROGRESS, 8L)))
                     .isInstanceOf(ConflictException.class);
 
             assertThat(control.getStatus()).isEqualTo(ComplianceControlStatus.DONE);

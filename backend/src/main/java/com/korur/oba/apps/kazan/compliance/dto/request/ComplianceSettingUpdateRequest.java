@@ -15,7 +15,9 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
  * Purpose:
- * Carries the new compliance settings of an organization.
+ * Carries the new compliance settings of an organization, the body of
+ * PUT /kazan/compliance/settings, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceSettingController#updateComplianceSetting}.
  *
  * Bigger picture:
  * A new control key prefix applies to controls created afterwards; existing keys

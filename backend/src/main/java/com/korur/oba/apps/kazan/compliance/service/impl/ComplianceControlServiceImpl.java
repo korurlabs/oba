@@ -12,7 +12,6 @@ import org.hibernate.exception.ConstraintViolationException;
 // 3. Java SDK
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,8 +21,8 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceCon
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -239,7 +238,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
             outcome = request.outcome();
         }
         boolean outcomeChanged = outcome != control.getOutcome();
-        boolean weightOrCategoryChanged = !Objects.equals(request.weight(), control.getWeight())
+        boolean weightOrCategoryChanged = request.weight() != control.getWeight()
                 || request.category() != control.getCategory();
         ComplianceControlStatus status = resolveStatus(request.status(), outcome, outcomeChanged, control.getStatus());
 
@@ -296,7 +295,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Override
     @Transactional
     public ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                       ComplianceControlOutcomeRequest request) {
+                                                       ComplianceControlOutcomeUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
@@ -351,7 +350,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Override
     @Transactional
     public ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                                      ComplianceControlStatusRequest request) {
+                                                      ComplianceControlStatusUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);

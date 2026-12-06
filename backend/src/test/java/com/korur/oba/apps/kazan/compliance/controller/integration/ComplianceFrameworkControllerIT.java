@@ -24,6 +24,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 
 /**
  * Purpose:
@@ -555,6 +556,41 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(read(missing, "$.error.code")).isEqualTo("GEN_VAL_001");
         assertThat(unknown.getResponse().getStatus()).isEqualTo(404);
         assertThat(read(unknown, "$.error.code")).isEqualTo("KAZ_NOT_024");
+    }
+
+    /**
+     * Purpose:
+     * Checks that an applicability write without applicable, or with a null one, is refused with 422
+     * GEN_VAL_001 naming the applicable field, and that no decision is written.
+     *
+     * Bigger picture:
+     * applicable is a primitive boolean, so Jackson refuses a missing or null value and
+     * {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler} names the field. A
+     * missing decision must never be read as false, which would exclude the requirement from the
+     * Statement of Applicability without anyone deciding so.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when the request cannot be performed or its body read
+     */
+    @Test
+    void setRequirementApplicability_missingOrNullApplicable_is422NamingTheFieldAndWritesNothing() throws Exception {
+        Tenant tenant = newTenant();
+        String id = requirementId("A.7.1");
+
+        MvcResult missing = setApplicability(tenant, id, "{\"justification\":\"x\"}");
+        MvcResult explicitNull = setApplicability(tenant, id, "{\"applicable\":null,\"justification\":\"x\"}");
+
+        assertThat(missing.getResponse().getStatus()).isEqualTo(422);
+        assertThat(read(missing, "$.error.code")).isEqualTo("GEN_VAL_001");
+        assertThat(read(missing, "$.error.errorValues.applicable")).isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
+        assertThat(explicitNull.getResponse().getStatus()).isEqualTo(422);
+        assertThat(read(explicitNull, "$.error.code")).isEqualTo("GEN_VAL_001");
+        assertThat(read(explicitNull, "$.error.errorValues.applicable")).isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
+        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ?",
+                tenant.organization().getId())).isZero();
     }
 
     /**

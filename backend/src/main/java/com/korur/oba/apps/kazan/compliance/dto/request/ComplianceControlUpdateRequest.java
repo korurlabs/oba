@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -21,7 +20,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Purpose:
- * Carries the new fields of a control and the version they were edited against.
+ * Carries the new fields of a control and the version they were edited against, the body of
+ * PUT /kazan/compliance/controls/{controlId}, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#updateControl}.
  *
  * Bigger picture:
  * An edit replaces what the client owns, so an absent description or category
@@ -68,13 +69,12 @@ public record ComplianceControlUpdateRequest(
         @Size(max = ComplianceControlConstant.TEXT_MAX_LENGTH, message = ComplianceControlConstant.EXPECTED_SIZE_MESSAGE)
         String expected,
 
-        // Share of the control in the score.
+        // Share of the control in the score; required, so a missing or null value is refused with 422.
         @Schema(description = "Weight in the score, 1 to 100", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "10")
-        @NotNull(message = ComplianceControlConstant.WEIGHT_REQUIRED_MESSAGE)
         @Min(value = ComplianceControlConstant.MIN_WEIGHT, message = ComplianceControlConstant.WEIGHT_RANGE_MESSAGE)
         @Max(value = ComplianceControlConstant.MAX_WEIGHT, message = ComplianceControlConstant.WEIGHT_RANGE_MESSAGE)
-        Integer weight,
+        int weight,
 
         // Null for an uncategorized control, which counts only towards the overall score.
         @Schema(description = "Category; null for an uncategorized control", nullable = true,

@@ -20,7 +20,9 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
  * Purpose:
- * Carries the search and filters of the control list of an organization.
+ * Carries the search and filters of the control list of an organization, the query of
+ * GET /kazan/compliance/controls, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#listControls}.
  *
  * Bigger picture:
  * The list keeps one fixed order, category then number, so a sortBy is not

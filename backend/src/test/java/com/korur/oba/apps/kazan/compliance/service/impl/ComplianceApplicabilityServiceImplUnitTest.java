@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
@@ -138,7 +138,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
         when(requirementQueryService.toRow(organizationId, requirement)).thenReturn(row);
 
         ComplianceRequirementResponse response = service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityRequest(false, "  No premises  "));
+                new ComplianceApplicabilityUpdateRequest(false, "  No premises  "));
 
         assertThat(response).isSameAs(row);
         verify(applicabilityRepository).upsert(organizationId, requirementId, false, "No premises", userId);
@@ -163,7 +163,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
         when(applicabilityRepository.upsert(organizationId, requirementId, true, null, userId)).thenReturn(1);
 
-        service.setApplicability(user, organizationId, requirementId, new ComplianceApplicabilityRequest(true, "   "));
+        service.setApplicability(user, organizationId, requirementId, new ComplianceApplicabilityUpdateRequest(true, "   "));
 
         verify(applicabilityRepository).upsert(organizationId, requirementId, true, null, userId);
         verifyNoMoreInteractions(applicabilityRepository);
@@ -187,7 +187,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
 
         assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityRequest(false, null)))
+                new ComplianceApplicabilityUpdateRequest(false, null)))
                 .isInstanceOf(ValidationException.class)
                 .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_JUSTIFICATION_REQUIRED.getCode());
 
@@ -211,7 +211,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityRequest(true, null)))
+                new ComplianceApplicabilityUpdateRequest(true, null)))
                 .isInstanceOf(NotFoundException.class);
 
         verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
