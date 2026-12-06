@@ -25,6 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
@@ -53,10 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class RepositoryPackIT extends AbstractVersionIT {
 
-    private static final String SETTINGS_WITH_ASK = """
-            {"permissions":{"allow":["Bash(git status)"],"ask":["Bash(git push:*)"],"deny":["Read(./.env)"]},
-             "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}],
-                      "SessionStart":[{"hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}]}}
+    // Only keys Kaya does not generate: permissions.allow, ask and deny and hooks come from the guardrails.
+    private static final String SETTINGS_SOURCE = """
+            {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
     private static final String SKILL = "---\nname: kazan\ndescription: Use for Kazan tickets\npaths:\n  - \"**/*.java\"\n---\n# Kazan\n";
     private static final String LOCAL_RULE = "---\npaths: \"src/**\"\n---\nLocal rule\n";
@@ -87,7 +87,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 SourceFile.of("AGENTS.md", FileMode.FILE, bytes("# Agents\n")),
                 SourceFile.of(".agents/skills/kazan/SKILL.md", FileMode.FILE, bytes(SKILL)),
                 new SourceFile(".claude/skills/kazan", FileMode.SYMLINK, "../../.agents/skills/kazan", null, null),
-                SourceFile.of(".claude/settings.json", FileMode.FILE, bytes(SETTINGS_WITH_ASK)),
+                SourceFile.of(".claude/settings.json", FileMode.FILE, bytes(SETTINGS_SOURCE)),
                 SourceFile.of(".agents/hooks/dispatch.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
         return pack;
     }
@@ -173,15 +173,17 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].name").value("kazan"))
                 .andExpect(jsonPath("$.data[0].description").value("Use for Kazan tickets"));
+        // The settings reads are gone: the guardrails pages show what the settings carried.
         mockMvc.perform(in(tenant, get("/kaya/settings").param("versionId", packVersion.toString()), member, null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].allow[0]").value("Bash(git status)"))
-                .andExpect(jsonPath("$.data[0].ask[0]").value("Bash(git push:*)"))
-                .andExpect(jsonPath("$.data[0].deny[0]").value("Read(./.env)"))
-                .andExpect(jsonPath("$.data[0].hooks.length()").value(2))
-                .andExpect(jsonPath("$.data[0].hooks[0].event").value("PreToolUse"))
-                .andExpect(jsonPath("$.data[0].hooks[0].matcher").value("Bash"))
-                .andExpect(jsonPath("$.data[0].hooks[0].command").value(".agents/hooks/dispatch.sh"));
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, get("/kaya/settings/" + UUID.randomUUID()), member, null))
+                .andExpect(status().isNotFound());
+        Composition composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+                repository.getId(), Map.of());
+        String settings = new String(composition.contents()
+                .get(composition.byPath().get(".claude/settings.json").sha256()), StandardCharsets.UTF_8);
+        assertEquals("opus", JsonPath.read(settings, "$.model"));
+        assertEquals("acceptEdits", JsonPath.read(settings, "$.permissions.defaultMode"));
     }
 
     @Test

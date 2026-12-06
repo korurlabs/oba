@@ -46,7 +46,6 @@ class KindTenantIsolationIT extends AbstractVersionIT {
             new Kind("/kaya/templates", "kaya.templates", true),
             new Kind("/kaya/hooks", "kaya.hooks", true),
             new Kind("/kaya/subagents", "kaya.subagents", true),
-            new Kind("/kaya/settings", "kaya.settings", true),
             new Kind("/kaya/skills", "kaya.skills", true),
             new Kind("/kaya/scripts", "kaya.scripts", false),
             new Kind("/kaya/references", "kaya.reference_files", false),
