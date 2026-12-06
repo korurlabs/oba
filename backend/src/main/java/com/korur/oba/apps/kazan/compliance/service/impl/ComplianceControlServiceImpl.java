@@ -34,6 +34,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventTyp
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -93,7 +94,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     // Saves and deletes the controls.
     private final ComplianceControlRepository controlRepository;
 
-    // Copies the client's fields onto a control and shapes the response.
+    // Copies the client's fields onto a new or changed control.
     private final ComplianceControlMapper controlMapper;
 
     // Resolves the requirement IDs of an update and replaces the control's requirement links with them.
@@ -101,6 +102,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
     // Loads the organization's control and checks its name and the client's version.
     private final ComplianceControlValidator controlValidator;
+
+    // Builds the detail every write answers with, so a write and a read return the same shape.
+    private final ComplianceControlQueryService controlQueryService;
 
     // Takes the organization's scoring lock and recalculates the score after a scoring change.
     private final ComplianceScoreService complianceScoreService;
@@ -189,7 +193,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId, key,
                 control.getWeight(), control.getCategory(), outcome, status);
 
-        return controlMapper.toDetailResponse(control);
+        return controlQueryService.toDetailResponse(control);
     }
 
     /**
@@ -277,7 +281,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent);
 
-        return controlMapper.toDetailResponse(control);
+        return controlQueryService.toDetailResponse(control);
     }
 
     /**
@@ -339,7 +343,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_OUTCOME_SET, controlId, organizationId,
                 request.outcome(), status, outcomeChanged);
 
-        return controlMapper.toDetailResponse(control);
+        return controlQueryService.toDetailResponse(control);
     }
 
     /**
@@ -383,7 +387,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_STATUS_SET, controlId, organizationId,
                 request.status());
 
-        return controlMapper.toDetailResponse(control);
+        return controlQueryService.toDetailResponse(control);
     }
 
     /**

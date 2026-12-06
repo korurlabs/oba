@@ -7,14 +7,9 @@ import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
-import org.mapstruct.Named;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,7 +19,6 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateR
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -37,7 +31,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * organization comes from the checked request header, number and key from the
  * organization's counter and prefix, never from a body. The service resolves the
  * source IDs to the source entities; that exactly the one matching the type is set
- * is checked by the service and the database. Texts are stored stripped, a blank optional text as null.
+ * is checked by the service and the database. Texts are copied as sent: stripping them,
+ * and storing a blank optional text as null, is input normalisation the command service
+ * does, not a field copy. The sorted control IDs of the detail are derived by the caller
+ * and passed in.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -77,8 +74,6 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "backupRunId", ignore = true)
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
-    @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
-    @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
     ComplianceEvidence toEntity(ComplianceEvidenceCreateRequest request);
 
     /**
@@ -112,25 +107,23 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "backupRunId", ignore = true)
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
-    @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
-    @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
     void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceUpdateRequest request);
 
     /**
      * Purpose:
-     * Builds the {@link ComplianceEvidenceListResponse} of evidence, one row of the
-     * evidence register, with its controls. A deleted user leaves its fields null.
+     * Maps evidence, its users and its control links to its {@link ComplianceEvidenceListResponse},
+     * one row of the evidence register. A missing user or profile leaves its names null.
      *
      * Bigger picture:
-     * Shapes the rows of GET /kazan/compliance/evidence and the shared part of
-     * {@link #toDetailResponse}. Exposes only the ID of the source, so the evidence register links to the pull
-     * request, ticket or backup run without copying their data, and the controls come
-     * from the caller's link query instead of a lazy load per row. The user ids are
-     * the evidence's own {@link ComplianceEvidence#getCollectedById()} and
-     * {@link ComplianceEvidence#getUpdatedById()}; the caller resolves the users behind
-     * them, for a whole page at once, through
-     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
-     * so a list never loads one user per row.
+     * Shapes the rows of GET /kazan/compliance/evidence. Exposes only the ID of the source,
+     * so the evidence register links to the pull request, ticket or backup run without
+     * copying their data, and the controls come from the caller's link query through
+     * {@link #toControlResponses} instead of a lazy load per row. The user ids are the
+     * evidence's own {@link ComplianceEvidence#getCollectedById()} and
+     * {@link ComplianceEvidence#getUpdatedById()}; the caller resolves the users behind them,
+     * for a whole page at once, through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}, so a
+     * list never loads one user per row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -142,197 +135,114 @@ public interface ComplianceEvidenceMapper {
      * @param controls    the organization's control links of the evidence, by control number
      * @return the list row
      */
-    default ComplianceEvidenceListResponse toListResponse(ComplianceEvidence evidence, User collectedBy,
-                                                          User updatedBy,
-                                                          List<ComplianceControlLinkProjection> controls) {
-        List<ComplianceRequirementControlResponse> controlResponses = new ArrayList<>();
-
-        // Goal: an auditor sees which controls the evidence proves.
-        // Each link becomes one control summary, in the order the query returned them, which is by control number.
-        for (ComplianceControlLinkProjection link : controls) {
-            controlResponses.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
-                    link.getControlName(), link.getOutcome()));
-        }
-
-        String collectedByFirstName = null;
-        String collectedByLastName = null;
-
-        // Fill the collector's name only when there is one to show.
-        // Goal: the row shows who collected the evidence. A member without a profile, or one the caller did not
-        // find, has no name to show, so only the stored ID is filled.
-        if (collectedBy != null && collectedBy.getProfile() != null) {
-            collectedByFirstName = collectedBy.getProfile().getFirstName();
-            collectedByLastName = collectedBy.getProfile().getLastName();
-        }
-
-        String updatedByFirstName = null;
-        String updatedByLastName = null;
-
-        // Fill the editor's name only when there is one to show.
-        // Goal: the row shows who saved the evidence last. A member without a profile, or one the caller did not
-        // find, has no name to show, so only the stored ID is filled.
-        if (updatedBy != null && updatedBy.getProfile() != null) {
-            updatedByFirstName = updatedBy.getProfile().getFirstName();
-            updatedByLastName = updatedBy.getProfile().getLastName();
-        }
-
-        return new ComplianceEvidenceListResponse(
-                evidence.getId(),
-                evidence.getKey(),
-                evidence.getNumber(),
-                evidence.getTitle(),
-                evidence.getDescription(),
-                evidence.getType(),
-                evidence.getPullRequestShareId(),
-                evidence.getTicketId(),
-                evidence.getBackupRunId(),
-                evidence.getCollectedAt(),
-                evidence.getCollectedById(),
-                collectedByFirstName,
-                collectedByLastName,
-                evidence.getValidUntil(),
-                controlResponses,
-                evidence.getUpdatedById(),
-                updatedByFirstName,
-                updatedByLastName,
-                evidence.getCreatedAt(),
-                evidence.getUpdatedAt());
-    }
+    @Mapping(target = "id", source = "evidence.id")
+    @Mapping(target = "key", source = "evidence.key")
+    @Mapping(target = "number", source = "evidence.number")
+    @Mapping(target = "title", source = "evidence.title")
+    @Mapping(target = "description", source = "evidence.description")
+    @Mapping(target = "type", source = "evidence.type")
+    @Mapping(target = "pullRequestId", source = "evidence.pullRequestShareId")
+    @Mapping(target = "ticketId", source = "evidence.ticketId")
+    @Mapping(target = "backupRunId", source = "evidence.backupRunId")
+    @Mapping(target = "collectedAt", source = "evidence.collectedAt")
+    @Mapping(target = "collectedById", source = "evidence.collectedById")
+    @Mapping(target = "collectedByFirstName", source = "collectedBy.profile.firstName")
+    @Mapping(target = "collectedByLastName", source = "collectedBy.profile.lastName")
+    @Mapping(target = "validUntil", source = "evidence.validUntil")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "updatedById", source = "evidence.updatedById")
+    @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "createdAt", source = "evidence.createdAt")
+    @Mapping(target = "updatedAt", source = "evidence.updatedAt")
+    ComplianceEvidenceListResponse toListResponse(ComplianceEvidence evidence, User collectedBy, User updatedBy,
+                                                  List<ComplianceControlLinkProjection> controls);
 
     /**
      * Purpose:
-     * Builds the {@link ComplianceEvidenceDetailResponse} of evidence: the fields of its
-     * list row and the sorted IDs of the controls it proves.
+     * Maps evidence, its users, its control links and the sorted IDs of the controls it
+     * proves to its {@link ComplianceEvidenceDetailResponse}.
      *
      * Bigger picture:
      * Shapes the single evidence item that POST /kazan/compliance/evidence and
-     * PUT /kazan/compliance/evidence/{evidenceId} return. The row part comes from
-     * {@link #toListResponse}, so a row and a detail always show the same values. The IDs
-     * come from the evidence's own link set through {@link #toControlIds}, so the caller
-     * must still be inside the transaction that loaded the evidence. Evidence is not
-     * version-checked, so there is no version to return.
+     * PUT /kazan/compliance/evidence/{evidenceId} return. It copies the same sources as
+     * {@link #toListResponse}, so a row and a detail always show the same values. The
+     * caller reads the IDs from the evidence's own link set and sorts them by their text
+     * form, since the order is a promise of the API. Evidence is not version-checked, so
+     * there is no version to return.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param evidence    the evidence, with its control set still loadable
+     * @param evidence    the evidence
      * @param collectedBy the {@link User} behind the evidence's collectedById, or null when there is none
      * @param updatedBy   the {@link User} behind the evidence's updatedById, or null when there is none
      * @param controls    the organization's control links of the evidence, by control number
+     * @param controlIds  the IDs of the controls the evidence proves, sorted, never null
      * @return the detail response
      */
-    default ComplianceEvidenceDetailResponse toDetailResponse(ComplianceEvidence evidence, User collectedBy,
-                                                              User updatedBy,
-                                                              List<ComplianceControlLinkProjection> controls) {
-        ComplianceEvidenceListResponse row = toListResponse(evidence, collectedBy, updatedBy, controls);
-
-        return new ComplianceEvidenceDetailResponse(
-                row.id(),
-                row.key(),
-                row.number(),
-                row.title(),
-                row.description(),
-                row.type(),
-                row.pullRequestId(),
-                row.ticketId(),
-                row.backupRunId(),
-                row.collectedAt(),
-                row.collectedById(),
-                row.collectedByFirstName(),
-                row.collectedByLastName(),
-                row.validUntil(),
-                row.controls(),
-                row.updatedById(),
-                row.updatedByFirstName(),
-                row.updatedByLastName(),
-                row.createdAt(),
-                toControlIds(evidence.getControls()),
-                row.updatedAt());
-    }
+    @Mapping(target = "id", source = "evidence.id")
+    @Mapping(target = "key", source = "evidence.key")
+    @Mapping(target = "number", source = "evidence.number")
+    @Mapping(target = "title", source = "evidence.title")
+    @Mapping(target = "description", source = "evidence.description")
+    @Mapping(target = "type", source = "evidence.type")
+    @Mapping(target = "pullRequestId", source = "evidence.pullRequestShareId")
+    @Mapping(target = "ticketId", source = "evidence.ticketId")
+    @Mapping(target = "backupRunId", source = "evidence.backupRunId")
+    @Mapping(target = "collectedAt", source = "evidence.collectedAt")
+    @Mapping(target = "collectedById", source = "evidence.collectedById")
+    @Mapping(target = "collectedByFirstName", source = "collectedBy.profile.firstName")
+    @Mapping(target = "collectedByLastName", source = "collectedBy.profile.lastName")
+    @Mapping(target = "validUntil", source = "evidence.validUntil")
+    @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "updatedById", source = "evidence.updatedById")
+    @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "createdAt", source = "evidence.createdAt")
+    @Mapping(target = "updatedAt", source = "evidence.updatedAt")
+    @Mapping(target = "controlIds", source = "controlIds")
+    ComplianceEvidenceDetailResponse toDetailResponse(ComplianceEvidence evidence, User collectedBy, User updatedBy,
+                                                      List<ComplianceControlLinkProjection> controls,
+                                                      List<UUID> controlIds);
 
     /**
      * Purpose:
-     * Turns the controls an evidence item proves into their IDs, sorted by their text form.
+     * Maps a control link to the control as the evidence shows it.
      *
      * Bigger picture:
-     * Fills {@link ComplianceEvidenceDetailResponse#controlIds()}, the list an edit screen
-     * sends back as {@link ComplianceEvidenceUpdateRequest#controlIds()}. The text order is
-     * the order PostgreSQL gives UUIDs, the same order
-     * {@link ComplianceControlMapper#toRequirementIds} uses. A missing set reads as no
-     * links, so the answer is never null.
+     * Shows an auditor a control the evidence proves, without loading the control entity.
+     * {@link #toControlResponses} calls it for each link.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param controls the controls the evidence proves; may be null
-     * @return the control IDs, sorted; empty when there are none
+     * @param link the link
+     * @return the control summary
      */
-    @Named("evidenceControlIds")
-    default List<UUID> toControlIds(Set<ComplianceControl> controls) {
-        // 1. Answer an empty list when there is no link set
-        // Goal: clients always get a list they can send back. Evidence built without its control set proves no
-        // control, so we answer an empty list instead of null.
-        if (controls == null) {
-            return new ArrayList<>();
-        }
-
-        // 2. Sort the IDs by their text form
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare. We file each linked control's ID under its text, and
-        // the tree map keeps the texts sorted.
-        for (ComplianceControl control : controls) {
-            sorted.put(control.getId().toString(), control.getId());
-        }
-        return new ArrayList<>(sorted.values());
-    }
+    @Mapping(target = "id", source = "controlId")
+    @Mapping(target = "key", source = "controlKey")
+    @Mapping(target = "name", source = "controlName")
+    @Mapping(target = "outcome", source = "outcome")
+    ComplianceRequirementControlResponse toControlResponse(ComplianceControlLinkProjection link);
 
     /**
      * Purpose:
-     * Strips a required text before it is stored; validation already refused a blank one.
+     * Maps control links to the controls the evidence proves, keeping their order.
      *
      * Bigger picture:
-     * Keeps stray spaces out of evidence titles, so search and display match what the
-     * user meant.
+     * Keeps the control number order the link query returned. MapStruct calls
+     * {@link #toControlResponse} for each link, and {@link #toListResponse} and
+     * {@link #toDetailResponse} use it for their controls.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param value the text from the request
-     * @return the stripped text, or null when none was given
+     * @param links the links, by control number
+     * @return the controls, in the same order
      */
-    @Named("evidenceStrip")
-    default String strip(String value) {
-        // A missing text stays missing; there is nothing to strip.
-        if (value == null) {
-            return null;
-        }
-        return value.strip();
-    }
-
-    /**
-     * Purpose:
-     * Stores a blank optional text as null and strips any other.
-     *
-     * Bigger picture:
-     * One empty state per optional field, so a cleared text and a missing text read
-     * the same everywhere.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param value the optional text from the request
-     * @return the stripped text, or null when it is blank
-     */
-    @Named("evidenceBlankToNull")
-    default String blankToNull(String value) {
-        // A missing or blank text is stored as null, so an optional field has one empty state.
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
-    }
+    List<ComplianceRequirementControlResponse> toControlResponses(List<ComplianceControlLinkProjection> links);
 }

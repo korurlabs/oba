@@ -170,10 +170,11 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that required texts are stripped and blank optional texts are stored as none.
+     * Checks that the texts of a request are copied exactly as sent, padding and blanks included.
      *
      * Bigger picture:
-     * A blank location or description would otherwise show as an empty value instead of no value.
+     * The mapper only copies fields; stripping texts and storing a blank optional text as none is input
+     * normalisation the command service does after the mapping.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -181,14 +182,12 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toEntity_paddedTextsAndBlankOptionals_stripsAndClears() {
+    void toEntity_paddedTextsAndBlankOptionals_copiesThemAsSent() {
         ComplianceAsset asset = assetMapper.toEntity(assetRequest("  Oba backend  ", "   ", " "));
 
-        assertThat(asset.getName()).isEqualTo("Oba backend");
-        assertThat(asset.getOwnerRole()).isEqualTo("CTO");
-        assertThat(asset.getLocation()).isNull();
-        assertThat(asset.getDescription()).isNull();
-        assertThat(asset.getRetirementReason()).isNull();
+        assertThat(asset.getName()).isEqualTo("  Oba backend  ");
+        assertThat(asset.getLocation()).isEqualTo("   ");
+        assertThat(asset.getDescription()).isEqualTo(" ");
         assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
         assertThat(asset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
     }

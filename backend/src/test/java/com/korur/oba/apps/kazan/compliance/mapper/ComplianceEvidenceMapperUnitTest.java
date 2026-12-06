@@ -18,7 +18,6 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateR
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -68,12 +67,13 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the title is stripped, a blank description is stored as none, the dates are copied, and source,
-     * organization, number, key, collector and controls stay unset.
+     * Checks that the texts are copied as sent, the dates are copied, and source, organization, number, key,
+     * collector and controls stay unset.
      *
      * Bigger picture:
      * The service resolves the source within the organization and sets the collector and key, so the request can only
-     * name them.
+     * name them. Stripping texts and storing a blank description as none is input normalisation the command service
+     * does after the mapping.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -81,13 +81,13 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
+    void toEntity_paddedTitleAndBlankDescription_copiesThemAndLeavesTheSourceToTheService() {
         ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceCreateRequest(
                 "  Restore test  ", "  ", ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null,
                 LocalDate.of(2026, 12, 1), LocalDate.of(2027, 12, 1)));
 
-        assertThat(evidence.getTitle()).isEqualTo("Restore test");
-        assertThat(evidence.getDescription()).isNull();
+        assertThat(evidence.getTitle()).isEqualTo("  Restore test  ");
+        assertThat(evidence.getDescription()).isEqualTo("  ");
         assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
         assertThat(evidence.getTicketId()).isNull();
         assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
@@ -167,8 +167,8 @@ class ComplianceEvidenceMapperUnitTest {
                 ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null,
                 List.of(UUID.randomUUID())));
 
-        assertThat(evidence.getTitle()).isEqualTo("New");
-        assertThat(evidence.getDescription()).isNull();
+        assertThat(evidence.getTitle()).isEqualTo(" New ");
+        assertThat(evidence.getDescription()).isEqualTo(" ");
         assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(evidence.getValidUntil()).isNull();
         assertThat(evidence.getNumber()).isEqualTo(2);
@@ -195,7 +195,8 @@ class ComplianceEvidenceMapperUnitTest {
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
                 .updatedById(editor.getId()).build();
 
-        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, editor, List.of());
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, editor, List.of(),
+                List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
@@ -206,11 +207,11 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the detail response carries the IDs of the evidence's stored control links, sorted by text.
+     * Checks that the detail response copies the control IDs exactly in the order the caller passed them.
      *
      * Bigger picture:
-     * The edit screen sends the list back unchanged as the full control set of the update, so it must hold every
-     * stored link in a stable order.
+     * The caller sorts the IDs of the stored control links; the mapper only copies them, so the order the edit screen
+     * sends back is the one the caller chose.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -218,16 +219,15 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toDetailResponse_storedControls_carriesSortedControlIds() {
-        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
-        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+    void toDetailResponse_givenControlIds_copiesThemInOrder() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
                 .build();
-        evidence.getControls().add(ComplianceControl.builder().id(high).build());
-        evidence.getControls().add(ComplianceControl.builder().id(low).build());
 
-        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, null, List.of());
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, null, List.of(),
+                List.of(first, second));
 
-        assertThat(response.controlIds()).containsExactly(low, high);
+        assertThat(response.controlIds()).containsExactly(first, second);
     }
 }
