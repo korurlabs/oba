@@ -9,13 +9,15 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 )
 
 func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 	kaya, root := kayatest.SetupDelivery(t)
 
 	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") {
+	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") ||
+		!strings.Contains(out, "Run `oba kaya sync` online once.") {
 		t.Fatalf("out = %s, err = %v", out, err)
 	}
 	out, err = run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Read", "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
@@ -24,6 +26,21 @@ func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 	}
 	if kaya.Requests.Load() != 0 {
 		t.Fatalf("the hook called the API %d times", kaya.Requests.Load())
+	}
+}
+
+// TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession checks that a cloud session
+// whose start fetched no release is not told to run oba kaya sync, which the same guard refuses,
+// but to start a new session, whose start fetches the release again.
+func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *testing.T) {
+	_, root := kayatest.SetupDelivery(t)
+	machinetest.Cloud(t, "0.7.0\n")
+
+	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "oba kaya sync"}}), "hook", "pre-tool-use")
+
+	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
+		strings.Contains(out, "oba kaya sync") {
+		t.Fatalf("out = %s, err = %v", out, err)
 	}
 }
 

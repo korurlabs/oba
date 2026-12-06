@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "'/Users/dev/my tools/oba' kaya hook session-start",
-            "timeout": 10
+            "timeout": 90
           }
         ]
       },

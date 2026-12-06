@@ -31,15 +31,16 @@ const recordCommand = "record"
 const recordTimeout = 5
 
 // hookEvents are the Claude Code events Kaya's delivery hooks into, with the subcommand and its
-// timeout in seconds: session start may sync with Kaya (3 s online at most) and fetch plan
-// feedback (2 s at most), the others read local state. PostToolUse and UserPromptSubmit hand the
-// session the plan feedback oba kaya watch fetched.
+// timeout in seconds: session start may sync with Kaya (3 s online at most, but 60 s after up to
+// 10 s for the lock on a checkout with no release yet, which must not be ended before it fetched
+// its first release) and fetch plan feedback (2 s at most), the others read local state.
+// PostToolUse and UserPromptSubmit hand the session the plan feedback oba kaya watch fetched.
 var hookEvents = []struct {
 	Event, Command string
 	Matcher        string
 	Timeout        int
 }{
-	{Event: "SessionStart", Command: "session-start", Timeout: 10},
+	{Event: "SessionStart", Command: "session-start", Timeout: 90},
 	{Event: "SessionEnd", Command: "session-end", Timeout: 5},
 	{Event: "PreToolUse", Command: "pre-tool-use", Matcher: "*", Timeout: 60},
 	{Event: "UserPromptSubmit", Command: "user-prompt-submit", Timeout: 5},

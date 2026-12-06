@@ -136,19 +136,20 @@ func hookCheckout(ctx context.Context, in hookInput) (*delivery.Checkout, error)
 	if err != nil {
 		return nil, err
 	}
-	return findCheckout(ctx, dir)
+	return findCheckout(ctx, dir, delivery.OnlineTimeout)
 }
 
 // findCheckout recognises the checkout of dir as delivery.FindCheckout does. A cloud VM starts
 // without the repository list, under which no checkout is recognised, so in a cloud run a
 // checkout found unrecognised without a cached list is recognised again once the list is fetched.
-// A list that could not be fetched leaves it unrecognised, and the error says why.
-func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
+// A list that could not be fetched leaves it unrecognised, and the error says why. timeout bounds
+// that fetch.
+func findCheckout(ctx context.Context, dir string, timeout time.Duration) (*delivery.Checkout, error) {
 	checkout, err := delivery.FindCheckout(dir)
 	if err != nil || checkout.Kind != delivery.NotKaya {
 		return checkout, err
 	}
-	fetched, err := delivery.FetchAbsentRepositoryList(ctx)
+	fetched, err := delivery.FetchAbsentRepositoryList(ctx, timeout)
 	if err != nil || !fetched {
 		return checkout, err
 	}
@@ -158,7 +159,12 @@ func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
 // sessionStart reports the session's release to Claude Code and to the recorder. A checkout that
 // is not cut over gets the titles of its lessons only (see notCutOverStart).
 func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
-	checkout, err := hookCheckout(ctx, in)
+	dir, err := hookDir(in)
+	if err != nil {
+		return err
+	}
+	// Only a fresh cloud machine fetches its list here, before it has any release to start on.
+	checkout, err := findCheckout(ctx, dir, delivery.ColdTimeout)
 	if err != nil {
 		return err
 	}
@@ -222,7 +228,7 @@ func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
 		}
 		d.ExcludePID = claudePID
 		api.keep(d)
-		lockCtx, cancel := delivery.LockContext(ctx)
+		lockCtx, cancel := d.SessionStartContext(ctx)
 		defer cancel()
 		out, err := d.Sync(lockCtx, delivery.KeepAlwaysOn)
 		// A delivered path git tracks, as on a branch from before Kaya delivered that path, refuses
@@ -1259,6 +1265,12 @@ func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput,
 			_, _ = fmt.Fprintln(stderr, "oba kaya hook:", stateErr)
 		}
 		reason := fmt.Sprintf("No Kaya config on this machine for %s. Run `oba kaya sync` online once.", checkout.Name(state))
+		if machine.Cloud() {
+			// This guard refuses oba kaya sync too, and a cloud session has no terminal of a person
+			// to run it in; only the start of a new session fetches the config there.
+			reason = fmt.Sprintf("No Kaya config on this machine for %s: the session start could not fetch it from Kaya. "+
+				"Start a new session.", checkout.Name(state))
+		}
 		if err != nil {
 			reason += " (" + err.Error() + ")"
 		}
