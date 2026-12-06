@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListRespon
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -56,6 +57,8 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
+import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -150,6 +153,54 @@ class ComplianceRiskQueryServiceImplUnitTest {
         lenient().when(link.getVulnerabilityKey()).thenReturn("KVE-01");
         lenient().when(link.getImpactScore()).thenReturn(new BigDecimal("9.1"));
         lenient().when(link.getStatus()).thenReturn(VulnerabilityStatus.OPEN);
+        return link;
+    }
+
+    /**
+     * Purpose:
+     * Mocks one row of the risk to requirement join.
+     *
+     * Bigger picture:
+     * The controls of a risk are derived from these rows, so the tests that check the derivation build them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param riskId ID of the risk
+     * @param requirementId ID of the requirement
+     * @return the mocked link row
+     */
+    private static ComplianceRiskRequirementLinkProjection requirementLink(UUID riskId, UUID requirementId) {
+        ComplianceRiskRequirementLinkProjection link = mock(ComplianceRiskRequirementLinkProjection.class);
+        lenient().when(link.getRiskId()).thenReturn(riskId);
+        lenient().when(link.getRequirementId()).thenReturn(requirementId);
+        return link;
+    }
+
+    /**
+     * Purpose:
+     * Mocks one row of the requirement to control join, for a control with outcome PASS.
+     *
+     * Bigger picture:
+     * The controls of a risk are picked from these rows by the risk's requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requirementId ID of the requirement the control meets
+     * @param controlId ID of the control
+     * @param controlKey key of the control
+     * @return the mocked link row
+     */
+    private static ComplianceRequirementControlLinkProjection controlLink(UUID requirementId, UUID controlId,
+                                                                          String controlKey) {
+        ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
+        lenient().when(link.getRequirementId()).thenReturn(requirementId);
+        lenient().when(link.getControlId()).thenReturn(controlId);
+        lenient().when(link.getControlKey()).thenReturn(controlKey);
+        lenient().when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
         return link;
     }
 
@@ -355,6 +406,139 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getRisk(organizationId, riskId)).isInstanceOf(NotFoundException.class);
 
             verify(riskRepository, never()).findAssetLinksByRiskIds(any(), anyCollection());
+        }
+
+        /**
+         * Purpose:
+         * Pins that the detail lists the IDs of the stored asset, requirement and vulnerability links sorted by their
+         * text form, so an ID starting with "ff" comes after one starting with "00".
+         *
+         * Bigger picture:
+         * The edit screen sends these lists back unchanged as the full sets of the update and compares them with what
+         * it read, so they need the order PostgreSQL gives UUIDs; Java's UUID order compares signed numbers and would
+         * put the "ff" ID first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void storedLinks_answersTheIdListsSortedByText() {
+            UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+            UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+            risk.getAssets().add(ComplianceAsset.builder().id(high).build());
+            risk.getAssets().add(ComplianceAsset.builder().id(low).build());
+            risk.getRequirements().add(ComplianceRequirement.builder().id(high).build());
+            risk.getRequirements().add(ComplianceRequirement.builder().id(low).build());
+            risk.getVulnerabilities().add(Vulnerability.builder().id(high).build());
+            risk.getVulnerabilities().add(Vulnerability.builder().id(low).build());
+            when(riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)).thenReturn(Optional.of(risk));
+
+            ComplianceRiskDetailResponse response = service.getRisk(organizationId, risk.getId());
+
+            assertThat(response.assetIds()).containsExactly(low, high);
+            assertThat(response.requirementIds()).containsExactly(low, high);
+            assertThat(response.vulnerabilityIds()).containsExactly(low, high);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a risk without links, and one whose link sets were never loaded, both answer empty ID lists.
+         *
+         * Bigger picture:
+         * A client sends the lists back as they came, so a null list would clear or break the next update.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void noOrMissingLinkSets_answersEmptyIdLists() {
+            ComplianceRisk unlinked = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+            ComplianceRisk unloaded = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+            unloaded.setAssets(null);
+            unloaded.setRequirements(null);
+            unloaded.setVulnerabilities(null);
+
+            ComplianceRiskDetailResponse empty = service.toDetailResponse(organizationId, unlinked);
+            ComplianceRiskDetailResponse missing = service.toDetailResponse(organizationId, unloaded);
+
+            assertThat(empty.assetIds()).isNotNull().isEmpty();
+            assertThat(empty.requirementIds()).isNotNull().isEmpty();
+            assertThat(empty.vulnerabilityIds()).isNotNull().isEmpty();
+            assertThat(missing.assetIds()).isNotNull().isEmpty();
+            assertThat(missing.requirementIds()).isNotNull().isEmpty();
+            assertThat(missing.vulnerabilityIds()).isNotNull().isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a control meeting two of the risk's requirements is listed once, in the order of the control
+         * links, next to the other control.
+         *
+         * Bigger picture:
+         * One control treats the risk once however many of its requirements it meets, and a stable order keeps the
+         * list from shuffling between reads.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void controlOfTwoRequirements_isListedOnceInLinkOrder() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+            UUID firstRequirement = UUID.randomUUID();
+            UUID secondRequirement = UUID.randomUUID();
+            UUID firstControl = UUID.randomUUID();
+            UUID secondControl = UUID.randomUUID();
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks = List.of(
+                    requirementLink(risk.getId(), firstRequirement), requirementLink(risk.getId(), secondRequirement));
+            List<ComplianceRequirementControlLinkProjection> controlLinks = List.of(
+                    controlLink(firstRequirement, firstControl, "KCTL-01"),
+                    controlLink(secondRequirement, firstControl, "KCTL-01"),
+                    controlLink(secondRequirement, secondControl, "KCTL-02"));
+            when(riskRepository.findRequirementLinksByRiskIds(organizationId, List.of(risk.getId())))
+                    .thenReturn(requirementLinks);
+            when(controlRepository.findRequirementLinks(organizationId, Set.of(firstRequirement, secondRequirement)))
+                    .thenReturn(controlLinks);
+
+            ComplianceRiskDetailResponse response = service.toDetailResponse(organizationId, risk);
+
+            assertThat(response.controls()).extracting(ComplianceRequirementControlResponse::id)
+                    .containsExactly(firstControl, secondControl);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a linked vulnerability carries the severity band of its impact score: 9.1 is CRITICAL.
+         *
+         * Bigger picture:
+         * The risk shows the same severity the vulnerability register shows for the same score, so the two screens
+         * never disagree.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void vulnerabilityLink_carriesTheSeverityOfItsImpactScore() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+            UUID vulnerabilityId = UUID.randomUUID();
+            List<ComplianceRiskVulnerabilityLinkProjection> links =
+                    List.of(vulnerabilityLink(risk.getId(), "KRSK-04", vulnerabilityId, 4));
+            when(riskRepository.findVulnerabilityLinksByRiskIds(organizationId, List.of(risk.getId())))
+                    .thenReturn(links);
+
+            ComplianceRiskDetailResponse response = service.toDetailResponse(organizationId, risk);
+
+            assertThat(response.vulnerabilities()).extracting(ComplianceRiskVulnerabilityResponse::id,
+                    ComplianceRiskVulnerabilityResponse::severity).containsExactly(
+                    tuple(vulnerabilityId, VulnerabilitySeverity.CRITICAL));
         }
     }
 

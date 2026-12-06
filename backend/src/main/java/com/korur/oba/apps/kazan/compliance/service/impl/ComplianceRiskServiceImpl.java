@@ -126,6 +126,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
                                                    ComplianceRiskCreateRequest request) {
         // 1. Validate the assessment and the assets
         ComplianceRisk risk = riskMapper.toEntity(request);
+        normalizeTexts(risk);
         validateAssessment(risk);
         ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
@@ -203,6 +204,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
         // 2. Copy the fields and check the assessment
         riskMapper.updateEntity(risk, request);
+        normalizeTexts(risk);
         validateAssessment(risk);
 
         // 3. Replace the three link sets
@@ -270,5 +272,77 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     private void validateAssessment(ComplianceRisk risk) {
         riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
+    }
+
+    /**
+     * Purpose:
+     * Normalises the texts the mapper copied onto a risk as sent: strips the required
+     * texts (title, ownerRole) and stores a blank optional text (category, description, treatmentPlan, approvedBy, acceptanceJustification) as null, stripping the others.
+     *
+     * Bigger picture:
+     * Runs right after the mapper on a create and an update, before any check reads the
+     * texts, so the stored values never carry stray whitespace and an optional text has a
+     * single empty state that the checks and the clients can rely on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param risk the ComplianceRisk with the request's fields, changed in place
+     */
+    private static void normalizeTexts(ComplianceRisk risk) {
+        risk.setTitle(strip(risk.getTitle()));
+        risk.setOwnerRole(strip(risk.getOwnerRole()));
+        risk.setCategory(blankToNull(risk.getCategory()));
+        risk.setDescription(blankToNull(risk.getDescription()));
+        risk.setTreatmentPlan(blankToNull(risk.getTreatmentPlan()));
+        risk.setApprovedBy(blankToNull(risk.getApprovedBy()));
+        risk.setAcceptanceJustification(blankToNull(risk.getAcceptanceJustification()));
+    }
+
+    /**
+     * Purpose:
+     * Strips a required text, keeping a missing one missing.
+     *
+     * Bigger picture:
+     * Bean validation has already refused a blank required text, so only the
+     * surrounding whitespace is left to remove.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when there was none
+     */
+    private static String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
+        if (value == null) {
+            return null;
+        }
+        return value.strip();
+    }
+
+    /**
+     * Purpose:
+     * Strips an optional text and turns a blank one into null.
+     *
+     * Bigger picture:
+     * Gives an optional field one empty state, so a client clearing it with spaces stores
+     * the same null as a client leaving it out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when it was missing or blank
+     */
+    private static String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
     }
 }

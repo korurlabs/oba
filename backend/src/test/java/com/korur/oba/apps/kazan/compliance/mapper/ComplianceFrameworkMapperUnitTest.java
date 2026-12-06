@@ -73,11 +73,12 @@ class ComplianceFrameworkMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that a requirement without an applicability row maps as applicable, with no
-     * justification and no decider, and copies the requirement fields.
+     * Checks that a requirement without an applicability row maps with the applicable flag the
+     * service passed, no justification and no decider, and copies the requirement fields.
      *
      * Bigger picture:
-     * Every requirement applies until the organization decides otherwise, so a missing row is the normal start state.
+     * A missing row is the normal start state; the service decides that it applies, and the
+     * mapper must still read the missing row's fields as null instead of failing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -85,9 +86,9 @@ class ComplianceFrameworkMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toRequirementListResponse_noApplicabilityRow_isApplicableWithoutDecider() {
+    void toRequirementListResponse_noApplicabilityRow_copiesTheGivenFlagWithoutDecider() {
         ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement,
-                "ISO27001:2022", null, null, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+                "ISO27001:2022", null, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.id()).isEqualTo(requirement.getId());
         assertThat(response.frameworkKey()).isEqualTo("ISO27001:2022");
@@ -130,7 +131,7 @@ class ComplianceFrameworkMapperUnitTest {
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
 
         ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, decider, ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link));
+                row, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link));
 
         assertThat(response.applicable()).isFalse();
         assertThat(response.justification()).isEqualTo("No premises");
@@ -161,7 +162,7 @@ class ComplianceFrameworkMapperUnitTest {
         ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).build();
 
         ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, null, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+                row, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.applicable()).isTrue();
         assertThat(response.applicabilityUpdatedById()).isNull();
@@ -187,7 +188,7 @@ class ComplianceFrameworkMapperUnitTest {
                 .build();
 
         ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, decider, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+                row, decider, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
 
         assertThat(response.applicabilityUpdatedById()).isEqualTo(decider.getId());
         assertThat(response.applicabilityUpdatedByFirstName()).isNull();
@@ -215,7 +216,7 @@ class ComplianceFrameworkMapperUnitTest {
                 .requirementId(requirement.getId()).applicable(false).justification("Not in scope.")
                 .updatedById(decider.getId()).build();
         ComplianceRequirementListResponse listRow = frameworkMapper.toRequirementListResponse(requirement,
-                "ISO27001:2022", row, decider, ComplianceRequirementStatus.NOT_APPLICABLE, List.of());
+                "ISO27001:2022", row, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE, List.of());
 
         ComplianceRequirementDetailResponse detail = frameworkMapper.toRequirementDetailResponse(listRow);
 

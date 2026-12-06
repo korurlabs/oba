@@ -15,7 +15,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
@@ -26,8 +25,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
  *
  * Bigger picture:
  * The edit screen sends the detail's version and requirement IDs back with its update,
- * so the IDs must be the control's whole link set in a stable order and never null,
- * while the list row stays free of the lazy link set.
+ * so the detail must carry them as the service sorted them, while the list row stays
+ * free of the lazy link set.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -44,10 +43,10 @@ class ComplianceControlMapperUnitTest {
 
     /**
      * Purpose:
-     * Creates the mapper and a control at version 4 without links before each test.
+     * Creates the mapper and a control at version 4 before each test.
      *
      * Bigger picture:
-     * Each test then adds only the links it maps.
+     * Each test then passes only the requirement IDs it maps.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -64,11 +63,12 @@ class ComplianceControlMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the detail carries the version and the IDs of links of two frameworks,
-     * sorted by their text form.
+     * Checks that the detail copies the control's fields and version and the requirement and
+     * asset IDs exactly in the order the service passed them.
      *
      * Bigger picture:
-     * The text order is the order PostgreSQL gives UUIDs, so the list is stable between reads.
+     * The service sorts the IDs; the mapper only copies them, so the order a client sees is
+     * the one the service chose.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -76,25 +76,34 @@ class ComplianceControlMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toDetailResponse_carriesTheVersionAndTheSortedIdsOfEveryFramework() {
-        UUID high = UUID.fromString("ff000000-0000-4000-8000-000000000001");
-        UUID low = UUID.fromString("0a000000-0000-4000-8000-000000000002");
-        UUID middle = UUID.fromString("80000000-0000-4000-8000-000000000003");
-        control.getRequirements().add(ComplianceRequirement.builder().id(high).frameworkId(UUID.randomUUID()).build());
-        control.getRequirements().add(ComplianceRequirement.builder().id(low).frameworkId(UUID.randomUUID()).build());
-        control.getRequirements().add(ComplianceRequirement.builder().id(middle).frameworkId(UUID.randomUUID())
-                .build());
+    void toDetailResponse_copiesTheFieldsTheVersionAndTheGivenIdsInOrder() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        List<UUID> requirementIds = new ArrayList<>();
+        requirementIds.add(first);
+        requirementIds.add(second);
+        UUID asset = UUID.randomUUID();
+        List<UUID> assetIds = new ArrayList<>();
+        assetIds.add(asset);
 
-        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control);
+        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control, requirementIds, assetIds);
 
+        assertThat(response.id()).isEqualTo(control.getId());
         assertThat(response.version()).isEqualTo(4L);
         assertThat(response.key()).isEqualTo("KCTL-7");
-        assertThat(response.requirementIds()).containsExactly(low, middle, high);
+        assertThat(response.number()).isEqualTo(7);
+        assertThat(response.name()).isEqualTo("Backups");
+        assertThat(response.expected()).isEqualTo("Restores are tested");
+        assertThat(response.weight()).isEqualTo(10);
+        assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+        assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
+        assertThat(response.requirementIds()).containsExactly(first, second);
+        assertThat(response.assetIds()).containsExactly(asset);
     }
 
     /**
      * Purpose:
-     * Checks that a control without links answers an empty list, never null.
+     * Checks that an empty ID list stays an empty list in the detail.
      *
      * Bigger picture:
      * A client sends the list back as is, and the update refuses a missing list.
@@ -105,27 +114,12 @@ class ComplianceControlMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toDetailResponse_withoutLinks_answersAnEmptyList() {
-        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control);
+    void toDetailResponse_emptyIds_answersAnEmptyList() {
+        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control, new ArrayList<>(),
+                new ArrayList<>());
 
         assertThat(response.requirementIds()).isNotNull().isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a missing link set reads as no links.
-     *
-     * Bigger picture:
-     * The answer must stay a list even for a control built without its set.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementIds_nullSet_answersAnEmptyList() {
-        assertThat(controlMapper.toRequirementIds(null)).isNotNull().isEmpty();
+        assertThat(response.assetIds()).isNotNull().isEmpty();
     }
 
     /**

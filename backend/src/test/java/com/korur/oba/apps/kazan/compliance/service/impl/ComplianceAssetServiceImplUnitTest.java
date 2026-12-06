@@ -403,6 +403,87 @@ class ComplianceAssetServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Groups the tests of the text normalisation of an asset create and update.
+     *
+     * Bigger picture:
+     * The mapper copies texts as sent, so the service strips them and stores a blank optional text as null before any
+     * check reads them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    class NormalizeTexts {
+
+        /**
+         * Purpose:
+         * Pins that a create strips the name and the owner role, stores the blank location, description and retirement
+         * reason as null and the padded ones stripped, before the retirement check reads the reason.
+         *
+         * Bigger picture:
+         * A padded name would show in the register and break a search, and an optional text has one empty state, so the
+         * retirement check sees no reason instead of spaces.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void create_paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
+            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
+
+            service.createAsset(user, organizationId, new ComplianceAssetCreateRequest("  AKS production  ",
+                    ComplianceAssetCategory.INFRASTRUCTURE, "  Lead Engineer  ", "   ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  Runs Oba  ", null, " "));
+
+            ComplianceAsset asset = saved();
+            assertThat(asset.getName()).isEqualTo("AKS production");
+            assertThat(asset.getOwnerRole()).isEqualTo("Lead Engineer");
+            assertThat(asset.getLocation()).isNull();
+            assertThat(asset.getDescription()).isEqualTo("Runs Oba");
+            assertThat(asset.getRetirementReason()).isNull();
+            verify(assetValidator).validateRetirement(ComplianceAssetStatus.ACTIVE, null);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an update strips the texts and stores a blank optional text as null, also the retirement reason the
+         * retirement check reads.
+         *
+         * Bigger picture:
+         * An edit is a full replace, so the same rules as a create apply, and a reason of spaces must not pass for a
+         * reason.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void update_paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
+            when(assetValidator.ensureAssetExists(organizationId, assetId))
+                    .thenReturn(stored(ComplianceAssetStatus.ACTIVE));
+
+            service.updateAsset(user, organizationId, assetId, new ComplianceAssetUpdateRequest(" AKS ",
+                    ComplianceAssetCategory.INFRASTRUCTURE, " CTO ", "  West Europe  ", ComplianceAssetLevel.HIGH,
+                    ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, "  ", ComplianceAssetStatus.RETIRED,
+                    "  Replaced  ", 0L));
+
+            ComplianceAsset updated = saved();
+            assertThat(updated.getName()).isEqualTo("AKS");
+            assertThat(updated.getOwnerRole()).isEqualTo("CTO");
+            assertThat(updated.getLocation()).isEqualTo("West Europe");
+            assertThat(updated.getDescription()).isNull();
+            assertThat(updated.getRetirementReason()).isEqualTo("Replaced");
+            verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced");
+        }
+    }
+
+    /**
+     * Purpose:
      * Groups the tests of an asset delete.
      *
      * Bigger picture:

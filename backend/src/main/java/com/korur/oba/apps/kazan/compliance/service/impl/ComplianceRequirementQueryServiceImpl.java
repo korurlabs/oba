@@ -250,7 +250,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * {@link #load}, the frameworks in one query through
      * {@link ComplianceFrameworkRepository#findByIdInOrderByKeyAsc} and the deciders in
      * one call through {@link #loadDeciders}, then map each row with
-     * {@link ComplianceFrameworkMapper#toRequirementListResponse}.
+     * {@link ComplianceFrameworkMapper#toRequirementListResponse}, passing whether the
+     * requirement applies as {@link #isApplicable} decides it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -307,7 +308,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
                 updatedBy = deciders.get(applicability.getUpdatedById());
             }
             rows.add(frameworkMapper.toRequirementListResponse(requirement, frameworkKeys.get(requirement.getFrameworkId()),
-                    applicability, updatedBy, statusOf(state, requirementId), state.linksOf(requirementId)));
+                    applicability, updatedBy, isApplicable(applicability), statusOf(state, requirementId),
+                    state.linksOf(requirementId)));
         }
         return rows;
     }
@@ -409,12 +411,39 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
 
     /**
      * Purpose:
+     * Tells whether a requirement applies to the organization, given its applicability row or null.
+     *
+     * Bigger picture:
+     * Every requirement of a framework applies until the organization records otherwise
+     * (ISO/IEC 27001 6.1.3 asks for a justification of each exclusion, not of each
+     * inclusion), so a missing row counts as applicable and a row gives its own decision.
+     * One place for that rule keeps the row's applicable flag
+     * ({@link ComplianceFrameworkMapper#toRequirementListResponse}) and the derived status
+     * ({@link #statusOf}) in agreement.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param applicability the organization's {@link ComplianceApplicability} row for the requirement, or null
+     * @return true when there is no row or the row says applicable
+     */
+    private static boolean isApplicable(ComplianceApplicability applicability) {
+        // No row means the organization never decided, and a requirement applies until it is excluded.
+        if (applicability == null) {
+            return true;
+        }
+        return applicability.isApplicable();
+    }
+
+    /**
+     * Purpose:
      * Derives the status of one requirement from the organization's applicability
      * row and the outcomes of its linked controls.
      *
      * Bigger picture:
-     * A requirement without an applicability row applies. The rules themselves live
-     * in {@link ComplianceReadinessCalculator}.
+     * A requirement without an applicability row applies, decided by {@link #isApplicable}.
+     * The rules themselves live in {@link ComplianceReadinessCalculator}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -425,9 +454,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @return the derived status
      */
     private ComplianceRequirementStatus statusOf(State state, UUID requirementId) {
-        ComplianceApplicability row = state.applicabilityOf(requirementId);
-        // No row means the organization never decided, and a requirement applies by default.
-        boolean applicable = row == null || row.isApplicable();
+        boolean applicable = isApplicable(state.applicabilityOf(requirementId));
 
         List<ComplianceControlOutcome> outcomes = new ArrayList<>();
         // A requirement is met through its linked controls, so we collect the outcome of each one for the status rules.

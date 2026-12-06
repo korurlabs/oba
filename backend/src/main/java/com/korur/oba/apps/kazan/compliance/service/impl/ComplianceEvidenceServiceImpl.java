@@ -132,6 +132,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
                 request.backupRunId());
         evidenceValidator.validateValidity(request.collectedAt(), request.validUntil());
         ComplianceEvidence evidence = evidenceMapper.toEntity(request);
+        normalizeTexts(evidence);
         applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
 
@@ -212,6 +213,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
 
         // 3. Copy the fields, the source and the controls
         evidenceMapper.updateEntity(evidence, request);
+        normalizeTexts(evidence);
         applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         ComplianceLinkReplacement<ComplianceControl> controls = evidenceMapperHelper.replaceControls(organizationId,
@@ -298,5 +300,72 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
             BackupRun run = evidenceValidator.ensureBackupRun(organizationId, backupRunId);
             evidence.setBackupRunId(run.getId());
         }
+    }
+
+    /**
+     * Purpose:
+     * Normalises the texts the mapper copied onto evidence as sent: strips the required
+     * texts (title) and stores a blank optional text (description) as null, stripping the others.
+     *
+     * Bigger picture:
+     * Runs right after the mapper on a create and an update, before any check reads the
+     * texts, so the stored values never carry stray whitespace and an optional text has a
+     * single empty state that the checks and the clients can rely on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param evidence the ComplianceEvidence with the request's fields, changed in place
+     */
+    private static void normalizeTexts(ComplianceEvidence evidence) {
+        evidence.setTitle(strip(evidence.getTitle()));
+        evidence.setDescription(blankToNull(evidence.getDescription()));
+    }
+
+    /**
+     * Purpose:
+     * Strips a required text, keeping a missing one missing.
+     *
+     * Bigger picture:
+     * Bean validation has already refused a blank required text, so only the
+     * surrounding whitespace is left to remove.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when there was none
+     */
+    private static String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
+        if (value == null) {
+            return null;
+        }
+        return value.strip();
+    }
+
+    /**
+     * Purpose:
+     * Strips an optional text and turns a blank one into null.
+     *
+     * Bigger picture:
+     * Gives an optional field one empty state, so a client clearing it with spaces stores
+     * the same null as a client leaving it out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param value the text as sent, or null
+     * @return the stripped text, or null when it was missing or blank
+     */
+    private static String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
     }
 }

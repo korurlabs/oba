@@ -390,6 +390,96 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Groups the tests of the text normalisation of a risk create and update.
+     *
+     * Bigger picture:
+     * The mapper copies texts as sent, so the service strips them and stores a blank optional text as null before the
+     * approval and acceptance checks read them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    class NormalizeTexts {
+
+        /**
+         * Purpose:
+         * Pins that a create strips the title and the owner role, stores the blank category, description and treatment
+         * plan as null and strips the approver and the justification before the checks read them.
+         *
+         * Bigger picture:
+         * A blank category would show as an empty value instead of none, and the acceptance check must see the stripped
+         * justification.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void create_paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
+            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
+
+            service.createRisk(user, organizationId, new ComplianceRiskCreateRequest("  Token leak  ", "  ", " ",
+                    "  CISO  ", 4, 3, ComplianceRiskTreatment.ACCEPTANCE, "   ", ComplianceRiskLevel.LOW,
+                    ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
+                    "  Ada Lovelace (CISO)  ", "  small  ", List.of(asset.getId())));
+
+            ComplianceRisk risk = saved();
+            assertThat(risk.getTitle()).isEqualTo("Token leak");
+            assertThat(risk.getOwnerRole()).isEqualTo("CISO");
+            assertThat(risk.getCategory()).isNull();
+            assertThat(risk.getDescription()).isNull();
+            assertThat(risk.getTreatmentPlan()).isNull();
+            assertThat(risk.getApprovedBy()).isEqualTo("Ada Lovelace (CISO)");
+            assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
+            verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
+                    "Ada Lovelace (CISO)");
+            verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, "small");
+        }
+
+        /**
+         * Purpose:
+         * Pins that an update stores a blank approver and justification as null, so the checks see no value instead of
+         * spaces.
+         *
+         * Bigger picture:
+         * An approval needs a named approver and an acceptance a justification, and spaces must not pass for either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void update_blankOptionals_reachTheChecksAsNull() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
+                    .key("KRSK-02").build();
+            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
+
+            service.updateRisk(user, organizationId, riskId, new ComplianceRiskUpdateRequest(" Leak ", " Data ", null,
+                    " CISO ", 4, 3, ComplianceRiskTreatment.REDUCTION, "  Rotate keys  ", ComplianceRiskLevel.LOW,
+                    ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ", " ", List.of(asset.getId()),
+                    List.of(), List.of(), 0L));
+
+            ComplianceRisk updated = saved();
+            assertThat(updated.getTitle()).isEqualTo("Leak");
+            assertThat(updated.getCategory()).isEqualTo("Data");
+            assertThat(updated.getOwnerRole()).isEqualTo("CISO");
+            assertThat(updated.getTreatmentPlan()).isEqualTo("Rotate keys");
+            assertThat(updated.getApprovedBy()).isNull();
+            assertThat(updated.getAcceptanceJustification()).isNull();
+            verify(riskValidator).validateApproval(ComplianceRiskApproval.DRAFT, null, null);
+            verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
+        }
+    }
+
+    /**
+     * Purpose:
      * Groups the tests of a risk delete.
      *
      * Bigger picture:

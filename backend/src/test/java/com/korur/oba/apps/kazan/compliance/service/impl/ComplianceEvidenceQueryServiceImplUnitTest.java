@@ -208,6 +208,60 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Pins that the detail lists the IDs of the stored control links sorted by their text form, so an ID starting with
+     * "ff" comes after one starting with "00".
+     *
+     * Bigger picture:
+     * The edit screen sends the list back unchanged as the full set of the update and compares it with what it read,
+     * so it needs the order PostgreSQL gives UUIDs; Java's UUID order compares signed numbers and would put the "ff"
+     * ID first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void toDetailResponse_storedControls_answersTheControlIdsSortedByText() {
+        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        evidence.getControls().add(ComplianceControl.builder().id(high).build());
+        evidence.getControls().add(ComplianceControl.builder().id(low).build());
+
+        ComplianceEvidenceDetailResponse response = service.toDetailResponse(organizationId, evidence);
+
+        assertThat(response.controlIds()).containsExactly(low, high);
+    }
+
+    /**
+     * Purpose:
+     * Pins that evidence without control links, and evidence whose link set was never loaded, both answer an empty
+     * control ID list.
+     *
+     * Bigger picture:
+     * A client sends the list back as it came, so a null list would clear or break the next update.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void toDetailResponse_noOrMissingControlSet_answersAnEmptyList() {
+        ComplianceEvidence unlinked = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        ComplianceEvidence unloaded = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).build();
+        unloaded.setControls(null);
+
+        assertThat(service.toDetailResponse(organizationId, unlinked).controlIds()).isNotNull().isEmpty();
+        assertThat(service.toDetailResponse(organizationId, unloaded).controlIds()).isNotNull().isEmpty();
+    }
+
+    /**
+     * Purpose:
      * Pins that an evidence item the organization does not have answers not found and reads no links.
      *
      * Bigger picture:

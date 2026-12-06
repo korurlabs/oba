@@ -30,9 +30,9 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Pins what the asset mapper stores and builds: stripped required texts, blank optional texts as none, the fields only
- * the service may set left unset, the criticality the caller passes placed in the response, the linked risks and
- * controls, and the editor fields when no editor is known.
+ * Pins what the asset mapper stores and builds: texts copied as sent, the fields only the service may set left unset,
+ * the criticality the caller passes placed in the response, the linked risks and controls, and the editor fields when
+ * no editor is known.
  *
  * Bigger picture:
  * The asset register shows these responses to members and auditors, so a padded name, an empty string where none was
@@ -75,7 +75,7 @@ class ComplianceAssetMapperUnitTest {
      * Builds an active software asset create request with a padded owner role and the given texts.
      *
      * Bigger picture:
-     * Tests vary only the name, location and description, the texts whose stripping and clearing they check.
+     * Tests vary only the name, location and description, the texts whose copying they check.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -170,10 +170,11 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that required texts are stripped and blank optional texts are stored as none.
+     * Checks that the texts of a request are copied exactly as sent, padding and blanks included.
      *
      * Bigger picture:
-     * A blank location or description would otherwise show as an empty value instead of no value.
+     * The mapper only copies fields; stripping texts and storing a blank optional text as none is input
+     * normalisation the command service does after the mapping.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -181,14 +182,12 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toEntity_paddedTextsAndBlankOptionals_stripsAndClears() {
+    void toEntity_paddedTextsAndBlankOptionals_copiesThemAsSent() {
         ComplianceAsset asset = assetMapper.toEntity(assetRequest("  Oba backend  ", "   ", " "));
 
-        assertThat(asset.getName()).isEqualTo("Oba backend");
-        assertThat(asset.getOwnerRole()).isEqualTo("CTO");
-        assertThat(asset.getLocation()).isNull();
-        assertThat(asset.getDescription()).isNull();
-        assertThat(asset.getRetirementReason()).isNull();
+        assertThat(asset.getName()).isEqualTo("  Oba backend  ");
+        assertThat(asset.getLocation()).isEqualTo("   ");
+        assertThat(asset.getDescription()).isEqualTo(" ");
         assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
         assertThat(asset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
     }
@@ -270,10 +269,9 @@ class ComplianceAssetMapperUnitTest {
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                 .updatedById(editor.getId()).version(4).build();
 
-        ComplianceAssetListResponse row = assetMapper.toListResponse(asset, editor, ComplianceAssetLevel.HIGH,
+        ComplianceAssetDetailResponse response = assetMapper.toDetailResponse(asset, editor, ComplianceAssetLevel.HIGH,
                 List.of(assetMapper.toRiskSummary(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
                 List.of(controlLink(asset.getId(), controlId)));
-        ComplianceAssetDetailResponse response = assetMapper.toDetailResponse(row, asset);
 
         assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
         assertThat(response.risks()).hasSize(1);

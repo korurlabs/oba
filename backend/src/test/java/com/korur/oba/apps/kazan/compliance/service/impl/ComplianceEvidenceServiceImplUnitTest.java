@@ -461,6 +461,74 @@ class ComplianceEvidenceServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Groups the tests of the text normalisation of evidence create and update.
+     *
+     * Bigger picture:
+     * The mapper copies texts as sent, so the service strips the title and stores a blank description as null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    class NormalizeTexts {
+
+        /**
+         * Purpose:
+         * Pins that a create strips the title and stores a blank description as null.
+         *
+         * Bigger picture:
+         * A padded title would show in the register and an empty description would show as an empty value instead of
+         * none.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void create_paddedTitleAndBlankDescription_stripsAndClears() {
+            when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
+
+            service.createEvidence(user, organizationId, new ComplianceEvidenceCreateRequest("  Audit logs  ", "   ",
+                    ComplianceEvidenceType.FILE, null, null, null, COLLECTED, null));
+
+            ComplianceEvidence evidence = saved();
+            assertThat(evidence.getTitle()).isEqualTo("Audit logs");
+            assertThat(evidence.getDescription()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * Pins that an update strips the title and a padded description.
+         *
+         * Bigger picture:
+         * An edit is a full replace, so the same rules as a create apply.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        void update_paddedTexts_stripsThem() {
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .key("EVD-01").type(ComplianceEvidenceType.FILE).build();
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+
+            service.updateEvidence(user, organizationId, evidenceId, new ComplianceEvidenceUpdateRequest(" Audit logs ",
+                    "  Shipped to the SIEM  ", ComplianceEvidenceType.FILE, null, null, null, COLLECTED, null,
+                    List.of(), 0L));
+
+            ComplianceEvidence updated = saved();
+            assertThat(updated.getTitle()).isEqualTo("Audit logs");
+            assertThat(updated.getDescription()).isEqualTo("Shipped to the SIEM");
+        }
+    }
+
+    /**
+     * Purpose:
      * Groups the tests of an evidence delete.
      *
      * Bigger picture:

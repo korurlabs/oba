@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
@@ -119,23 +121,26 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      *
      * Bigger picture:
      * Lets a write answer with everything the edit screen needs, so the client can send
-     * its next update without reading the item again. The row part is built by
-     * {@link #toListResponses}, so a row and a detail show the same values, and
-     * {@link ComplianceEvidenceMapper#toDetailResponse} adds the control IDs from the
+     * its next update without reading the item again. The links, users and source are
+     * read by {@link #readLinks}, the same reads a list row uses, so a row and a detail
+     * show the same values, and {@link #sortedControlIds} reads the control IDs from the
      * item's own link set inside this transaction.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param evidence the evidence item
      * @return the detail response
      */
     @Override
     public ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence) {
-        ComplianceEvidenceListResponse row = toListResponses(organizationId, List.of(evidence)).get(0);
-        return evidenceMapper.toDetailResponse(row, evidence);
+        EvidenceLinks links = readLinks(organizationId, List.of(evidence));
+        return evidenceMapper.toDetailResponse(evidence, links.users().get(evidence.getCollectedById()),
+                links.users().get(evidence.getUpdatedById()), links.shares().get(evidence.getPullRequestShareId()),
+                links.tickets().get(evidence.getTicketId()), links.runs().get(evidence.getBackupRunId()),
+                linkGrouper.linksOf(links.controls(), evidence.getId()), sortedControlIds(evidence));
     }
 
     /**
@@ -211,10 +216,54 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * Builds the list rows of these items, in their order, with their controls, users
      * and sources.
      *
+     * Step 1 - Answer an empty list at once:
+     * No items means nothing to show, so no query runs for nothing.
+     *
+     * Step 2 - Read the links, users and sources:
+     * {@link #readLinks} reads the control links, users and sources of all items in one
+     * query each.
+     *
+     * Step 3 - Build one response per item:
+     * Each item gets its controls, an empty list when it proves none, its users and its
+     * source, in the order of the input.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param evidence the evidence items, in the order of the answer
+     * @return one response per item
+     */
+    private List<ComplianceEvidenceListResponse> toListResponses(UUID organizationId,
+                                                                 List<ComplianceEvidence> evidence) {
+        // 1. Answer an empty list at once
+        List<ComplianceEvidenceListResponse> responses = new ArrayList<>();
+        // No items means nothing to show, so no query runs for nothing.
+        if (evidence.isEmpty()) {
+            return responses;
+        }
+
+        // 2. Read the links, users and sources
+        EvidenceLinks links = readLinks(organizationId, evidence);
+
+        // 3. Build one response per item
+        // Goal: one response per item in the order of the input, each with its controls, users and source.
+        for (ComplianceEvidence item : evidence) {
+            responses.add(evidenceMapper.toListResponse(item, links.users().get(item.getCollectedById()),
+                    links.users().get(item.getUpdatedById()), links.shares().get(item.getPullRequestShareId()),
+                    links.tickets().get(item.getTicketId()), links.runs().get(item.getBackupRunId()),
+                    linkGrouper.linksOf(links.controls(), item.getId())));
+        }
+        return responses;
+    }
+
+    /**
+     * Reads the control links, users and sources of these items.
+     *
      * Step 1 - Collect the IDs:
-     * An empty list answers at once, so no query runs for nothing. Otherwise the IDs of
-     * all items, of their members and of their sources are collected, each source kind
-     * in its own set.
+     * The IDs of all items, of their members and of their sources are collected, each
+     * source kind in its own set.
      *
      * Step 2 - Read and group the control links:
      * The control links of all items are read in one query and grouped by item.
@@ -227,26 +276,16 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * {@link BackupRunQueryService#findRunsByIds}. A source deleted since is absent, so
      * its item shows only the stored ID.
      *
-     * Step 4 - Build one response per item:
-     * Each item gets its controls, an empty list when it proves none, its users and its
-     * source, in the order of the input.
-     *
      * @docType GUIDE
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
+     * @since 2026-12-07
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
-     * @param evidence the evidence items, in the order of the answer
-     * @return one response per item
+     * @param evidence the evidence items, never empty
+     * @return the links, users and sources of the items
      */
-    private List<ComplianceEvidenceListResponse> toListResponses(UUID organizationId,
-                                                                 List<ComplianceEvidence> evidence) {
+    private EvidenceLinks readLinks(UUID organizationId, List<ComplianceEvidence> evidence) {
         // 1. Collect the IDs
-        List<ComplianceEvidenceListResponse> responses = new ArrayList<>();
-        // No items means nothing to show, so no query runs for nothing.
-        if (evidence.isEmpty()) {
-            return responses;
-        }
         List<UUID> evidenceIds = new ArrayList<>();
         List<UUID> userIds = new ArrayList<>();
         Set<UUID> shareIds = new HashSet<>();
@@ -296,15 +335,68 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         for (BackupRun run : backupRunQueryService.findRunsByIds(organizationId, runIds)) {
             runs.put(run.getId(), run);
         }
+        return new EvidenceLinks(controls, users, shares, tickets, runs);
+    }
 
-        // 4. Build one response per item
-        // Goal: one response per item in the order of the input, each with its controls, users and source.
-        for (ComplianceEvidence item : evidence) {
-            responses.add(evidenceMapper.toListResponse(item, users.get(item.getCollectedById()),
-                    users.get(item.getUpdatedById()), shares.get(item.getPullRequestShareId()),
-                    tickets.get(item.getTicketId()), runs.get(item.getBackupRunId()),
-                    linkGrouper.linksOf(controls, item.getId())));
+    /**
+     * Purpose:
+     * Lists the IDs of the controls an evidence item proves, sorted by their text form,
+     * for its {@link ComplianceEvidenceDetailResponse}.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceEvidenceDetailResponse#controlIds()}, the list an edit screen
+     * sends back with its next update. The text order is the order PostgreSQL gives UUIDs
+     * (Java's {@link UUID#compareTo} compares signed numbers and differs), so a client that
+     * sorts the same way sees an unchanged set as an unchanged list. The IDs come from the
+     * item's own link set, so the caller must still be inside the transaction that loaded
+     * it. A missing set reads as no links, so the answer is never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param evidence the evidence item, with its control set still loadable in this transaction
+     * @return the control IDs, sorted; empty when the item proves none
+     */
+    private static List<UUID> sortedControlIds(ComplianceEvidence evidence) {
+        List<UUID> controlIds = new ArrayList<>();
+        // An item built without its link set proves no control, so the answer is an empty list, never null.
+        if (evidence.getControls() == null) {
+            return controlIds;
         }
-        return responses;
+
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked control's ID
+        // under its text, and the tree map keeps the texts sorted.
+        for (ComplianceControl control : evidence.getControls()) {
+            sorted.put(control.getId().toString(), control.getId());
+        }
+        controlIds.addAll(sorted.values());
+        return controlIds;
+    }
+
+    /**
+     * Purpose:
+     * Holds the control links, users and sources of a set of evidence items.
+     *
+     * Bigger picture:
+     * Lets a list and a detail share one set of reads, so a row and a detail always show
+     * the same controls, users and source display fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param controls the control links per evidence ID, by control number
+     * @param users    the collectors and last editors by user ID
+     * @param shares   the cited pull request shares by ID
+     * @param tickets  the cited tickets by ID
+     * @param runs     the cited backup runs by ID
+     */
+    private record EvidenceLinks(Map<UUID, List<ComplianceControlLinkProjection>> controls,
+                                 Map<UUID, User> users,
+                                 Map<UUID, PullRequestShare> shares,
+                                 Map<UUID, Ticket> tickets,
+                                 Map<UUID, BackupRun> runs) {
     }
 }
