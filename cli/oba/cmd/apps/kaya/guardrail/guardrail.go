@@ -29,7 +29,7 @@ func NewCmd() *cobra.Command {
 	newOpts = newOptions{}
 	var guardrailCmd = &cobra.Command{
 		Use:   "guardrail",
-		Short: "Write a guardrail that Claude Code and Codex enforce, and see how each tool gets it",
+		Short: "Write a guardrail that Claude Code and Codex enforce, and see how each provider gets it",
 		Long:  guardrailHelp,
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
@@ -52,7 +52,7 @@ func NewCmd() *cobra.Command {
 	flags.StringVar(&newOpts.body, "body", "", "the reason under the frontmatter (default: the description)")
 	flags.StringVar(&newOpts.guardType, "guard-type", "", "PERMISSION: COMMAND, FILE or DOMAIN")
 	flags.StringVar(&newOpts.decision, "decision", "", "PERMISSION: ALLOW, ASK or DENY")
-	flags.StringArrayVar(&newOpts.patterns, "pattern", nil, "PERMISSION: a tool-neutral pattern, such as git push * (repeatable, 1 to 20)")
+	flags.StringArrayVar(&newOpts.patterns, "pattern", nil, "PERMISSION: a provider-neutral pattern, such as git push * (repeatable, 1 to 20)")
 	flags.StringVar(&newOpts.event, "event", "", "HOOK: the event, such as PRE_TOOL_USE")
 	flags.StringVar(&newOpts.matcher, "matcher", "", "HOOK: tool names joined by |, such as Bash; empty for every tool")
 	flags.StringVar(&newOpts.script, "script", "", "HOOK: the script below .agents/hooks/, such as pre-bash-attribution.sh")

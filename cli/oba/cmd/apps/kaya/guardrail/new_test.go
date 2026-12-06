@@ -65,7 +65,7 @@ func TestNew_refusesBeforeWriting(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"tool spelling", append([]string{"--pattern", "Bash(git push)"}, permission...), "tool's spelling"},
+		{"provider spelling", append([]string{"--pattern", "Bash(git push)"}, permission...), "provider's spelling"},
 		{"bad DOMAIN", []string{"--guard-type", "DOMAIN", "--decision", "DENY", "--description", "d", "--pattern", "https://evil.io"}, "exact lower-case host"},
 		{"21 patterns", append(manyPatterns(21), permission...), "at most 20"},
 		{"unknown decision", []string{"--guard-type", "COMMAND", "--decision", "block", "--pattern", "x", "--description", "d"}, "decision"},

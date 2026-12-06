@@ -48,7 +48,7 @@ func TestWrite_writesNothingForARefusedGuardrail(t *testing.T) {
 	_, err := Write(dir, g)
 
 	if err == nil {
-		t.Fatal("a tool spelling was written")
+		t.Fatal("a provider spelling was written")
 	}
 	if _, statErr := os.Stat(filepath.Join(dir, ".agents")); !os.IsNotExist(statErr) {
 		t.Fatalf("a refused guardrail created files: %v", statErr)

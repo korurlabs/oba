@@ -19,9 +19,9 @@ const (
 )
 
 var (
-	// toolSpelling matches a pattern written the way one tool spells it, such as Bash(git push) or
-	// mcp__server__tool: Kaya adds that spelling per tool, so a guardrail never holds it.
-	toolSpelling = regexp.MustCompile(`^(?:[A-Z][A-Za-z0-9]*\(.*\)|mcp__.*)$`)
+	// providerSpelling matches a pattern written the way one provider spells it, such as Bash(git push) or
+	// mcp__server__tool: Kaya adds that spelling per provider, so a guardrail never holds it.
+	providerSpelling = regexp.MustCompile(`^(?:[A-Z][A-Za-z0-9]*\(.*\)|mcp__.*)$`)
 	// domainPattern is an exact lower-case host: no scheme, path, port or wildcard.
 	domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
@@ -33,7 +33,7 @@ func length(text string) int {
 
 // CheckPatterns refuses the patterns of a PERMISSION guardrail that Kaya would refuse: none or more
 // than PatternsMax, and each pattern that is empty, has surrounding whitespace or a control
-// character, is too long, repeats another, is written in a tool's spelling or breaks the value rule
+// character, is too long, repeats another, is written in a provider's spelling or breaks the value rule
 // of the guard type. It names every refused pattern at once, so one run shows all of them.
 func CheckPatterns(guardType string, patterns []string) error {
 	if len(patterns) == 0 {
@@ -72,9 +72,9 @@ func checkPattern(guardType, pattern string) error {
 	if size := length(pattern); size > patternMaxLength {
 		return fmt.Errorf("a pattern has %d characters; Kaya takes at most %d", size, patternMaxLength)
 	}
-	if toolSpelling.MatchString(pattern) {
-		return fmt.Errorf("the pattern %q is a tool's spelling; write the plain value, such as git push * "+
-			"for Bash(git push *), and Kaya spells it per tool", pattern)
+	if providerSpelling.MatchString(pattern) {
+		return fmt.Errorf("the pattern %q is a provider's spelling; write the plain value, such as git push * "+
+			"for Bash(git push *), and Kaya spells it per provider", pattern)
 	}
 	switch guardType {
 	case GuardCommand:
