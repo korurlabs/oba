@@ -73,8 +73,8 @@ func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceC
 	return parseData[[]ComplianceControl](body, "the compliance controls")
 }
 
-// GetComplianceSettings reads the compliance settings of the organization: the prefix of new
-// control keys. Any member may read them.
+// GetComplianceSettings reads the compliance settings of the organization: the prefixes of new
+// control, risk, asset and evidence keys. Any member may read them.
 func (c *Client) GetComplianceSettings() (ComplianceSettings, error) {
 	body, err := c.Get(complianceSettingsPath)
 	if err != nil {
@@ -83,9 +83,9 @@ func (c *Client) GetComplianceSettings() (ComplianceSettings, error) {
 	return parseData[ComplianceSettings](body, "the compliance settings")
 }
 
-// UpdateComplianceSettings sets the prefix of new control keys and returns the settings; existing
-// keys keep theirs. It needs the ADMIN role.
-func (c *Client) UpdateComplianceSettings(req ComplianceSettings) (ComplianceSettings, error) {
+// UpdateComplianceSettings sets the prefixes of new keys and returns the settings; existing keys
+// keep theirs. It needs the ADMIN role.
+func (c *Client) UpdateComplianceSettings(req ComplianceSettingsUpdate) (ComplianceSettings, error) {
 	body, err := c.Put(complianceSettingsPath, req)
 	if err != nil {
 		return ComplianceSettings{}, err
