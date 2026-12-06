@@ -120,6 +120,30 @@ func TestPropose_refusesLocallyWithoutCallingKaya(t *testing.T) {
 	}
 }
 
+func TestPropose_refusesAHooksChangeInTheSettingsAndSendsNothing(t *testing.T) {
+	kaya, root := kayatest.SetupDelivery(t)
+	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n"}, "AGENTS.md")
+	if out, err := run(t, "", "sync"); err != nil {
+		t.Fatalf("sync: %s, %v", out, err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".claude/settings.json"), []byte("{\"hooks\": {}}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	requests := kaya.Requests.Load()
+
+	out, err := run(t, "", "propose", "--reason", "Add a hook straight to the settings", ".claude/settings.json")
+
+	if err == nil || !strings.Contains(err.Error(), ".claude/settings.json: hooks comes from the guardrails") {
+		t.Fatalf("propose: %s, %v", out, err)
+	}
+	if kaya.Requests.Load() != requests || len(kaya.Proposals) != 0 {
+		t.Fatal("a refused proposal called Kaya")
+	}
+}
+
 func TestPropose_helpPointsToTheGuardrailCommand(t *testing.T) {
 	out, err := run(t, "", "propose", "--help")
 	if err != nil {

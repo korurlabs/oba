@@ -460,6 +460,32 @@ func TestCheck_settingsMustStayAJSONObject(t *testing.T) {
 	}
 }
 
+func TestCheck_refusesSettingsThatHoldHooksOrPermissionListsAndKeepsTheOtherKeys(t *testing.T) {
+	src := checkout(t, baseFiles())
+	write(t, src.Checkout.Root, ".claude/settings.json", "{\"hooks\": {}, \"permissions\": {\"deny\": []}}\n", 0o644)
+	changes, err := Collect(src, []string{".claude/settings.json"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = Check(src, changes)
+
+	for _, want := range []string{".claude/settings.json: hooks comes from the guardrails", ".claude/settings.json: permissions.deny comes from the guardrails", "oba kaya guardrail --help"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+
+	write(t, src.Checkout.Root, ".claude/settings.json", "{\"model\": \"opus\"}\n", 0o644)
+	changes, err = Collect(src, []string{".claude/settings.json"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(src, changes); err != nil {
+		t.Fatalf("other keys were refused: %v", err)
+	}
+}
+
 func TestRequest_sendsTextBinaryLinksAndRemovals(t *testing.T) {
 	changes := []Change{
 		{Path: "AGENTS.md", Kind: Modified, Mode: client.ModeFile, Content: []byte("text\n")},
