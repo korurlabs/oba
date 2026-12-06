@@ -17,7 +17,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Write service of an organization's controls.
+ * Write service of an organization's controls: the things the organization does
+ * (a backup check, an MFA policy) to meet the requirements of its frameworks.
  *
  * Bigger picture:
  * The caller's {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN}
@@ -26,7 +27,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * compliance score in the same transaction; a change of name, texts or status does
  * not. Every change of an existing control names the version the client read, and a
  * change against another version is refused, so two admins cannot overwrite each
- * other unseen.
+ * other unseen. The score itself is kept by {@link ComplianceScoreService}, and the
+ * implementation is
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -41,7 +44,8 @@ public interface ComplianceControlService {
      *
      * Bigger picture:
      * A new control changes the weight the score is computed over. It starts at
-     * version 0, so {@link ComplianceControlCreateRequest} carries no version.
+     * version 0, so {@link ComplianceControlCreateRequest} carries no version. Its key
+     * (such as KCTL-23) takes the next number of {@link ComplianceSettingService#nextControlNumber}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -51,6 +55,8 @@ public interface ComplianceControlService {
      * @param organizationId the organization of the request
      * @param request        the control fields
      * @return the created control
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the organization
+     *         already has a control with the name
      */
     ComplianceControlResponse createControl(User user, UUID organizationId, ComplianceControlCreateRequest request);
 
@@ -72,6 +78,10 @@ public interface ComplianceControlService {
      * @param controlId      the control identifier
      * @param request        the control fields and the version they are based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
+     *         since the client read it, or another control has the name
      */
     ComplianceControlResponse updateControl(User user, UUID organizationId, UUID controlId,
                                             ComplianceControlUpdateRequest request);
@@ -94,6 +104,10 @@ public interface ComplianceControlService {
      * @param controlId      the control identifier
      * @param request        the new outcome and the version it is based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
+     *         since the client read it
      */
     ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
                                                 ComplianceControlOutcomeRequest request);
@@ -114,6 +128,10 @@ public interface ComplianceControlService {
      * @param controlId      the control identifier
      * @param request        the new status and the version it is based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
+     *         since the client read it
      */
     ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
                                                ComplianceControlStatusRequest request);
@@ -133,6 +151,8 @@ public interface ComplianceControlService {
      * @param user           the authenticated user, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control identifier
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
      */
     void deleteControl(User user, UUID organizationId, UUID controlId);
 }

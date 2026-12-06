@@ -73,7 +73,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * down, so a delete never frees a number.
  *
  * The organization ADMIN role is checked once per request by the access
- * interceptor, and a control of another organization reads as missing.
+ * interceptor ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}),
+ * and a control of another organization reads as missing.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -112,19 +113,25 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * Creates a control with the next number and the key prefix in force.
      *
      * Step 1 - Lock the score and check the name:
-     * The scoring lock orders this create after any concurrent control write, and the
-     * name must be free in the organization.
+     * The scoring lock of {@link ComplianceScoreService#lockScore} orders this create
+     * after any concurrent control write, and the name must be free in the
+     * organization, checked by {@link ComplianceControlValidator#ensureNameIsUnique}.
      *
      * Step 2 - Take the number and build the key:
-     * The organization's counter hands out the next number; the prefix is read after
-     * that, so a prefix change that committed first is used.
+     * The organization's counter hands out the next number through
+     * {@link ComplianceSettingService#nextControlNumber}; the prefix is read after that
+     * through {@link ComplianceSettingQueryService#getControlKeyPrefix}, so a prefix
+     * change that committed first is used. Prefix and number make the key, such as KCTL-23.
      *
      * Step 3 - Default outcome and status:
-     * A missing outcome starts as TODO, and a missing status follows from the outcome.
+     * A missing outcome starts as {@link ComplianceControlOutcome#TODO}, and a missing
+     * status follows from the outcome through {@link ComplianceControlStatus#fromOutcome}.
      *
      * Step 4 - Save, recalculate and answer:
-     * The control is saved at version 0 and the score recalculated, since a new control
-     * changes the weight the score is computed over.
+     * The control is saved at version 0 through {@link #saveControl}, which turns a lost
+     * name race into the name conflict, and the score is recalculated through
+     * {@link ComplianceScoreService#recalculate}, since a new control changes the weight
+     * the score is computed over.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -134,6 +141,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param organizationId the organization of the request
      * @param request        the fields of the new control
      * @return the created control
+     * @throws ConflictException if the organization already has a control with the name
      */
     @Override
     @Transactional
@@ -151,10 +159,12 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         // 3. Default outcome and status
         ComplianceControlOutcome outcome = ComplianceControlOutcome.TODO;
+        // A new control is not assessed yet, so it starts as TODO unless the admin already names its outcome.
         if (request.outcome() != null) {
             outcome = request.outcome();
         }
         ComplianceControlStatus status = ComplianceControlStatus.fromOutcome(outcome);
+        // The status normally follows the outcome; a status the admin names explicitly wins over that default.
         if (request.status() != null) {
             status = request.status();
         }
@@ -181,7 +191,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      *
      * Step 1 - Lock the score, load the control and check version and name:
      * The scoring lock orders this edit after any concurrent control write. The
-     * version the client read must be the stored one, otherwise someone changed the
+     * version the client read must be the stored one, checked by
+     * {@link ComplianceControlValidator#ensureVersion}, otherwise someone changed the
      * control since and the edit is refused with 409. The new name must not belong to
      * another control of the organization.
      *
@@ -190,10 +201,12 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * reset a recorded outcome; the status follows {@link #resolveStatus}.
      *
      * Step 3 - Save:
-     * The fields are copied onto the control and saved at once, which bumps the version.
+     * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity}
+     * and saved at once through {@link #saveControl}, which bumps the version.
      *
      * Step 4 - Recalculate when needed and answer:
-     * Only a change of weight, category or outcome recalculates the score.
+     * Only a change of weight, category or outcome recalculates the score; {@link #scoreEvent}
+     * picks the snapshot event, or none when the score inputs stayed the same.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -204,6 +217,10 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param controlId      the control
      * @param request        the new fields and the version they are based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws ConflictException if the control changed since the client read it, or another control
+     *         has the name
      */
     @Override
     @Transactional
@@ -217,6 +234,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         // 2. Work out outcome and status
         ComplianceControlOutcome outcome = control.getOutcome();
+        // An edit of the texts alone sends no outcome; keep the recorded one so the score does not silently drop.
         if (request.outcome() != null) {
             outcome = request.outcome();
         }
@@ -234,6 +252,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         // 4. Recalculate when needed and answer
         Optional<ComplianceScoreSnapshotEventType> scoreEvent = scoreEvent(weightOrCategoryChanged, outcomeChanged);
         ComplianceScoreSnapshotEventType loggedEvent = null;
+        // Goal: the Compliance Score always matches the controls. Recalculate only when a formula input changed.
         if (scoreEvent.isPresent()) {
             complianceScoreService.recalculate(organizationId, scoreEvent.get(), user.getId());
             loggedEvent = scoreEvent.get();
@@ -248,14 +267,18 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * Records a control's outcome against the version the client read.
      *
      * Step 1 - Lock the score, load the control and check its version:
-     * A control that changed since the client read it is refused with 409.
+     * The scoring lock of {@link ComplianceScoreService#lockScore} orders this write
+     * after any concurrent control write. A control that changed since the client read
+     * it is refused with 409 by {@link ComplianceControlValidator#ensureVersion}.
      *
      * Step 2 - Set outcome and status and save:
      * Recording an outcome always sets the status it implies, also when the outcome
-     * stays the same, so the list shows the control as handled. The save bumps the version.
+     * stays the same, so the list shows the control as handled. The status comes from
+     * {@link ComplianceControlStatus#fromOutcome}. The save bumps the version.
      *
      * Step 3 - Recalculate when the outcome changed and answer:
-     * The outcome feeds the score, so only a changed one recalculates it.
+     * The outcome feeds the score, so only a changed one recalculates it through
+     * {@link ComplianceScoreService#recalculate}.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -266,6 +289,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param controlId      the control
      * @param request        the outcome and the version it is based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws ConflictException if the control changed since the client read it
      */
     @Override
     @Transactional
@@ -285,6 +311,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         control = controlRepository.saveAndFlush(control);
 
         // 3. Recalculate when the outcome changed and answer
+
+        // Re-recording the same outcome leaves the score as it is, so we skip the recalculation and its snapshot.
         if (outcomeChanged) {
             complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED,
                     user.getId());
@@ -302,7 +330,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * Step 1 - Lock the score, load the control and check its version:
      * No recalculation follows, but the lock still orders this write after a
      * concurrent scoring change, whose outcome it would otherwise overwrite. A control
-     * that changed since the client read it is refused with 409.
+     * that changed since the client read it is refused with 409 by
+     * {@link ComplianceControlValidator#ensureVersion}.
      *
      * Step 2 - Set the status, save and answer:
      * The save bumps the version; the score does not change.
@@ -315,6 +344,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param controlId      the control
      * @param request        the status and the version it is based on
      * @return the updated control with its new version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     * @throws ConflictException if the control changed since the client read it
      */
     @Override
     @Transactional
@@ -336,30 +368,46 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     }
 
     /**
-     * Purpose:
-     * Deletes a control and recalculates the score.
+     * Deletes a control and recalculates the score. A delete needs no version: it
+     * removes the control whatever its fields are.
      *
-     * Bigger picture:
-     * A delete needs no version: it removes the control whatever its fields are, and
-     * its requirement links go with it through the foreign key.
+     * Step 1 - Lock the score and load the control:
+     * The scoring lock of {@link ComplianceScoreService#lockScore} orders this delete
+     * after any concurrent control write. {@link ComplianceControlValidator#ensureControlExists}
+     * answers a control of another organization as missing.
      *
-     * @docType STANDARD
+     * Step 2 - Delete and flush:
+     * The control is deleted and the delete is flushed at once, so the recalculation
+     * that follows no longer sees it. Its requirement links go with it through the
+     * foreign key.
+     *
+     * Step 3 - Recalculate and log:
+     * Removing a control changes the weight the score is computed over, so the score is
+     * recalculated through {@link ComplianceScoreService#recalculate} with
+     * {@link ComplianceScoreSnapshotEventType#CONTROL_DELETED}, and the delete is logged.
+     *
+     * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
      * @updated 2026-12-06
      * @param user           the admin who deletes, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
      */
     @Override
     @Transactional
     public void deleteControl(User user, UUID organizationId, UUID controlId) {
+        // 1. Lock the score and load the control
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
 
+        // 2. Delete and flush
         controlRepository.delete(control);
         controlRepository.flush();
 
+        // 3. Recalculate and log
         complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_DELETED, user.getId());
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DELETED, controlId, organizationId);
@@ -386,9 +434,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     private static ComplianceControlStatus resolveStatus(ComplianceControlStatus requested,
                                                          ComplianceControlOutcome outcome, boolean outcomeChanged,
                                                          ComplianceControlStatus current) {
+        // The admin chose a status on purpose, so it wins over any derived one.
         if (requested != null) {
             return requested;
         }
+        // A new outcome means the control was re-assessed, so its status moves along with it.
         if (outcomeChanged) {
             return ComplianceControlStatus.fromOutcome(outcome);
         }
@@ -413,9 +463,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      */
     private static Optional<ComplianceScoreSnapshotEventType> scoreEvent(boolean weightOrCategoryChanged,
                                                                          boolean outcomeChanged) {
+        // Weight and category are edited through the full update, so that event names the change in the trend.
         if (weightOrCategoryChanged) {
             return Optional.of(ComplianceScoreSnapshotEventType.CONTROL_UPDATED);
         }
+        // Only the outcome changed: the trend records it as an outcome change.
         if (outcomeChanged) {
             return Optional.of(ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED);
         }
@@ -424,7 +476,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
     /**
      * Purpose:
-     * Writes a control at once and turns a lost name race into the name conflict.
+     * Writes a control at once and turns a lost name race into the name conflict, so
+     * an admin gets the same clear "name taken" answer whichever check caught it.
      *
      * Bigger picture:
      * A concurrent write that took the same name after the name check is caught here
@@ -438,12 +491,15 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param control        the control to write
      * @param organizationId the organization of the request, for the log
      * @return the saved control, with its version bumped
-     * @throws ConflictException STA_CONTROL_NAME_DUPLICATE when the name constraint refuses the write
+     * @throws ConflictException {@link ExceptionDomainKazanError#STA_CONTROL_NAME_DUPLICATE} when the
+     *         name constraint refuses the write
      */
     private ComplianceControl saveControl(ComplianceControl control, UUID organizationId) {
+        // Flush at once, so a lost name race fails here, where we can translate it, and not later at commit.
         try {
             return controlRepository.saveAndFlush(control);
         } catch (DataIntegrityViolationException exception) {
+            // Any other constraint is a real failure: it goes up unchanged instead of being reported as a taken name.
             if (!isNameConflict(exception)) {
                 throw exception;
             }
@@ -459,8 +515,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * Tells whether an integrity failure is the unique constraint on organization and name.
      *
      * Bigger picture:
-     * Only that constraint means a lost name race; any other constraint of the control
-     * is a different failure and must not be reported as a taken name.
+     * Only {@link ComplianceControlConstant#NAME_UNIQUE_CONSTRAINT} means a lost name
+     * race; any other constraint of the control is a different failure and must not be
+     * reported as a taken name. Used by {@link #saveControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

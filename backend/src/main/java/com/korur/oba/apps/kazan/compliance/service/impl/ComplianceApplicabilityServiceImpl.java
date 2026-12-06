@@ -34,8 +34,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * Every save is one upsert through {@link ComplianceApplicabilityRepository#upsert}:
  * the first save inserts the row, a later one updates it and sets updatedAt, and two
  * saves at once cannot collide. The row is kept when a requirement is set back to
- * applicable. The organization ADMIN role is checked once per request by the access
- * interceptor.
+ * applicable, so the Statement of Applicability keeps who decided and when. The
+ * organization ADMIN role is checked once per request by the access interceptor
+ * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}).
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -62,27 +63,32 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
     private final LoggingService loggingService;
 
     /**
-     * Saves the organization's decision on whether a requirement applies, with its justification.
+     * Saves the organization's decision on whether a requirement applies, with its
+     * justification. This decision is one row of the Statement of Applicability.
      *
      * Step 1 - Ensure the requirement exists:
-     * The requirement is read by ID through the framework validator. An ID that names
+     * The requirement is read by ID through
+     * {@link ComplianceFrameworkValidator#ensureRequirementExists}. An ID that names
      * no requirement fails with not found before anything is written.
      *
      * Step 2 - Normalise and validate the justification:
      * A blank justification counts as none and a filled one is stripped, so surrounding
      * spaces never reach the record. A requirement set as not applicable must have a
      * justification, as ISO/IEC 27001 6.1.3 d asks; an applicable one may carry one as
-     * the reason for inclusion, and saving it without one clears the stored text.
+     * the reason for inclusion, and saving it without one clears the stored text. The
+     * rule is checked by {@link ComplianceFrameworkValidator#validateJustification}.
      *
      * Step 3 - Insert or update the row:
-     * One native upsert inserts the organization's row, or updates applicable, the
+     * One native upsert, {@link ComplianceApplicabilityRepository#upsert}, inserts the
+     * organization's row, or updates applicable, the
      * justification, the last editor and updated_at of the existing one. PostgreSQL
      * locks the row it updates, so a concurrent save of the same requirement waits and
      * the last save wins.
      *
      * Step 4 - Log the decision and return the recomputed row:
      * The decision is logged with the requirement, the organization and the value, and
-     * the requirement's row is recomputed so the client shows the new status at once.
+     * the requirement's row is recomputed by {@link ComplianceRequirementQueryService#toRow}
+     * so the client shows the new status at once.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -94,6 +100,8 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
      * @param request        applicable and the justification
      * @return the requirement's recomputed row
      * @throws NotFoundException if the requirement does not exist
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a not applicable
+     *         requirement has no justification
      */
     @Override
     @Transactional
@@ -105,6 +113,8 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
         // 2. Normalise and validate the justification
         boolean applicable = request.applicable();
         String justification = null;
+        // Goal: the Statement of Applicability shows a clean reason or none. A blank text counts as no reason,
+        // and a filled one loses its surrounding spaces before the not-applicable check reads it.
         if (request.justification() != null && !request.justification().isBlank()) {
             justification = request.justification().strip();
         }

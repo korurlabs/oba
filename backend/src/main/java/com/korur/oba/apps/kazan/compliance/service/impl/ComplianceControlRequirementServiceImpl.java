@@ -44,7 +44,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * other, and a save based on another version than the stored one is refused, so
  * an admin never replaces links that someone else changed since. A control of
  * another organization reads as missing. The organization
- * ADMIN role is checked once per request by the access interceptor.
+ * ADMIN role is checked once per request by the access interceptor
+ * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}).
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -77,15 +78,18 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
     private final LoggingService loggingService;
 
     /**
-     * Replaces the control's requirement links within one framework.
+     * Replaces the control's requirement links within one framework. These links say
+     * which requirements a control helps to meet, and they drive the requirement status.
      *
      * Step 1 - Load the locked control, check its version and load the framework:
-     * The organization's control is read with a row lock, so two saves of the same
+     * The organization's control is read with a row lock through
+     * {@link ComplianceControlValidator#ensureControlExistsForUpdate}, so two saves of the same
      * control's links run one after the other. The version the client read must be the
      * stored one, checked by {@link ComplianceControlValidator#ensureVersion}; a change
      * of the links bumps the version, so the second of two saves based on the same
      * version is refused with 409 instead of silently replacing the first one's links.
-     * The framework is then resolved from its key.
+     * The framework is then resolved from its key by
+     * {@link ComplianceFrameworkValidator#ensureFrameworkExists}.
      *
      * Step 2 - Resolve the wanted requirements:
      * {@link ComplianceControlMapperHelper#resolveRequirements} collapses duplicate
@@ -100,7 +104,8 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
      *
      * Step 4 - Log and answer:
      * The counts of added and removed links are logged, and the control's
-     * requirements in the framework are returned in document order.
+     * requirements in the framework are mapped by
+     * {@link ComplianceFrameworkMapper#toControlRequirementResponses} in document order.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -111,6 +116,12 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
      * @param controlId      the control
      * @param request        the framework, the requirement IDs and the version the client read
      * @return the control's requirements in that framework, in document order
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the control or the
+     *         framework does not exist
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
+     *         since the client read it
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a requirement ID
+     *         names no requirement of the framework
      */
     @Override
     @Transactional
