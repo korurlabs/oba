@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -214,5 +215,33 @@ func TestLessons_aFullPageOfTheLongestLessonsFits(t *testing.T) {
 
 	if err != nil || len(lessons) != LessonsPageSize || len(lessons[0].Title) != 300 {
 		t.Fatalf("lessons = %d, err = %v; want the whole page", len(lessons), err)
+	}
+}
+
+func TestAddLessonEvidence_postsTheRecurrenceToTheLessonAndReadsItsID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		if r.Method != http.MethodPost || r.URL.EscapedPath() != lessonsPath+"/l%2F1/evidence" ||
+			body["source"] != "PR_REVIEW" || body["url"] != "https://github.com/acme/demo/pull/1" || body["excerpt"] != "Rename it." {
+			t.Errorf("%s %s, body = %v", r.Method, r.URL.EscapedPath(), body)
+		}
+		if _, present := body["claudeSessionId"]; present {
+			t.Errorf("an unknown session reached the wire: %v", body)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"success":true,"data":{"id":"e1"}}`))
+	}))
+	defer server.Close()
+	api := New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
+
+	created, err := api.AddLessonEvidence(context.Background(), "l/1", LessonEvidence{
+		Source: "PR_REVIEW", URL: "https://github.com/acme/demo/pull/1", Excerpt: "Rename it.",
+	})
+
+	if err != nil || created.ID != "e1" {
+		t.Fatalf("created = %+v, err = %v", created, err)
 	}
 }

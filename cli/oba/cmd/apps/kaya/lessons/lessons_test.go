@@ -27,7 +27,8 @@ func TestLessonsAdd_sendsTheTrimmedTitleAndTheBodyFileWithTheRemote(t *testing.T
 
 	out, err := run(t, "", "lessons", "add", "--title", "  Never mock the database  ", "--body-file", body)
 
-	if err != nil || strings.TrimSpace(out) != "Lesson new-1: https://kaya.test/lessons/new-1" {
+	want := "Lesson new-1: https://kaya.test/lessons/new-1\nIt waits for a person to approve it in Kaya; sessions get it only then.\n"
+	if err != nil || out != want {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
 	posts := lk.Created()
@@ -39,8 +40,33 @@ func TestLessonsAdd_sendsTheTrimmedTitleAndTheBodyFileWithTheRemote(t *testing.T
 		post["remoteUrl"] != kayatest.RemoteOf(t, root) || post["repoWide"] != false {
 		t.Fatalf("post = %v", post)
 	}
-	if _, present := post["claudeSessionId"]; present {
-		t.Fatalf("an unknown session reached the wire: %v", post)
+	for _, key := range []string{"claudeSessionId", "source", "url", "excerpt"} {
+		if _, present := post[key]; present {
+			t.Fatalf("an absent %s reached the wire: %v", key, post)
+		}
+	}
+}
+
+func TestLessonsAdd_sendsTheEvidenceOfTheCorrection(t *testing.T) {
+	lk, _ := kayatest.SetupLessons(t)
+	dir := t.TempDir()
+	body := writeFile(t, filepath.Join(dir, "body.md"), "text")
+	excerpt := writeFile(t, filepath.Join(dir, "excerpt.txt"), "\n  Please do not mock the database here.  \n")
+
+	_, err := run(t, "", "lessons", "add", "--title", "Rule", "--body-file", body,
+		"--source", " PR_REVIEW ", "--url", "https://github.com/acme/demo/pull/7#discussion_r1", "--excerpt-file", excerpt)
+
+	posts := lk.Created()
+	if err != nil || len(posts) != 1 || posts[0]["source"] != "PR_REVIEW" ||
+		posts[0]["url"] != "https://github.com/acme/demo/pull/7#discussion_r1" || posts[0]["excerpt"] != "Please do not mock the database here." {
+		t.Fatalf("posts = %v, err = %v", posts, err)
+	}
+	// A proposed lesson waits for a person: neither list nor show finds it yet.
+	if out, err := run(t, "", "lessons", "list"); err != nil || strings.TrimSpace(out) != "No lessons found." {
+		t.Fatalf("list = %q, %v", out, err)
+	}
+	if _, err := run(t, "", "lessons", "show", "new-1"); err == nil {
+		t.Fatal("show found a proposed lesson")
 	}
 }
 
@@ -62,11 +88,7 @@ func TestLessonsAdd_refusesWhatKayaWouldRefuseWithoutACall(t *testing.T) {
 	good := writeFile(t, filepath.Join(dir, "good.md"), "text")
 	empty := writeFile(t, filepath.Join(dir, "empty.md"), " \n")
 	long := writeFile(t, filepath.Join(dir, "long.md"), strings.Repeat("x", 4001))
-	cases := []struct {
-		name string
-		args []string
-		want string
-	}{
+	cases := []evidenceRefusal{
 		{"empty title", []string{"--title", "  ", "--body-file", good}, "title is empty"},
 		{"title with a line break", []string{"--title", "a\nb", "--body-file", good}, "spans lines"},
 		{"title over 300", []string{"--title", strings.Repeat("t", 301), "--body-file", good}, "at most 300"},
@@ -75,6 +97,9 @@ func TestLessonsAdd_refusesWhatKayaWouldRefuseWithoutACall(t *testing.T) {
 		{"empty body", []string{"--title", "Rule", "--body-file", empty}, "text is empty"},
 		{"body over 4000", []string{"--title", "Rule", "--body-file", long}, "at most 4000"},
 		{"bad session", []string{"--title", "Rule", "--body-file", good, "--session", "not valid"}, "not a Claude Code session id"},
+	}
+	for _, tc := range evidenceRefusals(t) {
+		cases = append(cases, evidenceRefusal{tc.name, append([]string{"--title", "Rule", "--body-file", good}, tc.args...), tc.want})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,6 +111,98 @@ func TestLessonsAdd_refusesWhatKayaWouldRefuseWithoutACall(t *testing.T) {
 	}
 	if posts := lk.Created(); len(posts) != 0 {
 		t.Fatalf("a refused lesson reached Kaya: %v", posts)
+	}
+}
+
+// evidenceRefusal is a run with flags that are refused before any call, and the error it gives.
+type evidenceRefusal struct {
+	name string
+	args []string
+	want string
+}
+
+// evidenceRefusals are evidence flags Kaya would refuse, which add and recur refuse before any call.
+func evidenceRefusals(t *testing.T) []evidenceRefusal {
+	t.Helper()
+	dir := t.TempDir()
+	excerpt := writeFile(t, filepath.Join(dir, "excerpt.txt"), "Their words.")
+	blank := writeFile(t, filepath.Join(dir, "blank.txt"), " \n")
+	long := writeFile(t, filepath.Join(dir, "long.txt"), strings.Repeat("x", 2001))
+	link := "https://github.com/acme/demo/pull/7"
+	return []evidenceRefusal{
+		{"source alone", []string{"--source", "PR_REVIEW"}, "together, or none"},
+		{"no excerpt file", []string{"--source", "PR_REVIEW", "--url", link}, "together, or none"},
+		{"unknown source", []string{"--source", "MEMBER", "--url", link, "--excerpt-file", excerpt}, "none of PLAN_CHANGES_REQUESTED"},
+		{"lower case source", []string{"--source", "pr_review", "--url", link, "--excerpt-file", excerpt}, "none of"},
+		{"http url", []string{"--source", "PR_REVIEW", "--url", "http://github.com/acme/demo/pull/7", "--excerpt-file", excerpt}, "not an https URL"},
+		{"url without a host", []string{"--source", "PR_REVIEW", "--url", "https:///pull/7", "--excerpt-file", excerpt}, "not an https URL"},
+		{"url over 500", []string{"--source", "PR_REVIEW", "--url", link + "?" + strings.Repeat("q", 500), "--excerpt-file", excerpt}, "at most 500"},
+		{"missing excerpt file", []string{"--source", "PR_REVIEW", "--url", link, "--excerpt-file", filepath.Join(dir, "none.txt")}, "read the excerpt"},
+		{"empty excerpt", []string{"--source", "PR_REVIEW", "--url", link, "--excerpt-file", blank}, "excerpt is empty"},
+		{"excerpt over 2000", []string{"--source", "PR_REVIEW", "--url", link, "--excerpt-file", long}, "at most 2000"},
+	}
+}
+
+func TestLessonsRecur_postsTheCorrectionToTheApprovedLesson(t *testing.T) {
+	lk, _ := kayatest.SetupLessons(t)
+	lk.Set(sampleLessons()...)
+	excerpt := writeFile(t, filepath.Join(t.TempDir(), "excerpt.txt"), "Use the factory, again.\n")
+	args := []string{"lessons", "recur", "l1", "--source", "CI_FAILURE", "--url", "https://github.com/acme/demo/actions/runs/1", "--excerpt-file", excerpt}
+
+	out, err := run(t, "", append(args, "--session", "sess-flag")...)
+
+	if err != nil || out != "Recorded a recurrence of lesson l1.\n" {
+		t.Fatalf("out = %q, err = %v", out, err)
+	}
+	recorded := lk.Recurrences()
+	if len(recorded) != 1 || recorded[0].LessonID != "l1" || recorded[0].Body["source"] != "CI_FAILURE" ||
+		recorded[0].Body["url"] != "https://github.com/acme/demo/actions/runs/1" || recorded[0].Body["excerpt"] != "Use the factory, again." ||
+		recorded[0].Body["claudeSessionId"] != "sess-flag" {
+		t.Fatalf("recorded = %+v", recorded)
+	}
+
+	out, err = run(t, "", append(args, "--json")...)
+	var created struct{ ID string }
+	if err != nil || json.Unmarshal([]byte(out), &created) != nil || created.ID != "evidence-2" {
+		t.Fatalf("json: out = %q, err = %v", out, err)
+	}
+}
+
+func TestLessonsRecur_aLessonNotApprovedIsNotFound(t *testing.T) {
+	lk, _ := kayatest.SetupLessons(t)
+	lessons := sampleLessons()
+	lessons[0].Proposed = true
+	lk.Set(lessons...)
+	excerpt := writeFile(t, filepath.Join(t.TempDir(), "excerpt.txt"), "Their words.")
+
+	for _, id := range []string{"l1", "missing"} {
+		_, err := run(t, "", "lessons", "recur", id, "--source", "PR_REVIEW", "--url", "https://github.com/acme/demo/pull/7", "--excerpt-file", excerpt)
+		if err == nil || !strings.Contains(err.Error(), "KAY_NF_001") && !strings.Contains(err.Error(), "404") {
+			t.Fatalf("%s: err = %v", id, err)
+		}
+	}
+	if recorded := lk.Recurrences(); len(recorded) != 0 {
+		t.Fatalf("recorded = %+v", recorded)
+	}
+}
+
+func TestLessonsRecur_refusesMissingOrBadEvidenceWithoutACall(t *testing.T) {
+	lk, _ := kayatest.SetupLessons(t)
+	lk.Set(sampleLessons()...)
+	cases := append(evidenceRefusals(t), evidenceRefusal{"no evidence", nil, "pass --source, --url and --excerpt-file"})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := run(t, "", append([]string{"lessons", "recur", "l1"}, tc.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+	if _, err := run(t, "", "lessons", "recur"); err == nil {
+		t.Fatal("recur without an id succeeded")
+	}
+	if recorded := lk.Recurrences(); len(recorded) != 0 {
+		t.Fatalf("recorded = %+v", recorded)
 	}
 }
 
@@ -310,6 +427,8 @@ func TestLessonsImport_splitsOutsideFencesAndSkipsOnTheSecondRun(t *testing.T) {
 		t.Fatalf("post = %v", posts[0])
 	}
 
+	// The skip sees approved lessons only, as the machine search does.
+	lk.Approve()
 	out, err = run(t, "", "lessons", "import", file)
 
 	if err != nil || strings.TrimSpace(out) != "Created 0, skipped 3." || len(lk.Created()) != 3 {

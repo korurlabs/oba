@@ -107,9 +107,10 @@ func TestNotCutOver_aFirstSessionStartNamesEveryTitleUnderTheGuidanceHeaderAndWr
 		t.Fatalf("mark = %+v, err = %v", mark, err)
 	}
 
-	// The delivered checkout keeps its file, which lists every title, and names none at first contact.
+	// The delivered checkout keeps its file, which lists every title, and names them all at first
+	// contact, without the guidance header of a checkout not cut over.
 	context = startSession(t, delivered)
-	if !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, "team guidance") || strings.Contains(context, "Use the factory") {
+	if !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, "team guidance") || !strings.HasSuffix(context, "\n- Use the factory\n- Pin the base image\n- Name the branch") {
 		t.Fatalf("delivered context = %q", context)
 	}
 	if file := lessonsFile(t, delivered); !strings.Contains(file, "- Pin the base image\n") {
