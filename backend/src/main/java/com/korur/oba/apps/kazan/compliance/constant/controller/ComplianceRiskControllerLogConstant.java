@@ -1,7 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.constant.controller;
 
 /**
- * Log message constants for risk and asset controller operations.
+ * Log message constants for risk controller operations.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class ComplianceRiskControllerLogConstant {

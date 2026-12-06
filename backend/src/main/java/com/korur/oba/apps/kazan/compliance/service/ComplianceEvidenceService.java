@@ -57,11 +57,11 @@ public interface ComplianceEvidenceService {
     void deleteEvidence(User user, UUID organizationId, UUID evidenceId);
 
     /**
-     * Replaces the controls evidence of the organization proves; links that stay keep
-     * their creator and an empty list unlinks them all. Every control must belong to
+     * Replaces the controls evidence of the organization proves; a link holds only the
+     * two IDs, and an empty list unlinks them all. Every control must belong to
      * the organization.
      *
-     * @param user           the authenticated user, recorded on new links
+     * @param user           the authenticated user, recorded as the evidence's last editor
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence
      * @param request        the control IDs

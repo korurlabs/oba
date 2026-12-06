@@ -14,7 +14,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 /**
  * A control of the organization linked to a requirement, with its current outcome.
  */
-@Schema(description = "Control linked to a requirement")
+@Schema(description = "Control linked to a requirement, an asset, a risk or evidence")
 public record ComplianceRequirementControlResponse(
 
         @Schema(description = "Control id", example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")

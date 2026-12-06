@@ -3,7 +3,6 @@ package com.korur.oba.apps.kazan.compliance.entity;
 // 1. Framework-level
 
 // 2. Third-party
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -39,7 +38,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
+import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -52,8 +51,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * the risk level calculator. Number and key come from the
  * organization's risk counter and prefix in {@link ComplianceSetting}, as for
  * controls. The risk owns its many-to-many links to assets, requirements and
- * vulnerabilities. Deleting a risk soft deletes it (deleted = true), so the register
- * keeps its history; the service removes its links.
+ * vulnerabilities. Deleting a risk removes the row and its links.
  */
 @Entity
 @Table(name = "compliance_risks", schema = "kazan")
@@ -62,7 +60,7 @@ import com.korur.oba.shrine.identity.entity.User;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ComplianceRisk extends SoftDeleteBaseEntity {
+public class ComplianceRisk extends BaseEntity {
 
     // -------------Atts-----------//
 
@@ -73,6 +71,9 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
+    /**
+     * Sequential number within the organization, from its risk counter; never reused.
+     */
     @Column(name = "number", nullable = false, updatable = false)
     private int number;
 
@@ -182,10 +183,10 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
      * service checks.
      *
      * Unidirectional: the other side reads its owners through repository queries.
-     * Cascade PERSIST and MERGE only, as for independent peers; never REMOVE.
+     * No cascade, since an asset is written through its own service; deleting the owner deletes its join rows.
      */
     @Builder.Default
-    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_assets", schema = "kazan",
             joinColumns = @JoinColumn(name = "risk_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
@@ -195,10 +196,10 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
      * Requirements of any framework the risk relates to; global seed data.
      *
      * Unidirectional: the other side reads its owners through repository queries.
-     * Cascade PERSIST and MERGE only, as for independent peers; never REMOVE.
+     * No cascade, since requirements are written by migrations only; deleting the owner deletes its join rows.
      */
     @Builder.Default
-    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_requirements", schema = "kazan",
             joinColumns = @JoinColumn(name = "risk_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "requirement_id", nullable = false))
@@ -208,10 +209,10 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
      * Vulnerabilities of the organization that make the risk more likely.
      *
      * Unidirectional: the other side reads its owners through repository queries.
-     * Cascade PERSIST and MERGE only, as for independent peers; never REMOVE.
+     * No cascade, since a vulnerability belongs to its own domain; deleting the owner deletes its join rows.
      */
     @Builder.Default
-    @ManyToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_vulnerabilities", schema = "kazan",
             joinColumns = @JoinColumn(name = "risk_id", nullable = false),
             inverseJoinColumns = @JoinColumn(name = "vulnerability_id", nullable = false))

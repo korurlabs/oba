@@ -95,7 +95,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
-    VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND("KAZ_VAL_071", "Every vulnerability must be a vulnerability of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND("KAZ_VAL_071", "Every vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_ASSET_NOT_FOUND("KAZ_VAL_072", "Every asset must be an asset of this organization.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_ASSET_RETIREMENT_INCONSISTENT("KAZ_VAL_073", "A retired asset needs a retirement reason; an active asset has none.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID("KAZ_VAL_074", "Evidence needs exactly the source of its type, of this organization; a file has none.", ExceptionCategory.VAL),

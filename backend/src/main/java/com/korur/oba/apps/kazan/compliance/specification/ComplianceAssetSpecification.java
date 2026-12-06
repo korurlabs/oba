@@ -50,6 +50,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID), organizationId);
     }
 
+    /**
+     * Filters by category. Returns no-op if category is null.
+     */
     private static Specification<ComplianceAsset> byCategory(ComplianceAssetCategory category) {
         if (category == null) {
             return noOp();
@@ -57,6 +60,9 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_CATEGORY), category);
     }
 
+    /**
+     * Filters by status. Returns no-op if status is null.
+     */
     private static Specification<ComplianceAsset> byStatus(ComplianceAssetStatus status) {
         if (status == null) {
             return noOp();

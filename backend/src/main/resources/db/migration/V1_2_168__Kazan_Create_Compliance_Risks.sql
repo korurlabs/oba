@@ -12,26 +12,26 @@
 -- also enforces; a justification is kept when the treatment changes.
 --
 -- Every risk gets a number and a key such as RSK-07 from the risk key counter of its
--- organization in kazan.compliance_settings, as controls and assets do. Rows are soft
--- deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps it). The unique number and
--- key include soft deleted rows on purpose: a number or a key that was handed out is
+-- organization in kazan.compliance_settings, as controls and assets do. Rows are hard
+-- deleted; the counter never goes down, so a number or a key that was handed out is
 -- never handed out again.
 --
 -- Three join tables hold the many-to-many associations a risk owns: the assets it is
 -- a scenario on, the requirements it relates to and the vulnerabilities that make it
 -- more likely. Each holds only the pair. The application checks that a linked asset
 -- or vulnerability belongs to the risk's organization (requirements are global seed
--- data), that a risk has at least one asset, and removes the links of a risk, an
--- asset or a vulnerability when it deletes it.
+-- data) and that a risk has at least one asset. An asset that a risk links to cannot
+-- be deleted; the application refuses it.
 --
 -- Delete rules:
 --   compliance_risks_organization_id_fk ON DELETE CASCADE: deleting an organization
 --     deletes its risks.
 --   compliance_risk_assets_risk_id_fk, compliance_risk_assets_asset_id_fk,
 --     compliance_risk_requirements_risk_id_fk, compliance_risk_vulnerabilities_risk_id_fk
---     and compliance_risk_vulnerabilities_vulnerability_id_fk ON DELETE CASCADE: the
---     hard delete of either side, which only an organization delete causes, deletes
---     its links.
+--     and compliance_risk_vulnerabilities_vulnerability_id_fk ON DELETE CASCADE:
+--     deleting either side deletes its links. Vulnerabilities are soft deleted, so
+--     only an organization delete removes one; the links of a soft deleted
+--     vulnerability are not read.
 --   compliance_risk_requirements_requirement_id_fk ON DELETE RESTRICT: a later
 --     migration that removes a seeded requirement handles its links explicitly.
 --   compliance_risks_created_by_id_fk and compliance_risks_updated_by_id_fk ON DELETE SET
@@ -41,6 +41,7 @@
 --   compliance_risks_organization_id_number_uk and compliance_risks_organization_id_key_uk
 --     enforce the unique number and key per organization; the key one also serves the
 --     key filter and the organization_id foreign key.
+--   compliance_risks_organization_id_status_idx serves the list filtered by status.
 --   The primary key of each join table leads with risk_id and serves that foreign key.
 --   compliance_risk_assets_asset_id_idx, compliance_risk_requirements_requirement_id_idx
 --     and compliance_risk_vulnerabilities_vulnerability_id_idx the foreign keys to the
@@ -84,7 +85,7 @@ CREATE TABLE kazan.compliance_risks (
     owner_role VARCHAR(100) NOT NULL,
     likelihood INTEGER NOT NULL,
     impact INTEGER NOT NULL,
-    score INTEGER GENERATED ALWAYS AS (likelihood * impact) STORED,
+    score INTEGER GENERATED ALWAYS AS (likelihood * impact) STORED NOT NULL,
     treatment kazan_compliance_risk_treatment_enum NOT NULL,
     treatment_plan VARCHAR(20000) NULL,
     residual_level kazan_compliance_risk_level_enum NULL,
@@ -93,7 +94,6 @@ CREATE TABLE kazan.compliance_risks (
     approved_on DATE NULL,
     approved_by VARCHAR(255) NULL,
     acceptance_justification VARCHAR(2000) NULL,
-    deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -145,6 +145,7 @@ CREATE TABLE kazan.compliance_risk_vulnerabilities (
 -- 4. Create indexes
 -- =====================================================
 
+CREATE INDEX compliance_risks_organization_id_status_idx ON kazan.compliance_risks USING btree (organization_id, status);
 CREATE INDEX compliance_risks_created_by_id_idx ON kazan.compliance_risks USING btree (created_by_id);
 CREATE INDEX compliance_risks_updated_by_id_idx ON kazan.compliance_risks USING btree (updated_by_id);
 CREATE INDEX compliance_risk_assets_asset_id_idx ON kazan.compliance_risk_assets USING btree (asset_id);

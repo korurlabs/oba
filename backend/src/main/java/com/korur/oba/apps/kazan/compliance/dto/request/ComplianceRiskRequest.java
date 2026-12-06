@@ -96,7 +96,7 @@ public record ComplianceRiskRequest(
         LocalDate approvedOn,
 
         @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT",
-                nullable = true, example = "Merthan Tukus (CISO) and Berkhan Tukus (CEO)")
+                nullable = true, example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         @Size(max = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH,
                 message = ComplianceRiskConstant.APPROVED_BY_SIZE_MESSAGE)
         String approvedBy,

@@ -25,7 +25,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
  * Every method takes the organization of the request, so evidence of another
  * organization reads as absent. The list of the evidence API goes through
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceEvidenceSpecification}.
- * Evidence owns its links to controls. Soft deleted evidence is left out by Hibernate.
+ * Evidence owns its links to controls.
  */
 @Repository
 public interface ComplianceEvidenceRepository

@@ -35,7 +35,7 @@ public record ComplianceAssetRequest(
         ComplianceAssetCategory category,
 
         @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "Kalseer Lead Engineer")
+                example = "Lead Engineer")
         @NotBlank(message = ComplianceAssetConstant.OWNER_ROLE_REQUIRED_MESSAGE)
         @Size(max = ComplianceAssetConstant.OWNER_ROLE_MAX_LENGTH,
                 message = ComplianceAssetConstant.OWNER_ROLE_SIZE_MESSAGE)

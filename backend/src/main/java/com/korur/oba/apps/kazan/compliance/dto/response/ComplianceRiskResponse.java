@@ -78,7 +78,7 @@ public record ComplianceRiskResponse(
         LocalDate approvedOn,
 
         @Schema(description = "Approvers; null for a draft", nullable = true,
-                example = "Merthan Tukus (CISO) and Berkhan Tukus (CEO)")
+                example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         String approvedBy,
 
         @Schema(description = "Acceptance justification", nullable = true)

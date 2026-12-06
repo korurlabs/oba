@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.repository.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 3. Java SDK
 import java.util.Optional;
@@ -25,7 +27,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 /**
  * Raises the risk, asset and evidence key counters and sets their prefixes against the
  * Flyway-migrated PostgreSQL schema: a counter starts at 1 on the organization's first
- * create, each counter is its own, and a new settings row carries the default prefixes.
+ * create, each counter is its own and leaves the control counter alone, a new settings
+ * row carries the default prefixes, and the prefix checks refuse a malformed prefix.
  *
  * Each test creates its own organization and removes it in the cleanup (the row goes with it).
  */
@@ -86,5 +89,27 @@ class ComplianceSettingRepositoryIT extends ObaIntegrationTest {
     void keyPrefixes_withoutASettingsRow_areEmpty() {
         assertEquals(Optional.empty(), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
         assertEquals(0, inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "RISK")));
+    }
+
+    @Test
+    void keyCounters_riskAssetAndEvidenceCreates_leaveTheControlCounterAlone() {
+        inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+        inTransaction(() -> settingRepository.incrementAndGetAssetKeyCounter(organizationId));
+        inTransaction(() -> settingRepository.incrementAndGetEvidenceKeyCounter(organizationId));
+
+        assertEquals(0, jdbc.queryForObject("SELECT control_key_counter FROM kazan.compliance_settings "
+                + "WHERE organization_id = ?", Integer.class, organizationId));
+    }
+
+    @Test
+    void keyPrefix_notMatchingThePattern_isRefusedByTheDatabase() {
+        inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+
+        assertThrows(DataIntegrityViolationException.class, () ->
+                inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "risk")));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                inTransaction(() -> settingRepository.updateAssetKeyPrefix(organizationId, "B")));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                inTransaction(() -> settingRepository.updateEvidenceKeyPrefix(organizationId, "1BW")));
     }
 }

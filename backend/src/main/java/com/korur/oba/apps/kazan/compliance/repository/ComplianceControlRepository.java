@@ -109,8 +109,7 @@ public interface ComplianceControlRepository
     boolean existsByOrganizationIdAndNameAndIdNot(UUID organizationId, String name, UUID id);
 
     /**
-     * Finds the organization's controls linked to an asset, so the asset's links can
-     * be removed when it is deleted.
+     * Finds the organization's controls linked to an asset.
      *
      * @param organizationId ID of the organization of the request
      * @param assetId        ID of the asset
@@ -138,9 +137,9 @@ public interface ComplianceControlRepository
                                                          @Param("assetIds") Collection<UUID> assetIds);
 
     /**
-     * Reads the IDs of the live assets a control of the organization is linked to.
-     * The asset's organization is part of the filter, which also makes the query join
-     * the asset table, so soft deleted assets are left out.
+     * Reads the IDs of the assets a control of the organization is linked to. The
+     * asset's organization is part of the filter, so an asset of another organization
+     * is left out.
      *
      * @param organizationId ID of the organization of the request
      * @param controlId      ID of the control

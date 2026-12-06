@@ -504,7 +504,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     }
 
     @Test
-    void complianceScoreControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
+    void complianceControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
@@ -551,7 +551,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceSettingController#getComplianceSetting", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
-                "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
+                "The compliance handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     /**

@@ -39,7 +39,6 @@ public interface ComplianceEvidenceMapper {
      * source, collector or users.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "controls", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -61,7 +60,6 @@ public interface ComplianceEvidenceMapper {
      * left to the service.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "controls", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)

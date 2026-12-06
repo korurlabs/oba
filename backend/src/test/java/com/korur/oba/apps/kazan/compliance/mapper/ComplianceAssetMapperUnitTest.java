@@ -84,7 +84,7 @@ class ComplianceAssetMapperUnitTest {
     }
 
     @Test
-    void toEntity_request_leavesTheFieldsOfTheServiceUnset() {
+    void toEntity_fullRequest_leavesTheFieldsOfTheServiceUnset() {
         ComplianceAsset asset = assetMapper.toEntity(assetRequest("n", "Azure", "d"));
 
         assertThat(asset.getId()).isNull();

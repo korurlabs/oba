@@ -20,12 +20,12 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ComplianceControlAssetService {
 
     /**
-     * Replaces the assets a control of the organization protects. Links that stay
-     * keep their creator, new ones get the caller, missing ones are deleted; an empty
-     * list unlinks them all. Every asset must belong to the organization. The
+     * Replaces the assets a control of the organization protects. A link holds only
+     * the two IDs: links that stay are kept, new ones are added and missing ones are
+     * deleted; an empty list unlinks them all. Every asset must belong to the organization. The
      * compliance score is not touched.
      *
-     * @param user           the authenticated user, recorded on new links
+     * @param user           the authenticated user, for the log
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @param request        the asset IDs

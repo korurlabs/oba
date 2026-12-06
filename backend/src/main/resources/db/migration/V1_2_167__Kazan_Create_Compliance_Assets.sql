@@ -14,21 +14,19 @@
 -- longer in use is set to RETIRED with a reason; a check enforces that a retired
 -- asset has a reason and an active one none.
 --
--- Rows are soft deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps it). The
--- unique number and key include soft deleted rows on purpose: a number or a key that
--- was handed out is never handed out again.
+-- Rows are hard deleted. The counter never goes down, so a number or a key that was
+-- handed out is never handed out again. An asset that a risk links to cannot be
+-- deleted; the application refuses it.
 --
 -- kazan.compliance_control_assets is the join table of the many-to-many from a
 -- control to the assets it protects; the control owns it. It holds only the pair.
--- The application checks that control and asset belong to the same organization and
--- removes the links of an asset when it deletes the asset.
+-- The application checks that control and asset belong to the same organization.
 --
 -- Delete rules:
 --   compliance_assets_organization_id_fk ON DELETE CASCADE: deleting an organization
 --     deletes its assets.
 --   compliance_control_assets_control_id_fk and compliance_control_assets_asset_id_fk
---     ON DELETE CASCADE: deleting a control, or the hard delete of an asset that only
---     an organization delete causes, deletes its links.
+--     ON DELETE CASCADE: deleting a control or an asset deletes its links.
 --   compliance_assets_created_by_id_fk and compliance_assets_updated_by_id_fk ON DELETE SET
 --     NULL: the rows outlive the users who wrote them.
 --
@@ -37,6 +35,7 @@
 --     compliance_assets_organization_id_key_uk enforce the unique number and key per
 --     organization; the key one also serves the key filter and the organization_id
 --     foreign key.
+--   compliance_assets_organization_id_status_idx serves the list filtered by status.
 --   compliance_control_assets_pk leads with control_id and serves that foreign key.
 --   compliance_control_assets_asset_id_idx the asset foreign key and the controls of
 --     an asset.
@@ -83,7 +82,6 @@ CREATE TABLE kazan.compliance_assets (
     description VARCHAR(20000) NULL,
     status kazan_compliance_asset_status_enum NOT NULL DEFAULT 'ACTIVE',
     retirement_reason VARCHAR(2000) NULL,
-    deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -97,7 +95,7 @@ CREATE TABLE kazan.compliance_assets (
     CONSTRAINT compliance_assets_number_ck CHECK (number >= 1),
     CONSTRAINT compliance_assets_name_ck CHECK (btrim(name) <> ''),
     CONSTRAINT compliance_assets_owner_role_ck CHECK (btrim(owner_role) <> ''),
-    CONSTRAINT compliance_assets_retirement_ck CHECK (
+    CONSTRAINT compliance_assets_retirement_reason_ck CHECK (
         (status = 'RETIRED' AND retirement_reason IS NOT NULL AND btrim(retirement_reason) <> '')
         OR (status = 'ACTIVE' AND retirement_reason IS NULL))
 );
@@ -114,6 +112,7 @@ CREATE TABLE kazan.compliance_control_assets (
 -- 4. Create indexes
 -- =====================================================
 
+CREATE INDEX compliance_assets_organization_id_status_idx ON kazan.compliance_assets USING btree (organization_id, status);
 CREATE INDEX compliance_assets_created_by_id_idx ON kazan.compliance_assets USING btree (created_by_id);
 CREATE INDEX compliance_assets_updated_by_id_idx ON kazan.compliance_assets USING btree (updated_by_id);
 CREATE INDEX compliance_control_assets_asset_id_idx ON kazan.compliance_control_assets USING btree (asset_id);

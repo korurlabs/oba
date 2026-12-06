@@ -98,7 +98,7 @@ class ComplianceRiskMapperUnitTest {
     }
 
     @Test
-    void toEntity_request_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
+    void toEntity_fullRequest_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
         ComplianceRisk risk = riskMapper.toEntity(riskRequest("t", "Access", ComplianceRiskTreatment.ACCEPTANCE,
                 "  small  "));
 

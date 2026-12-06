@@ -38,7 +38,7 @@ public record ComplianceAssetResponse(
         @Schema(description = "Category", example = "INFRASTRUCTURE")
         ComplianceAssetCategory category,
 
-        @Schema(description = "Owner, a role rather than a person", example = "Kalseer Lead Engineer")
+        @Schema(description = "Owner, a role rather than a person", example = "Lead Engineer")
         String ownerRole,
 
         @Schema(description = "Location", nullable = true, example = "Azure West Europe")

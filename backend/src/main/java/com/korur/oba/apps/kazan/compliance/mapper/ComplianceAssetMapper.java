@@ -44,7 +44,6 @@ public interface ComplianceAssetMapper {
      * or users.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
@@ -64,7 +63,6 @@ public interface ComplianceAssetMapper {
      * Replaces the fields of an asset; status and users are left to the service.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)

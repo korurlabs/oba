@@ -38,9 +38,9 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Saves and loads assets and the control links that point at them against the
- * Flyway-migrated PostgreSQL schema: the enums round-trip, delete is soft, the checks of
- * the migration refuse rows that break their rules, and the control side's link queries
- * read the asset's controls.
+ * Flyway-migrated PostgreSQL schema: the enums round-trip, a delete takes the control
+ * links with it, the checks of the migration refuse rows that break their rules, and the
+ * control side's link queries read the asset's controls.
  *
  * Each test creates its own organization and removes it in the cleanup (the rows go with it).
  */
@@ -109,6 +109,30 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
+    void asset_activeWithReason_isRefusedByTheDatabase() {
+        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
+                        .key("BM-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
+                        .retirementReason("Still in use").build())));
+    }
+
+    @Test
+    void asset_blankNameOrNumberZero_isRefusedByTheDatabase() {
+        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
+                        .key("BM-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
+        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(0)
+                        .key("BM-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
+    }
+
+    @Test
     void asset_retiredWithoutReason_isRefusedByTheDatabase() {
         assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                 assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
@@ -118,8 +142,15 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void asset_deleted_isSoftDeletedAndKeepsItsKeyTaken() {
+    void asset_deleted_isGoneWithItsControlLinks() {
         ComplianceAsset saved = inTransaction(() -> saveAsset(1));
+        ComplianceControl control = inTransaction(() -> saveControl(1));
+        inTransaction(() -> {
+            ComplianceControl managed = controlRepository.findByIdAndOrganizationId(control.getId(), organizationId)
+                    .get();
+            managed.getAssets().add(assetRepository.getReferenceById(saved.getId()));
+            return controlRepository.saveAndFlush(managed);
+        });
 
         inTransaction(() -> {
             assetRepository.delete(assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get());
@@ -127,9 +158,10 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
         });
 
         assertTrue(assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId).isEmpty());
-        assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_assets WHERE id = ?",
-                Boolean.class, saved.getId()));
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveAsset(1)));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?",
+                Integer.class, saved.getId()));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_control_assets WHERE asset_id = ?",
+                Integer.class, saved.getId()));
     }
 
     @Test
@@ -166,22 +198,5 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
         assertEquals("KCTL-1", links.get(0).getControlKey());
         assertEquals(List.of(asset.getId()), controlRepository.findAssetIds(organizationId, control.getId()));
         assertEquals(1, controlRepository.findByOrganizationIdAndAssets_Id(organizationId, asset.getId()).size());
-    }
-
-    @Test
-    void controlLinks_ofASoftDeletedAsset_areNotRead() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        inTransaction(() -> {
-            ComplianceControl managed = controlRepository.findByIdAndOrganizationId(control.getId(), organizationId)
-                    .get();
-            managed.getAssets().add(assetRepository.getReferenceById(asset.getId()));
-            return controlRepository.saveAndFlush(managed);
-        });
-
-        jdbc.update("UPDATE kazan.compliance_assets SET deleted = TRUE WHERE id = ?", asset.getId());
-
-        assertTrue(controlRepository.findAssetLinksByAssetIds(organizationId, List.of(asset.getId())).isEmpty());
-        assertTrue(controlRepository.findAssetIds(organizationId, control.getId()).isEmpty());
     }
 }

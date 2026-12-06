@@ -55,6 +55,9 @@ public final class ComplianceRiskSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceRiskConstant.FIELD_ORGANIZATION_ID), organizationId);
     }
 
+    /**
+     * Filters by status. Returns no-op if status is null.
+     */
     private static Specification<ComplianceRisk> byStatus(ComplianceRiskStatus status) {
         if (status == null) {
             return noOp();
@@ -62,6 +65,9 @@ public final class ComplianceRiskSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceRiskConstant.FIELD_STATUS), status);
     }
 
+    /**
+     * Filters by treatment. Returns no-op if treatment is null.
+     */
     private static Specification<ComplianceRisk> byTreatment(ComplianceRiskTreatment treatment) {
         if (treatment == null) {
             return noOp();
@@ -69,6 +75,9 @@ public final class ComplianceRiskSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceRiskConstant.FIELD_TREATMENT), treatment);
     }
 
+    /**
+     * Filters by approval. Returns no-op if approval is null.
+     */
     private static Specification<ComplianceRisk> byApproval(ComplianceRiskApproval approval) {
         if (approval == null) {
             return noOp();

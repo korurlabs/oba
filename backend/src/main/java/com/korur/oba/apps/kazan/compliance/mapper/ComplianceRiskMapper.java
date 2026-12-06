@@ -48,7 +48,6 @@ public interface ComplianceRiskMapper {
      * users.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "assets", ignore = true)
     @Mapping(target = "requirements", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)
@@ -74,7 +73,6 @@ public interface ComplianceRiskMapper {
      * Replaces the fields of a risk. A null optional field clears it.
      */
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "assets", ignore = true)
     @Mapping(target = "requirements", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)

@@ -66,7 +66,6 @@ class ComplianceEvidenceMapperUnitTest {
                 .title("Restore test").type(ComplianceEvidenceType.TICKET).ticket(ticket)
                 .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).build();
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
-        when(link.getOwnerId()).thenReturn(evidence.getId());
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn("KCTL-04");
         when(link.getControlName()).thenReturn("Backups");
@@ -84,5 +83,38 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(response.updatedById()).isNull();
         assertThat(response.controls()).hasSize(1);
         assertThat(response.controls().get(0).id()).isEqualTo(controlId);
+    }
+
+    @Test
+    void updateEntity_newFields_replaceTheTextsAndKeepNumberKeyAndCollector() {
+        User collector = user("Grace", "Hopper");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("BW-02")
+                .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
+                .collectedAt(LocalDate.of(2026, 11, 1)).collectedBy(collector).build();
+
+        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceRequest(" New ", " ", ComplianceEvidenceType.FILE,
+                null, null, null, LocalDate.of(2026, 12, 1), null));
+
+        assertThat(evidence.getTitle()).isEqualTo("New");
+        assertThat(evidence.getDescription()).isNull();
+        assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(evidence.getValidUntil()).isNull();
+        assertThat(evidence.getNumber()).isEqualTo(2);
+        assertThat(evidence.getKey()).isEqualTo("BW-02");
+        assertThat(evidence.getCollectedBy()).isSameAs(collector);
+    }
+
+    @Test
+    void toResponse_savedEditor_carriesTheEditorFields() {
+        User editor = user("Ada", "Lovelace");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
+                .updatedBy(editor).build();
+
+        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of());
+
+        assertThat(response.updatedById()).isEqualTo(editor.getId());
+        assertThat(response.updatedByFirstName()).isEqualTo("Ada");
+        assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
+        assertThat(response.collectedById()).isNull();
     }
 }

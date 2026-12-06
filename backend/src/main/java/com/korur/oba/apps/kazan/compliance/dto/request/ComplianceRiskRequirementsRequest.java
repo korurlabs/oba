@@ -14,7 +14,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 
 /**
  * Request payload for replacing a risk's links to the requirements of one
@@ -34,7 +33,8 @@ public record ComplianceRiskRequirementsRequest(
         @Schema(description = "IDs of the framework's requirements the risk relates to; may be empty",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"3f6c1d2e-8a4b-4c5d-9e0f-1a2b3c4d5e6f\"]")
         @NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_IDS_REQUIRED_MESSAGE)
-        @Size(max = ComplianceRiskConstant.LINK_IDS_MAX_SIZE, message = ComplianceRiskConstant.LINK_IDS_SIZE_MESSAGE)
+        @Size(max = ComplianceFrameworkConstant.REQUIREMENT_IDS_MAX_SIZE,
+                message = ComplianceFrameworkConstant.REQUIREMENT_IDS_SIZE_MESSAGE)
         List<@NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_ID_REQUIRED_MESSAGE) UUID> requirementIds
 ) {
 }

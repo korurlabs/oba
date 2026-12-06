@@ -72,7 +72,7 @@ public class ComplianceSetting {
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "control_key_counter", nullable = false, insertable = false, updatable = false)
-    private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+    private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     /**
      * Prefix of the keys of new risks; existing keys keep the prefix they were
@@ -90,7 +90,7 @@ public class ComplianceSetting {
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "risk_key_counter", nullable = false, insertable = false, updatable = false)
-    private int riskKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+    private int riskKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     /**
      * Prefix of the keys of new assets; existing keys keep the prefix they were
@@ -108,7 +108,7 @@ public class ComplianceSetting {
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "asset_key_counter", nullable = false, insertable = false, updatable = false)
-    private int assetKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+    private int assetKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     /**
      * Prefix of the keys of new evidence; existing keys keep the prefix they were
@@ -126,7 +126,7 @@ public class ComplianceSetting {
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
-    private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_COUNTER;
+    private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)

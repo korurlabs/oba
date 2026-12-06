@@ -54,6 +54,9 @@ public final class ComplianceEvidenceSpecification {
                 organizationId);
     }
 
+    /**
+     * Filters by type. Returns no-op if type is null.
+     */
     private static Specification<ComplianceEvidence> byType(ComplianceEvidenceType type) {
         if (type == null) {
             return noOp();
