@@ -157,18 +157,13 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READ_USER_RATE_LIMITED,
                     user.getId(), organizationId, LessonConstant.DELIVERY_USER_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_USER_READS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_READS_PER_MINUTE), userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
         }
         Optional<Duration> organizationWait = lessonDeliveryRateLimiter.tryChargeOrganizationRead(organizationId);
         if (organizationWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READ_ORGANIZATION_RATE_LIMITED,
                     user.getId(), organizationId, LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_ORGANIZATION_READS_PER_MINUTE),
-                    organizationWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, organizationWait.get());
         }
     }
 
@@ -449,26 +444,19 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (tokenWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_RATE_LIMITED,
                     principal.machineId(), principal.tokenId(), LessonConstant.DELIVERY_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_READS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_TOKEN_READS_PER_MINUTE), tokenWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, tokenWait.get());
         }
         Optional<Duration> userWait = lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId());
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_USER_RATE_LIMITED,
                     principal.machineId(), principal.userId(), LessonConstant.DELIVERY_USER_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_USER_READS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_READS_PER_MINUTE), userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
         }
         Optional<Duration> organizationWait = lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId());
         if (organizationWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_ORGANIZATION_RATE_LIMITED,
                     principal.machineId(), principal.organizationId(), LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_ORGANIZATION_READS_PER_MINUTE),
-                    organizationWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, organizationWait.get());
         }
     }
 

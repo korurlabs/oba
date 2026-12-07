@@ -108,15 +108,16 @@ class AgentRunValidatorUnitTest {
 
     /**
      * A ticket that created three plan runs in the window, its cap, is refused with a too-many-requests error whose
-     * retry-after is the given 90-minute wait until the oldest run leaves the window.
+     * retry-after is the given 90-minute wait until the oldest run leaves the window and that carries no error values.
      */
     @Test
     void ensurePlanRunCapNotReached_atTheCap_throws429WithTheWait() {
         assertThatThrownBy(() -> validator.ensurePlanRunCapNotReached(3, 3, Duration.ofMinutes(90), ticketId,
                 agentId))
-                .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) ->
-                        assertThat(exception.getRetryAfter())
-                                .isEqualTo(Duration.ofMinutes(90)));
+                .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) -> {
+                    assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofMinutes(90));
+                    assertThat(exception.getErrorValues()).isNull();
+                });
     }
 
     /**

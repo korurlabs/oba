@@ -610,7 +610,7 @@ class IngestControllerIT extends AbstractIngestIT {
             send(machine.token(), batch)
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath("$.error.code").value("KAY_SEC_004"))
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(120));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
         }
 
         @Test

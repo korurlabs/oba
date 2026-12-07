@@ -942,7 +942,8 @@ class LessonDeliveryIT extends AbstractLessonIT {
             machine(token, pageOf(fixture, 1, null).header(HttpHeaders.IF_NONE_MATCH, paged))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_SEC_004"))
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(READS_PER_MINUTE));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists(HttpHeaders.RETRY_AFTER));
             machine(token, pageOf(fixture, 2, paged))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_SEC_004"));
@@ -966,7 +967,8 @@ class LessonDeliveryIT extends AbstractLessonIT {
             addFromCheckout(token, checkoutLesson(fixture.remote(), "One too many", false))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_SEC_004"))
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(LessonConstant.DELIVERY_PROPOSALS_PER_MINUTE));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists(HttpHeaders.RETRY_AFTER));
             assertEquals(0L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ? AND title = 'One too many'",
                     fixture.tenant().organization().getId()));
             // The proposals of a token leave its reads and the proposals of another token alone.

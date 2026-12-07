@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 
 // 2. Third-party
 import org.awaitility.Awaitility;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -368,7 +370,8 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     /**
      * A ticket with three PLAN runs created in the last day, its cancelled first one and two more, is refused a fourth
-     * with 429 GEN_API_004, so a ticket that keeps being planned stops spending sessions.
+     * with 429 GEN_API_004 that names the wait only in Retry-After, so a ticket that keeps being planned stops
+     * spending sessions.
      */
     @Test
     void startPlanRun_ticketUsedItsPlanRunsOfTheDay_answers429() throws Exception {
@@ -385,7 +388,9 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.error.code").value("GEN_API_004"));
+                .andExpect(jsonPath("$.error.code").value("GEN_API_004"))
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.error.errorValues").doesNotExist());
     }
 
     /**

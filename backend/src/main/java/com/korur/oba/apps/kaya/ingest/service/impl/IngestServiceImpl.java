@@ -86,8 +86,7 @@ public class IngestServiceImpl implements IngestService {
         if (!ingestRateLimiter.tryCharge(principal.tokenId())) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.RATE_LIMITED,
                     sessionId, principal.tokenId(), IngestConstant.BATCHES_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(IngestConstant.FIELD_LIMIT, IngestConstant.BATCHES_PER_MINUTE));
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED);
         }
         // The text is made storable only within the token's budget, because that walk costs time and memory in
         // proportion to the batch. The checks above store nothing, and the sanitizer cannot change their outcome:
