@@ -44,6 +44,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     VAL_LINK_REFERENCE_INVALID("KAY_VAL_015", "A Kazan ticket must be a key such as SEN-42, a pull request a https://github.com/ URL.", ExceptionCategory.VAL),
     VAL_ACCOUNT_LEARNED_CONCURRENTLY("KAY_VAL_016", "The account was recorded by a concurrent batch; send the batch again.", ExceptionCategory.STA),
     VAL_LESSONS_CHANGED("KAY_VAL_017", "The lessons changed while they were read page by page; read them again from page 1.", ExceptionCategory.STA),
+    VAL_REPOSITORY_EXISTS("KAY_VAL_018", "The organization already has a repository with this remote.", ExceptionCategory.STA),
 
     // ── Not Found (KAY_NF) ───────────────────────────────────────────────────
     NOT_RESOURCE_FOUND("KAY_NF_001", "The session, machine, user or repository was not found.", ExceptionCategory.NOT),
@@ -64,6 +65,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     // release
     RELEASE_PATH_IN_TWO_OWNERS("KAY_CFG_003", "A path of the repository is given by two packs.", ExceptionCategory.STA),
     RELEASE_REMOTE_CHANGED("KAY_CFG_012", "The release was signed for an earlier remote URL of the repository; a new release is needed.", ExceptionCategory.STA),
+    RELEASE_NOTHING_APPROVED("KAY_CFG_038", "No required pack of the organization has an approved version, so the repository would get no release.", ExceptionCategory.STA),
     // review
     REVIEW_NOT_ALLOWED("KAY_CFG_004", "This user may not review this version.", ExceptionCategory.SEC),
     REVIEW_VERSION_NOT_IN_REVIEW("KAY_CFG_017", "The version is not in review; only a version in review is reviewed.", ExceptionCategory.STA),

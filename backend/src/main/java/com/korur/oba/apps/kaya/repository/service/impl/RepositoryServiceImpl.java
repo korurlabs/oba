@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -22,6 +23,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.constant.service.RepositoryServiceLogConstant;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryUpdateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
@@ -67,15 +69,37 @@ public class RepositoryServiceImpl implements RepositoryService {
 
     @Override
     @Transactional
-    public Repository connectRepository(UUID organizationId, String remoteUrl, String name) {
-        String normalizedRemoteUrl = RemoteUrlHelper.normalize(remoteUrl);
-        if (normalizedRemoteUrl == null) {
-            // The raw remote is neither logged nor echoed: it may carry an access token.
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    RepositoryServiceLogConstant.REMOTE_URL_INVALID, organizationId);
-            throw new BadRequestException(ExceptionApiError.BAD_REQUEST,
-                    Map.of(RepositoryConstant.FIELD_REMOTE_URL, RepositoryConstant.REMOTE_URL_INVALID_MESSAGE));
+    public RepositoryResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
+        String normalizedRemoteUrl = normalizeOrRefuse(organizationId, request.remoteUrl());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                RepositoryServiceLogConstant.CREATING_REPOSITORY, actor.getId(), normalizedRemoteUrl, organizationId);
+
+        // The insert skips an existing remote instead of failing on the unique key, so of two
+        // simultaneous connects of one remote the second answers 409 rather than a constraint error.
+        int inserted = repositoryRepository.insertIfAbsent(
+                organizationId, RemoteUrlHelper.displayName(request.name(), normalizedRemoteUrl), normalizedRemoteUrl);
+        // Present now: either inserted above or already there, and rows are never deleted on their own.
+        Repository repository = repositoryRepository
+                .findByOrganizationIdAndRemoteUrl(organizationId, normalizedRemoteUrl)
+                .orElseThrow();
+
+        if (inserted == 0) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_EXISTS,
+                    actor.getId(), organizationId, repository.getId(), repository.getStatus());
+            throw new ConflictException(ExceptionDomainKayaError.VAL_REPOSITORY_EXISTS,
+                    Map.of(RepositoryConstant.FIELD_REPOSITORY_ID, repository.getId().toString(),
+                            RepositoryConstant.FIELD_STATUS, repository.getStatus().name()));
         }
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_CREATED,
+                actor.getId(), repository.getId(), normalizedRemoteUrl, organizationId);
+        return repositoryMapper.toResponse(repository);
+    }
+
+    @Override
+    @Transactional
+    public Repository connectRepository(UUID organizationId, String remoteUrl, String name) {
+        String normalizedRemoteUrl = normalizeOrRefuse(organizationId, remoteUrl);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
                 RepositoryServiceLogConstant.CONNECTING_REPOSITORY, normalizedRemoteUrl, organizationId);
 
@@ -99,5 +123,20 @@ public class RepositoryServiceImpl implements RepositoryService {
         }
 
         return repository;
+    }
+
+    /**
+     * Normalises a remote, or refuses it with 400 GEN_API_001. The raw remote is neither logged nor
+     * echoed, because it may carry an access token.
+     */
+    private String normalizeOrRefuse(UUID organizationId, String remoteUrl) {
+        String normalizedRemoteUrl = RemoteUrlHelper.normalize(remoteUrl);
+        if (normalizedRemoteUrl == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    RepositoryServiceLogConstant.REMOTE_URL_INVALID, organizationId);
+            throw new BadRequestException(ExceptionApiError.BAD_REQUEST,
+                    Map.of(RepositoryConstant.FIELD_REMOTE_URL, RepositoryConstant.REMOTE_URL_INVALID_MESSAGE));
+        }
+        return normalizedRemoteUrl;
     }
 }
