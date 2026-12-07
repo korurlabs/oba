@@ -2,12 +2,16 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,9 +71,10 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Compliance asset reads")
 class ComplianceAssetQueryServiceImplUnitTest {
 
     // The organization whose assets every test lists.
@@ -114,8 +119,9 @@ class ComplianceAssetQueryServiceImplUnitTest {
     void setUp() {
         service = new ComplianceAssetQueryServiceImpl(assetRepository, riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
-                new ComplianceRiskLevelCalculator(), new ComplianceLinkGrouper(),
-                new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), assetValidator);
+                new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
+                new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), new LoggingService(),
+                assetValidator);
     }
 
     /**
@@ -134,7 +140,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @param score risk score, likelihood times impact
      * @return the mocked link row
      */
-    private static ComplianceRiskAssetLinkProjection riskLink(UUID assetId, String riskKey, int score) {
+    private static ComplianceRiskAssetLinkProjection aRiskLink(UUID assetId, String riskKey, int score) {
         ComplianceRiskAssetLinkProjection link = mock(ComplianceRiskAssetLinkProjection.class);
         when(link.getAssetId()).thenReturn(assetId);
         when(link.getRiskKey()).thenReturn(riskKey);
@@ -157,7 +163,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @param controlKey key of the control
      * @return the mocked link row
      */
-    private static ComplianceControlLinkProjection controlLink(UUID assetId, String controlKey) {
+    private static ComplianceControlLinkProjection aPassingControlLink(UUID assetId, String controlKey) {
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getOwnerId()).thenReturn(assetId);
         when(link.getControlKey()).thenReturn(controlKey);
@@ -165,182 +171,257 @@ class ComplianceAssetQueryServiceImplUnitTest {
         return link;
     }
 
+    @Nested
+    @DisplayName("Answering one asset after a write")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("An asset answers with its ID, key, links and the version the next save must send")
+        void oneAsset_buildsItsDetailWithTheVersion() {
+            // Arrange: a saved asset at version 4 with no links.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").version(4).build();
+
+            // Act: the write answers with the asset detail.
+            ComplianceAssetDetailResponse assetDetail = service.toDetailResponse(organizationId, asset);
+
+            // Assert: the detail carries the ID, key, no risk and the version.
+            assertThat(assetDetail.id()).isEqualTo(asset.getId());
+            assertThat(assetDetail.key()).isEqualTo("AST-03");
+            assertThat(assetDetail.risks()).isEmpty();
+            assertThat(assetDetail.version()).isEqualTo(4);
+        }
+    }
+
+    @Nested
+    @DisplayName("Opening one asset")
+    class GetAsset {
+
+        @Test
+        @DisplayName("An asset of the organization opens with its risks and the version its save sends back")
+        void assetExists_returnsItsDetail() {
+            // Arrange
+            // The organization has an asset at version 2 named by one risk.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-04").version(2).build();
+            when(assetValidator.ensureAssetExists(organizationId, asset.getId())).thenReturn(asset);
+            List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(aRiskLink(asset.getId(), "KRSK-07", 6));
+            when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(asset.getId()))).thenReturn(riskLinks);
+
+            // Act: a member opens the edit dialog of the asset.
+            ComplianceAssetDetailResponse assetDetail = service.getAsset(organizationId, asset.getId());
+
+            // Assert: the detail shows the asset, its risk and its version.
+            assertThat(assetDetail.id()).isEqualTo(asset.getId());
+            assertThat(assetDetail.risks()).extracting(ComplianceRiskSummaryResponse::key).containsExactly("KRSK-07");
+            assertThat(assetDetail.version()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("An asset the organization does not have is not found, and no link is read")
+        void assetNotFound_throwsNotFoundException() {
+            // Arrange: the organization has no asset with this ID.
+            UUID unknownAssetId = UUID.randomUUID();
+            when(assetValidator.ensureAssetExists(organizationId, unknownAssetId)).thenThrow(new NotFoundException(
+                    ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND, Map.of("assetId", unknownAssetId)));
+
+            // Act: a member opens the unknown asset.
+            // Assert: the read is refused as not found, and no risk link was read for it.
+            assertThatThrownBy(() -> service.getAsset(organizationId, unknownAssetId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+        }
+    }
+
     /**
      * Purpose:
-     * Pins that each listed asset carries only its own risks and controls, in the order the rows came, with the risk
-     * level from the score and the criticality from the ratings.
+     * Pins the rules of {@link ComplianceAssetQueryServiceImpl#listAssets}.
      *
      * Bigger picture:
-     * A link shown under the wrong asset would make a review treat the wrong system, so the grouping by asset ID must
-     * be exact.
+     * The inventory screen reads one page at a time, so each rule is checked on the page the repository answers.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Listing a page of the asset inventory")
+    class ListAssets {
+
+        /**
+         * Purpose:
+         * Pins that each asset on the page carries only its own risks and controls, with the risk level from the
+         * score and the criticality from the ratings.
+         *
+         * Bigger picture:
+         * A link shown under the wrong asset would make a review treat the wrong system.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("Each asset shows only its own risks and controls, with derived risk levels and criticality")
+        void eachAsset_showsItsOwnLinksAndDerivedLevels() {
+            // Arrange
+            // The page holds a rated asset with two risks and an unrated asset with one control.
+            ComplianceAsset rated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-01")
+                    .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
+                    .availability(ComplianceAssetLevel.LOW).build();
+            ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").build();
+            anInventoryPageHolding(rated, unrated);
+            List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(aRiskLink(rated.getId(), "KRSK-01", 20),
+                    aRiskLink(rated.getId(), "KRSK-02", 3));
+            when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
+                    .thenReturn(riskLinks);
+            List<ComplianceControlLinkProjection> controlLinks =
+                    List.of(aPassingControlLink(unrated.getId(), "KCTL-05"));
+            when(controlRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
+                    .thenReturn(controlLinks);
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert: the rated asset is HIGH with a CRITICAL and a LOW risk and no control.
+            List<ComplianceAssetListResponse> inventoryRows = inventoryPage.getContent();
+            assertThat(inventoryRows).hasSize(2);
+            assertThat(inventoryRows.get(0).criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
+            assertThat(inventoryRows.get(0).risks())
+                    .extracting(ComplianceRiskSummaryResponse::key, ComplianceRiskSummaryResponse::level)
+                    .containsExactly(tuple("KRSK-01", ComplianceRiskLevel.CRITICAL),
+                            tuple("KRSK-02", ComplianceRiskLevel.LOW));
+            assertThat(inventoryRows.get(0).controls()).isEmpty();
+            // Assert: the unrated asset has no criticality, no risk and its one control.
+            assertThat(inventoryRows.get(1).criticality()).isNull();
+            assertThat(inventoryRows.get(1).risks()).isEmpty();
+            assertThat(inventoryRows.get(1).controls()).extracting(ComplianceRequirementControlResponse::key)
+                    .containsExactly("KCTL-05");
+        }
+
+        /**
+         * Purpose:
+         * Pins that the answer keeps the requested page and the total that matched.
+         *
+         * Bigger picture:
+         * The screen offers the other pages from the total, so it must count every match, not only the page.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @SuppressWarnings("unchecked")
+        @Test
+        @DisplayName("The page keeps its number and size and the total of every matching asset")
+        void secondPage_keepsItsPositionAndTheTotal() {
+            // Arrange
+            // The member asks for the second page of two; the organization has three matching assets.
+            ComplianceAssetQueryRequest secondPageOfTwo = new ComplianceAssetQueryRequest();
+            secondPageOfTwo.setPage(2);
+            secondPageOfTwo.setAmount(2);
+            ComplianceAsset third = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").build();
+            when(assetRepository.findAll(any(Specification.class), any(Pageable.class)))
+                    .thenAnswer(invocation -> new PageImpl<>(List.of(third), invocation.getArgument(1), 3));
+
+            // Act: the member opens the second page.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId, secondPageOfTwo);
+
+            // Assert: the page holds the third asset, is page index 1 of size 2, and counts three matches.
+            assertThat(inventoryPage.getContent()).extracting(ComplianceAssetListResponse::key)
+                    .containsExactly("AST-03");
+            assertThat(inventoryPage.getNumber()).isEqualTo(1);
+            assertThat(inventoryPage.getSize()).isEqualTo(2);
+            assertThat(inventoryPage.getTotalElements()).isEqualTo(3);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an empty page reads no links.
+         *
+         * Bigger picture:
+         * An IN query with no IDs is wasted work, and on some databases invalid SQL.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("An empty page answers empty without reading any risk or control link")
+        void emptyPage_readsNoLinks() {
+            // Arrange
+            // No asset matches the request.
+            anInventoryPageHolding();
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert: the page is empty, and no link was read.
+            assertThat(inventoryPage.getContent()).isEmpty();
+            verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+            verify(controlRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+        }
+
+        /**
+         * Purpose:
+         * Pins that one editor of two assets on the page is loaded once and named on both rows.
+         *
+         * Bigger picture:
+         * Assets keep their last editor as a plain user ID, so the names come from one user query per page.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("An editor of several assets on the page is loaded once and named on each of them")
+        void sameEditorOnTwoAssets_isLoadedOnce() {
+            // Arrange
+            // The same member saved both assets of the page last.
+            User editor = User.builder().id(UUID.randomUUID()).build();
+            ComplianceAsset first = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId())
+                    .build();
+            ComplianceAsset second = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId())
+                    .build();
+            anInventoryPageHolding(first, second);
+            when(userQueryService.getUserEntitiesByIds(List.of(editor.getId()))).thenReturn(List.of(editor));
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert: both rows name the editor, who was loaded in one call.
+            assertThat(inventoryPage.getContent()).extracting(ComplianceAssetListResponse::updatedById)
+                    .containsExactly(editor.getId(), editor.getId());
+            verify(userQueryService).getUserEntitiesByIds(List.of(editor.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Makes the repository answer one page holding these assets, as the only matches.
+     *
+     * Bigger picture:
+     * Most list rules are about the rows of one page, not about the paging itself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param assets the assets of the page, in order
      */
     @SuppressWarnings("unchecked")
-    @Test
-    void listAssets_eachAssetGetsItsOwnLinksAndCriticality() {
-        ComplianceAsset rated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-01")
-                .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
-                .availability(ComplianceAssetLevel.LOW).build();
-        ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").build();
-        when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(rated, unrated));
-        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "KRSK-01", 20),
-                riskLink(rated.getId(), "KRSK-02", 3));
-        List<ComplianceControlLinkProjection> controlLinks = List.of(controlLink(unrated.getId(), "KCTL-05"));
-        when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
-                .thenReturn(riskLinks);
-        when(controlRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
-                .thenReturn(controlLinks);
-
-        List<ComplianceAssetListResponse> responses = service.listAssets(organizationId, new ComplianceAssetQueryRequest());
-
-        assertThat(responses).hasSize(2);
-        assertThat(responses.get(0).criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
-        assertThat(responses.get(0).risks())
-                .extracting(ComplianceRiskSummaryResponse::key, ComplianceRiskSummaryResponse::level)
-                .containsExactly(tuple("KRSK-01", ComplianceRiskLevel.CRITICAL),
-                        tuple("KRSK-02", ComplianceRiskLevel.LOW));
-        assertThat(responses.get(0).controls()).isEmpty();
-        assertThat(responses.get(1).criticality()).isNull();
-        assertThat(responses.get(1).risks()).isEmpty();
-        assertThat(responses.get(1).controls()).extracting(ComplianceRequirementControlResponse::key)
-                .containsExactly("KCTL-05");
+    private void anInventoryPageHolding(ComplianceAsset... assets) {
+        when(assetRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(assets)));
     }
 
     /**
      * Purpose:
-     * Pins that an empty list answers empty without reading any links.
-     *
-     * Bigger picture:
-     * An IN query with no IDs is wasted work, and on some databases invalid SQL.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @SuppressWarnings("unchecked")
-    @Test
-    void listAssets_noAssets_readsNoLinks() {
-        when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
-
-        assertThat(service.listAssets(organizationId, new ComplianceAssetQueryRequest())).isEmpty();
-
-        verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
-        verify(controlRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
-    }
-
-    /**
-     * Purpose:
-     * Pins that a single asset is built into its detail response with its ID, key, links and version.
-     *
-     * Bigger picture:
-     * Create and update answer through this method, so the answer after a write matches the list entry and
-     * carries the version the next write must send.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_oneAsset_buildsItsDetailWithTheVersion() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").version(4).build();
-
-        ComplianceAssetDetailResponse response = service.toDetailResponse(organizationId, asset);
-
-        assertThat(response.id()).isEqualTo(asset.getId());
-        assertThat(response.key()).isEqualTo("AST-03");
-        assertThat(response.risks()).isEmpty();
-        assertThat(response.version()).isEqualTo(4);
-    }
-
-    /**
-     * Purpose:
-     * Pins that reading one asset answers its detail with its risks and version.
-     *
-     * Bigger picture:
-     * The edit dialog opens from this read, so it must show the same links as the list and the version the save
-     * sends back.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getAsset_assetExists_returnsItsDetail() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-04").version(2).build();
-        when(assetValidator.ensureAssetExists(organizationId, asset.getId())).thenReturn(asset);
-        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(asset.getId(), "KRSK-07", 6));
-        when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(asset.getId()))).thenReturn(riskLinks);
-
-        ComplianceAssetDetailResponse response = service.getAsset(organizationId, asset.getId());
-
-        assertThat(response.id()).isEqualTo(asset.getId());
-        assertThat(response.risks()).extracting(ComplianceRiskSummaryResponse::key).containsExactly("KRSK-07");
-        assertThat(response.version()).isEqualTo(2);
-    }
-
-    /**
-     * Purpose:
-     * Pins that reading an asset the organization does not have answers not found and reads no links.
-     *
-     * Bigger picture:
-     * An asset of another organization and a missing one answer the same, so a caller cannot probe IDs.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getAsset_assetNotFound_throwsNotFoundException() {
-        UUID assetId = UUID.randomUUID();
-        when(assetValidator.ensureAssetExists(organizationId, assetId)).thenThrow(new NotFoundException(
-                ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND, Map.of("assetId", assetId)));
-
-        assertThatThrownBy(() -> service.getAsset(organizationId, assetId)).isInstanceOf(NotFoundException.class);
-
-        verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
-    }
-
-    /**
-     * Purpose:
-     * Checks that a list of two assets saved by the same member loads that member once and names it on both rows.
-     *
-     * Bigger picture:
-     * Assets keep their last editor as a plain user ID, so the editor names come from one user query per list,
-     * never one per row.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void listAssets_sameEditorOnTwoRows_loadsTheEditorOnce() {
-        User editor = User.builder().id(UUID.randomUUID()).build();
-        ComplianceAsset first = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId()).build();
-        ComplianceAsset second = ComplianceAsset.builder().id(UUID.randomUUID()).updatedById(editor.getId()).build();
-        when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(first, second));
-        when(userQueryService.getUserEntitiesByIds(List.of(editor.getId()))).thenReturn(List.of(editor));
-
-        List<ComplianceAssetListResponse> responses = service.listAssets(organizationId,
-                new ComplianceAssetQueryRequest());
-
-        assertThat(responses).extracting(ComplianceAssetListResponse::updatedById)
-                .containsExactly(editor.getId(), editor.getId());
-        verify(userQueryService).getUserEntitiesByIds(List.of(editor.getId()));
-    }
-
-    /**
-     * Purpose:
-     * Pins that the rows of a discovery review's answer carry the parent's key and name of a LINKED find and the
-     * reviewer's name, loaded once for all rows, and the version of each find.
+     * Groups the rows a bulk write such as a discovery review answers with.
      *
      * Bigger picture:
      * The review table shows what a find is part of and who reviewed it, and sends each row's version back with the
@@ -351,48 +432,51 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @since 2026-12-07
      * @updated 2026-12-07
      */
-    @Test
-    void toListResponses_linkedFinds_carryParentReviewerAndVersion() {
-        User reviewer = User.builder().id(UUID.randomUUID()).build();
-        reviewer.getProfile().setFirstName("Grace");
-        ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-03").name("Oba").build();
-        ComplianceAsset docs = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
-                .reviewedById(reviewer.getId()).version(4).build();
-        ComplianceAsset site = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
-                .reviewedById(reviewer.getId()).version(1).build();
-        when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
-                new LinkedHashSet<>(List.of(parent.getId())))).thenReturn(List.of(parent));
-        when(userQueryService.getUserEntitiesByIds(List.of(reviewer.getId()))).thenReturn(List.of(reviewer));
+    @Nested
+    @DisplayName("Answering a bulk write with list rows")
+    class ToListResponses {
 
-        List<ComplianceAssetListResponse> responses = service.toListResponses(organizationId, List.of(docs, site));
+        @Test
+        @DisplayName("LINKED finds carry the key and name of their parent, their reviewer loaded once, and their version")
+        void linkedFinds_carryParentReviewerAndVersion() {
+            // Arrange: two finds reviewed by Grace as part of KAST-03, at versions 4 and 1.
+            User reviewer = User.builder().id(UUID.randomUUID()).build();
+            reviewer.getProfile().setFirstName("Grace");
+            ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-03").name("Oba")
+                    .build();
+            ComplianceAsset docs = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
+                    .reviewedById(reviewer.getId()).version(4).build();
+            ComplianceAsset site = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
+                    .reviewedById(reviewer.getId()).version(1).build();
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
+                    new LinkedHashSet<>(List.of(parent.getId())))).thenReturn(List.of(parent));
+            when(userQueryService.getUserEntitiesByIds(List.of(reviewer.getId()))).thenReturn(List.of(reviewer));
 
-        assertThat(responses).extracting(ComplianceAssetListResponse::partOfAssetKey,
-                        ComplianceAssetListResponse::partOfAssetName, ComplianceAssetListResponse::reviewedByFirstName,
-                        ComplianceAssetListResponse::version)
-                .containsExactly(tuple("KAST-03", "Oba", "Grace", 4L), tuple("KAST-03", "Oba", "Grace", 1L));
-        verify(userQueryService).getUserEntitiesByIds(List.of(reviewer.getId()));
-    }
+            // Act: the review answers with the rows of both finds.
+            List<ComplianceAssetListResponse> responses = service.toListResponses(organizationId,
+                    List.of(docs, site));
 
-    /**
-     * Purpose:
-     * Pins that rows without a LINKED find read no parents.
-     *
-     * Bigger picture:
-     * Most assets are hand-made or in scope, so the parent query must not run for them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     */
-    @Test
-    void toListResponses_noLinkedFind_readsNoParents() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").build();
+            // Assert: each row names the parent and the reviewer and keeps its version; the reviewer was read once.
+            assertThat(responses).extracting(ComplianceAssetListResponse::partOfAssetKey,
+                            ComplianceAssetListResponse::partOfAssetName,
+                            ComplianceAssetListResponse::reviewedByFirstName, ComplianceAssetListResponse::version)
+                    .containsExactly(tuple("KAST-03", "Oba", "Grace", 4L), tuple("KAST-03", "Oba", "Grace", 1L));
+            verify(userQueryService).getUserEntitiesByIds(List.of(reviewer.getId()));
+        }
 
-        List<ComplianceAssetListResponse> responses = service.toListResponses(organizationId, List.of(asset));
+        @Test
+        @DisplayName("Rows without a LINKED find read no parents")
+        void noLinkedFind_readsNoParents() {
+            // Arrange: a hand-made asset that is part of nothing.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").build();
 
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).partOfAssetKey()).isNull();
-        verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
+            // Act: a bulk write answers with its row.
+            List<ComplianceAssetListResponse> responses = service.toListResponses(organizationId, List.of(asset));
+
+            // Assert: the row has no parent, and the parent query did not run.
+            assertThat(responses).hasSize(1);
+            assertThat(responses.get(0).partOfAssetKey()).isNull();
+            verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
+        }
     }
 }

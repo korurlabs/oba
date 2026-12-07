@@ -79,15 +79,18 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
     private String ownerRole;
 
     // Shows the risks to one asset, as the asset detail does; null means all risks.
-    @Schema(description = "Keep the risks linked to this asset", nullable = true)
+    @Schema(description = "Keep the risks linked to this asset", nullable = true,
+            example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
     private UUID assetId;
 
     // Shows the risks one requirement answers, as the requirement detail does; null means all risks.
-    @Schema(description = "Keep the risks linked to this requirement", nullable = true)
+    @Schema(description = "Keep the risks linked to this requirement", nullable = true,
+            example = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")
     private UUID requirementId;
 
     // Shows the risks one vulnerability feeds, as the vulnerability detail does; null means all risks.
-    @Schema(description = "Keep the risks linked to this vulnerability", nullable = true)
+    @Schema(description = "Keep the risks linked to this vulnerability", nullable = true,
+            example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
     private UUID vulnerabilityId;
 
     /**

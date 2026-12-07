@@ -23,6 +23,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -41,7 +42,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -85,15 +86,15 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
      * locks the row it updates, so a concurrent save of the same requirement waits and
      * the last save wins.
      *
-     * Step 4 - Log the decision and return the recomputed row:
-     * The decision is logged with the requirement, the organization and the value, and
-     * the requirement's row is recomputed by {@link ComplianceRequirementQueryService#toDetail}
-     * so the client shows the new status at once.
+     * Step 4 - Return the recomputed row and log the decision:
+     * The requirement's row is recomputed by {@link ComplianceRequirementQueryService#toDetail}
+     * so the client shows the new status at once, and the decision is logged with the
+     * requirement, the organization and the value.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param requirementId  the requirement
@@ -107,26 +108,23 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
     @Transactional
     public ComplianceRequirementDetailResponse setApplicability(User user, UUID organizationId, UUID requirementId,
                                                                 ComplianceApplicabilityUpdateRequest request) {
-        // 1. Ensure the requirement exists
+        // Record who decides on which requirement, so a disputed decision can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceApplicabilityServiceLogConstant.APPLICABILITY_SETTING,
+                user.getId(), requirementId, organizationId, request.applicable());
+        // The decision belongs to a requirement of the catalogue, so an unknown one fails before anything is written.
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
-
-        // 2. Normalise and validate the justification
-        boolean applicable = request.applicable();
-        String justification = null;
-        // Goal: the Statement of Applicability shows a clean reason or none. A blank text counts as no reason,
-        // and a filled one loses its surrounding spaces before the not-applicable check reads it.
-        if (request.justification() != null && !request.justification().isBlank()) {
-            justification = request.justification().strip();
-        }
-        frameworkValidator.validateJustification(applicable, justification, requirementId, organizationId);
-
-        // 3. Insert or update the row
-        applicabilityRepository.upsert(organizationId, requirementId, applicable, justification, user.getId());
-
-        // 4. Log the decision and return the recomputed row
+        // The Statement of Applicability shows a clean reason or none, so blank counts as none and spaces go.
+        String justification = TextUtil.blankToNull(request.justification());
+        // A requirement set as not applicable must say why, as ISO/IEC 27001 6.1.3 d asks.
+        frameworkValidator.validateJustification(request.applicable(), justification, requirementId, organizationId);
+        // Insert or update the organization's decision in one statement; of two saves at once, the last wins.
+        applicabilityRepository.upsert(organizationId, requirementId, request.applicable(), justification, user.getId());
+        // Recompute the requirement's row, so the client shows the new status at once.
+        ComplianceRequirementDetailResponse requirementWithItsNewStatus = requirementQueryService.toDetail(organizationId,
+                requirement);
+        // Record the decision for the audit trail of the Statement of Applicability.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceApplicabilityServiceLogConstant.APPLICABILITY_SET,
-                requirementId, organizationId, applicable);
-
-        return requirementQueryService.toDetail(organizationId, requirement);
+                requirementId, organizationId, request.applicable());
+        return requirementWithItsNewStatus;
     }
 }

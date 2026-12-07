@@ -12,11 +12,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceEvidenceServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
@@ -118,7 +118,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who creates the evidence and is recorded as its collector
      * @param organizationId the organization of the request
      * @param request        the evidence fields and its one source
@@ -128,23 +128,32 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Transactional
     public ComplianceEvidenceDetailResponse createEvidence(User user, UUID organizationId,
                                                            ComplianceEvidenceCreateRequest request) {
+        // Record who starts to create which type of evidence in which organization.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_CREATING, user.getId(), organizationId,
+                request.type());
+
         // 1. Validate the request and set the source
+        // Refuse a source that does not fit the type, and a validity that ends before the collection.
         evidenceValidator.validateSourceMatchesType(request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         evidenceValidator.validateValidity(request.collectedAt(), request.validUntil());
+        // Copy the request onto a new item, clean its texts and point it at the one source its type names.
         ComplianceEvidence evidence = evidenceMapper.toEntity(request);
         normalizeTexts(evidence);
-        applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
+        applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
 
         // 2. Take the next number and build the key
+        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
         int number = settingService.nextEvidenceNumber(organizationId);
+        // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
         String prefix = settingQueryService.getEvidenceKeyPrefix(organizationId);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceEvidenceConstant.KEY_FORMAT, prefix, number);
 
         // 3. Store the evidence
+        // Set every column the row needs before the first flush, so it is never written without them.
         evidence.setOrganizationId(organizationId);
         evidence.setNumber(number);
         evidence.setKey(key);
@@ -154,10 +163,11 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         evidence = evidenceRepository.saveAndFlush(evidence);
 
         // 4. Log the create and return the evidence
+        // Record the key and type the evidence was stored with.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_CREATED, evidence.getId(), organizationId, key,
                 evidence.getType());
-
-        return evidenceQueryService.toDetailResponse(organizationId, evidence);
+        // Answer in the same shape as a list row, so the screen needs no second read.
+        return evidenceQueryService.toDetailResponse(user, organizationId, evidence);
     }
 
     /**
@@ -189,7 +199,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
@@ -203,31 +213,39 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Transactional
     public ComplianceEvidenceDetailResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
                                                            ComplianceEvidenceUpdateRequest request) {
+        // Record who starts to edit which evidence.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_UPDATING, evidenceId, user.getId(),
+                organizationId);
+
         // 1. Load the evidence and check its version
+        // Refuse the edit when someone saved the evidence after this client read it.
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
 
         // 2. Check the request by the create rules
+        // An edit must leave the item as valid as a create would.
         evidenceValidator.validateSourceMatchesType(request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         evidenceValidator.validateValidity(request.collectedAt(), request.validUntil());
 
         // 3. Copy the fields, the source and the controls
+        // Copy the new fields, clean the texts, repoint the source and make the control set match the request.
         evidenceMapper.updateEntity(evidence, request);
         normalizeTexts(evidence);
-        applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
+        applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         ComplianceLinkReplacementInternal<ComplianceControl> controls = evidenceMapperHelper.replaceControls(
                 organizationId, evidence, request.controlIds());
 
         // 4. Save, log and return the evidence
+        // Store the editor of this save.
         evidence.setUpdatedById(user.getId());
         evidence = evidenceRepository.saveAndFlush(evidence);
-
+        // Record the type and how the control links changed.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_UPDATED, evidenceId, organizationId,
                 evidence.getType(), controls.linked().size(), controls.added(), controls.removed());
-
-        return evidenceQueryService.toDetailResponse(organizationId, evidence);
+        // Answer in the same shape as a list row, with the new version for the next update.
+        return evidenceQueryService.toDetailResponse(user, organizationId, evidence);
     }
 
     /**
@@ -242,7 +260,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who deletes
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
@@ -250,12 +268,15 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Override
     @Transactional
     public void deleteEvidence(User user, UUID organizationId, UUID evidenceId) {
+        // Record who starts to delete which evidence.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_DELETING, evidenceId, user.getId(),
+                organizationId);
+        // Load the evidence of this organization, so another organization's item reads as missing.
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
-
         // Marks only the evidence as deleted. A JPA delete would also remove the
         // control link rows the evidence owns.
         evidenceRepository.deleteByIdWithoutRelations(evidence.getId());
-
+        // Record that the evidence is gone.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_DELETED, evidenceId, organizationId);
     }
 
@@ -267,12 +288,14 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * Bigger picture:
      * An evidence item has exactly one source, as the table check asks, so the other two
      * are cleared first; a FILE item has none, its files live in shrine. Takes the
-     * fields rather than a request, so a create and an update share it.
+     * fields rather than a request, so a create and an update share it. A ticket must
+     * also be on a board the user can see.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user           the admin who saves the item, whose board memberships decide which tickets they may cite
      * @param organizationId the organization of the request
      * @param evidence       the evidence item to set the source on
      * @param type           the evidence type, which names the one source
@@ -280,8 +303,9 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param ticketId       the ticket of a TICKET item, or null
      * @param backupRunId    the backup run of a BACKUP_RUN item, or null
      */
-    private void applySource(UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
+    private void applySource(User user, UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
                              UUID pullRequestId, UUID ticketId, UUID backupRunId) {
+        // Clear every source first, so a changed type never keeps the source of the old one.
         evidence.setPullRequestShareId(null);
         evidence.setTicketId(null);
         evidence.setBackupRunId(null);
@@ -293,8 +317,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
             PullRequestShare share = evidenceValidator.ensurePullRequestShare(organizationId, pullRequestId);
             evidence.setPullRequestShareId(share.getId());
         } else if (type == ComplianceEvidenceType.TICKET) {
-            // A TICKET item cites a ticket on a board of this organization.
-            Ticket ticket = evidenceValidator.ensureTicket(organizationId, ticketId);
+            // A TICKET item cites a ticket on a board of this organization that the admin can see.
+            Ticket ticket = evidenceValidator.ensureTicket(user.getId(), organizationId, ticketId);
             evidence.setTicketId(ticket.getId());
         } else if (type == ComplianceEvidenceType.BACKUP_RUN) {
             // A BACKUP_RUN item cites a run of a backup source of this organization.
@@ -322,6 +346,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param evidence the ComplianceEvidence with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceEvidence evidence) {
+        // The title is required and only stripped; the description has one empty state, null.
         evidence.setTitle(TextUtil.strip(evidence.getTitle()));
         evidence.setDescription(TextUtil.blankToNull(evidence.getDescription()));
     }

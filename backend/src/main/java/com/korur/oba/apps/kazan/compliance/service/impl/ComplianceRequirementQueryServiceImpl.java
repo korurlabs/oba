@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceFrameworkServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRequirementApplicabilityAndLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
@@ -31,7 +33,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -40,8 +44,10 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepos
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRequirementSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -54,8 +60,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * links joined with its controls, the frameworks of the requirements and the members
  * who decided. No query runs per row. Requirements and applicability rows hold only
  * the IDs of their framework and members, so the frameworks come from
- * {@link ComplianceFrameworkRepository} and the members from the identity domain's
- * {@link UserQueryService}, each in one call per list. Only the organization's
+ * {@link ComplianceFrameworkRepository} and the members from the identity domain
+ * through {@link ComplianceUserLookup}, each in one call per list. Only the organization's
  * applicability rows and links are read, so another organization's decisions never
  * show. The status rules live in
  * {@link ComplianceReadinessCalculator#status}, shared with the framework readiness of
@@ -71,6 +77,9 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 @Transactional(readOnly = true)
 public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirementQueryService {
 
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRequirementQueryServiceImpl.class);
+
     // Reads the requirements that match the filters.
     private final ComplianceRequirementRepository requirementRepository;
 
@@ -84,7 +93,10 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     private final ComplianceFrameworkRepository frameworkRepository;
 
     // Reads the members who decided last, from the identity domain, for the decider's name on each row.
-    private final UserQueryService userQueryService;
+    private final ComplianceUserLookup userLookup;
+
+    // Files the control links of the listed requirements under their requirement, keeping the order of the query.
+    private final ComplianceLinkGrouper linkGrouper;
 
     // Maps a requirement with its state to the row.
     private final ComplianceFrameworkMapper frameworkMapper;
@@ -95,6 +107,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
 
+    // Records each read, so a slow or surprising answer can be traced to its request.
+    private final LoggingService loggingService;
+
     /**
      * Purpose:
      * Lists the requirements that match the filters as the organization's rows.
@@ -104,14 +119,14 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * {@link ComplianceRequirementSpecification#filterBy} and the sort from the request
      * through the whitelisting {@link SortResolver}. A requirement holds only its
      * framework ID, so the default sort groups the rows by framework ID in the database
-     * ({@link ComplianceFrameworkConstant#FIELD_FRAMEWORK_ID}), and {@link #toRows}
+     * ({@link ComplianceFrameworkConstant#FIELD_FRAMEWORK_ID}), and {@link #buildRequirementList}
      * puts the groups in framework key order, keeping the database order (natural code
      * order) within each framework.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param query          the optional framework, search and applicable filters and sort
      * @return the matching rows
@@ -119,10 +134,19 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     @Override
     public List<ComplianceRequirementListResponse> listRequirements(UUID organizationId,
                                                                     ComplianceRequirementQueryRequest query) {
-        Sort sort = sortResolver.toSort(query);
-        List<ComplianceRequirement> requirements = requirementRepository.findAll(
-                ComplianceRequirementSpecification.filterBy(organizationId, query), sort);
-        return toRows(organizationId, requirements, sort.getOrderFor(ComplianceFrameworkConstant.FIELD_FRAMEWORK_ID));
+        // Record which organization asks for its Statement of Applicability.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENTS_LISTING, organizationId);
+        // Turn the requested order into one the database may sort by.
+        Sort requestedOrder = sortResolver.toSort(query);
+        // Read the requirements that match the filters, grouped by framework when the order starts with it.
+        List<ComplianceRequirement> matchingRequirements = requirementRepository.findAll(
+                ComplianceRequirementSpecification.filterBy(organizationId, query), requestedOrder);
+        // Build the organization's row of each requirement, with the frameworks in key order when asked.
+        List<ComplianceRequirementListResponse> requirementList = buildRequirementList(organizationId,
+                matchingRequirements, requestedOrder.getOrderFor(ComplianceFrameworkConstant.FIELD_FRAMEWORK_ID));
+        // Record how many rows matched, to explain a table that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENTS_LISTED, organizationId, requirementList.size());
+        return requirementList;
     }
 
     /**
@@ -130,7 +154,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Builds the {@link ComplianceRequirementDetailResponse} of one requirement for the organization.
      *
      * Bigger picture:
-     * Reuses the list path ({@link #toRows}) and turns its row into the detail through
+     * Reuses the list path ({@link #buildRequirementList}) and turns its row into the detail through
      * {@link ComplianceFrameworkMapper#toRequirementDetailResponse}, so a write such as
      * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService#setApplicability}
      * answers with exactly the values the list shows.
@@ -138,15 +162,26 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param requirement    the requirement
      * @return the requirement's detail, with the same values as its list row
      */
     @Override
     public ComplianceRequirementDetailResponse toDetail(UUID organizationId, ComplianceRequirement requirement) {
-        ComplianceRequirementListResponse row = toRows(organizationId, List.of(requirement), null).getFirst();
-        return frameworkMapper.toRequirementDetailResponse(row);
+        // Record which requirement's detail is built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENT_DETAIL_BUILDING, requirement.getId(),
+                organizationId);
+        // Build the requirement's row exactly as the list shows it, so a write and the list agree.
+        ComplianceRequirementListResponse requirementRow = buildRequirementList(organizationId, List.of(requirement),
+                null).getFirst();
+        // Turn that row into the detail.
+        ComplianceRequirementDetailResponse requirementDetail = frameworkMapper.toRequirementDetailResponse(
+                requirementRow);
+        // Record that the detail was built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENT_DETAIL_BUILT, requirement.getId(),
+                organizationId);
+        return requirementDetail;
     }
 
     /**
@@ -155,13 +190,13 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      *
      * Bigger picture:
      * Lets the framework reads compute readiness from the same rules as the rows
-     * ({@link #statusOf}), without mapping full responses. The state is loaded once by
+     * ({@link #deriveRequirementStatus}), without mapping full responses. The state is loaded once by
      * {@link #load}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param requirements   the requirements
      * @return one status per requirement, in the same order
@@ -169,14 +204,45 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     @Override
     public List<ComplianceRequirementStatus> deriveStatuses(UUID organizationId,
                                                             Collection<ComplianceRequirement> requirements) {
-        ComplianceRequirementApplicabilityAndLinksInternal state = load(organizationId, requirements);
-        List<ComplianceRequirementStatus> statuses = new ArrayList<>();
-        // Goal: framework readiness counts implemented requirements. We derive each status in the input order,
-        // because the caller pairs status i with requirement i.
+        // Record how many requirements need a status.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENT_STATUSES_DERIVING, organizationId,
+                requirements.size());
+        // Read the organization's decisions and control links of those requirements at once.
+        ComplianceRequirementApplicabilityAndLinksInternal applicabilityAndLinks = load(organizationId, requirements);
+        // Derive each requirement's status in the given order, since the caller pairs status i with requirement i.
+        List<ComplianceRequirementStatus> requirementStatuses = deriveTheStatusOfEachRequirement(applicabilityAndLinks,
+                requirements);
+        // Record how many statuses were derived.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, REQUIREMENT_STATUSES_DERIVED, organizationId,
+                requirementStatuses.size());
+        return requirementStatuses;
+    }
+
+    /**
+     * Purpose:
+     * Derives the status of each requirement, in the given order.
+     *
+     * Bigger picture:
+     * {@link #deriveStatuses} answers one status per requirement in the input order,
+     * because the framework readiness pairs status i with requirement i.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param applicabilityAndLinks the loaded applicability rows and links
+     * @param requirements          the requirements
+     * @return one status per requirement, in the same order
+     */
+    private List<ComplianceRequirementStatus> deriveTheStatusOfEachRequirement(
+            ComplianceRequirementApplicabilityAndLinksInternal applicabilityAndLinks,
+            Collection<ComplianceRequirement> requirements) {
+        List<ComplianceRequirementStatus> requirementStatuses = new ArrayList<>();
+        // Goal: framework readiness counts implemented requirements. We derive each status in the input order.
         for (ComplianceRequirement requirement : requirements) {
-            statuses.add(statusOf(state, requirement.getId()));
+            requirementStatuses.add(deriveRequirementStatus(applicabilityAndLinks, requirement.getId()));
         }
-        return statuses;
+        return requirementStatuses;
     }
 
     /**
@@ -195,14 +261,14 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param requirements   the requirements, in the order the database returned
      * @param frameworkOrder the sort's order by framework, applied as framework key order, or null to keep the
      *                       given order
      * @return one row per requirement, in display order
      */
-    private List<ComplianceRequirementListResponse> toRows(UUID organizationId,
+    private List<ComplianceRequirementListResponse> buildRequirementList(UUID organizationId,
                                                            List<ComplianceRequirement> requirements,
                                                            Sort.Order frameworkOrder) {
         List<ComplianceRequirementListResponse> rows = new ArrayList<>();
@@ -247,8 +313,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
                 updatedBy = deciders.get(applicability.getUpdatedById());
             }
             rows.add(frameworkMapper.toRequirementListResponse(requirement, frameworkKeys.get(requirement.getFrameworkId()),
-                    applicability, updatedBy, isApplicable(applicability), statusOf(state, requirementId),
-                    state.linksOf(requirementId)));
+                    applicability, updatedBy, isApplicable(applicability),
+                    deriveRequirementStatus(state, requirementId), state.linksOf(requirementId)));
         }
         return rows;
     }
@@ -268,7 +334,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param requirements the requirements, in database order
      * @param frameworks   their frameworks, ordered by key ascending
      * @param direction    the direction of the order by framework
@@ -281,13 +347,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         // Goal: rows of one framework stay together. We file each requirement under its framework, appending, so the
         // database order within a framework is kept.
         for (ComplianceRequirement requirement : requirements) {
-            List<ComplianceRequirement> frameworkRequirements = byFramework.get(requirement.getFrameworkId());
-            // The first requirement of a framework we meet has no list yet, so we start one and file it in the map.
-            if (frameworkRequirements == null) {
-                frameworkRequirements = new ArrayList<>();
-                byFramework.put(requirement.getFrameworkId(), frameworkRequirements);
-            }
-            frameworkRequirements.add(requirement);
+            linkGrouper.addTo(byFramework, requirement.getFrameworkId(), requirement);
         }
 
         List<ComplianceFramework> frameworkOrder = new ArrayList<>(frameworks);
@@ -317,35 +377,24 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Bigger picture:
      * An applicability row holds only the ID of its last editor, so the names on the
      * rows come from the identity domain through
-     * {@link UserQueryService#getUserEntitiesByIds}, in one call for the whole list.
+     * {@link ComplianceUserLookup#usersByIds}, in one call for the whole list.
      * A deleted member's ID is null in the row and is not looked up.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param state the loaded applicability rows
      * @return the members by ID, empty when no row names one
      */
     private Map<UUID, User> loadDeciders(ComplianceRequirementApplicabilityAndLinksInternal state) {
-        Map<UUID, User> deciders = new HashMap<>();
-        Set<UUID> userIds = new HashSet<>();
-        // Goal: each decided row shows who decided last. We collect the editor IDs once each, so one call reads all.
+        List<UUID> editorIds = new ArrayList<>();
+        // Goal: each decided row shows who decided last. We collect the editor ID of every row, so one call reads all.
         for (ComplianceApplicability row : state.applicabilities().values()) {
-            // A row whose editor was deleted has no ID to look up, so only a set ID is collected.
-            if (row.getUpdatedById() != null) {
-                userIds.add(row.getUpdatedById());
-            }
+            editorIds.add(row.getUpdatedById());
         }
-        // No row names an editor, so there is nobody to read and the call is skipped.
-        if (userIds.isEmpty()) {
-            return deciders;
-        }
-        // Goal: a row finds its editor by ID without another query. We file each user under its ID.
-        for (User user : userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds))) {
-            deciders.put(user.getId(), user);
-        }
-        return deciders;
+        // The lookup skips the IDs of deleted members and repeats, and reads nobody when no ID is left.
+        return userLookup.usersByIds(editorIds);
     }
 
     /**
@@ -358,12 +407,12 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * inclusion), so a missing row counts as applicable and a row gives its own decision.
      * One place for that rule keeps the row's applicable flag
      * ({@link ComplianceFrameworkMapper#toRequirementListResponse}) and the derived status
-     * ({@link #statusOf}) in agreement.
+     * ({@link #deriveRequirementStatus}) in agreement.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param applicability the organization's {@link ComplianceApplicability} row for the requirement, or null
      * @return true when there is no row or the row says applicable
      */
@@ -387,12 +436,12 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param state         the loaded applicability rows and links
      * @param requirementId the requirement
      * @return the derived status
      */
-    private ComplianceRequirementStatus statusOf(ComplianceRequirementApplicabilityAndLinksInternal state,
+    private ComplianceRequirementStatus deriveRequirementStatus(ComplianceRequirementApplicabilityAndLinksInternal state,
                                                  UUID requirementId) {
         boolean applicable = isApplicable(state.applicabilityOf(requirementId));
 
@@ -418,7 +467,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param requirements   the requirements
      * @return the state keyed by requirement ID, empty when there are no requirements
@@ -446,13 +495,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         // Goal: each row lists its linked controls (KCTL-1, KCTL-2...) and the status reads their outcomes. We file
         // each link under its requirement; the query orders by control number, and appending keeps that order.
         for (ComplianceRequirementControlLinkProjection link : controlRepository.findRequirementLinks(organizationId, ids)) {
-            List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(link.getRequirementId());
-            // The first link of a requirement we meet has no list yet, so we start one and file it in the map.
-            if (requirementLinks == null) {
-                requirementLinks = new ArrayList<>();
-                links.put(link.getRequirementId(), requirementLinks);
-            }
-            requirementLinks.add(link);
+            linkGrouper.addTo(links, link.getRequirementId(), link);
         }
         return new ComplianceRequirementApplicabilityAndLinksInternal(applicabilities, links);
     }

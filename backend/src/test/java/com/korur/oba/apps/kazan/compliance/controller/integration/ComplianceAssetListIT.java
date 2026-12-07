@@ -1,11 +1,16 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 2. Third-party
@@ -19,7 +24,7 @@ import java.util.List;
  * Pins the asset list against the migrated database: a member reads every asset of the organization by number;
  * the key filter is exact and case ignored (KAST-1 never finds KAST-10); the search is partial over key and name and
  * takes the LIKE wildcards literally; the category and status filters narrow alone and combined; sortBy=name sorts,
- * and an unknown sortBy falls back to the default order.
+ * and an unknown sortBy falls back to the default order; the list is paged with page and amount.
  *
  * Bigger picture:
  * The asset inventory is where an organization finds the scope of its ISMS, so a key cited in an audit must find
@@ -28,8 +33,9 @@ import java.util.List;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
+@DisplayName("Asset inventory list")
 class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
 
     /**
@@ -138,133 +144,299 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     private void seed(Tenant tenant) throws Exception {
+        // 1. Create KAST-01 to KAST-03; two names hold the LIKE wildcards % and _.
         createdId(postAsAdmin(tenant, ASSETS, body("AKS cluster", "INFRASTRUCTURE", "ACTIVE")));
         createdId(postAsAdmin(tenant, ASSETS, body("100% uptime monitor", "SOFTWARE", "ACTIVE")));
         createdId(postAsAdmin(tenant, ASSETS, body("Backup_vault", "INFRASTRUCTURE", "RETIRED")));
+
+        // 2. Move the counter to 9, so the next key is KAST-10 and starts like KAST-1.
         jdbcTemplate.update("UPDATE kazan.compliance_settings SET asset_key_counter = 9 WHERE organization_id = ?",
                 tenant.organization().getId());
+
+        // 3. Create KAST-10.
         createdId(postAsAdmin(tenant, ASSETS, body("Laptop", "HARDWARE", "ACTIVE")));
     }
 
     /**
      * Purpose:
-     * Pins that a member reads all four assets, ordered by number.
+     * Pins GET /kazan/compliance/assets: the key filter, the search, the category and status filters and the sort
+     * narrow and order the inventory; the page and amount select a slice of the filtered and sorted inventory, the
+     * pagination block counts every match, a page past the end is empty, and out-of-range values are refused.
      *
      * Bigger picture:
-     * The default order follows the keys, so the inventory reads the way it was built.
+     * A discovery sync can bring hundreds of assets, so the inventory screen reads it a page at a time and offers the
+     * other pages from the total, while a key cited in an audit must find exactly one asset.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
+     * @since 2026-12-07
+     * @updated 2026-12-07
      */
-    @Test
-    void listAssets_noFilter_answersEveryAssetToAMemberByNumber() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+    @Nested
+    @DisplayName("Listing the asset inventory")
+    class ListAssets {
 
-        assertThat(keys(tenant, "")).containsExactly("KAST-01", "KAST-02", "KAST-03", "KAST-10");
+        @Test
+        @DisplayName("A member reads every asset of the organization, ordered by number")
+        void noFilter_answersEveryAssetToAMemberByNumber() throws Exception {
+            // Arrange: the organization has the four seeded assets.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: a member lists the assets without a filter.
+            List<String> listedKeys = keys(tenant, "");
+
+            // Assert: every asset comes back in key order, so the inventory reads the way it was built.
+            assertThat(listedKeys).containsExactly("KAST-01", "KAST-02", "KAST-03", "KAST-10");
+        }
+
+        @Test
+        @DisplayName("The key filter is exact and case ignored, so KAST-1 never finds KAST-10")
+        void keyFilter_isExactAndCaseIgnored() throws Exception {
+            // Arrange: the organization has the four seeded assets, among them KAST-10.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act
+            // A member looks up kast-10 in lower case.
+            List<String> lowerCaseMatch = keys(tenant, "?key=kast-10");
+            // A member looks up KAST-1, which only starts KAST-10.
+            List<String> prefixMatch = keys(tenant, "?key=KAST-1");
+            // A member looks up a key no asset has.
+            List<String> unknownMatch = keys(tenant, "?key=KAST-99");
+
+            // Assert
+            // The lower-case key finds KAST-10 only.
+            assertThat(lowerCaseMatch).containsExactly("KAST-10");
+            // A key that only starts a longer key finds nothing.
+            assertThat(prefixMatch).isEmpty();
+            // An unknown key finds nothing.
+            assertThat(unknownMatch).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The search is trimmed, case ignored and partial over key and name, and takes % and _ literally")
+        void search_matchesKeyOrNamePartiallyAndTakesWildcardsLiterally() throws Exception {
+            // Arrange: the organization has the four seeded assets, whose names hold % and _.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act
+            // A member searches a part of a name, in upper case with surrounding spaces.
+            List<String> nameMatch = searchKeys(tenant, " CLUSTER ");
+            // A member searches a part of a key.
+            List<String> keyMatch = searchKeys(tenant, "kast-1");
+            // A member searches the LIKE wildcards on their own.
+            List<String> percentMatch = searchKeys(tenant, "%");
+            List<String> underscoreMatch = searchKeys(tenant, "_");
+            // A member searches text no asset holds.
+            List<String> noMatch = searchKeys(tenant, "nothing");
+
+            // Assert
+            // The trimmed name part finds the AKS cluster.
+            assertThat(nameMatch).containsExactly("KAST-01");
+            // The key part finds KAST-10.
+            assertThat(keyMatch).containsExactly("KAST-10");
+            // The wildcards match only the names that hold them.
+            assertThat(percentMatch).containsExactly("KAST-02");
+            assertThat(underscoreMatch).containsExactly("KAST-03");
+            // Text no asset holds finds nothing.
+            assertThat(noMatch).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The category and status filters narrow the list alone and together, and a category without assets answers an empty list")
+        void categoryAndStatusFilters_narrowAloneAndCombined() throws Exception {
+            // Arrange: the organization has the four seeded assets in three categories, one of them RETIRED.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act
+            // A member filters by category, by status, and by both.
+            List<String> byCategory = keys(tenant, "?category=INFRASTRUCTURE");
+            List<String> byStatus = keys(tenant, "?status=RETIRED");
+            List<String> byCategoryAndStatus = keys(tenant, "?category=INFRASTRUCTURE&status=ACTIVE");
+            // A member filters by a category no asset has.
+            List<String> byEmptyCategory = keys(tenant, "?category=ACCOUNT");
+
+            // Assert
+            // Each filter narrows the list on its own.
+            assertThat(byCategory).containsExactly("KAST-01", "KAST-03");
+            assertThat(byStatus).containsExactly("KAST-03");
+            // The two filters combine.
+            assertThat(byCategoryAndStatus).containsExactly("KAST-01");
+            // A category without assets answers an empty list.
+            assertThat(byEmptyCategory).isEmpty();
+        }
+
+        @Test
+        @DisplayName("sortBy=name sorts by name both ways, sortBy=key sorts by number, and an unknown sortBy falls back to the default order")
+        void sortByName_sortsByNameAndAnUnknownSortByFallsBackToTheDefault() throws Exception {
+            // Arrange: the organization has the four seeded assets.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act
+            // A member sorts by name ascending and descending.
+            List<String> byNameAscending = keys(tenant, "?sortBy=name");
+            List<String> byNameDescending = keys(tenant, "?sortBy=name&sortDirection=desc");
+            // A member sorts by key descending.
+            List<String> byKeyDescending = keys(tenant, "?sortBy=key&sortDirection=desc");
+            // A member sends a sort key the list does not know, as a stale client would.
+            List<String> byUnknownSort = keys(tenant, "?sortBy=nope");
+
+            // Assert
+            // The name sort orders by name in both directions.
+            assertThat(byNameAscending).containsExactly("KAST-02", "KAST-01", "KAST-03", "KAST-10");
+            assertThat(byNameDescending).containsExactly("KAST-10", "KAST-03", "KAST-01", "KAST-02");
+            // The key sort orders by number, so KAST-10 comes before KAST-03.
+            assertThat(byKeyDescending).containsExactly("KAST-10", "KAST-03", "KAST-02", "KAST-01");
+            // The unknown sort key answers the default order instead of failing.
+            assertThat(byUnknownSort).containsExactly("KAST-01", "KAST-02", "KAST-03", "KAST-10");
+        }
+
+        /**
+         * Purpose:
+         * Pins that a page holds its slice in the requested order and the pagination block counts every match.
+         *
+         * Bigger picture:
+         * The screen shows one page and offers the others from the total.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("A page holds its slice of the inventory in order, and the total counts every asset")
+        void pageOfTwo_holdsItsSliceAndCountsEveryAsset() throws Exception {
+            // Arrange
+            // The organization has the four seeded assets.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: a member reads the first and the second page of two.
+            MvcResult firstPage = mockMvc.perform(in(tenant, get(ASSETS + "?page=1&amount=2"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+            MvcResult secondPage = mockMvc.perform(in(tenant, get(ASSETS + "?page=2&amount=2"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+
+            // Assert: the pages split the inventory by number, and both count four assets.
+            assertThat(keysOf(firstPage)).containsExactly("KAST-01", "KAST-02");
+            assertThat(keysOf(secondPage)).containsExactly("KAST-03", "KAST-10");
+            assertThat(totalOf(firstPage)).isEqualTo(4);
+            assertThat(totalOf(secondPage)).isEqualTo(4);
+        }
+
+        /**
+         * Purpose:
+         * Pins that the filters and the sort apply before the paging, and the total counts only the matches.
+         *
+         * Bigger picture:
+         * A filtered inventory must page through the matches only, or the screen would offer empty pages.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("Filters and sort apply before the paging, and the total counts only the matches")
+        void filterAndSort_applyBeforeThePaging() throws Exception {
+            // Arrange
+            // The organization has the four seeded assets, three of them ACTIVE.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: a member reads the first page of one of the ACTIVE assets, sorted by name descending.
+            MvcResult page = mockMvc.perform(in(tenant,
+                    get(ASSETS + "?status=ACTIVE&sortBy=name&sortDirection=desc&page=1&amount=1"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+
+            // Assert: the page holds the last ACTIVE asset by name, and the total counts the three ACTIVE ones.
+            assertThat(keysOf(page)).containsExactly("KAST-10");
+            assertThat(totalOf(page)).isEqualTo(3);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a page past the end answers an empty page that still counts every asset.
+         *
+         * Bigger picture:
+         * A page link kept after assets were deleted must not fail the screen.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("A page past the end is empty and still counts every asset")
+        void pagePastTheEnd_isEmptyAndCountsEveryAsset() throws Exception {
+            // Arrange
+            // The organization has the four seeded assets.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: a member reads the fifth page of two.
+            MvcResult page = mockMvc.perform(in(tenant, get(ASSETS + "?page=5&amount=2"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+
+            // Assert: the page holds no asset, and the total still counts four.
+            assertThat(keysOf(page)).isEmpty();
+            assertThat(totalOf(page)).isEqualTo(4);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a page below 1 and an amount outside 1 to 50 are refused with 422 GEN_VAL_001.
+         *
+         * Bigger picture:
+         * The amount limit keeps one request from reading the whole inventory with its links, as on every paged
+         * Kazan list.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @param query the out-of-range query string
+         * @throws Exception if the request cannot be performed
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"?page=0", "?amount=0", "?amount=51"})
+        @DisplayName("A page below 1 or an amount outside 1 to 50 is refused with 422 GEN_VAL_001")
+        void pagingOutOfRange_isRefused(String query) throws Exception {
+            // Arrange
+            // The organization exists; no asset is needed to be refused.
+            Tenant tenant = newTenant();
+
+            // Act and Assert: the member's request is refused as invalid.
+            mockMvc.perform(in(tenant, get(ASSETS + query), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
     }
 
     /**
      * Purpose:
-     * Pins that key kast-10 finds KAST-10 only, while KAST-1 and an unknown key find nothing.
+     * Reads the total number of matching assets from the pagination block of a list response.
      *
      * Bigger picture:
-     * A key lookup resolves one cited asset, so it must never match a longer key that starts the same way.
+     * The screen offers the other pages from this total, so the paging tests compare it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param result the list response
+     * @return the total number of matching assets
+     * @throws Exception if the body cannot be read
      */
-    @Test
-    void listAssets_keyFilter_isExactAndCaseIgnored() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(keys(tenant, "?key=kast-10")).containsExactly("KAST-10");
-        assertThat(keys(tenant, "?key=KAST-1")).isEmpty();
-        assertThat(keys(tenant, "?key=KAST-99")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins that the search is trimmed, case ignored and partial over key and name, and that % and _ match
-     * only names that hold them.
-     *
-     * Bigger picture:
-     * People type free text into the search, so the LIKE wildcards must be escaped rather than match everything.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listAssets_search_matchesKeyOrNamePartiallyAndTakesWildcardsLiterally() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(searchKeys(tenant, " CLUSTER ")).containsExactly("KAST-01");
-        assertThat(searchKeys(tenant, "kast-1")).containsExactly("KAST-10");
-        assertThat(searchKeys(tenant, "%")).containsExactly("KAST-02");
-        assertThat(searchKeys(tenant, "_")).containsExactly("KAST-03");
-        assertThat(searchKeys(tenant, "nothing")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins that the category and status filters narrow the list alone and together, and that a category
-     * without assets answers an empty list.
-     *
-     * Bigger picture:
-     * The inventory is reviewed by category and by whether an asset is still in scope.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listAssets_categoryAndStatusFilters_narrowAloneAndCombined() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(keys(tenant, "?category=INFRASTRUCTURE")).containsExactly("KAST-01", "KAST-03");
-        assertThat(keys(tenant, "?status=RETIRED")).containsExactly("KAST-03");
-        assertThat(keys(tenant, "?category=INFRASTRUCTURE&status=ACTIVE")).containsExactly("KAST-01");
-        assertThat(keys(tenant, "?category=ACCOUNT")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins sortBy=name in both directions, sortBy=key descending by number, and that an unknown sortBy
-     * answers the default order.
-     *
-     * Bigger picture:
-     * Clients sort by the columns they show, and a stale sort key must not fail the list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listAssets_sortByName_sortsByNameAndAnUnknownSortByFallsBackToTheDefault() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(keys(tenant, "?sortBy=name")).containsExactly("KAST-02", "KAST-01", "KAST-03", "KAST-10");
-        assertThat(keys(tenant, "?sortBy=name&sortDirection=desc"))
-                .containsExactly("KAST-10", "KAST-03", "KAST-01", "KAST-02");
-        assertThat(keys(tenant, "?sortBy=key&sortDirection=desc"))
-                .containsExactly("KAST-10", "KAST-03", "KAST-02", "KAST-01");
-        assertThat(keys(tenant, "?sortBy=nope")).containsExactly("KAST-01", "KAST-02", "KAST-03", "KAST-10");
+    private static int totalOf(MvcResult result) throws Exception {
+        Number total = JsonPath.read(result.getResponse().getContentAsString(), "$.pagination.totalElements");
+        return total.intValue();
     }
 }

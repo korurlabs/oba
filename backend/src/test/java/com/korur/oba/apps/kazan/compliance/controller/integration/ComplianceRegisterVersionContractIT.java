@@ -1,9 +1,12 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,7 +40,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
@@ -63,11 +66,11 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param versionField the version field with its leading comma, or an empty string to leave it out
      * @return the JSON body
      */
-    private static String assetUpdateBody(String versionField) {
+    private static String anAssetEditBody(String versionField) {
         return "{\"name\":\"Oba backend\",\"category\":\"SOFTWARE\",\"ownerRole\":\"CTO\","
                 + "\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\",\"availability\":\"LOW\"" + versionField + "}";
     }
@@ -82,11 +85,11 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @return the JSON fields without the braces
      */
-    private static String riskFields() {
-        return riskFieldsWithRatings("\"likelihood\":4,\"impact\":3");
+    private static String aRiskAssessment() {
+        return aRiskAssessmentWithRatings("\"likelihood\":4,\"impact\":3");
     }
 
     /**
@@ -101,11 +104,11 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param ratingFields the likelihood and impact fields to send, without a leading or trailing comma
      * @return the JSON fields without the braces
      */
-    private static String riskFieldsWithRatings(String ratingFields) {
+    private static String aRiskAssessmentWithRatings(String ratingFields) {
         return "\"title\":\"Token leak\",\"ownerRole\":\"CISO\"," + ratingFields + ","
                 + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\"";
     }
@@ -121,10 +124,10 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @return the JSON fields with a leading comma and without the braces
      */
-    private static String riskLinkFields() {
+    private static String aRiskLinkSetWithOneAsset() {
         return ",\"assetIds\":[\"" + UUID.randomUUID() + "\"],\"requirementIds\":[],\"vulnerabilityIds\":[]";
     }
 
@@ -139,17 +142,17 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param register the register path segment: risks, evidence or controls
      * @param missingList the name of the link list to leave out
      * @return the JSON body
      */
-    private static String updateBodyWithout(String register, String missingList) {
+    private static String anEditBodyWithoutTheList(String register, String missingList) {
         String fields;
         String[] lists;
         // Each register has its own fields and link lists; pick them so the body is valid apart from the gap.
         if (register.equals("risks")) {
-            fields = riskFields();
+            fields = aRiskAssessment();
             lists = new String[] {"assetIds", "requirementIds", "vulnerabilityIds"};
         } else if (register.equals("evidence")) {
             fields = "\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-05\"";
@@ -176,285 +179,218 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         return body.append(",\"version\":0}").toString();
     }
 
-    /**
-     * Purpose:
-     * Checks that an asset edit without a version, or with a null one, is refused with 422 naming the field.
-     *
-     * Bigger picture:
-     * An edit that does not say which version it is based on could overwrite a newer change unseen.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param versionField the version field to send, empty for none
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"version\":null"})
-    void updateAsset_withoutVersion_answers422NamingTheVersion(String versionField) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Editing an asset")
+    class UpdateAsset {
 
-        mockMvc.perform(in(tenant, put(ASSETS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        assetUpdateBody(versionField)))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        @ParameterizedTest
+        @ValueSource(strings = {"", ",\"version\":null"})
+        @DisplayName("An asset edit that does not name the version it read is refused with 422 naming the version, so it cannot overwrite a newer change unseen")
+        void editWithoutVersion_isRefusedNamingTheVersion(String versionField) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends an otherwise valid asset edit without a version, or with a null one.
+            ResultActions edit = mockMvc.perform(in(tenant, put(ASSETS + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), anAssetEditBody(versionField)));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the version.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a risk edit without a version, or with a null one, is refused with 422 naming the field.
-     *
-     * Bigger picture:
-     * An edit that does not say which version it is based on could overwrite a newer change unseen.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param versionField the version field to send, empty for none
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"version\":null"})
-    void updateRisk_withoutVersion_answers422NamingTheVersion(String versionField) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Editing a risk")
+    class UpdateRisk {
 
-        mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFields() + riskLinkFields() + versionField + "}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        @ParameterizedTest
+        @ValueSource(strings = {"", ",\"version\":null"})
+        @DisplayName("A risk edit that does not name the version it read is refused with 422 naming the version, so it cannot overwrite a newer change unseen")
+        void editWithoutVersion_isRefusedNamingTheVersion(String versionField) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends an otherwise valid risk edit without a version, or with a null one.
+            ResultActions edit = mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), "{" + aRiskAssessment() + aRiskLinkSetWithOneAsset()
+                            + versionField + "}"));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the version.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
+        @DisplayName("A risk edit without a likelihood is refused with 422 naming it, instead of storing the likelihood as 0")
+        void missingOrNullLikelihood_isRefusedNamingTheLikelihood(String ratingFields) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends a risk edit with the likelihood left out or null.
+            ResultActions edit = mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), "{" + aRiskAssessmentWithRatings(ratingFields)
+                            + aRiskLinkSetWithOneAsset() + ",\"version\":0}"));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the likelihood.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
+        @DisplayName("A risk edit without an impact is refused with 422 naming it, instead of storing the impact as 0")
+        void missingOrNullImpact_isRefusedNamingTheImpact(String ratingFields) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends a risk edit with the impact left out or null.
+            ResultActions edit = mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), "{" + aRiskAssessmentWithRatings(ratingFields)
+                            + aRiskLinkSetWithOneAsset() + ",\"version\":0}"));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the impact.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the former link endpoints of risks, evidence and controls answer 404 GEN_NOT_001.
-     *
-     * Bigger picture:
-     * The links now travel in the edit bodies; the old endpoints were removed outright, so a client still calling
-     * one learns it at once instead of believing a link changed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param linkPath the removed link path below the compliance base, with the ID placeholder
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"risks/{id}/assets", "risks/{id}/requirements", "risks/{id}/vulnerabilities",
-            "evidence/{id}/controls", "controls/{id}/assets", "controls/{id}/requirements"})
-    void removedLinkEndpoints_answer404(String linkPath) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Editing an evidence item")
+    class UpdateEvidence {
 
-        mockMvc.perform(in(tenant, put(COMPLIANCE + linkPath.replace("{id}", UUID.randomUUID().toString())),
-                        jwtOf(tenant.admin().getUser()), "{\"assetIds\":[],\"version\":0}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("GEN_NOT_001"));
+        @ParameterizedTest
+        @ValueSource(strings = {"", ",\"version\":null"})
+        @DisplayName("An evidence edit that does not name the version it read is refused with 422 naming the version, so it cannot re-point the item at another proof unseen")
+        void editWithoutVersion_isRefusedNamingTheVersion(String versionField) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends an otherwise valid evidence edit without a version, or with a null one.
+            ResultActions edit = mockMvc.perform(in(tenant, put(EVIDENCE + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()),
+                    "{\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\",\"controlIds\":[]"
+                            + versionField + "}"));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the version.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that an edit of a risk, evidence item or control without one of its link lists is refused with 422
-     * GEN_VAL_001 naming that list.
-     *
-     * Bigger picture:
-     * The lists are full replaces, so an empty list unlinks everything; a missing list would be ambiguous, and
-     * reading it as empty would drop links the client never meant to touch.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param register the register path segment: risks, evidence or controls
-     * @param missingList the link list left out of the body
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
-            "controls, requirementIds", "controls, assetIds"})
-    void update_withoutLinkList_answers422NamingTheList(String register, String missingList) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Creating a risk")
+    class CreateRisk {
 
-        mockMvc.perform(in(tenant, put(COMPLIANCE + register + "/" + UUID.randomUUID()),
-                        jwtOf(tenant.admin().getUser()), updateBodyWithout(register, missingList)))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues." + missingList).exists());
+        @ParameterizedTest
+        @ValueSource(strings = {"", ",\"assetIds\":[]", ",\"assetIds\":null"})
+        @DisplayName("A risk is a scenario on an asset, so a create without an asset is refused with 422 and stores no risk")
+        void withoutAssets_isRefusedAndStoresNoRisk(String assetField) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin creates a risk without assets, with an empty list or with a null list.
+            ResultActions creation = mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
+                    "{" + aRiskAssessment() + assetField + "}"));
+
+            // Assert: the create is refused with 422 GEN_VAL_001 naming the assets, and no risk is stored.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.assetIds").exists());
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
+        @DisplayName("A risk create without a likelihood is refused with 422 naming it and stores no risk, so a missing value never reads as 0 and hides the risk")
+        void missingOrNullLikelihood_isRefusedNamingTheLikelihood(String ratingFields) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin creates a risk on one asset with the likelihood left out or null.
+            ResultActions creation = mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
+                    "{" + aRiskAssessmentWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID()
+                            + "\"]}"));
+
+            // Assert: the create is refused with 422 GEN_VAL_001 naming the likelihood, and no risk is stored.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
+        @DisplayName("A risk create without an impact is refused with 422 naming it and stores no risk, so a missing value never reads as 0")
+        void missingOrNullImpact_isRefusedNamingTheImpact(String ratingFields) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin creates a risk on one asset with the impact left out or null.
+            ResultActions creation = mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
+                    "{" + aRiskAssessmentWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID()
+                            + "\"]}"));
+
+            // Assert: the create is refused with 422 GEN_VAL_001 naming the impact, and no risk is stored.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that an evidence edit without a version, or with a null one, is refused with 422 naming the field.
-     *
-     * Bigger picture:
-     * An edit that does not say which version it is based on could re-point the item at another proof unseen.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param versionField the version field to send, empty for none
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"version\":null"})
-    void updateEvidence_withoutVersion_answers422NamingTheVersion(String versionField) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Editing a risk, an evidence item or a control together with its link lists")
+    class UpdateWithLinkLists {
 
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\",\"controlIds\":[]"
-                                + versionField + "}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        @ParameterizedTest
+        @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
+                "controls, requirementIds", "controls, assetIds"})
+        @DisplayName("Link lists are full replaces, so an edit without one of them is refused with 422 naming that list instead of reading it as empty")
+        void editWithoutALinkList_isRefusedNamingTheList(String register, String missingList) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends an otherwise valid edit of the register with one link list left out.
+            ResultActions edit = mockMvc.perform(in(tenant, put(COMPLIANCE + register + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), anEditBodyWithoutTheList(register, missingList)));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the missing list.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues." + missingList).exists());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a risk create without assets, or with an empty list, is refused with 422 and stores no risk.
-     *
-     * Bigger picture:
-     * A risk is a scenario on an asset; one without an asset has nothing to assess.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param assetField the asset field to send, empty for none
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"assetIds\":[]", ",\"assetIds\":null"})
-    void createRisk_withoutAssets_answers422AndStoresNoRisk(String assetField) throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Calling a link endpoint that was removed")
+    class RemovedLinkEndpoints {
 
-        mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFields() + assetField + "}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.assetIds").exists());
+        @ParameterizedTest
+        @ValueSource(strings = {"risks/{id}/assets", "risks/{id}/requirements", "risks/{id}/vulnerabilities",
+                "evidence/{id}/controls", "controls/{id}/assets", "controls/{id}/requirements"})
+        @DisplayName("Links travel in the edit bodies, so a client still calling a former link endpoint gets 404 instead of believing a link changed")
+        void formerLinkEndpoint_answersNotFound(String linkPath) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
 
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
-                tenant.organization().getId())).isZero();
-    }
+            // Act: the admin calls a former link endpoint of risks, evidence or controls.
+            ResultActions call = mockMvc.perform(in(tenant,
+                    put(COMPLIANCE + linkPath.replace("{id}", UUID.randomUUID().toString())),
+                    jwtOf(tenant.admin().getUser()), "{\"assetIds\":[],\"version\":0}"));
 
-    /**
-     * Purpose:
-     * Checks that a risk create without a likelihood, or with a null one, is refused with 422 GEN_VAL_001
-     * naming the likelihood, and that no risk is stored.
-     *
-     * Bigger picture:
-     * The likelihood is half of the risk score, so a missing value must never be read as 0 and give the
-     * risk a score that hides it from the treatment list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param ratingFields the rating fields to send, with the likelihood left out or null
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
-    void createRisk_missingOrNullLikelihood_answers422NamingTheLikelihood(String ratingFields) throws Exception {
-        Tenant tenant = newTenant();
-
-        mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID() + "\"]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
-
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
-                tenant.organization().getId())).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a risk create without an impact, or with a null one, is refused with 422 GEN_VAL_001
-     * naming the impact, and that no risk is stored.
-     *
-     * Bigger picture:
-     * The impact is the other half of the risk score, so a missing value must never be read as 0.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param ratingFields the rating fields to send, with the impact left out or null
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
-    void createRisk_missingOrNullImpact_answers422NamingTheImpact(String ratingFields) throws Exception {
-        Tenant tenant = newTenant();
-
-        mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID() + "\"]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
-
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
-                tenant.organization().getId())).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a risk edit without a likelihood, or with a null one, is refused with 422 GEN_VAL_001
-     * naming the likelihood.
-     *
-     * Bigger picture:
-     * An edit replaces the assessment the client owns, so a missing likelihood must be refused before any
-     * service runs instead of being stored as 0.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param ratingFields the rating fields to send, with the likelihood left out or null
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
-    void updateRisk_missingOrNullLikelihood_answers422NamingTheLikelihood(String ratingFields) throws Exception {
-        Tenant tenant = newTenant();
-
-        mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + riskLinkFields() + ",\"version\":0}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a risk edit without an impact, or with a null one, is refused with 422 GEN_VAL_001 naming
-     * the impact.
-     *
-     * Bigger picture:
-     * An edit replaces the assessment the client owns, so a missing impact must be refused before any
-     * service runs instead of being stored as 0.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param ratingFields the rating fields to send, with the impact left out or null
-     * @throws Exception when a request cannot be performed or its body read
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
-    void updateRisk_missingOrNullImpact_answers422NamingTheImpact(String ratingFields) throws Exception {
-        Tenant tenant = newTenant();
-
-        mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{" + riskFieldsWithRatings(ratingFields) + riskLinkFields() + ",\"version\":0}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
-                .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+            // Assert: the endpoint is gone, answered with 404 GEN_NOT_001.
+            call.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("GEN_NOT_001"));
+        }
     }
 }

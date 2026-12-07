@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
@@ -38,6 +41,9 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -58,6 +64,9 @@ import com.korur.oba.dojo.dto.SortResolver;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceAssetQueryServiceImpl.class);
 
     // Reads the organization's assets by the list filters.
     private final ComplianceAssetRepository assetRepository;
@@ -83,34 +92,51 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     // Loads the last editors of all listed assets in one call.
     private final ComplianceUserLookup userLookup;
 
-    // Turns the sortBy and direction of the request into a Spring sort.
+    // Turns the page, amount, sortBy and direction of the request into a Spring page request.
     private final SortResolver sortResolver;
+
+    // Records each list request and its outcome with the caller's context.
+    private final LoggingService loggingService;
 
     // Scopes the single read of an asset to the organization of the request.
     private final ComplianceAssetValidator assetValidator;
 
     /**
      * Purpose:
-     * Lists the organization's assets that match the filters, in the requested order,
-     * with their criticality, risks and controls.
+     * Lists one page of the organization's assets that match the filters, in the requested
+     * order, with their criticality, risks and controls.
      *
      * Bigger picture:
-     * Feeds the asset inventory screen. Not paged, since an inventory holds tens of
-     * assets; the links are read in one query each for the whole list.
+     * Feeds the asset inventory screen. Paged, since a discovery sync can bring hundreds of
+     * assets; the links are read in one query each for the assets of the page only, and the
+     * page keeps the total that matched, so the screen can offer the next pages.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
-     * @param query the optional search, key, category and status filters and the sort
-     * @return the matching assets
+     * @param query the page, the optional search, key, category and status filters and the sort
+     * @return the page of matching assets, with the total that matched
      */
     @Override
-    public List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
-        List<ComplianceAsset> assets = assetRepository.findAll(
-                ComplianceAssetSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toListResponses(organizationId, assets);
+    public Page<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
+        // Record which organization asks for which page of its inventory.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_LISTING,
+                organizationId, query.getPage(), query.getAmount());
+        // Read one page of the organization's assets that match the filters, in the requested order.
+        Page<ComplianceAsset> pageOfMatchingAssets = assetRepository.findAll(
+                ComplianceAssetSpecification.filterBy(organizationId, query), sortResolver.toPageable(query));
+        // Put together what the inventory shows for each asset on the page: its criticality, risks and controls.
+        List<ComplianceAssetListResponse> inventoryRows = buildInventoryRows(organizationId,
+                pageOfMatchingAssets.getContent());
+        // Keep the page position and the total that matched, so the screen can offer the other pages.
+        Page<ComplianceAssetListResponse> inventoryPage = new PageImpl<>(inventoryRows,
+                pageOfMatchingAssets.getPageable(), pageOfMatchingAssets.getTotalElements());
+        // Record how many assets the page holds and how many matched, to explain a page that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_LISTED,
+                organizationId, inventoryRows.size(), inventoryPage.getTotalElements());
+        return inventoryPage;
     }
 
     /**
@@ -127,18 +153,33 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param asset the asset
      * @return the detail response
      */
     @Override
     public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
+        // Record which asset's detail is put together, to trace an edit screen that shows old links.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILDING,
+                asset.getId(), organizationId);
+        // Read the risks, controls and last editor of this one asset with the same reads a list row uses.
         ComplianceAssetLinksInternal links = readLinks(organizationId, List.of(asset));
-        return assetMapper.toDetailResponse(asset, links.users().get(asset.getUpdatedById()),
-                links.users().get(asset.getReviewedById()), links.parents().get(asset.getPartOfId()),
-                criticalityOf(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
-                linkGrouper.linksOf(links.controls(), asset.getId()));
+        // Pick this asset's risks and controls out of the groups, an empty list when it has none.
+        List<ComplianceRiskSummaryResponse> risksOfTheAsset = linkGrouper.linksOf(links.risks(), asset.getId());
+        List<ComplianceControlLinkProjection> controlsOfTheAsset = linkGrouper.linksOf(links.controls(),
+                asset.getId());
+        // Put the detail together with its editor, reviewer and parent, the criticality of the moment and the
+        // version the next update sends back. A missing user or parent stays null, which the mapper turns into
+        // null names.
+        ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset,
+                links.users().get(asset.getUpdatedById()), links.users().get(asset.getReviewedById()),
+                links.parents().get(asset.getPartOfId()), deriveCriticalityOfTheMoment(asset), risksOfTheAsset,
+                controlsOfTheAsset);
+        // Record how many risks and controls the detail holds, to explain a detail with missing links.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILT,
+                asset.getId(), organizationId, risksOfTheAsset.size(), controlsOfTheAsset.size());
+        return assetDetail;
     }
 
     /**
@@ -154,7 +195,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param assetId        the asset
      * @return the asset's {@link ComplianceAssetDetailResponse}
@@ -163,8 +204,48 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      */
     @Override
     public ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId) {
+        // Record which organization asks for which asset.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_READING,
+                assetId, organizationId);
+        // Read the asset within the organization, so another organization's asset reads as missing.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
-        return toDetailResponse(organizationId, asset);
+        // Answer the same detail a write answers, so the edit screen sees one shape.
+        ComplianceAssetDetailResponse assetDetail = toDetailResponse(organizationId, asset);
+        // Record that the asset was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_READ,
+                assetId, organizationId);
+        return assetDetail;
+    }
+
+    /**
+     * Purpose:
+     * Builds the list rows of several assets of the organization, in their order, with their
+     * risks, controls, editors, reviewers and parents.
+     *
+     * Bigger picture:
+     * Lets a bulk write such as a discovery review answer with rows of the list's shape. The
+     * rows come from {@link #buildInventoryRows}, the same build a list page uses, so the
+     * answer costs the same queries as one list page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param assets the assets, in the order of the answer
+     * @return one row per asset; empty for no assets
+     */
+    @Override
+    public List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets) {
+        // Record how many rows a bulk write asks for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_ROWS_BUILDING,
+                organizationId, assets.size());
+        // Put the rows together exactly as a list page does, so a bulk answer and the list show the same values.
+        List<ComplianceAssetListResponse> assetRows = buildInventoryRows(organizationId, assets);
+        // Record how many rows were built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_ROWS_BUILT,
+                organizationId, assetRows.size());
+        return assetRows;
     }
 
     /**
@@ -191,8 +272,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, in the order of the answer
      * @return one response per asset
      */
-    @Override
-    public List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets) {
+    private List<ComplianceAssetListResponse> buildInventoryRows(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Answer an empty list at once
         List<ComplianceAssetListResponse> responses = new ArrayList<>();
         // No assets means nothing to show, so no link query runs for nothing.
@@ -209,7 +289,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toListResponse(asset, links.users().get(asset.getUpdatedById()),
                     links.users().get(asset.getReviewedById()), links.parents().get(asset.getPartOfId()),
-                    criticalityOf(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
+                    deriveCriticalityOfTheMoment(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
                     linkGrouper.linksOf(links.controls(), asset.getId())));
         }
         return responses;
@@ -315,7 +395,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param asset the asset
      * @return the asset's criticality
      */
-    private ComplianceAssetLevel criticalityOf(ComplianceAsset asset) {
+    private ComplianceAssetLevel deriveCriticalityOfTheMoment(ComplianceAsset asset) {
         return criticalityCalculator.criticalityOf(asset.getConfidentiality(), asset.getIntegrity(),
                 asset.getAvailability());
     }

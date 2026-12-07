@@ -48,10 +48,12 @@ public class ComplianceLinkGrouper {
      */
     public <T> void addTo(Map<UUID, List<T>> groups, UUID key, T value) {
         List<T> group = groups.get(key);
+        // The first value of a key has no group yet, so we start one and file it in the map.
         if (group == null) {
             group = new ArrayList<>();
             groups.put(key, group);
         }
+        // Append, so the group keeps the order in which the query returned its rows.
         group.add(value);
     }
 
@@ -74,6 +76,7 @@ public class ComplianceLinkGrouper {
      */
     public <T> List<T> linksOf(Map<UUID, List<T>> groups, UUID key) {
         List<T> group = groups.get(key);
+        // An item without links answers a new empty list, so the mapper never receives null.
         if (group == null) {
             return new ArrayList<>();
         }

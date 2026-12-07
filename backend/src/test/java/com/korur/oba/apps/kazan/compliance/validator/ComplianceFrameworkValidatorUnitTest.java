@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.validator;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -92,6 +93,7 @@ class ComplianceFrameworkValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
+    @DisplayName("Finding a framework by its key")
     class EnsureFrameworkExists {
 
         /**
@@ -107,10 +109,17 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("A known framework key, typed with spaces or another case, finds the framework")
         void knownKey_isStrippedAndReturnsTheFramework() {
+            // Arrange
+            // The framework is found under its key in lower case.
             when(frameworkRepository.findByKeyIgnoreCase("iso27001:2022")).thenReturn(Optional.of(framework));
 
-            assertThat(validator.ensureFrameworkExists("  iso27001:2022 ")).isSameAs(framework);
+            // Act: a member types the key with surrounding spaces.
+            ComplianceFramework foundFramework = validator.ensureFrameworkExists("  iso27001:2022 ");
+
+            // Assert: the spaces were stripped and the seeded framework came back.
+            assertThat(foundFramework).isSameAs(framework);
         }
 
         /**
@@ -126,9 +135,13 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("A framework key that is not seeded, such as NIS2, is refused with the framework-not-found code")
         void unknownKey_throwsNotFound() {
+            // Arrange
+            // No framework is seeded under the key NIS2.
             when(frameworkRepository.findByKeyIgnoreCase("NIS2")).thenReturn(Optional.empty());
 
+            // Act and Assert: naming NIS2 is refused as a framework that was not found.
             assertThatThrownBy(() -> validator.ensureFrameworkExists("NIS2"))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_COMPLIANCE_FRAMEWORK_FOUND.getCode());
@@ -148,6 +161,7 @@ class ComplianceFrameworkValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
+    @DisplayName("Finding a requirement by its id")
     class EnsureRequirementExists {
 
         /**
@@ -163,11 +177,18 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("A known requirement id finds the requirement")
         void knownId_returnsTheRequirement() {
+            // Arrange
+            // The requirement exists under its id.
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(requirementId).build();
             when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
 
-            assertThat(validator.ensureRequirementExists(requirementId)).isSameAs(requirement);
+            // Act: a member decides on the requirement by its id.
+            ComplianceRequirement foundRequirement = validator.ensureRequirementExists(requirementId);
+
+            // Assert: the stored requirement came back.
+            assertThat(foundRequirement).isSameAs(requirement);
         }
 
         /**
@@ -183,9 +204,13 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("A requirement id that names nothing is refused with the requirement-not-found code")
         void unknownId_throwsNotFound() {
+            // Arrange
+            // No requirement exists under the id.
             when(requirementRepository.findById(requirementId)).thenReturn(Optional.empty());
 
+            // Act and Assert: deciding on that id is refused as a requirement that was not found.
             assertThatThrownBy(() -> validator.ensureRequirementExists(requirementId))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND.getCode());
@@ -205,6 +230,7 @@ class ComplianceFrameworkValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
+    @DisplayName("Requiring a justification for an exclusion")
     class ValidateJustification {
 
         /**
@@ -220,7 +246,11 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("An applicable requirement needs no justification")
         void applicableWithoutJustification_passes() {
+            // Arrange: an applicable requirement with no justification needs no setup.
+
+            // Act and Assert: recording it as applicable raises no error.
             assertThatCode(() -> validator.validateJustification(true, null, requirementId, organizationId))
                     .doesNotThrowAnyException();
         }
@@ -238,7 +268,11 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("An excluded requirement with a justification is accepted")
         void notApplicableWithJustification_passes() {
+            // Arrange: an exclusion that states its reason needs no setup.
+
+            // Act and Assert: recording it raises no error.
             assertThatCode(() -> validator.validateJustification(false, "No premises", requirementId, organizationId))
                     .doesNotThrowAnyException();
         }
@@ -256,7 +290,11 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("An excluded requirement without a justification is refused with the justification-required code")
         void notApplicableWithoutJustification_throwsValidation() {
+            // Arrange: an exclusion with no stated reason needs no setup.
+
+            // Act and Assert: recording it is refused, because an unexplained exclusion would not survive an audit.
             assertThatThrownBy(() -> validator.validateJustification(false, null, requirementId, organizationId))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
@@ -278,6 +316,7 @@ class ComplianceFrameworkValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
+    @DisplayName("Linking requirements to a control")
     class EnsureRequirementsExist {
 
         /**
@@ -293,9 +332,15 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("Unlinking every requirement of a control needs no requirement lookup")
         void noIds_returnsEmptyWithoutAQuery() {
-            assertThat(validator.ensureRequirementsExist(Set.of(), controlId, organizationId)).isEmpty();
+            // Arrange: a control update that links no requirement needs no setup.
 
+            // Act: the member unlinks every requirement of the control.
+            List<ComplianceRequirement> linkedRequirements = validator.ensureRequirementsExist(Set.of(), controlId, organizationId);
+
+            // Assert: no requirement is linked and none was looked up.
+            assertThat(linkedRequirements).isEmpty();
             verify(requirementRepository, never()).findAllById(anyCollection());
         }
 
@@ -312,7 +357,10 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("Ids that all name requirements link those requirements, whatever their framework")
         void everyIdNamesARequirement_returnsTheRequirementsOfEveryFramework() {
+            // Arrange
+            // Two existing requirements, each of a different framework.
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(requirementId)
                     .frameworkId(framework.getId()).build();
             ComplianceRequirement ofAnotherFramework = ComplianceRequirement.builder().id(UUID.randomUUID())
@@ -320,8 +368,11 @@ class ComplianceFrameworkValidatorUnitTest {
             Set<UUID> ids = new LinkedHashSet<>(List.of(requirementId, ofAnotherFramework.getId()));
             when(requirementRepository.findAllById(ids)).thenReturn(List.of(requirement, ofAnotherFramework));
 
-            assertThat(validator.ensureRequirementsExist(ids, controlId, organizationId))
-                    .containsExactly(requirement, ofAnotherFramework);
+            // Act: the member links both requirements to a control.
+            List<ComplianceRequirement> linkedRequirements = validator.ensureRequirementsExist(ids, controlId, organizationId);
+
+            // Assert: both requirements come back, in the order given.
+            assertThat(linkedRequirements).containsExactly(requirement, ofAnotherFramework);
         }
 
         /**
@@ -337,12 +388,16 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
+        @DisplayName("An id that names no requirement is refused, and the refusal names only that id")
         void anUnknownId_throwsValidationNamingIt() {
+            // Arrange
+            // One id names an existing requirement; the other names none.
             UUID outside = UUID.randomUUID();
             Set<UUID> ids = new LinkedHashSet<>(List.of(requirementId, outside));
             when(requirementRepository.findAllById(ids))
                     .thenReturn(List.of(ComplianceRequirement.builder().id(requirementId).build()));
 
+            // Act and Assert: linking both is refused, and only the unknown id is named, so the client can show it.
             assertThatThrownBy(() -> validator.ensureRequirementsExist(ids, controlId, organizationId))
                     .isInstanceOf(ValidationException.class)
                     .hasFieldOrPropertyWithValue("errorCode",

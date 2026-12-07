@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
@@ -43,6 +45,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
@@ -64,9 +67,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Writing compliance risks")
 class ComplianceRiskServiceImplUnitTest {
 
     // The organization that owns the risks.
@@ -132,8 +136,10 @@ class ComplianceRiskServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskServiceImpl(riskRepository, Mappers.getMapper(ComplianceRiskMapper.class),
-                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator, vulnerabilityQueryService,
-                        loggingService), riskQueryService, settingService, settingQueryService, loggingService);
+                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator,
+                        new ComplianceRiskLinkValidator(vulnerabilityQueryService, loggingService),
+                        new ComplianceLinkSetReplacer()),
+                riskQueryService, settingService, settingQueryService, loggingService);
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -148,12 +154,12 @@ class ComplianceRiskServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
      * @return the risk create request
      */
-    private ComplianceRiskCreateRequest createRequest(ComplianceRiskTreatment treatment, String justification) {
+    private ComplianceRiskCreateRequest aCreateRequest(ComplianceRiskTreatment treatment, String justification) {
         return new ComplianceRiskCreateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, List.of(asset.getId()));
@@ -161,7 +167,7 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the same risk fields as {@link #createRequest} as an update request based on the given version, with
+     * Builds the same risk fields as {@link #aCreateRequest} as an update request based on the given version, with
      * the given assets and no requirements or vulnerabilities.
      *
      * Bigger picture:
@@ -171,15 +177,15 @@ class ComplianceRiskServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
      * @param assetIds the assets the risk must be linked to after the update
      * @param version the risk version the edit is based on
      * @return the risk update request
      */
-    private ComplianceRiskUpdateRequest updateRequest(ComplianceRiskTreatment treatment, String justification,
-                                                      List<UUID> assetIds, long version) {
+    private ComplianceRiskUpdateRequest anUpdateRequest(ComplianceRiskTreatment treatment, String justification,
+                                                        List<UUID> assetIds, long version) {
         return new ComplianceRiskUpdateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, assetIds, List.of(), List.of(),
@@ -196,34 +202,36 @@ class ComplianceRiskServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @return the saved risk
      */
-    private ComplianceRisk saved() {
-        ArgumentCaptor<ComplianceRisk> captor = ArgumentCaptor.forClass(ComplianceRisk.class);
-        verify(riskRepository).saveAndFlush(captor.capture());
-        return captor.getValue();
+    private ComplianceRisk theSavedRisk() {
+        ArgumentCaptor<ComplianceRisk> savedRisk = ArgumentCaptor.forClass(ComplianceRisk.class);
+        verify(riskRepository).saveAndFlush(savedRisk.capture());
+        return savedRisk.getValue();
     }
 
     /**
      * Purpose:
-     * Groups the tests of a risk create.
+     * Pins how {@link ComplianceRiskServiceImpl#createRisk} records a new risk.
      *
      * Bigger picture:
-     * A create is the only write that issues a number, so the order of the checks and the counter matters most here.
+     * A create is the only write that issues a number, so the order of the checks and the counter matters most here,
+     * and the checks must read the texts as they will be stored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Recording a new risk")
     class CreateRisk {
 
         /**
          * Purpose:
-         * Pins that a valid create checks approval and acceptance, then takes number 4 and key KRSK-04 from the counter
-         * and the prefix, links the asset and records the creator, all before the flush.
+         * Pins that a valid create checks approval and acceptance, then takes number 4 and key KRSK-04 from the
+         * counter and the prefix, links the asset and records the creator, all before the flush.
          *
          * Bigger picture:
          * The key must be set before the first flush, since the column is required, and the checks come first so a
@@ -232,72 +240,128 @@ class ComplianceRiskServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A valid risk is checked first, then numbered and keyed before its first flush")
         void validRequest_checksTheAssessmentAndIssuesTheKeyBeforeTheFlush() {
+            // Arrange: the asset belongs to the organization, the next risk number is 4 and the key prefix is KRSK.
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
             when(settingService.nextRiskNumber(organizationId)).thenReturn(4);
             when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
 
-            service.createRisk(user, organizationId, createRequest(ComplianceRiskTreatment.REDUCTION, null));
+            // Act: the admin records a risk treated by reduction.
+            service.createRisk(user, organizationId, aCreateRequest(ComplianceRiskTreatment.REDUCTION, null));
 
-            ComplianceRisk risk = saved();
+            // Assert
+            // The risk is KRSK-04 of the organization, on the asset, created and edited by the admin.
+            ComplianceRisk risk = theSavedRisk();
             assertThat(risk.getOrganizationId()).isEqualTo(organizationId);
             assertThat(risk.getNumber()).isEqualTo(4);
             assertThat(risk.getKey()).isEqualTo("KRSK-04");
             assertThat(risk.getAssets()).containsExactly(asset);
             assertThat(risk.getCreatedById()).isEqualTo(user.getId());
             assertThat(risk.getUpdatedById()).isEqualTo(user.getId());
-            InOrder order = inOrder(riskValidator, settingService, riskRepository, riskQueryService);
-            order.verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
-                    "Ada Lovelace (CISO)");
-            order.verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
-            order.verify(settingService).nextRiskNumber(organizationId);
-            order.verify(riskRepository).saveAndFlush(risk);
-            order.verify(riskQueryService).toDetailResponse(organizationId, risk);
+            // The approval and acceptance checks ran before the number was issued, the risk was saved and answered.
+            InOrder writeOrder = inOrder(riskValidator, settingService, riskRepository, riskQueryService);
+            writeOrder.verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED,
+                    LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)");
+            writeOrder.verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
+            writeOrder.verify(settingService).nextRiskNumber(organizationId);
+            writeOrder.verify(riskRepository).saveAndFlush(risk);
+            writeOrder.verify(riskQueryService).toDetailResponse(organizationId, risk);
         }
 
         /**
          * Purpose:
-         * Pins that an accepted risk without a justification is refused before a number is issued or anything is saved.
+         * Pins that an accepted risk without a justification is refused before a number is issued or anything is
+         * saved.
          *
          * Bigger picture:
-         * ISO/IEC 27001 asks risk owners to approve a retained risk, and a gap in the numbers would look like a deleted
-         * risk in an audit.
+         * ISO/IEC 27001 asks risk owners to approve a retained risk, and a gap in the numbers would look like a
+         * deleted risk in an audit.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("An accepted risk without a justification is refused before a number is issued")
         void acceptanceWithoutJustification_isRefusedBeforeANumberIsIssued() {
+            // Arrange: the acceptance rule refuses an accepted risk without a justification.
             doThrow(new ValidationException(
                     ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED, Map.of()))
                     .when(riskValidator).validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, null);
 
+            // Act and Assert: the create is refused as invalid.
             assertThatThrownBy(() -> service.createRisk(user, organizationId,
-                    createRequest(ComplianceRiskTreatment.ACCEPTANCE, null))).isInstanceOf(ValidationException.class);
+                    aCreateRequest(ComplianceRiskTreatment.ACCEPTANCE, null))).isInstanceOf(ValidationException.class);
 
+            // Assert: no number was issued and nothing was saved.
             verify(settingService, never()).nextRiskNumber(organizationId);
             verify(riskRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Pins that a create strips the title and the owner role, stores the blank category, description and
+         * treatment plan as null and strips the approver and the justification before the checks read them.
+         *
+         * Bigger picture:
+         * A blank category would show as an empty value instead of none, and the acceptance check must see the
+         * stripped justification.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("Padded texts are stripped and blank optional texts stored as none before the checks")
+        void paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
+            // Arrange: the asset belongs to the organization and the key prefix is KRSK.
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
+            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
+
+            // Act: the admin records an accepted risk with padded texts and blank optional texts.
+            service.createRisk(user, organizationId, new ComplianceRiskCreateRequest("  Token leak  ", "  ", " ",
+                    "  CISO  ", 4, 3, ComplianceRiskTreatment.ACCEPTANCE, "   ", ComplianceRiskLevel.LOW,
+                    ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
+                    "  Ada Lovelace (CISO)  ", "  small  ", List.of(asset.getId())));
+
+            // Assert
+            // The padded texts are stripped and the blank ones are null.
+            ComplianceRisk risk = theSavedRisk();
+            assertThat(risk.getTitle()).isEqualTo("Token leak");
+            assertThat(risk.getOwnerRole()).isEqualTo("CISO");
+            assertThat(risk.getCategory()).isNull();
+            assertThat(risk.getDescription()).isNull();
+            assertThat(risk.getTreatmentPlan()).isNull();
+            assertThat(risk.getApprovedBy()).isEqualTo("Ada Lovelace (CISO)");
+            assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
+            // The checks read the stripped approver and justification.
+            verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
+                    "Ada Lovelace (CISO)");
+            verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, "small");
         }
     }
 
     /**
      * Purpose:
-     * Groups the tests of a risk update.
+     * Pins how {@link ComplianceRiskServiceImpl#updateRisk} edits a risk.
      *
      * Bigger picture:
-     * An update replaces the assessment and the links but never the identity of the risk.
+     * An update replaces the assessment and the links but never the identity of the risk, and must not overwrite a
+     * save it has not seen.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Editing a risk")
     class UpdateRisk {
 
         /**
@@ -312,25 +376,32 @@ class ComplianceRiskServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("An edit replaces the assets with the requested list and keeps the key")
         void validRequest_replacesTheAssetsAndKeepsTheKey() {
-            ComplianceAsset old = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            // Arrange
+            // KRSK-02 is linked to an old asset; the edit names the test asset of the organization instead.
+            ComplianceAsset oldAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
-            risk.getAssets().add(old);
+            risk.getAssets().add(oldAsset);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
+            // Act: the admin saves the risk with the new asset list.
             service.updateRisk(user, organizationId, riskId,
-                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L));
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 0L));
 
-            ComplianceRisk updated = saved();
-            assertThat(updated.getAssets()).containsExactly(asset);
-            assertThat(updated.getKey()).isEqualTo("KRSK-02");
-            assertThat(updated.getTitle()).isEqualTo("Leak");
-            assertThat(updated.getUpdatedById()).isEqualTo(user.getId());
+            // Assert
+            // The risk is on the test asset only, still KRSK-02, with the new title and the admin as editor.
+            ComplianceRisk updatedRisk = theSavedRisk();
+            assertThat(updatedRisk.getAssets()).containsExactly(asset);
+            assertThat(updatedRisk.getKey()).isEqualTo("KRSK-02");
+            assertThat(updatedRisk.getTitle()).isEqualTo("Leak");
+            assertThat(updatedRisk.getUpdatedById()).isEqualTo(user.getId());
+            // The edit was checked against its version and the acceptance rule.
             verify(riskValidator).ensureVersion(organizationId, risk, 0L);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
         }
@@ -347,20 +418,24 @@ class ComplianceRiskServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("An asset outside the organization refuses the whole edit")
         void unknownAsset_isRefusedAndNothingIsSaved() {
-            UUID unknown = UUID.randomUUID();
+            // Arrange: the edit names an asset the organization does not have.
+            UUID unknownAssetId = UUID.randomUUID();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
-            when(assetValidator.ensureAssetsExist(organizationId, List.of(unknown))).thenThrow(new ValidationException(
-                    ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(unknownAssetId))).thenThrow(
+                    new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
+            // Act and Assert: the edit is refused as invalid.
             assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
-                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(unknown), 0L)))
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(unknownAssetId), 0L)))
                     .isInstanceOf(ValidationException.class);
 
+            // Assert: nothing was saved.
             verify(riskRepository, never()).saveAndFlush(any());
         }
 
@@ -374,83 +449,35 @@ class ComplianceRiskServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("An edit based on a stale version is refused and changes nothing")
         void staleVersion_throwsConflictAndChangesNothing() {
+            // Arrange: the risk "Old" is at version 5; the edit is based on version 4.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).title("Old")
                     .version(5L).build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, Map.of()))
                     .when(riskValidator).ensureVersion(organizationId, risk, 4L);
 
+            // Act and Assert: the edit is refused as a conflict.
             assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
-                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 4L)))
+                    anUpdateRequest(ComplianceRiskTreatment.REDUCTION, null, List.of(asset.getId()), 4L)))
                     .isInstanceOf(ConflictException.class);
 
+            // Assert
+            // The title is unchanged.
             assertThat(risk.getTitle()).isEqualTo("Old");
+            // No asset was looked up and nothing was saved.
             verify(assetValidator, never()).ensureAssetsExist(any(), any());
             verify(riskRepository, never()).saveAndFlush(any());
         }
-    }
-
-    /**
-     * Purpose:
-     * Groups the tests of the text normalisation of a risk create and update.
-     *
-     * Bigger picture:
-     * The mapper copies texts as sent, so the service strips them and stores a blank optional text as null before the
-     * approval and acceptance checks read them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     */
-    @Nested
-    class NormalizeTexts {
 
         /**
          * Purpose:
-         * Pins that a create strips the title and the owner role, stores the blank category, description and treatment
-         * plan as null and strips the approver and the justification before the checks read them.
-         *
-         * Bigger picture:
-         * A blank category would show as an empty value instead of none, and the acceptance check must see the stripped
-         * justification.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-07
-         * @updated 2026-12-07
-         */
-        @Test
-        void create_paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
-            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
-            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
-
-            service.createRisk(user, organizationId, new ComplianceRiskCreateRequest("  Token leak  ", "  ", " ",
-                    "  CISO  ", 4, 3, ComplianceRiskTreatment.ACCEPTANCE, "   ", ComplianceRiskLevel.LOW,
-                    ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
-                    "  Ada Lovelace (CISO)  ", "  small  ", List.of(asset.getId())));
-
-            ComplianceRisk risk = saved();
-            assertThat(risk.getTitle()).isEqualTo("Token leak");
-            assertThat(risk.getOwnerRole()).isEqualTo("CISO");
-            assertThat(risk.getCategory()).isNull();
-            assertThat(risk.getDescription()).isNull();
-            assertThat(risk.getTreatmentPlan()).isNull();
-            assertThat(risk.getApprovedBy()).isEqualTo("Ada Lovelace (CISO)");
-            assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
-            verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED, LocalDate.of(2026, 11, 18),
-                    "Ada Lovelace (CISO)");
-            verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, "small");
-        }
-
-        /**
-         * Purpose:
-         * Pins that an update stores a blank approver and justification as null, so the checks see no value instead of
-         * spaces.
+         * Pins that an update stores a blank approver and justification as null, so the checks see no value instead
+         * of spaces.
          *
          * Bigger picture:
          * An approval needs a named approver and an acceptance a justification, and spaces must not pass for either.
@@ -461,24 +488,30 @@ class ComplianceRiskServiceImplUnitTest {
          * @updated 2026-12-07
          */
         @Test
-        void update_blankOptionals_reachTheChecksAsNull() {
+        @DisplayName("A blank approver and justification reach the checks as none, not as spaces")
+        void blankOptionals_reachTheChecksAsNull() {
+            // Arrange: the organization has KRSK-02 and the asset.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
+            // Act: the admin saves a draft with padded texts and a blank approver and justification.
             service.updateRisk(user, organizationId, riskId, new ComplianceRiskUpdateRequest(" Leak ", " Data ", null,
                     " CISO ", 4, 3, ComplianceRiskTreatment.REDUCTION, "  Rotate keys  ", ComplianceRiskLevel.LOW,
                     ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ", " ", List.of(asset.getId()),
                     List.of(), List.of(), 0L));
 
-            ComplianceRisk updated = saved();
-            assertThat(updated.getTitle()).isEqualTo("Leak");
-            assertThat(updated.getCategory()).isEqualTo("Data");
-            assertThat(updated.getOwnerRole()).isEqualTo("CISO");
-            assertThat(updated.getTreatmentPlan()).isEqualTo("Rotate keys");
-            assertThat(updated.getApprovedBy()).isNull();
-            assertThat(updated.getAcceptanceJustification()).isNull();
+            // Assert
+            // The padded texts are stripped and the blank approver and justification are null.
+            ComplianceRisk updatedRisk = theSavedRisk();
+            assertThat(updatedRisk.getTitle()).isEqualTo("Leak");
+            assertThat(updatedRisk.getCategory()).isEqualTo("Data");
+            assertThat(updatedRisk.getOwnerRole()).isEqualTo("CISO");
+            assertThat(updatedRisk.getTreatmentPlan()).isEqualTo("Rotate keys");
+            assertThat(updatedRisk.getApprovedBy()).isNull();
+            assertThat(updatedRisk.getAcceptanceJustification()).isNull();
+            // The checks saw no approver and no justification.
             verify(riskValidator).validateApproval(ComplianceRiskApproval.DRAFT, null, null);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
         }
@@ -486,7 +519,7 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Groups the tests of a risk delete.
+     * Pins how {@link ComplianceRiskServiceImpl#deleteRisk} removes a risk from the register.
      *
      * Bigger picture:
      * A deleted risk is hidden, not removed, so its history stays.
@@ -494,9 +527,10 @@ class ComplianceRiskServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Deleting a risk")
     class DeleteRisk {
 
         /**
@@ -509,15 +543,19 @@ class ComplianceRiskServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A deleted risk is marked deleted and keeps its row and links")
         void riskOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
+            // Arrange: the organization has the risk.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
 
+            // Act: the admin deletes the risk.
             service.deleteRisk(user, organizationId, riskId);
 
+            // Assert: the risk is marked deleted and its row is never removed.
             verify(riskRepository).deleteByIdWithoutRelations(riskId);
             verify(riskRepository, never()).delete(any(ComplianceRisk.class));
         }

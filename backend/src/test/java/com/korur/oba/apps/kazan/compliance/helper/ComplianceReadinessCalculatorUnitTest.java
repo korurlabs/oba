@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.helper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -98,27 +100,24 @@ class ComplianceReadinessCalculatorUnitTest {
         return rows;
     }
 
-    /**
-     * Purpose:
-     * Checks that each row of the status table yields its expected requirement status.
-     *
-     * Bigger picture:
-     * The derived status is never stored, so this rule set is the only source of the
-     * status every requirement list shows.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param applicable whether the organization set the requirement as applicable
-     * @param outcomes the outcomes of the controls linked to the requirement
-     * @param expected the status the requirement must get
-     */
-    @ParameterizedTest
-    @MethodSource("statuses")
-    void status_followsTheRulesInOrder(boolean applicable, List<ComplianceControlOutcome> outcomes,
-                                       ComplianceRequirementStatus expected) {
-        assertThat(calculator.status(applicable, outcomes)).isEqualTo(expected);
+    @Nested
+    @DisplayName("Deriving the status of a requirement from its controls")
+    class Status {
+
+        @ParameterizedTest(name = "applicable={0}, outcomes={1} gives {2}")
+        @MethodSource("com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculatorUnitTest#statuses")
+        @DisplayName("A requirement gets its status from the outcomes of its controls: not applicable wins, any failure or missing license is not implemented, all passed is implemented, a mix of passed and open is partial")
+        void controlOutcomes_decideTheRequirementStatusInOrder(boolean applicable,
+                List<ComplianceControlOutcome> outcomes, ComplianceRequirementStatus expectedStatus) {
+            // Arrange
+            // The organization set the requirement applicable or not, and its controls have these outcomes.
+
+            // Act: the status of the requirement is derived.
+            ComplianceRequirementStatus requirementStatus = calculator.status(applicable, outcomes);
+
+            // Assert: the status is the one the rule table names for this row.
+            assertThat(requirementStatus).isEqualTo(expectedStatus);
+        }
     }
 
     /**
@@ -138,8 +137,8 @@ class ComplianceReadinessCalculatorUnitTest {
      * @param notImplemented the number of NOT_IMPLEMENTED statuses
      * @return the statuses in that order
      */
-    private static List<ComplianceRequirementStatus> of(int notApplicable, int implemented, int partiallyImplemented,
-                                                        int notImplemented) {
+    private static List<ComplianceRequirementStatus> requirementsWith(int notApplicable, int implemented,
+                                                                       int partiallyImplemented, int notImplemented) {
         List<ComplianceRequirementStatus> statuses = new ArrayList<>();
         for (int i = 0; i < notApplicable; i++) {
             statuses.add(NOT_APPLICABLE);
@@ -156,96 +155,92 @@ class ComplianceReadinessCalculatorUnitTest {
         return statuses;
     }
 
-    /**
-     * Purpose:
-     * Checks the worked example: ten requirements with one not applicable give 56 percent readiness.
-     *
-     * Bigger picture:
-     * It walks every term of the formula at once: the excluded requirement, the half
-     * weight of partial implementation and the rounding, so the response must match it exactly.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void readiness_workedExample_is56() {
-        // Ten requirements: 1 not applicable, 4 implemented, 2 partially, 3 not implemented.
-        ComplianceReadinessResponse readiness = calculator.readiness(of(1, 4, 2, 3));
+    @Nested
+    @DisplayName("Calculating the readiness of a framework")
+    class Readiness {
 
-        assertThat(readiness).isEqualTo(new ComplianceReadinessResponse(10, 9, 1, 4, 2, 3, 56));
-    }
+        @Test
+        @DisplayName("Ten requirements with one not applicable give 56 percent readiness, counting each term of the formula")
+        void workedExample_gives56Percent() {
+            // Arrange
+            // Ten requirements: 1 not applicable, 4 implemented, 2 partially, 3 not implemented.
+            List<ComplianceRequirementStatus> statuses = requirementsWith(1, 4, 2, 3);
 
-    /**
-     * Purpose:
-     * Checks that readiness is zero, without a division error, when no requirement applies or the list is empty.
-     *
-     * Bigger picture:
-     * A new organization or a framework set entirely out of scope must still show a readiness value.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void readiness_zeroApplicable_isZeroWithApplicableCountZero() {
-        assertThat(calculator.readiness(of(3, 0, 0, 0)))
-                .isEqualTo(new ComplianceReadinessResponse(3, 0, 3, 0, 0, 0, 0));
-        assertThat(calculator.readiness(List.of()))
-                .isEqualTo(new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
-    }
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(statuses);
 
-    /**
-     * Purpose:
-     * Checks that not applicable requirements leave both the numerator and the denominator.
-     *
-     * Bigger picture:
-     * Excluding a requirement in the Statement of Applicability must not lower or raise readiness.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void readiness_notApplicableLeavesBothSides() {
-        assertThat(calculator.readiness(of(5, 1, 0, 0)).readinessPercentage()).isEqualTo(100);
-    }
+            // Assert: the counts and the rounded percentage match the worked example.
+            assertThat(readiness).isEqualTo(new ComplianceReadinessResponse(10, 9, 1, 4, 2, 3, 56));
+        }
 
-    /**
-     * Purpose:
-     * Checks that a not implemented requirement counts in the denominator.
-     *
-     * Bigger picture:
-     * Open work must lower readiness, otherwise the percentage would overstate certification readiness.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void readiness_notImplementedStaysInTheDenominator() {
-        assertThat(calculator.readiness(of(0, 1, 0, 1)).readinessPercentage()).isEqualTo(50);
-    }
+        @Test
+        @DisplayName("A framework set entirely out of scope shows zero readiness without a division error")
+        void everyRequirementNotApplicable_showsZeroReadiness() {
+            // Arrange
+            // Three requirements, all not applicable.
+            List<ComplianceRequirementStatus> statuses = requirementsWith(3, 0, 0, 0);
 
-    /**
-     * Purpose:
-     * Checks that the readiness percentage rounds half up.
-     *
-     * Bigger picture:
-     * Partially implemented requirements count half, so halves occur and the rounding must be fixed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void readiness_roundsHalfUp() {
-        // One partially implemented of four: 12.5 -> 13.
-        assertThat(calculator.readiness(of(0, 0, 1, 3)).readinessPercentage()).isEqualTo(13);
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(statuses);
+
+            // Assert: no requirement applies and readiness is zero.
+            assertThat(readiness).isEqualTo(new ComplianceReadinessResponse(3, 0, 3, 0, 0, 0, 0));
+        }
+
+        @Test
+        @DisplayName("A framework without requirements shows zero readiness without a division error")
+        void noRequirements_showsZeroReadiness() {
+            // Arrange
+            // The framework has no requirements.
+            List<ComplianceRequirementStatus> noStatuses = List.of();
+
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(noStatuses);
+
+            // Assert: every count and the percentage are zero.
+            assertThat(readiness).isEqualTo(new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
+        }
+
+        @Test
+        @DisplayName("Requirements marked not applicable leave both the numerator and the denominator, so excluding one does not change readiness")
+        void notApplicableRequirements_doNotChangeReadiness() {
+            // Arrange
+            // Five requirements are excluded and one is implemented.
+            List<ComplianceRequirementStatus> statuses = requirementsWith(5, 1, 0, 0);
+
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(statuses);
+
+            // Assert: the one applicable requirement is done, so readiness is full.
+            assertThat(readiness.readinessPercentage()).isEqualTo(100);
+        }
+
+        @Test
+        @DisplayName("A not implemented requirement stays in the denominator, so open work lowers readiness")
+        void notImplementedRequirement_lowersReadiness() {
+            // Arrange
+            // One requirement is implemented and one is not implemented.
+            List<ComplianceRequirementStatus> statuses = requirementsWith(0, 1, 0, 1);
+
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(statuses);
+
+            // Assert: half of the applicable requirements are done.
+            assertThat(readiness.readinessPercentage()).isEqualTo(50);
+        }
+
+        @Test
+        @DisplayName("The readiness percentage rounds half up, because partial requirements count half and halves occur")
+        void percentageWithAHalf_roundsUp() {
+            // Arrange
+            // One partially implemented requirement of four applicable ones gives 12.5 percent.
+            List<ComplianceRequirementStatus> statuses = requirementsWith(0, 0, 1, 3);
+
+            // Act: the readiness of the framework is calculated.
+            ComplianceReadinessResponse readiness = calculator.readiness(statuses);
+
+            // Assert: 12.5 is shown as 13.
+            assertThat(readiness.readinessPercentage()).isEqualTo(13);
+        }
     }
 }

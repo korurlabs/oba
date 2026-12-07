@@ -486,7 +486,7 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void newPrefixes_shapeTheKeysOfNewRisksAssetsAndEvidence() throws Exception {
+    void putSettings_newPrefixes_shapeTheKeysOfNewRisksAssetsAndEvidence() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", "RISK", "AST", "EVD")))

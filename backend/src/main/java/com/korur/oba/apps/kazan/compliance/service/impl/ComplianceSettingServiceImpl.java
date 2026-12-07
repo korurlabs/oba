@@ -44,7 +44,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -76,17 +76,19 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the new number
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int nextControlNumber(UUID organizationId) {
+        // Record which organization's control counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
         int number = settingRepository.incrementAndGetControlKeyCounter(organizationId);
-
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_NUMBER_ISSUED, organizationId, number);
-
         return number;
     }
 
@@ -103,14 +105,18 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the new number
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int nextRiskNumber(UUID organizationId) {
+        // Record which organization's risk counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
         int number = settingRepository.incrementAndGetRiskKeyCounter(organizationId);
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_NUMBER_ISSUED, organizationId, number);
         return number;
     }
@@ -128,14 +134,18 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the new number
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int nextAssetNumber(UUID organizationId) {
+        // Record which organization's asset counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
         int number = settingRepository.incrementAndGetAssetKeyCounter(organizationId);
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_NUMBER_ISSUED, organizationId, number);
         return number;
     }
@@ -153,14 +163,18 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the new number
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int nextEvidenceNumber(UUID organizationId) {
+        // Record which organization's evidence counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
         int number = settingRepository.incrementAndGetEvidenceKeyCounter(organizationId);
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_NUMBER_ISSUED, organizationId, number);
         return number;
     }
@@ -183,7 +197,7 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user the authenticated user, recorded as the last editor
      * @param organizationId the organization of the request
      * @param request the new prefixes; the risk, asset and evidence prefixes may be null
@@ -193,54 +207,165 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
     @Transactional
     public ComplianceSettingResponse updateComplianceSetting(User user, UUID organizationId,
             ComplianceSettingUpdateRequest request) {
-        // 1. Save the control prefix
+        // Record who changes the key prefixes and where.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SETTINGS_UPDATING, user.getId(), organizationId);
+        // The control prefix is always sent; its upsert creates the settings row when the organization has none yet.
+        String savedControlPrefix = saveControlPrefix(user, organizationId, request.controlKeyPrefix());
+        // A risk prefix is optional; without one the saved prefix stays.
+        saveRiskPrefixWhenGiven(organizationId, request.riskKeyPrefix());
+        // An asset prefix is optional; without one the saved prefix stays.
+        saveAssetPrefixWhenGiven(organizationId, request.assetKeyPrefix());
+        // An evidence prefix is optional; without one the saved prefix stays.
+        saveEvidencePrefixWhenGiven(organizationId, request.evidenceKeyPrefix());
+        // Read back the prefixes now in force, so the answer shows what the next keys will use.
+        ComplianceSetting settingsInForce = findSettingsInForce(organizationId, savedControlPrefix);
+        // Answer with the same shape a read of the settings returns.
+        ComplianceSettingResponse savedSettings = settingMapper.toResponse(settingsInForce);
+        // Record the prefixes now in force.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SETTINGS_UPDATED, organizationId,
+                settingsInForce.getControlKeyPrefix(), settingsInForce.getRiskKeyPrefix(),
+                settingsInForce.getAssetKeyPrefix(), settingsInForce.getEvidenceKeyPrefix());
+        return savedSettings;
+    }
+
+    /**
+     * Purpose:
+     * Saves the control key prefix of the organization and logs the change from the old prefix.
+     *
+     * Bigger picture:
+     * The atomic upsert of {@link ComplianceSettingRepository#upsertControlKeyPrefix} creates the
+     * settings row when the organization has none, so a first prefix save and a first create cannot
+     * both insert it. The old prefix is read before the write only for the log line.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param user the admin who saves, recorded as the last editor
+     * @param organizationId the organization of the request
+     * @param controlKeyPrefix the new control key prefix
+     * @return the saved control key prefix
+     */
+    private String saveControlPrefix(User user, UUID organizationId, String controlKeyPrefix) {
         String oldPrefix = settingRepository.findControlKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_CONTROL_KEY_PREFIX);
-
-        String savedPrefix = settingRepository.upsertControlKeyPrefix(organizationId, request.controlKeyPrefix(),
-                user.getId());
+        String savedPrefix = settingRepository.upsertControlKeyPrefix(organizationId, controlKeyPrefix, user.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
                 savedPrefix);
+        return savedPrefix;
+    }
 
-        // 2. Save the optional prefixes; a null prefix keeps the saved one
-        if (request.riskKeyPrefix() != null) {
-            String oldRiskPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
-                    .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);
-            settingRepository.updateRiskKeyPrefix(organizationId, request.riskKeyPrefix());
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_CHANGED, organizationId,
-                    oldRiskPrefix, request.riskKeyPrefix());
+    /**
+     * Purpose:
+     * Saves the risk key prefix of the organization when the request names one, and logs the change.
+     *
+     * Bigger picture:
+     * The prefix is optional in the request, so a client that only edits the control prefix keeps
+     * the saved risk prefix. Runs after {@link #saveControlPrefix}, so the settings row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param riskKeyPrefix the new risk key prefix, or null to keep the saved one
+     */
+    private void saveRiskPrefixWhenGiven(UUID organizationId, String riskKeyPrefix) {
+        // No prefix in the request keeps the saved one, so nothing is written.
+        if (riskKeyPrefix == null) {
+            return;
         }
-        if (request.assetKeyPrefix() != null) {
-            String oldAssetPrefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
-                    .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
-            settingRepository.updateAssetKeyPrefix(organizationId, request.assetKeyPrefix());
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_CHANGED, organizationId,
-                    oldAssetPrefix, request.assetKeyPrefix());
-        }
-        if (request.evidenceKeyPrefix() != null) {
-            String oldEvidencePrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
-                    .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
-            settingRepository.updateEvidenceKeyPrefix(organizationId, request.evidenceKeyPrefix());
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_CHANGED, organizationId,
-                    oldEvidencePrefix, request.evidenceKeyPrefix());
-        }
+        String oldPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);
+        settingRepository.updateRiskKeyPrefix(organizationId, riskKeyPrefix);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
+                riskKeyPrefix);
+    }
 
-        // 3. Answer the prefixes in force
+    /**
+     * Purpose:
+     * Saves the asset key prefix of the organization when the request names one, and logs the change.
+     *
+     * Bigger picture:
+     * The prefix is optional in the request, so a client that only edits the control prefix keeps
+     * the saved asset prefix. Runs after {@link #saveControlPrefix}, so the settings row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param assetKeyPrefix the new asset key prefix, or null to keep the saved one
+     */
+    private void saveAssetPrefixWhenGiven(UUID organizationId, String assetKeyPrefix) {
+        // No prefix in the request keeps the saved one, so nothing is written.
+        if (assetKeyPrefix == null) {
+            return;
+        }
+        String oldPrefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
+        settingRepository.updateAssetKeyPrefix(organizationId, assetKeyPrefix);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
+                assetKeyPrefix);
+    }
+
+    /**
+     * Purpose:
+     * Saves the evidence key prefix of the organization when the request names one, and logs the change.
+     *
+     * Bigger picture:
+     * The prefix is optional in the request, so a client that only edits the control prefix keeps
+     * the saved evidence prefix. Runs after {@link #saveControlPrefix}, so the settings row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param evidenceKeyPrefix the new evidence key prefix, or null to keep the saved one
+     */
+    private void saveEvidencePrefixWhenGiven(UUID organizationId, String evidenceKeyPrefix) {
+        // No prefix in the request keeps the saved one, so nothing is written.
+        if (evidenceKeyPrefix == null) {
+            return;
+        }
+        String oldPrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
+        settingRepository.updateEvidenceKeyPrefix(organizationId, evidenceKeyPrefix);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
+                evidenceKeyPrefix);
+    }
+
+    /**
+     * Purpose:
+     * Reads the risk, asset and evidence prefixes now in force and puts them together with the
+     * control prefix just saved.
+     *
+     * Bigger picture:
+     * A prefix never saved reads as its default, so the answer always shows the prefix the next
+     * key will use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param savedControlPrefix the control prefix just saved
+     * @return the settings in force, not attached to the persistence context
+     */
+    private ComplianceSetting findSettingsInForce(UUID organizationId, String savedControlPrefix) {
         String riskPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX);
         String assetPrefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
         String evidencePrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
-
-        ComplianceSetting setting = ComplianceSetting.builder()
+        return ComplianceSetting.builder()
                 .organizationId(organizationId)
-                .controlKeyPrefix(savedPrefix)
+                .controlKeyPrefix(savedControlPrefix)
                 .riskKeyPrefix(riskPrefix)
                 .assetKeyPrefix(assetPrefix)
                 .evidenceKeyPrefix(evidencePrefix)
                 .build();
-
-        return settingMapper.toResponse(setting);
     }
 }

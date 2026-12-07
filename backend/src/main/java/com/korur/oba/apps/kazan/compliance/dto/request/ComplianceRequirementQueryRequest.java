@@ -115,15 +115,17 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param requestedSortBy the sortBy the client sent
      * @return the property to sort by, or null when it is not offered
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
+        // Only code or title is offered as a sort, so a client cannot sort by a column the list does not show.
         if (SORTABLE_FIELDS.contains(requestedSortBy)) {
             return requestedSortBy;
         }
+        // Any other value falls back to the default sort.
         return null;
     }
 }

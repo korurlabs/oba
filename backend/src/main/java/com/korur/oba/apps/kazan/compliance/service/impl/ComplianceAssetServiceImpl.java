@@ -108,7 +108,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who creates the asset
      * @param organizationId the organization of the request
      * @param request        the asset fields
@@ -118,23 +118,28 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     @Transactional
     public ComplianceAssetDetailResponse createAsset(User user, UUID organizationId,
                                                      ComplianceAssetCreateRequest request) {
+        // Record who starts to create an asset in which organization.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_CREATING, user.getId(), organizationId);
+
         // 1. Resolve the status and validate the retirement
-        ComplianceAssetStatus status = request.status();
-        if (status == null) {
-            status = ComplianceAssetStatus.ACTIVE;
-        }
+        ComplianceAssetStatus status = chooseStatusOfTheNewAsset(request.status());
+        // Copy the request onto a new asset and clean its texts before any check reads them.
         ComplianceAsset asset = assetMapper.toEntity(request);
         normalizeTexts(asset);
+        // Refuse a retired asset without a reason before a number is taken, so a refused request uses none.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
 
         // 2. Take the next number and build the key
+        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
         int number = settingService.nextAssetNumber(organizationId);
+        // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
         String prefix = settingQueryService.getAssetKeyPrefix(organizationId);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceAssetConstant.KEY_FORMAT, prefix, number);
 
         // 3. Store the asset
+        // Set every column the row needs before the first flush, so it is never written without them.
         asset.setOrganizationId(organizationId);
         asset.setNumber(number);
         asset.setKey(key);
@@ -144,8 +149,9 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         asset = assetRepository.saveAndFlush(asset);
 
         // 4. Log the create and return the asset
+        // Record the key and status the asset was stored with.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_CREATED, asset.getId(), organizationId, key, status);
-
+        // Answer in the same shape as a list row, so the screen needs no second read.
         return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
@@ -164,7 +170,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param assetId        the asset
@@ -177,25 +183,25 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     @Transactional
     public ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
                                                      ComplianceAssetUpdateRequest request) {
-        // Load the asset of this organization and refuse the edit when someone saved the asset after this client read it.
+        // Record who starts to edit which asset.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_UPDATING, assetId, user.getId(), organizationId);
+        // Load the asset of this organization and refuse the edit when someone saved it after this client read it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
         assetValidator.ensureVersion(organizationId, asset, request.version());
-
-        // A missing status keeps the current one.
-        ComplianceAssetStatus status = request.status();
-        if (status == null) {
-            status = asset.getStatus();
-        }
-
+        // Keep the current status when the request sends none, so an edit of the ratings keeps the lifecycle.
+        ComplianceAssetStatus status = chooseStatusAfterTheEdit(request.status(), asset.getStatus());
+        // Copy the new fields onto the asset and clean its texts before any check reads them.
         assetMapper.updateEntity(asset, request);
         normalizeTexts(asset);
+        // Refuse a retired asset without a reason, so a retired asset always says why.
         assetValidator.validateRetirement(status, asset.getRetirementReason());
+        // Store the status and the editor of this save.
         asset.setStatus(status);
         asset.setUpdatedById(user.getId());
         asset = assetRepository.saveAndFlush(asset);
-
+        // Record the status the asset was saved with.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_UPDATED, assetId, organizationId, status);
-
+        // Answer in the same shape as a list row, with the new version for the next update.
         return assetQueryService.toDetailResponse(organizationId, asset);
     }
 
@@ -211,7 +217,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who deletes
      * @param organizationId the organization of the request
      * @param assetId        the asset
@@ -219,14 +225,17 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     @Override
     @Transactional
     public void deleteAsset(User user, UUID organizationId, UUID assetId) {
+        // Record who starts to delete which asset.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_DELETING, assetId, user.getId(), organizationId);
+        // Load the asset of this organization and refuse the delete while a risk still names it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
         assetValidator.ensureDeletable(asset);
+        // Send the discovered parts of the asset back to review, so none points at a row that is about to go.
         resetParts(organizationId, asset);
-
-        // The control links go with the row through their ON DELETE CASCADE.
+        // Remove the row; the control links go with it through their ON DELETE CASCADE.
         assetRepository.delete(asset);
         assetRepository.flush();
-
+        // Record that the asset is gone.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_DELETED, assetId, organizationId);
     }
 
@@ -249,6 +258,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param asset the asset about to be deleted
      */
     private void resetParts(UUID organizationId, ComplianceAsset asset) {
+        // Read the finds that name the asset as the asset they are part of.
         List<ComplianceAsset> parts = assetRepository.findByOrganizationIdAndPartOfId(organizationId, asset.getId());
 
         // No find is part of the asset, so there is nothing to reset and nothing to log.
@@ -265,9 +275,60 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
             part.setReviewedById(null);
             part.setReviewedAt(null);
         }
+        // Store every reset part at once, before the parent row goes.
         assetRepository.saveAllAndFlush(parts);
+        // Record how many parts went back to review.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_PARTS_RESET, asset.getId(), organizationId,
                 parts.size());
+    }
+
+    /**
+     * Purpose:
+     * Chooses the status a new asset is stored with: the one the request sends, or ACTIVE.
+     *
+     * Bigger picture:
+     * An asset that is registered is in use until someone says otherwise, so a create
+     * without a status starts the lifecycle at {@link ComplianceAssetStatus#ACTIVE}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requestedStatus the status of the request, null when it sends none
+     * @return the status of the new asset
+     */
+    private static ComplianceAssetStatus chooseStatusOfTheNewAsset(ComplianceAssetStatus requestedStatus) {
+        // A create without a status starts the lifecycle as active.
+        if (requestedStatus == null) {
+            return ComplianceAssetStatus.ACTIVE;
+        }
+        return requestedStatus;
+    }
+
+    /**
+     * Purpose:
+     * Chooses the status an edited asset is stored with: the one the request sends, or the
+     * current one.
+     *
+     * Bigger picture:
+     * A client that edits only the ratings sends no status, and that must not reset the
+     * lifecycle of the asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requestedStatus the status of the request, null when it sends none
+     * @param currentStatus the status the asset has now
+     * @return the status of the edited asset
+     */
+    private static ComplianceAssetStatus chooseStatusAfterTheEdit(ComplianceAssetStatus requestedStatus,
+                                                                  ComplianceAssetStatus currentStatus) {
+        // An edit without a status keeps the current one.
+        if (requestedStatus == null) {
+            return currentStatus;
+        }
+        return requestedStatus;
     }
 
     /**
@@ -289,6 +350,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param asset the ComplianceAsset with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceAsset asset) {
+        // Required texts are only stripped; optional texts have one empty state, null.
         asset.setName(TextUtil.strip(asset.getName()));
         asset.setOwnerRole(TextUtil.strip(asset.getOwnerRole()));
         asset.setLocation(TextUtil.blankToNull(asset.getLocation()));

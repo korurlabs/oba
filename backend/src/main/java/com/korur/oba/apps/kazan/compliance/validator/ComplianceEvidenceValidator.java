@@ -101,6 +101,7 @@ public class ComplianceEvidenceValidator {
     public ComplianceEvidence ensureEvidenceExists(UUID organizationId, UUID evidenceId) {
         Optional<ComplianceEvidence> evidence = evidenceRepository.findByIdAndOrganizationId(evidenceId,
                 organizationId);
+        // Another organization's evidence reads as missing, so its existence does not leak.
         if (evidence.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     ComplianceEvidenceExceptionLogConstant.EVIDENCE_NOT_FOUND, evidenceId, organizationId);
@@ -166,6 +167,7 @@ public class ComplianceEvidenceValidator {
      */
     public ComplianceEvidence ensureEvidenceExistsById(UUID evidenceId) {
         Optional<ComplianceEvidence> evidence = evidenceRepository.findById(evidenceId);
+        // No evidence has the ID, so the caller gets a not found.
         if (evidence.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     ComplianceEvidenceExceptionLogConstant.EVIDENCE_NOT_FOUND_BY_ID, evidenceId);
@@ -192,6 +194,7 @@ public class ComplianceEvidenceValidator {
      * @throws ValidationException if valid_until is before collected_at
      */
     public void validateValidity(LocalDate collectedAt, LocalDate validUntil) {
+        // An open validity, or one that ends on or after the collection, is consistent.
         if (validUntil == null || !validUntil.isBefore(collectedAt)) {
             return;
         }
@@ -258,6 +261,7 @@ public class ComplianceEvidenceValidator {
      */
     public PullRequestShare ensurePullRequestShare(UUID organizationId, UUID shareId) {
         Optional<PullRequestShare> share = pullRequestShareQueryService.findShare(organizationId, shareId);
+        // A share of another organization, or a deleted one, is refused like a missing one.
         if (share.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.PULL_REQUEST, shareId, organizationId);
         }
@@ -266,28 +270,34 @@ public class ComplianceEvidenceValidator {
 
     /**
      * Purpose:
-     * Ensures the ticket is a live ticket on a board of the organization and returns it. A ticket has no organization
-     * column, so its board decides.
+     * Ensures the ticket is a live ticket on a board of the organization that the user can see, and returns it.
      *
      * Bigger picture:
-     * Used when a TICKET item is created or updated, so the evidence never cites work of another organization. A ticket
-     * of another organization reads as missing, so its existence does not leak.
+     * Used when a TICKET item is created or updated. Evidence shows the ticket's key and title to every member, so an
+     * admin may only cite work they could open in Kazan themselves. Visibility is the rule of the ticket API: a
+     * member of the ticket's board in any role, whatever the organization role, applied by
+     * {@link TicketQueryService#getAccessibleTickets}. An unknown, deleted or foreign ticket and one on a board the
+     * user cannot see all answer the same 422, so the answer does not reveal that a hidden ticket exists.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param userId the user who cites the ticket, whose board memberships decide
      * @param organizationId organization of the request
      * @param ticketId ID of the ticket
      * @return the ticket
-     * @throws ValidationException if the organization has no live ticket with the ID
+     * @throws ValidationException if the organization has no live ticket with the ID on a board the user can see
      */
-    public Ticket ensureTicket(UUID organizationId, UUID ticketId) {
-        Optional<Ticket> ticket = ticketQueryService.findEntityById(ticketId);
-        if (ticket.isEmpty() || !organizationId.equals(ticket.get().getBoard().getOrganizationId())) {
+    public Ticket ensureTicket(UUID userId, UUID organizationId, UUID ticketId) {
+        // Read the ticket only when it is live, of the organization and on a board the user is a member of.
+        List<Ticket> ticketsTheUserMaySee = ticketQueryService.getAccessibleTickets(userId, organizationId,
+                List.of(ticketId));
+        // A ticket the user cannot open is refused exactly like a missing one, so its existence does not leak.
+        if (ticketsTheUserMaySee.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.TICKET, ticketId, organizationId);
         }
-        return ticket.get();
+        return ticketsTheUserMaySee.getFirst();
     }
 
     /**
@@ -314,6 +324,7 @@ public class ComplianceEvidenceValidator {
      */
     public BackupRun ensureBackupRun(UUID organizationId, UUID runId) {
         Optional<BackupRun> run = backupRunQueryService.findRun(organizationId, runId);
+        // A run of another organization, or a deleted one, is refused like a missing one.
         if (run.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.BACKUP_RUN, runId, organizationId);
         }
@@ -322,6 +333,7 @@ public class ComplianceEvidenceValidator {
         // that committed while this request waited for the source row.
         boolean sourceLive = backupRunQueryService.lockLiveSource(organizationId, run.get().getSourceId());
         Optional<BackupRun> liveRun = backupRunQueryService.findRun(organizationId, runId);
+        // A source deleted while this request waited for its lock is refused like a missing run.
         if (!sourceLive || liveRun.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.BACKUP_RUN, runId, organizationId);
         }
@@ -348,15 +360,20 @@ public class ComplianceEvidenceValidator {
     public List<ComplianceControl> ensureControlsExist(UUID organizationId, Collection<UUID> controlIds) {
         Set<UUID> wanted = new LinkedHashSet<>(controlIds);
         List<ComplianceControl> controls = new ArrayList<>();
+        // No IDs means no links to check, so the query is skipped.
         if (wanted.isEmpty()) {
             return controls;
         }
         controls = controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted);
+        // Every distinct ID was found, so all of them are controls of the organization.
         if (controls.size() == wanted.size()) {
             return controls;
         }
 
+        // Goal: the refusal names exactly the IDs that are no control of the organization.
+        // Every found ID leaves the wanted set.
         for (ComplianceControl control : controls) {
+            // What stays in the wanted set after the loop is unknown to the organization.
             wanted.remove(control.getId());
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,

@@ -51,6 +51,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -114,10 +115,11 @@ class ComplianceControlServiceImplUnitTest {
         // The real mapper, validator and query service run over the mocked repository, so mapping rules, error codes and the
         // detail answer are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
-        controlMapperHelper = spy(new ComplianceControlMapperHelper(frameworkValidator, assetValidator));
+        controlMapperHelper = spy(new ComplianceControlMapperHelper(frameworkValidator, assetValidator,
+                new ComplianceLinkSetReplacer()));
         ComplianceControlMapper mapper = Mappers.getMapper(ComplianceControlMapper.class);
         ComplianceControlQueryServiceImpl queryService = new ComplianceControlQueryServiceImpl(controlRepository, mapper,
-                validator, sortResolver);
+                validator, sortResolver, loggingService);
         service = new ComplianceControlServiceImpl(controlRepository, mapper, validator, controlMapperHelper, queryService,
                 complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();

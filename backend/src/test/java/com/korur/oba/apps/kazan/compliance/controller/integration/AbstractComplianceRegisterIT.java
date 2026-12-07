@@ -3,6 +3,7 @@ package com.korur.oba.apps.kazan.compliance.controller.integration;
 // 1. Framework-level
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -80,14 +81,19 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @return the JSON body
      */
     protected static String assetBody(String name, String status, String retirementReason) {
+        // 1. Quote the status, or send JSON null when none is given.
         String statusJson = "null";
         if (status != null) {
             statusJson = "\"" + status + "\"";
         }
+
+        // 2. Quote the retirement reason, or send JSON null when none is given.
         String reasonJson = "null";
         if (retirementReason != null) {
             reasonJson = "\"" + retirementReason + "\"";
         }
+
+        // 3. Fill the fixed fields around the varied ones.
         return """
                 {"name":"%s","category":"INFRASTRUCTURE","ownerRole":"Lead Engineer","location":"Azure",
                  "confidentiality":"HIGH","integrity":"HIGH","availability":"LOW","status":%s,
@@ -487,6 +493,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @return the IDs of the source and its run
      */
     protected BackupRunIds insertRun(Tenant tenant) {
+        // 1. Insert a connected Azure connection of the organization.
         UUID organizationId = tenant.organization().getId();
         UUID connectionId = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -494,11 +501,15 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 VALUES (?, ?, ?, ?, ?, 'CONNECTED'::shrine_azure_connection_status_enum, ?)
                 """, connectionId, "Connection " + connectionId, UUID.randomUUID(), UUID.randomUUID(),
                 "subject-" + connectionId, organizationId);
+
+        // 2. List a subscription on the connection, which the backup source lives in.
         UUID subscriptionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
                 VALUES (?, 'Production', 'Enabled', ?)
                 """, subscriptionId, connectionId);
+
+        // 3. Insert a backup source of a PostgreSQL server in that subscription.
         UUID sourceId = UUID.randomUUID();
         String server = "srv-" + sourceId.toString().substring(0, 8);
         jdbcTemplate.update("""
@@ -508,6 +519,8 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 """, sourceId, organizationId, connectionId, "/subscriptions/" + subscriptionId
                 + "/resourceGroups/prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/" + server,
                 subscriptionId, server, "Source " + server);
+
+        // 4. Insert one completed run of the source.
         UUID runId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, kind, completed_at,
@@ -515,5 +528,65 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 VALUES (?, ?, ?, 'run-1', 'FULL'::kazan_backup_run_kind_enum, now(), now())
                 """, runId, organizationId, sourceId);
         return new BackupRunIds(sourceId, runId);
+    }
+
+    /**
+     * Purpose:
+     * Creates a board with one ticket through the Kazan API as the member, so the member is the only person on
+     * the board.
+     *
+     * Bigger picture:
+     * A ticket can prove a control only for a reader who may see its board, so the tests choose who else joins
+     * it. The API creates the board's backlog and sprint, which a ticket needs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param tenant the organization and its members
+     * @return the ticket ID
+     * @throws Exception if a request cannot be performed
+     */
+    protected UUID createTicketOnTheMembersBoard(Tenant tenant) throws Exception {
+        // 1. Create a board with a prefix no other test uses; its creator becomes its only member.
+        RequestPostProcessor memberJwt = jwtOf(tenant.member().getUser());
+        String prefix = "E" + uniqueSuffix().substring(0, 8).toUpperCase();
+        String boardId = read(mockMvc.perform(in(tenant, post("/kazan/boards"), memberJwt,
+                        "{\"name\":\"Board " + prefix + "\",\"prefix\":\"" + prefix + "\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // 2. Create a sprint on the board to hold the ticket.
+        String sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), memberJwt,
+                        "{\"name\":\"Sprint\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // 3. Create the ticket in that sprint.
+        String ticketId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/tickets"), memberJwt,
+                        "{\"title\":\"Rotate keys\",\"type\":\"FEATURE\",\"priority\":\"MEDIUM\","
+                                + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+        return UUID.fromString(ticketId);
+    }
+
+    /**
+     * Purpose:
+     * Puts the user on the board of the ticket as a viewer.
+     *
+     * Bigger picture:
+     * A viewer is the lowest board role, and any board role lets a user see the board's tickets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param ticketId ID of the ticket whose board the user joins
+     * @param userId ID of the user
+     */
+    protected void joinBoardOfTicket(UUID ticketId, UUID userId) {
+        jdbcTemplate.update("""
+                INSERT INTO kazan.board_members (id, role, board_id, user_id)
+                SELECT gen_random_uuid(), 'VIEWER'::kazan_board_member_role_enum, board_id, ?
+                FROM kazan.tickets WHERE id = ?
+                """, userId, ticketId);
     }
 }

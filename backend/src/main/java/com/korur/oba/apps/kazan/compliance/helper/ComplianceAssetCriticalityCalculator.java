@@ -38,7 +38,7 @@ public class ComplianceAssetCriticalityCalculator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param confidentiality the confidentiality level
      * @param integrity       the integrity level
      * @param availability    the availability level
@@ -47,13 +47,17 @@ public class ComplianceAssetCriticalityCalculator {
      */
     public ComplianceAssetLevel criticalityOf(ComplianceAssetLevel confidentiality, ComplianceAssetLevel integrity,
                                               ComplianceAssetLevel availability) {
+        // An asset not yet rated on every aspect has no criticality, as for a discovered asset not yet reviewed.
         if (confidentiality == null || integrity == null || availability == null) {
             return null;
         }
-        int c = confidentiality.ordinal();
-        int i = integrity.ordinal();
-        int a = availability.ordinal();
-        int median = Math.max(Math.min(c, i), Math.min(Math.max(c, i), a));
-        return ComplianceAssetLevel.values()[median];
+        // The levels are declared from low to high, so their positions compare as the levels do.
+        int confidentialityRank = confidentiality.ordinal();
+        int integrityRank = integrity.ordinal();
+        int availabilityRank = availability.ordinal();
+        // The middle of the three ranks: a level counts only when at least two aspects reach it.
+        int medianRank = Math.max(Math.min(confidentialityRank, integrityRank),
+                Math.min(Math.max(confidentialityRank, integrityRank), availabilityRank));
+        return ComplianceAssetLevel.values()[medianRank];
     }
 }

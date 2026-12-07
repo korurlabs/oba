@@ -20,6 +20,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRiskLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
@@ -32,8 +34,6 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResp
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
@@ -46,11 +46,12 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
-import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -67,12 +68,15 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskQueryServiceImpl.class);
 
     // Reads the organization's risks and their asset, requirement and vulnerability links.
     private final ComplianceRiskRepository riskRepository;
@@ -104,6 +108,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Refuses a single read of a risk the organization does not have, with the register's one 404.
     private final ComplianceRiskValidator riskValidator;
 
+    // Records each read, so a slow or surprising answer can be traced to its request.
+    private final LoggingService loggingService;
+
     /**
      * Purpose:
      * Lists the organization's risks that match the filters, in the requested order,
@@ -116,16 +123,23 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param query the optional search and link filters and the sort
      * @return the matching risks
      */
     @Override
     public List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
-        List<ComplianceRisk> risks = riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId, query),
-                sortResolver.toSort(query));
-        return toListResponses(organizationId, risks);
+        // Record which organization asks for its register, so a slow or surprising list can be traced to its request.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTING, organizationId);
+        // Read the organization's risks that match the filters, in the order the register asked for.
+        List<ComplianceRisk> matchingRisks = riskRepository.findAll(
+                ComplianceRiskSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
+        // Put together each row with its level, links and the controls derived from its requirements.
+        List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks);
+        // Record how many risks the register shows, to explain a list that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTED, organizationId, riskList.size());
+        return riskList;
     }
 
     /**
@@ -137,9 +151,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * Lets a write answer with everything the edit screen needs, so the client can send
      * its next update without reading the risk again. The links are read by
      * {@link #readLinks}, the same reads a list row uses, so a row and a detail show the
-     * same values, and the ID lists come from the risk's own link sets inside this
-     * transaction, sorted by {@link #sortedAssetIds}, {@link #sortedRequirementIds} and
-     * {@link #sortedVulnerabilityIds}.
+     * same values. The ID lists are taken from those same links, sorted by
+     * {@link #listAssetsInTheOrderTheDatabaseSorts},
+     * {@link #listRequirementsInTheOrderTheDatabaseSorts} and
+     * {@link #listVulnerabilitiesInTheOrderTheDatabaseSorts}, so the risk's link sets are
+     * not loaded a second time.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -151,14 +167,17 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      */
     @Override
     public ComplianceRiskDetailResponse toDetailResponse(UUID organizationId, ComplianceRisk risk) {
-        ComplianceRiskLinksInternal links = readLinks(organizationId, List.of(risk));
-        List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(links.requirements(),
-                risk.getId());
-        return riskMapper.toDetailResponse(risk, links.users().get(risk.getUpdatedById()),
-                levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(links.assets(), risk.getId()),
-                requirementLinks, deriveControls(requirementIdsOf(requirementLinks), links.controlLinks()),
-                linkGrouper.linksOf(links.vulnerabilities(), risk.getId()), sortedAssetIds(risk),
-                sortedRequirementIds(risk), sortedVulnerabilityIds(risk));
+        // Record which risk's detail is built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILDING, risk.getId(), organizationId);
+        // Read the risk's links and last editor with the same reads a list row uses, so both show the same values.
+        ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, List.of(risk));
+        // Put together the detail with the sorted link lists the edit screen sends back.
+        ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks);
+        // Record how many assets, requirements and vulnerabilities the risk is linked to.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILT, risk.getId(), organizationId,
+                riskDetail.assetIds().size(), riskDetail.requirementIds().size(),
+                riskDetail.vulnerabilityIds().size());
+        return riskDetail;
     }
 
     /**
@@ -183,8 +202,15 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      */
     @Override
     public ComplianceRiskDetailResponse getRisk(UUID organizationId, UUID riskId) {
+        // Record which risk is asked for and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_READING, riskId, organizationId);
+        // Load the live risk of this organization; a deleted or foreign risk is answered as missing.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
-        return toDetailResponse(organizationId, risk);
+        // Answer with the same detail a write of the risk returns.
+        ComplianceRiskDetailResponse riskDetail = toDetailResponse(organizationId, risk);
+        // Record that the risk was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_READ, riskId, organizationId);
+        return riskDetail;
     }
 
     /**
@@ -198,19 +224,24 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param riskId the risk
      * @return the linked vulnerability IDs
      */
     @Override
     public List<UUID> getVulnerabilityIds(UUID organizationId, UUID riskId) {
-        List<UUID> ids = new ArrayList<>();
-        for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
-                organizationId, List.of(riskId))) {
-            ids.add(link.getVulnerabilityId());
-        }
-        return ids;
+        // Record which risk the vulnerability list filters on.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_VULNERABILITIES_READING, riskId, organizationId);
+        // Read the vulnerability links of this risk; a risk of another organization has none.
+        List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks =
+                riskRepository.findVulnerabilityLinksByRiskIds(organizationId, List.of(riskId));
+        // The vulnerability list filters on the vulnerabilities alone, so only they are kept.
+        List<UUID> vulnerabilitiesTheRiskNames = selectLinkedVulnerabilities(vulnerabilityLinks);
+        // Record how many vulnerabilities the filter will show.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_VULNERABILITIES_READ, riskId, organizationId,
+                vulnerabilitiesTheRiskNames.size());
+        return vulnerabilitiesTheRiskNames;
     }
 
     /**
@@ -226,7 +257,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param vulnerabilityIds the vulnerabilities
      * @return the risk summaries per vulnerability ID
@@ -234,16 +265,72 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     @Override
     public Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
                                                                                     Collection<UUID> vulnerabilityIds) {
-        Map<UUID, List<ComplianceRiskSummaryResponse>> risks = new HashMap<>();
-        if (vulnerabilityIds.isEmpty()) {
-            return risks;
+        // Record for how many vulnerabilities the risks are asked.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VULNERABILITY_RISKS_READING, organizationId,
+                vulnerabilityIds.size());
+        // Read the risks behind every vulnerability of the page at once, each with the level of its score.
+        Map<UUID, List<ComplianceRiskSummaryResponse>> risksOfEachVulnerability =
+                findRisksOfEachVulnerability(organizationId, vulnerabilityIds);
+        // Record how many of the vulnerabilities have a risk.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VULNERABILITY_RISKS_READ, organizationId,
+                risksOfEachVulnerability.size());
+        return risksOfEachVulnerability;
+    }
+
+    /**
+     * Purpose:
+     * Picks the vulnerability IDs out of a risk's vulnerability links, in the order of the links.
+     *
+     * Bigger picture:
+     * The riskId filter of the vulnerability list needs the IDs only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param vulnerabilityLinks the risk's vulnerability links
+     * @return the linked vulnerability IDs
+     */
+    private static List<UUID> selectLinkedVulnerabilities(
+            List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
+        List<UUID> vulnerabilitiesTheRiskNames = new ArrayList<>();
+        // Note the vulnerability of every link, in the order of the query.
+        for (ComplianceRiskVulnerabilityLinkProjection link : vulnerabilityLinks) {
+            vulnerabilitiesTheRiskNames.add(link.getVulnerabilityId());
         }
+        return vulnerabilitiesTheRiskNames;
+    }
+
+    /**
+     * Purpose:
+     * Reads the risks linked to these vulnerabilities and groups them by vulnerability,
+     * each as a summary with the level of its score.
+     *
+     * Bigger picture:
+     * An empty page needs no risks, so the database is not asked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param vulnerabilityIds the vulnerabilities of the page
+     * @return the risk summaries per vulnerability ID
+     */
+    private Map<UUID, List<ComplianceRiskSummaryResponse>> findRisksOfEachVulnerability(
+            UUID organizationId, Collection<UUID> vulnerabilityIds) {
+        Map<UUID, List<ComplianceRiskSummaryResponse>> risksOfEachVulnerability = new HashMap<>();
+        // Without vulnerabilities there is nothing to look up, so no query runs.
+        if (vulnerabilityIds.isEmpty()) {
+            return risksOfEachVulnerability;
+        }
+        // File every link under its vulnerability, in risk number order, as a summary with the risk's level.
         for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByVulnerabilityIds(
                 organizationId, vulnerabilityIds)) {
-            linkGrouper.addTo(risks, link.getVulnerabilityId(),
+            linkGrouper.addTo(risksOfEachVulnerability, link.getVulnerabilityId(),
                     riskMapper.toSummaryResponse(link, levelCalculator.levelOf(link.getRiskScore())));
         }
-        return risks;
+        return risksOfEachVulnerability;
     }
 
     /**
@@ -269,28 +356,55 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @param risks the risks, in the order of the answer
      * @return one response per risk
      */
-    private List<ComplianceRiskListResponse> toListResponses(UUID organizationId, List<ComplianceRisk> risks) {
-        // 1. Answer an empty list at once
-        List<ComplianceRiskListResponse> responses = new ArrayList<>();
+    private List<ComplianceRiskListResponse> buildRiskList(UUID organizationId, List<ComplianceRisk> risks) {
+        List<ComplianceRiskListResponse> riskList = new ArrayList<>();
         // No risks means nothing to show, so no link query runs for nothing.
         if (risks.isEmpty()) {
-            return responses;
+            return riskList;
         }
-
-        // 2. Read the links and editors
-        ComplianceRiskLinksInternal links = readLinks(organizationId, risks);
-
-        // 3. Build one response per risk
-        // Goal: one response per risk in the order of the input, each with its editor, level and links.
+        ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, risks);
+        // Describe every risk in the order of the input, each with its editor, level and links.
         for (ComplianceRisk risk : risks) {
-            List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(links.requirements(),
-                    risk.getId());
-            responses.add(riskMapper.toListResponse(risk, links.users().get(risk.getUpdatedById()),
-                    levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(links.assets(), risk.getId()),
-                    requirementLinks, deriveControls(requirementIdsOf(requirementLinks), links.controlLinks()),
-                    linkGrouper.linksOf(links.vulnerabilities(), risk.getId())));
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(
+                    riskLinks.requirements(), risk.getId());
+            riskList.add(riskMapper.toListResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
+                    levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
+                    requirementLinks, deriveControls(selectRequirementsOfTheRisk(requirementLinks),
+                            riskLinks.controlLinks()),
+                    linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId())));
         }
-        return responses;
+        return riskList;
+    }
+
+    /**
+     * Purpose:
+     * Puts together the detail of one risk from its links, with the sorted ID lists of
+     * its link sets.
+     *
+     * Bigger picture:
+     * Shows the same values as the risk's list row, plus the ID lists the edit screen
+     * sends back with its next update.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param risk the risk
+     * @param riskLinks the links and last editor of the risk, read by {@link #readLinks}
+     * @return the detail response
+     */
+    private ComplianceRiskDetailResponse buildRiskDetail(ComplianceRisk risk, ComplianceRiskLinksInternal riskLinks) {
+        List<ComplianceAssetSummaryResponse> assetLinks = linkGrouper.linksOf(riskLinks.assets(), risk.getId());
+        List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(
+                riskLinks.requirements(), risk.getId());
+        List<ComplianceRiskVulnerabilityResponse> vulnerabilityLinks = linkGrouper.linksOf(
+                riskLinks.vulnerabilities(), risk.getId());
+        return riskMapper.toDetailResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
+                levelCalculator.levelOf(risk.getScore()), assetLinks, requirementLinks,
+                deriveControls(selectRequirementsOfTheRisk(requirementLinks), riskLinks.controlLinks()),
+                vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
+                listRequirementsInTheOrderTheDatabaseSorts(requirementLinks),
+                listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks));
     }
 
     /**
@@ -395,13 +509,14 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @param requirementLinks the risk's requirement links
      * @return the IDs of the risk's requirements
      */
-    private static Set<UUID> requirementIdsOf(List<ComplianceRiskRequirementLinkProjection> requirementLinks) {
-        Set<UUID> requirementIds = new HashSet<>();
-        // Goal: know which requirements belong to this risk. We note the requirement of every link.
+    private static Set<UUID> selectRequirementsOfTheRisk(
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks) {
+        Set<UUID> requirementsOfTheRisk = new HashSet<>();
+        // Note the requirement of every link, so the controls can be matched to this risk alone.
         for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
-            requirementIds.add(link.getRequirementId());
+            requirementsOfTheRisk.add(link.getRequirementId());
         }
-        return requirementIds;
+        return requirementsOfTheRisk;
     }
 
     /**
@@ -428,8 +543,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
             Set<UUID> requirementIds, List<ComplianceRequirementControlLinkProjection> controlLinks) {
         List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
-        // Goal: the risk shows the controls that treat it through its requirements. The links arrive by control
-        // number; seen remembers the controls already added.
+        // Look at every control link, in control number order; seen remembers the controls already added.
         for (ComplianceRequirementControlLinkProjection link : controlLinks) {
             // Keep a link only when it belongs to one of the risk's requirements and its control is new, so a control
             // that meets two of the requirements is listed once.
@@ -449,33 +563,23 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * Fills {@link ComplianceRiskDetailResponse#assetIds()}, the list an edit screen sends
      * back with its next update. The text order is the order PostgreSQL gives UUIDs (Java's
      * {@link UUID#compareTo} compares signed numbers and differs), so a client that sorts the
-     * same way sees an unchanged set as an unchanged list. The IDs come from the risk's own
-     * link set, not from the display links, so the caller must still be inside the
-     * transaction that loaded the risk. A missing set reads as no links, so the answer is
-     * never null.
+     * same way sees an unchanged set as an unchanged list. The IDs come from the asset links
+     * the detail already read, so the risk's asset set is not loaded again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
-     * @param risk the risk, with its asset set still loadable in this transaction
+     * @param assetLinks the risk's asset summaries
      * @return the asset IDs, sorted; empty when the risk has none
      */
-    private static List<UUID> sortedAssetIds(ComplianceRisk risk) {
-        List<UUID> ids = new ArrayList<>();
-        // A risk built without its asset set concerns no asset, so the answer is an empty list, never null.
-        if (risk.getAssets() == null) {
-            return ids;
+    private static List<UUID> listAssetsInTheOrderTheDatabaseSorts(List<ComplianceAssetSummaryResponse> assetLinks) {
+        Map<String, UUID> assetsByText = new TreeMap<>();
+        // File each linked asset under the text of its ID; the tree map keeps the texts sorted.
+        for (ComplianceAssetSummaryResponse asset : assetLinks) {
+            assetsByText.put(asset.id().toString(), asset.id());
         }
-
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked asset's ID
-        // under its text, and the tree map keeps the texts sorted.
-        for (ComplianceAsset item : risk.getAssets()) {
-            sorted.put(item.getId().toString(), item.getId());
-        }
-        ids.addAll(sorted.values());
-        return ids;
+        return new ArrayList<>(assetsByText.values());
     }
 
     /**
@@ -485,35 +589,25 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      *
      * Bigger picture:
      * Fills {@link ComplianceRiskDetailResponse#requirementIds()}, the list an edit screen sends
-     * back with its next update. The text order is the order PostgreSQL gives UUIDs (Java's
-     * {@link UUID#compareTo} compares signed numbers and differs), so a client that sorts the
-     * same way sees an unchanged set as an unchanged list. The IDs come from the risk's own
-     * link set, not from the display links, so the caller must still be inside the
-     * transaction that loaded the risk. A missing set reads as no links, so the answer is
-     * never null.
+     * back with its next update, in the order PostgreSQL gives UUIDs, as
+     * {@link #listAssetsInTheOrderTheDatabaseSorts} explains. The IDs come from the
+     * requirement links the detail already read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
-     * @param risk the risk, with its requirement set still loadable in this transaction
+     * @param requirementLinks the risk's requirement links
      * @return the requirement IDs, sorted; empty when the risk has none
      */
-    private static List<UUID> sortedRequirementIds(ComplianceRisk risk) {
-        List<UUID> ids = new ArrayList<>();
-        // A risk built without its requirement set relates to no requirement, so the answer is an empty list, never null.
-        if (risk.getRequirements() == null) {
-            return ids;
+    private static List<UUID> listRequirementsInTheOrderTheDatabaseSorts(
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks) {
+        Map<String, UUID> requirementsByText = new TreeMap<>();
+        // File each linked requirement under the text of its ID; the tree map keeps the texts sorted.
+        for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
+            requirementsByText.put(link.getRequirementId().toString(), link.getRequirementId());
         }
-
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked requirement's ID
-        // under its text, and the tree map keeps the texts sorted.
-        for (ComplianceRequirement item : risk.getRequirements()) {
-            sorted.put(item.getId().toString(), item.getId());
-        }
-        ids.addAll(sorted.values());
-        return ids;
+        return new ArrayList<>(requirementsByText.values());
     }
 
     /**
@@ -522,35 +616,25 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * {@link ComplianceRiskDetailResponse}.
      *
      * Bigger picture:
-     * Fills {@link ComplianceRiskDetailResponse#vulnerabilityIds()}, the list an edit screen sends
-     * back with its next update. The text order is the order PostgreSQL gives UUIDs (Java's
-     * {@link UUID#compareTo} compares signed numbers and differs), so a client that sorts the
-     * same way sees an unchanged set as an unchanged list. The IDs come from the risk's own
-     * link set, not from the display links, so the caller must still be inside the
-     * transaction that loaded the risk. A missing set reads as no links, so the answer is
-     * never null.
+     * Fills {@link ComplianceRiskDetailResponse#vulnerabilityIds()}, the list an edit screen
+     * sends back with its next update, in the order PostgreSQL gives UUIDs, as
+     * {@link #listAssetsInTheOrderTheDatabaseSorts} explains. The IDs come from the
+     * vulnerability links the detail already read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
-     * @param risk the risk, with its vulnerability set still loadable in this transaction
+     * @param vulnerabilityLinks the risk's vulnerability summaries
      * @return the vulnerability IDs, sorted; empty when the risk has none
      */
-    private static List<UUID> sortedVulnerabilityIds(ComplianceRisk risk) {
-        List<UUID> ids = new ArrayList<>();
-        // A risk built without its vulnerability set has no vulnerability, so the answer is an empty list, never null.
-        if (risk.getVulnerabilities() == null) {
-            return ids;
+    private static List<UUID> listVulnerabilitiesInTheOrderTheDatabaseSorts(
+            List<ComplianceRiskVulnerabilityResponse> vulnerabilityLinks) {
+        Map<String, UUID> vulnerabilitiesByText = new TreeMap<>();
+        // File each linked vulnerability under the text of its ID; the tree map keeps the texts sorted.
+        for (ComplianceRiskVulnerabilityResponse vulnerability : vulnerabilityLinks) {
+            vulnerabilitiesByText.put(vulnerability.id().toString(), vulnerability.id());
         }
-
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked vulnerability's ID
-        // under its text, and the tree map keeps the texts sorted.
-        for (Vulnerability item : risk.getVulnerabilities()) {
-            sorted.put(item.getId().toString(), item.getId());
-        }
-        ids.addAll(sorted.values());
-        return ids;
+        return new ArrayList<>(vulnerabilitiesByText.values());
     }
 }

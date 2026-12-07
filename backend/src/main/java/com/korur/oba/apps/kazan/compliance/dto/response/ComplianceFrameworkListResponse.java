@@ -63,7 +63,10 @@ public record ComplianceFrameworkListResponse(
         String description,
 
         // How far the organization is with this framework, counted from its requirements.
-        @Schema(description = "Readiness of the organization for the framework")
+        @Schema(description = "Readiness of the organization for the framework",
+                example = "{\"requirementCount\": 93, \"applicableCount\": 88, \"notApplicableCount\": 5, "
+                        + "\"implementedCount\": 40, \"partiallyImplementedCount\": 12, "
+                        + "\"notImplementedCount\": 36, \"readinessPercentage\": 52}")
         ComplianceReadinessResponse readiness
 ) {
 }

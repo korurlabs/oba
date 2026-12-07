@@ -64,7 +64,7 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param controls the controls of one organization
      * @return the score, {@link ComplianceScoreLevel#UNKNOWN} with 0 when no control is scorable
      */
@@ -100,19 +100,13 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
         }
 
         // 2. Turn the overall tally into the score
+
+        // A score needs at least one scorable control; without one there is no weight to divide by.
         boolean scorable = overall.hasWeight();
-        int scorePercentage;
-        ComplianceScoreLevel scoreLevel;
-        // Goal: the page always gets a score it can show. With at least one scorable control the score is the
-        // achieved share of the weight, and its band follows from that percentage.
-        if (scorable) {
-            scorePercentage = overall.toPercentage();
-            scoreLevel = ComplianceScoreLevel.fromPercentage(scorePercentage);
-        } else {
-            // A framework without anything to score shows 0% with UNKNOWN, not an error from dividing by zero weight.
-            scorePercentage = 0;
-            scoreLevel = ComplianceScoreLevel.UNKNOWN;
-        }
+        // The score is the achieved share of the weight, or 0 when nothing is scorable.
+        int scorePercentage = computeTheScorePercentage(overall);
+        // The band follows from the percentage, or is UNKNOWN when nothing is scorable.
+        ComplianceScoreLevel scoreLevel = pickTheScoreBand(overall, scorePercentage);
 
         // 3. Build the breakdown per category
 
@@ -124,5 +118,56 @@ public class ComplianceScoreCalculateServiceImpl implements ComplianceScoreCalcu
         }
 
         return new ComplianceScoreCalculation(scorable, scorePercentage, scoreLevel, breakdownByCategory);
+    }
+
+    /**
+     * Purpose:
+     * Computes the score percentage from the overall weight tally.
+     *
+     * Bigger picture:
+     * The page always gets a score it can show: with at least one scorable control the
+     * score is the achieved share of the weight, and without one {@link #calculate}
+     * shows 0 instead of failing on a division by zero weight.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param overall the tally of every scorable control
+     * @return the score, 0 to 100
+     */
+    private static int computeTheScorePercentage(ComplianceScoreWeightTally overall) {
+        // Nothing is scorable, so the page shows 0%.
+        if (!overall.hasWeight()) {
+            return 0;
+        }
+        // Otherwise the score is the achieved share of the weight.
+        return overall.toPercentage();
+    }
+
+    /**
+     * Purpose:
+     * Picks the score band of a percentage.
+     *
+     * Bigger picture:
+     * A score over no scorable control has no band, so {@link #calculate} answers
+     * {@link ComplianceScoreLevel#UNKNOWN}; otherwise the band follows from the percentage
+     * through {@link ComplianceScoreLevel#fromPercentage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param overall         the tally of every scorable control
+     * @param scorePercentage the score, 0 to 100
+     * @return the band of the score
+     */
+    private static ComplianceScoreLevel pickTheScoreBand(ComplianceScoreWeightTally overall, int scorePercentage) {
+        // Nothing is scorable, so the score has no band.
+        if (!overall.hasWeight()) {
+            return ComplianceScoreLevel.UNKNOWN;
+        }
+        // Otherwise the band follows from the percentage.
+        return ComplianceScoreLevel.fromPercentage(scorePercentage);
     }
 }

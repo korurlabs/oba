@@ -17,11 +17,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceControlServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
@@ -84,7 +84,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -147,7 +147,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who creates, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param request        the fields of the new control
@@ -159,43 +159,35 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Transactional
     public ComplianceControlDetailResponse createControl(User user, UUID organizationId,
                                                          ComplianceControlCreateRequest request) {
-        // 1. Lock the score and check the name
+        // Record who creates which control where, so a surprising new control can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATING, user.getId(), organizationId, request.name());
+        // Take the organization's scoring lock, so this create waits for any control write in progress.
         complianceScoreService.lockScore(organizationId);
+        // A control name is used once per organization, so a taken name is refused before a number is spent.
         controlValidator.ensureNameIsUnique(organizationId, request.name());
-
-        // 2. Take the number and build the key
+        // Take the next number from the organization's counter; a create that fails later rolls it back.
         int number = settingService.nextControlNumber(organizationId);
+        // Read the prefix after the counter lock, so a prefix change that committed first is used.
         String prefix = settingQueryService.getControlKeyPrefix(organizationId);
-        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
+        // Prefix and number make the key, such as KCTL-23; Locale.ROOT keeps the digits ASCII on any server.
         String key = String.format(Locale.ROOT, ComplianceControlConstant.KEY_FORMAT, prefix, number);
-
-        // 3. Default outcome and status
-        ComplianceControlOutcome outcome = ComplianceControlOutcome.TODO;
-        // A new control is not assessed yet, so it starts as TODO unless the admin already names its outcome.
-        if (request.outcome() != null) {
-            outcome = request.outcome();
-        }
-        ComplianceControlStatus status = ComplianceControlStatus.fromOutcome(outcome);
-        // The status normally follows the outcome; a status the admin names explicitly wins over that default.
-        if (request.status() != null) {
-            status = request.status();
-        }
-
-        // 4. Save, recalculate and answer
-        ComplianceControl control = controlMapper.toEntity(request);
-        control.setOrganizationId(organizationId);
-        control.setNumber(number);
-        control.setKey(key);
-        control.setOutcome(outcome);
-        control.setStatus(status);
-        control = saveControl(control, organizationId);
-
+        // A new control is not assessed yet, unless the admin already names its outcome.
+        ComplianceControlOutcome startingOutcome = chooseStartingOutcome(request.outcome());
+        // The status follows that outcome, unless the admin names one.
+        ComplianceControlStatus startingStatus = chooseStartingStatus(request.status(), startingOutcome);
+        // Put the admin's fields together with the number, key, outcome and status worked out above.
+        ComplianceControl newControl = buildNewControl(request, organizationId, number, key, startingOutcome,
+                startingStatus);
+        // Save at once, so a lost name race is answered as a taken name.
+        ComplianceControl savedControl = saveControl(newControl, organizationId);
+        // A new control changes the weight the score is computed over, so the score is recalculated.
         complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_CREATED, user.getId());
-
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId, key,
-                control.getWeight(), control.getCategory(), outcome, status);
-
-        return controlQueryService.toDetailResponse(control);
+        // Answer with the same detail a read of the control returns.
+        ComplianceControlDetailResponse createdControl = controlQueryService.toDetailResponse(savedControl);
+        // Record the new control with the values that feed the score.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, savedControl.getId(), organizationId, key,
+                savedControl.getWeight(), savedControl.getCategory(), startingOutcome, startingStatus);
+        return createdControl;
     }
 
     /**
@@ -212,7 +204,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      *
      * Step 2 - Work out outcome and status:
      * A missing outcome keeps the current one, so an edit of the texts alone cannot
-     * reset a recorded outcome; the status follows {@link #resolveStatus}.
+     * reset a recorded outcome; the status follows {@link #chooseStatusAfterTheEdit}.
      *
      * Step 3 - Save:
      * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity},
@@ -225,13 +217,13 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * Requirement and asset links do not take part in the score.
      *
      * Step 4 - Recalculate when needed and answer:
-     * Only a change of weight, category or outcome recalculates the score; {@link #scoreEvent}
+     * Only a change of weight, category or outcome recalculates the score; {@link #pickTheTrendEvent}
      * picks the snapshot event, or none when the score inputs stayed the same.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who edits, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
@@ -250,49 +242,53 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Transactional
     public ComplianceControlDetailResponse updateControl(User user, UUID organizationId, UUID controlId,
                                                          ComplianceControlUpdateRequest request) {
-        // 1. Lock the score, load the control, check version and name, resolve the requirements
+        // Record who edits which control and which version they read, so a refused edit can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATING, user.getId(), controlId, organizationId,
+                request.version());
+        // Take the organization's scoring lock, so this edit waits for any control write in progress.
         complianceScoreService.lockScore(organizationId);
+        // Load the control; a control of another organization reads as missing.
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
+        // The admin must have edited the control as it is now; a change made since they loaded it is refused.
         controlValidator.ensureVersion(organizationId, control, request.version());
+        // The new name must not belong to another control of the organization.
         controlValidator.ensureNameIsUnique(organizationId, request.name(), controlId);
-        List<ComplianceRequirement> requirements = controlMapperHelper.resolveRequirements(control,
+        // Resolve the requirements before anything changes, so an unknown requirement leaves the control untouched.
+        List<ComplianceRequirement> requirementsTheControlServes = controlMapperHelper.resolveRequirements(control,
                 request.requirementIds());
-
-        // 2. Work out outcome and status
-        ComplianceControlOutcome outcome = control.getOutcome();
-        // An edit of the texts alone sends no outcome; keep the recorded one so the score does not silently drop.
-        if (request.outcome() != null) {
-            outcome = request.outcome();
-        }
-        boolean outcomeChanged = outcome != control.getOutcome();
-        boolean weightOrCategoryChanged = request.weight() != control.getWeight()
-                || request.category() != control.getCategory();
-        ComplianceControlStatus status = resolveStatus(request.status(), outcome, outcomeChanged, control.getStatus());
-
-        // 3. Copy the fields, replace the requirement and asset links and save
+        // An edit of the texts alone sends no outcome, so the recorded one is kept and the score does not drop.
+        ComplianceControlOutcome outcomeAfterTheEdit = chooseOutcomeAfterTheEdit(request.outcome(), control.getOutcome());
+        // A new outcome means the control was re-assessed, which moves its status and the score.
+        boolean outcomeChanged = outcomeAfterTheEdit != control.getOutcome();
+        // Weight and category feed the score too, so their change also recalculates it.
+        boolean weightOrCategoryChanged = isWeightOrCategoryChanged(request, control);
+        // The status the admin names wins; otherwise a re-assessed control moves with its outcome.
+        ComplianceControlStatus statusAfterTheEdit = chooseStatusAfterTheEdit(request.status(), outcomeAfterTheEdit,
+                outcomeChanged, control.getStatus());
+        // Copy the admin's fields onto the control.
         controlMapper.updateEntity(control, request);
-        control.setOutcome(outcome);
-        control.setStatus(status);
+        // Store the outcome worked out above.
+        control.setOutcome(outcomeAfterTheEdit);
+        // Store the status worked out above.
+        control.setStatus(statusAfterTheEdit);
+        // Link the control to exactly the requested requirements, over every framework.
         ComplianceLinkReplacementInternal<ComplianceRequirement> requirementLinks =
-                controlMapperHelper.replaceRequirements(control, requirements);
-        ComplianceLinkReplacementInternal<ComplianceAsset> assets = controlMapperHelper.replaceAssets(organizationId,
+                controlMapperHelper.replaceRequirements(control, requirementsTheControlServes);
+        // Make the protected assets exactly the requested set; a foreign asset ID refuses the whole edit.
+        ComplianceLinkReplacementInternal<ComplianceAsset> assetLinks = controlMapperHelper.replaceAssets(organizationId,
                 control, request.assetIds());
-        control = saveControl(control, organizationId);
-
-        // 4. Recalculate when needed and answer
-        Optional<ComplianceScoreSnapshotEventType> scoreEvent = scoreEvent(weightOrCategoryChanged, outcomeChanged);
-        ComplianceScoreSnapshotEventType loggedEvent = null;
-        // Goal: the Compliance Score always matches the controls. Recalculate only when a formula input changed.
-        if (scoreEvent.isPresent()) {
-            complianceScoreService.recalculate(organizationId, scoreEvent.get(), user.getId());
-            loggedEvent = scoreEvent.get();
-        }
-
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent,
+        // Save at once, which bumps the version; a lost name race is answered as a taken name.
+        ComplianceControl savedControl = saveControl(control, organizationId);
+        // The score follows the controls, so it is recalculated only when one of its inputs changed.
+        ComplianceScoreSnapshotEventType scoreEvent = recalculateWhenTheScoreInputsChanged(organizationId, user.getId(),
+                weightOrCategoryChanged, outcomeChanged);
+        // Answer with the same detail a read of the control returns.
+        ComplianceControlDetailResponse updatedControl = controlQueryService.toDetailResponse(savedControl);
+        // Record the edit with the score event it caused, or none, and the counts of its link replaces.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, scoreEvent,
                 requirementLinks.linked().size(), requirementLinks.added(), requirementLinks.removed(),
-                assets.linked().size(), assets.added(), assets.removed());
-
-        return controlQueryService.toDetailResponse(control);
+                assetLinks.linked().size(), assetLinks.added(), assetLinks.removed());
+        return updatedControl;
     }
 
     /**
@@ -315,7 +311,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who records, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
@@ -330,31 +326,34 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Transactional
     public ComplianceControlDetailResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
                                                              ComplianceControlOutcomeUpdateRequest request) {
-        // 1. Lock the score, load the control and check its version
+        // Record who records which outcome on which version, so a refused write can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_OUTCOME_SETTING, user.getId(), controlId,
+                organizationId, request.outcome(), request.version());
+        // Take the organization's scoring lock, so this write waits for any control write in progress.
         complianceScoreService.lockScore(organizationId);
+        // Load the control; a control of another organization reads as missing.
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
+        // The admin must have assessed the control as it is now; a change made since they loaded it is refused.
         controlValidator.ensureVersion(organizationId, control, request.version());
-
-        // 2. Set outcome and status and save
+        // Only a changed outcome moves the score, so note whether it changes.
         boolean outcomeChanged = request.outcome() != control.getOutcome();
-        ComplianceControlStatus status = ComplianceControlStatus.fromOutcome(request.outcome());
-
+        // Recording an outcome always sets the status it implies, also for the same outcome, so the control shows
+        // as handled.
+        ComplianceControlStatus statusOfTheOutcome = ComplianceControlStatus.fromOutcome(request.outcome());
+        // Store the outcome.
         control.setOutcome(request.outcome());
-        control.setStatus(status);
-        control = controlRepository.saveAndFlush(control);
-
-        // 3. Recalculate when the outcome changed and answer
-
-        // Re-recording the same outcome leaves the score as it is, so we skip the recalculation and its snapshot.
-        if (outcomeChanged) {
-            complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED,
-                    user.getId());
-        }
-
+        // Store the status it implies.
+        control.setStatus(statusOfTheOutcome);
+        // Save at once, which bumps the version.
+        ComplianceControl savedControl = controlRepository.saveAndFlush(control);
+        // Re-recording the same outcome leaves the score as it is, so only a changed outcome recalculates it.
+        recalculateWhenTheOutcomeChanged(organizationId, user.getId(), outcomeChanged);
+        // Answer with the same detail a read of the control returns.
+        ComplianceControlDetailResponse assessedControl = controlQueryService.toDetailResponse(savedControl);
+        // Record the outcome, its status and whether it changed.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_OUTCOME_SET, controlId, organizationId,
-                request.outcome(), status, outcomeChanged);
-
-        return controlQueryService.toDetailResponse(control);
+                request.outcome(), statusOfTheOutcome, outcomeChanged);
+        return assessedControl;
     }
 
     /**
@@ -372,7 +371,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @param request        the status and the version it is based on
@@ -386,19 +385,26 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Transactional
     public ComplianceControlDetailResponse setControlStatus(UUID organizationId, UUID controlId,
                                                             ComplianceControlStatusUpdateRequest request) {
-        // 1. Lock the score, load the control and check its version
+        // Record which status is asked for on which version, so a refused write can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_STATUS_SETTING, controlId, organizationId,
+                request.status(), request.version());
+        // Take the organization's scoring lock, so this write cannot overwrite the outcome of a scoring change in
+        // progress.
         complianceScoreService.lockScore(organizationId);
+        // Load the control; a control of another organization reads as missing.
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
+        // The admin must have seen the control as it is now; a change made since they loaded it is refused.
         controlValidator.ensureVersion(organizationId, control, request.version());
-
-        // 2. Set the status, save and answer
+        // Store the status; the score does not depend on it.
         control.setStatus(request.status());
-        control = controlRepository.saveAndFlush(control);
-
+        // Save at once, which bumps the version.
+        ComplianceControl savedControl = controlRepository.saveAndFlush(control);
+        // Answer with the same detail a read of the control returns.
+        ComplianceControlDetailResponse controlWithItsNewStatus = controlQueryService.toDetailResponse(savedControl);
+        // Record the new status.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_STATUS_SET, controlId, organizationId,
                 request.status());
-
-        return controlQueryService.toDetailResponse(control);
+        return controlWithItsNewStatus;
     }
 
     /**
@@ -423,7 +429,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who deletes, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
@@ -437,18 +443,147 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     @Override
     @Transactional
     public void deleteControl(User user, UUID organizationId, UUID controlId) {
-        // 1. Lock the score and load the control
+        // Record who deletes which control, so a missing control can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DELETING, user.getId(), controlId, organizationId);
+        // Take the organization's scoring lock, so this delete waits for any control write in progress.
         complianceScoreService.lockScore(organizationId);
+        // Load the control; a control of another organization reads as missing.
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
-
-        // 2. Delete and flush
+        // Delete the control; its requirement links go with it through the foreign key.
         controlRepository.delete(control);
+        // Flush at once, so the recalculation that follows no longer sees the control.
         controlRepository.flush();
-
-        // 3. Recalculate and log
+        // Removing a control changes the weight the score is computed over, so the score is recalculated.
         complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_DELETED, user.getId());
-
+        // Record the delete.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DELETED, controlId, organizationId);
+    }
+
+    /**
+     * Purpose:
+     * Picks the outcome a new control starts with.
+     *
+     * Bigger picture:
+     * A new control is not assessed yet, so it starts as {@link ComplianceControlOutcome#TODO}
+     * unless the admin already names its outcome in {@link #createControl}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requested the outcome the request names, or null
+     * @return the outcome the new control starts with
+     */
+    private static ComplianceControlOutcome chooseStartingOutcome(ComplianceControlOutcome requested) {
+        // The admin already assessed the control, so their outcome is kept.
+        if (requested != null) {
+            return requested;
+        }
+        // Nobody assessed the control yet, so it waits to be done.
+        return ComplianceControlOutcome.TODO;
+    }
+
+    /**
+     * Purpose:
+     * Picks the workflow status a new control starts with.
+     *
+     * Bigger picture:
+     * The status normally follows the outcome through {@link ComplianceControlStatus#fromOutcome};
+     * a status the admin names in {@link #createControl} wins over that default.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requested       the status the request names, or null
+     * @param startingOutcome the outcome the new control starts with
+     * @return the status the new control starts with
+     */
+    private static ComplianceControlStatus chooseStartingStatus(ComplianceControlStatus requested,
+                                                                ComplianceControlOutcome startingOutcome) {
+        // The admin chose a status on purpose, so it wins over the derived one.
+        if (requested != null) {
+            return requested;
+        }
+        // Otherwise the status is the one the outcome implies.
+        return ComplianceControlStatus.fromOutcome(startingOutcome);
+    }
+
+    /**
+     * Purpose:
+     * Puts a new control together from the admin's fields and the values the server assigns.
+     *
+     * Bigger picture:
+     * The mapper copies only the client's fields; the organization, number, key, outcome
+     * and status are set by {@link #createControl}, so a client can never choose them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param request         the fields of the new control
+     * @param organizationId  the organization of the request
+     * @param number          the number taken from the organization's counter
+     * @param key             the key built from prefix and number
+     * @param startingOutcome the outcome the control starts with
+     * @param startingStatus  the status the control starts with
+     * @return the unsaved control
+     */
+    private ComplianceControl buildNewControl(ComplianceControlCreateRequest request, UUID organizationId, int number,
+                                              String key, ComplianceControlOutcome startingOutcome,
+                                              ComplianceControlStatus startingStatus) {
+        ComplianceControl newControl = controlMapper.toEntity(request);
+        newControl.setOrganizationId(organizationId);
+        newControl.setNumber(number);
+        newControl.setKey(key);
+        newControl.setOutcome(startingOutcome);
+        newControl.setStatus(startingStatus);
+        return newControl;
+    }
+
+    /**
+     * Purpose:
+     * Picks the outcome of an edited control.
+     *
+     * Bigger picture:
+     * An edit of the texts alone sends no outcome, so {@link #updateControl} keeps the
+     * recorded one and the score does not silently drop.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requested the outcome the request names, or null
+     * @param recorded  the outcome stored now
+     * @return the outcome after the edit
+     */
+    private static ComplianceControlOutcome chooseOutcomeAfterTheEdit(ComplianceControlOutcome requested,
+                                                                      ComplianceControlOutcome recorded) {
+        // The admin re-assessed the control, so their outcome replaces the recorded one.
+        if (requested != null) {
+            return requested;
+        }
+        // No outcome was sent, so the recorded one stays.
+        return recorded;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether an edit changes the weight or the category of a control.
+     *
+     * Bigger picture:
+     * Both feed the score, so {@link #updateControl} recalculates it when either changes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param request the edit
+     * @param control the control as stored now
+     * @return true when the weight or the category changes
+     */
+    private static boolean isWeightOrCategoryChanged(ComplianceControlUpdateRequest request, ComplianceControl control) {
+        return request.weight() != control.getWeight() || request.category() != control.getCategory();
     }
 
     /**
@@ -462,16 +597,17 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param requested      the status the request names, or null
      * @param outcome        the outcome after the edit
      * @param outcomeChanged whether the edit changes the outcome
      * @param current        the status stored now
      * @return the status after the edit
      */
-    private static ComplianceControlStatus resolveStatus(ComplianceControlStatus requested,
-                                                         ComplianceControlOutcome outcome, boolean outcomeChanged,
-                                                         ComplianceControlStatus current) {
+    private static ComplianceControlStatus chooseStatusAfterTheEdit(ComplianceControlStatus requested,
+                                                                    ComplianceControlOutcome outcome,
+                                                                    boolean outcomeChanged,
+                                                                    ComplianceControlStatus current) {
         // The admin chose a status on purpose, so it wins over any derived one.
         if (requested != null) {
             return requested;
@@ -480,7 +616,43 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         if (outcomeChanged) {
             return ComplianceControlStatus.fromOutcome(outcome);
         }
+        // Nothing moved the status, so the current one stays.
         return current;
+    }
+
+    /**
+     * Purpose:
+     * Recalculates the score after an edit that changed one of its inputs, and names the
+     * snapshot event it wrote.
+     *
+     * Bigger picture:
+     * The Compliance Score always matches the controls, but an edit of texts, status or
+     * links leaves it as it is, so {@link #updateControl} skips the recalculation and its
+     * snapshot then. A weight or category change counts as
+     * {@link ComplianceScoreSnapshotEventType#CONTROL_UPDATED} whether or not the outcome
+     * changed with it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId          the organization of the request
+     * @param userId                  the admin who edits, recorded on the score snapshot
+     * @param weightOrCategoryChanged whether weight or category changed
+     * @param outcomeChanged          whether the outcome changed
+     * @return the snapshot event, or null when the score was not recalculated
+     */
+    private ComplianceScoreSnapshotEventType recalculateWhenTheScoreInputsChanged(UUID organizationId, UUID userId,
+                                                                                 boolean weightOrCategoryChanged,
+                                                                                 boolean outcomeChanged) {
+        Optional<ComplianceScoreSnapshotEventType> scoreEvent = pickTheTrendEvent(weightOrCategoryChanged,
+                outcomeChanged);
+        // No score input changed, so the score and the trend stay as they are.
+        if (scoreEvent.isEmpty()) {
+            return null;
+        }
+        complianceScoreService.recalculate(organizationId, scoreEvent.get(), userId);
+        return scoreEvent.get();
     }
 
     /**
@@ -494,13 +666,13 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param weightOrCategoryChanged whether weight or category changed
      * @param outcomeChanged          whether the outcome changed
      * @return the event, or empty when the score does not change
      */
-    private static Optional<ComplianceScoreSnapshotEventType> scoreEvent(boolean weightOrCategoryChanged,
-                                                                         boolean outcomeChanged) {
+    private static Optional<ComplianceScoreSnapshotEventType> pickTheTrendEvent(boolean weightOrCategoryChanged,
+                                                                                boolean outcomeChanged) {
         // Weight and category are edited through the full update, so that event names the change in the trend.
         if (weightOrCategoryChanged) {
             return Optional.of(ComplianceScoreSnapshotEventType.CONTROL_UPDATED);
@@ -509,7 +681,32 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         if (outcomeChanged) {
             return Optional.of(ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED);
         }
+        // No score input changed.
         return Optional.empty();
+    }
+
+    /**
+     * Purpose:
+     * Recalculates the score after an outcome was recorded, when that outcome changed.
+     *
+     * Bigger picture:
+     * Re-recording the same outcome in {@link #setControlOutcome} leaves the score as it
+     * is, so the recalculation and its snapshot are skipped then.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param userId         the admin who records, recorded on the score snapshot
+     * @param outcomeChanged whether the outcome changed
+     */
+    private void recalculateWhenTheOutcomeChanged(UUID organizationId, UUID userId, boolean outcomeChanged) {
+        // Only a changed outcome moves the score.
+        if (outcomeChanged) {
+            complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED,
+                    userId);
+        }
     }
 
     /**

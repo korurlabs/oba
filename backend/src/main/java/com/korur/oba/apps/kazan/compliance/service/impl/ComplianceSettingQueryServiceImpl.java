@@ -12,11 +12,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceSettingServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceSettingMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -30,18 +35,24 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQueryService {
 
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceSettingQueryServiceImpl.class);
+
     // Reads the settings row of an organization by its ID.
     private final ComplianceSettingRepository settingRepository;
 
     // Builds the settings response from a saved or default row.
     private final ComplianceSettingMapper settingMapper;
+
+    // Records each read, so a surprising prefix can be traced to its request.
+    private final LoggingService loggingService;
 
     /**
      * Purpose:
@@ -54,13 +65,21 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the settings, with the default prefixes when the organization has saved none
      */
     @Override
     public ComplianceSettingResponse getComplianceSetting(UUID organizationId) {
-        return settingMapper.toResponse(findOrDefault(organizationId));
+        // Record which organization's settings are asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SETTINGS_READING, organizationId);
+        // An organization that never saved its settings sees the defaults.
+        ComplianceSetting settingsInForce = findOrDefault(organizationId);
+        // Answer the prefixes in force.
+        ComplianceSettingResponse settings = settingMapper.toResponse(settingsInForce);
+        // Record that the settings were read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SETTINGS_READ, organizationId);
+        return settings;
     }
 
     /**
@@ -74,13 +93,19 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the prefix, the default one when the organization has no settings row
      */
     @Override
     public String getControlKeyPrefix(UUID organizationId) {
-        return findOrDefault(organizationId).getControlKeyPrefix();
+        // Record which organization's control key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String controlKeyPrefix = findOrDefault(organizationId).getControlKeyPrefix();
+        // Record the prefix the next control key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_KEY_PREFIX_READ, organizationId, controlKeyPrefix);
+        return controlKeyPrefix;
     }
 
     /**
@@ -93,13 +118,19 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the prefix, the default one when the organization has no settings row
      */
     @Override
     public String getRiskKeyPrefix(UUID organizationId) {
-        return findOrDefault(organizationId).getRiskKeyPrefix();
+        // Record which organization's risk key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String riskKeyPrefix = findOrDefault(organizationId).getRiskKeyPrefix();
+        // Record the prefix the next risk key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_KEY_PREFIX_READ, organizationId, riskKeyPrefix);
+        return riskKeyPrefix;
     }
 
     /**
@@ -112,13 +143,19 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the prefix, the default one when the organization has no settings row
      */
     @Override
     public String getAssetKeyPrefix(UUID organizationId) {
-        return findOrDefault(organizationId).getAssetKeyPrefix();
+        // Record which organization's asset key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String assetKeyPrefix = findOrDefault(organizationId).getAssetKeyPrefix();
+        // Record the prefix the next asset key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_PREFIX_READ, organizationId, assetKeyPrefix);
+        return assetKeyPrefix;
     }
 
     /**
@@ -131,13 +168,19 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the prefix, the default one when the organization has no settings row
      */
     @Override
     public String getEvidenceKeyPrefix(UUID organizationId) {
-        return findOrDefault(organizationId).getEvidenceKeyPrefix();
+        // Record which organization's evidence key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String evidenceKeyPrefix = findOrDefault(organizationId).getEvidenceKeyPrefix();
+        // Record the prefix the next evidence key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_READ, organizationId, evidenceKeyPrefix);
+        return evidenceKeyPrefix;
     }
 
     /**
@@ -151,7 +194,7 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @return the saved row, or an unsaved row with the default prefixes
      */
@@ -161,6 +204,7 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
         if (setting.isPresent()) {
             return setting.get();
         }
+        // An organization that never saved its settings has no row, so the defaults of a new row apply.
         return ComplianceSetting.builder()
                 .organizationId(organizationId)
                 .build();

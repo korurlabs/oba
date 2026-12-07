@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateR
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
@@ -62,9 +64,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Writing compliance evidence")
 class ComplianceEvidenceServiceImplUnitTest {
 
     // The collection date every request carries.
@@ -126,8 +129,8 @@ class ComplianceEvidenceServiceImplUnitTest {
     void setUp() {
         service = new ComplianceEvidenceServiceImpl(evidenceRepository,
                 Mappers.getMapper(ComplianceEvidenceMapper.class), evidenceValidator,
-                new ComplianceEvidenceMapperHelper(evidenceValidator), evidenceQueryService,
-                settingService, settingQueryService, loggingService);
+                new ComplianceEvidenceMapperHelper(evidenceValidator, new ComplianceLinkSetReplacer()),
+                evidenceQueryService, settingService, settingQueryService, loggingService);
         lenient().when(evidenceRepository.saveAndFlush(any(ComplianceEvidence.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -143,22 +146,22 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param type the evidence type
      * @param pullRequestId ID of a pull request share, or null
      * @param ticketId ID of a ticket, or null
      * @param backupRunId ID of a backup run, or null
      * @return the evidence create request
      */
-    private static ComplianceEvidenceCreateRequest createRequest(ComplianceEvidenceType type, UUID pullRequestId,
-                                                                 UUID ticketId, UUID backupRunId) {
+    private static ComplianceEvidenceCreateRequest aCreateRequest(ComplianceEvidenceType type, UUID pullRequestId,
+                                                                  UUID ticketId, UUID backupRunId) {
         return new ComplianceEvidenceCreateRequest(" Audit logs ", null, type, pullRequestId, ticketId, backupRunId,
                 COLLECTED, null);
     }
 
     /**
      * Purpose:
-     * Builds an evidence update request like {@link #createRequest}, with the given controls and based on the given
+     * Builds an evidence update request like {@link #aCreateRequest}, with the given controls and based on the given
      * version.
      *
      * Bigger picture:
@@ -168,7 +171,7 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param type the evidence type
      * @param pullRequestId ID of a pull request share, or null
      * @param ticketId ID of a ticket, or null
@@ -177,9 +180,9 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @param version the evidence version the edit is based on
      * @return the evidence update request
      */
-    private static ComplianceEvidenceUpdateRequest updateRequest(ComplianceEvidenceType type, UUID pullRequestId,
-                                                                 UUID ticketId, UUID backupRunId,
-                                                                 List<UUID> controlIds, long version) {
+    private static ComplianceEvidenceUpdateRequest anUpdateRequest(ComplianceEvidenceType type, UUID pullRequestId,
+                                                                   UUID ticketId, UUID backupRunId,
+                                                                   List<UUID> controlIds, long version) {
         return new ComplianceEvidenceUpdateRequest(" Audit logs ", null, type, pullRequestId, ticketId, backupRunId,
                 COLLECTED, null, controlIds, version);
     }
@@ -194,35 +197,37 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @return the saved item
      */
-    private ComplianceEvidence saved() {
-        ArgumentCaptor<ComplianceEvidence> captor = ArgumentCaptor.forClass(ComplianceEvidence.class);
-        verify(evidenceRepository).saveAndFlush(captor.capture());
-        return captor.getValue();
+    private ComplianceEvidence theSavedEvidence() {
+        ArgumentCaptor<ComplianceEvidence> savedEvidence = ArgumentCaptor.forClass(ComplianceEvidence.class);
+        verify(evidenceRepository).saveAndFlush(savedEvidence.capture());
+        return savedEvidence.getValue();
     }
 
     /**
      * Purpose:
-     * Groups the tests of an evidence create.
+     * Pins how {@link ComplianceEvidenceServiceImpl#createEvidence} records a new evidence item.
      *
      * Bigger picture:
-     * A create is the only write that issues a number, so the order of the checks and the counter matters here.
+     * A create is the only write that issues a number, so the order of the checks and the counter matters here, and
+     * the texts are stored the way the register shows them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Recording a new evidence item")
     class CreateEvidence {
 
         /**
          * Purpose:
-         * Pins that a pull request item checks the request, the validity and the share in that order, then takes number
-         * 9 and key EVD-09, sets only the share, strips the title and records the caller as collector, creator and
-         * editor.
+         * Pins that a pull request item checks the request, the validity and the share in that order, then takes
+         * number 9 and key EVD-09, sets only the share, strips the title and records the caller as collector, creator
+         * and editor.
          *
          * Bigger picture:
          * The collector is who an auditor asks about the item, and the checks come first so a refused item takes no
@@ -231,20 +236,26 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A pull request item is checked first, then numbered, keyed and collected by the caller")
         void pullRequestEvidence_setsTheShareKeyAndCollectorBeforeTheFlush() {
+            // Arrange
+            // The organization owns the share, the next evidence number is 9 and the key prefix is EVD.
             PullRequestShare share = PullRequestShare.builder().id(sourceId).build();
-            ComplianceEvidenceCreateRequest request = createRequest(ComplianceEvidenceType.PULL_REQUEST, sourceId, null,
-                    null);
+            ComplianceEvidenceCreateRequest pullRequestEvidenceRequest =
+                    aCreateRequest(ComplianceEvidenceType.PULL_REQUEST, sourceId, null, null);
             when(evidenceValidator.ensurePullRequestShare(organizationId, sourceId)).thenReturn(share);
             when(settingService.nextEvidenceNumber(organizationId)).thenReturn(9);
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
 
-            service.createEvidence(user, organizationId, request);
+            // Act: the admin records the pull request as evidence.
+            service.createEvidence(user, organizationId, pullRequestEvidenceRequest);
 
-            ComplianceEvidence evidence = saved();
+            // Assert
+            // The item is EVD-09 of the organization, cites only the share and has the stripped title.
+            ComplianceEvidence evidence = theSavedEvidence();
             assertThat(evidence.getOrganizationId()).isEqualTo(organizationId);
             assertThat(evidence.getNumber()).isEqualTo(9);
             assertThat(evidence.getKey()).isEqualTo("EVD-09");
@@ -252,17 +263,19 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(evidence.getPullRequestShareId()).isEqualTo(share.getId());
             assertThat(evidence.getTicketId()).isNull();
             assertThat(evidence.getBackupRunId()).isNull();
+            // The admin is its collector, creator and editor.
             assertThat(evidence.getCollectedById()).isEqualTo(user.getId());
             assertThat(evidence.getCreatedById()).isEqualTo(user.getId());
             assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
-            InOrder order = inOrder(evidenceValidator, settingService, evidenceRepository, evidenceQueryService);
-            order.verify(evidenceValidator).validateSourceMatchesType(ComplianceEvidenceType.PULL_REQUEST, sourceId,
-                    null, null);
-            order.verify(evidenceValidator).validateValidity(COLLECTED, null);
-            order.verify(evidenceValidator).ensurePullRequestShare(organizationId, sourceId);
-            order.verify(settingService).nextEvidenceNumber(organizationId);
-            order.verify(evidenceRepository).saveAndFlush(evidence);
-            order.verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
+            // The checks ran before the number was issued, the item was saved and then answered.
+            InOrder writeOrder = inOrder(evidenceValidator, settingService, evidenceRepository, evidenceQueryService);
+            writeOrder.verify(evidenceValidator).validateSourceMatchesType(ComplianceEvidenceType.PULL_REQUEST,
+                    sourceId, null, null);
+            writeOrder.verify(evidenceValidator).validateValidity(COLLECTED, null);
+            writeOrder.verify(evidenceValidator).ensurePullRequestShare(organizationId, sourceId);
+            writeOrder.verify(settingService).nextEvidenceNumber(organizationId);
+            writeOrder.verify(evidenceRepository).saveAndFlush(evidence);
+            writeOrder.verify(evidenceQueryService).toDetailResponse(user, organizationId, evidence);
         }
 
         /**
@@ -275,18 +288,22 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A ticket item cites the ticket the caller may see")
         void ticketEvidence_setsTheTicket() {
+            // Arrange: the caller may see the ticket, and the key prefix is EVD.
             Ticket ticket = Ticket.builder().id(sourceId).build();
-            when(evidenceValidator.ensureTicket(organizationId, sourceId)).thenReturn(ticket);
+            when(evidenceValidator.ensureTicket(user.getId(), organizationId, sourceId)).thenReturn(ticket);
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
 
+            // Act: the admin records the ticket as evidence.
             service.createEvidence(user, organizationId,
-                    createRequest(ComplianceEvidenceType.TICKET, null, sourceId, null));
+                    aCreateRequest(ComplianceEvidenceType.TICKET, null, sourceId, null));
 
-            assertThat(saved().getTicketId()).isEqualTo(ticket.getId());
+            // Assert: the saved item cites the ticket.
+            assertThat(theSavedEvidence().getTicketId()).isEqualTo(ticket.getId());
         }
 
         /**
@@ -299,20 +316,26 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A file item cites no source and looks none up")
         void fileEvidence_looksUpNoSource() {
+            // Arrange: the key prefix is EVD.
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
 
-            service.createEvidence(user, organizationId, createRequest(ComplianceEvidenceType.FILE, null, null, null));
+            // Act: the admin records a file item.
+            service.createEvidence(user, organizationId, aCreateRequest(ComplianceEvidenceType.FILE, null, null, null));
 
-            ComplianceEvidence evidence = saved();
+            // Assert
+            // The saved item cites no share, ticket or run.
+            ComplianceEvidence evidence = theSavedEvidence();
             assertThat(evidence.getPullRequestShareId()).isNull();
             assertThat(evidence.getTicketId()).isNull();
             assertThat(evidence.getBackupRunId()).isNull();
+            // No source was looked up.
             verify(evidenceValidator, never()).ensurePullRequestShare(any(), any());
-            verify(evidenceValidator, never()).ensureTicket(any(), any());
+            verify(evidenceValidator, never()).ensureTicket(any(), any(), any());
             verify(evidenceValidator, never()).ensureBackupRun(any(), any());
         }
 
@@ -327,152 +350,26 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A source that does not match the type is refused before a number is issued")
         void sourceOfAnotherType_isRefusedBeforeANumberIsIssued() {
-            ComplianceEvidenceCreateRequest request = createRequest(ComplianceEvidenceType.FILE, sourceId, null, null);
+            // Arrange: a FILE item names a pull request share, which the source rule refuses.
+            ComplianceEvidenceCreateRequest strayShareRequest =
+                    aCreateRequest(ComplianceEvidenceType.FILE, sourceId, null, null);
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID,
                     Map.of())).when(evidenceValidator).validateSourceMatchesType(ComplianceEvidenceType.FILE, sourceId,
                     null, null);
 
-            assertThatThrownBy(() -> service.createEvidence(user, organizationId, request))
+            // Act and Assert: the create is refused as invalid.
+            assertThatThrownBy(() -> service.createEvidence(user, organizationId, strayShareRequest))
                     .isInstanceOf(ValidationException.class);
 
+            // Assert: no number was issued and nothing was saved.
             verify(settingService, never()).nextEvidenceNumber(organizationId);
             verify(evidenceRepository, never()).saveAndFlush(any());
         }
-    }
-
-    /**
-     * Purpose:
-     * Groups the tests of an evidence update.
-     *
-     * Bigger picture:
-     * An update may change the type and its source but never the key.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Nested
-    class UpdateEvidence {
-
-        /**
-         * Purpose:
-         * Pins that changing a pull request item to a backup run sets the run, clears the share, keeps key EVD-01 and
-         * records the editor.
-         *
-         * Bigger picture:
-         * An item has exactly one source, so the old one must not linger after a change of type.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void newType_replacesTheSourceAndClearsTheOldOne() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
-                    .key("EVD-01").type(ComplianceEvidenceType.PULL_REQUEST)
-                    .pullRequestShareId(UUID.randomUUID()).build();
-            BackupRun run = BackupRun.builder().id(sourceId).build();
-            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            when(evidenceValidator.ensureBackupRun(organizationId, sourceId)).thenReturn(run);
-
-            service.updateEvidence(user, organizationId, evidenceId,
-                    updateRequest(ComplianceEvidenceType.BACKUP_RUN, null, null, sourceId, List.of(), 0L));
-
-            ComplianceEvidence updated = saved();
-            assertThat(updated.getType()).isEqualTo(ComplianceEvidenceType.BACKUP_RUN);
-            assertThat(updated.getBackupRunId()).isEqualTo(run.getId());
-            assertThat(updated.getPullRequestShareId()).isNull();
-            assertThat(updated.getKey()).isEqualTo("EVD-01");
-            assertThat(updated.getUpdatedById()).isEqualTo(user.getId());
-            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
-        }
-
-        /**
-         * Purpose:
-         * Pins that a stale version is refused before any field, source, control link or save is touched.
-         *
-         * Bigger picture:
-         * Someone saved the item after this client read it, so the edit must not overwrite that change.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void staleVersion_throwsConflictAndChangesNothing() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
-                    .title("Old").type(ComplianceEvidenceType.FILE).version(4L).build();
-            ComplianceControl kept = ComplianceControl.builder().id(UUID.randomUUID()).build();
-            evidence.getControls().add(kept);
-            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED,
-                    Map.of())).when(evidenceValidator).ensureVersion(organizationId, evidence, 3L);
-
-            assertThatThrownBy(() -> service.updateEvidence(user, organizationId, evidenceId,
-                    updateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(), 3L)))
-                    .isInstanceOf(ConflictException.class);
-
-            assertThat(evidence.getTitle()).isEqualTo("Old");
-            assertThat(evidence.getControls()).containsExactly(kept);
-            verify(evidenceValidator, never()).ensureControlsExist(any(), any());
-            verify(evidenceRepository, never()).saveAndFlush(any());
-        }
-
-        /**
-         * Purpose:
-         * Pins that the control list of an edit replaces the old links with controls of the organization and that the
-         * caller becomes the editor.
-         *
-         * Bigger picture:
-         * The join table has no organization column, so the validator check inside the replace is the only guard, and
-         * the list is a full set, so a control left out is unlinked.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void controlList_replacesTheLinksWithControlsOfTheOrganization() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
-                    .type(ComplianceEvidenceType.FILE).build();
-            evidence.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
-            ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).build();
-            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            when(evidenceValidator.ensureControlsExist(organizationId, List.of(control.getId())))
-                    .thenReturn(List.of(control));
-
-            service.updateEvidence(user, organizationId, evidenceId,
-                    updateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(control.getId()), 0L));
-
-            assertThat(saved().getControls()).containsExactly(control);
-            assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
-            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
-            verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the tests of the text normalisation of evidence create and update.
-     *
-     * Bigger picture:
-     * The mapper copies texts as sent, so the service strips the title and stores a blank description as null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     */
-    @Nested
-    class NormalizeTexts {
 
         /**
          * Purpose:
@@ -488,15 +385,157 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @updated 2026-12-07
          */
         @Test
-        void create_paddedTitleAndBlankDescription_stripsAndClears() {
+        @DisplayName("A padded title is stripped and a blank description is stored as none")
+        void paddedTitleAndBlankDescription_stripsAndClears() {
+            // Arrange: the key prefix is EVD.
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
 
+            // Act: the admin records a file item with a padded title and a blank description.
             service.createEvidence(user, organizationId, new ComplianceEvidenceCreateRequest("  Audit logs  ", "   ",
                     ComplianceEvidenceType.FILE, null, null, null, COLLECTED, null));
 
-            ComplianceEvidence evidence = saved();
+            // Assert: the title is stripped and the description is null.
+            ComplianceEvidence evidence = theSavedEvidence();
             assertThat(evidence.getTitle()).isEqualTo("Audit logs");
             assertThat(evidence.getDescription()).isNull();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins how {@link ComplianceEvidenceServiceImpl#updateEvidence} edits an evidence item.
+     *
+     * Bigger picture:
+     * An update may change the type, its source and the control links but never the key, and must not overwrite a
+     * save it has not seen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Editing an evidence item")
+    class UpdateEvidence {
+
+        /**
+         * Purpose:
+         * Pins that changing a pull request item to a backup run sets the run, clears the share, keeps key EVD-01 and
+         * records the editor.
+         *
+         * Bigger picture:
+         * An item has exactly one source, so the old one must not linger after a change of type.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("A new type replaces the source and clears the old one, keeping the key")
+        void newType_replacesTheSourceAndClearsTheOldOne() {
+            // Arrange
+            // EVD-01 cites a pull request share; the organization owns the backup run the edit names.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .key("EVD-01").type(ComplianceEvidenceType.PULL_REQUEST)
+                    .pullRequestShareId(UUID.randomUUID()).build();
+            BackupRun run = BackupRun.builder().id(sourceId).build();
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            when(evidenceValidator.ensureBackupRun(organizationId, sourceId)).thenReturn(run);
+
+            // Act: the admin changes the item to a backup run item.
+            service.updateEvidence(user, organizationId, evidenceId,
+                    anUpdateRequest(ComplianceEvidenceType.BACKUP_RUN, null, null, sourceId, List.of(), 0L));
+
+            // Assert
+            // The item is a backup run item citing only the run, still EVD-01, edited by the admin.
+            ComplianceEvidence updatedEvidence = theSavedEvidence();
+            assertThat(updatedEvidence.getType()).isEqualTo(ComplianceEvidenceType.BACKUP_RUN);
+            assertThat(updatedEvidence.getBackupRunId()).isEqualTo(run.getId());
+            assertThat(updatedEvidence.getPullRequestShareId()).isNull();
+            assertThat(updatedEvidence.getKey()).isEqualTo("EVD-01");
+            assertThat(updatedEvidence.getUpdatedById()).isEqualTo(user.getId());
+            // The edit was checked against the version it was based on.
+            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a stale version is refused before any field, source, control link or save is touched.
+         *
+         * Bigger picture:
+         * Someone saved the item after this client read it, so the edit must not overwrite that change.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("An edit based on a stale version is refused and changes nothing")
+        void staleVersion_throwsConflictAndChangesNothing() {
+            // Arrange
+            // The item "Old" is at version 4 and proves one control; the edit is based on version 3.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .title("Old").type(ComplianceEvidenceType.FILE).version(4L).build();
+            ComplianceControl keptControl = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            evidence.getControls().add(keptControl);
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED,
+                    Map.of())).when(evidenceValidator).ensureVersion(organizationId, evidence, 3L);
+
+            // Act and Assert: the edit is refused as a conflict.
+            assertThatThrownBy(() -> service.updateEvidence(user, organizationId, evidenceId,
+                    anUpdateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(), 3L)))
+                    .isInstanceOf(ConflictException.class);
+
+            // Assert
+            // The title and the control link are unchanged.
+            assertThat(evidence.getTitle()).isEqualTo("Old");
+            assertThat(evidence.getControls()).containsExactly(keptControl);
+            // No control was looked up and nothing was saved.
+            verify(evidenceValidator, never()).ensureControlsExist(any(), any());
+            verify(evidenceRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Pins that the control list of an edit replaces the old links with controls of the organization and that
+         * the caller becomes the editor.
+         *
+         * Bigger picture:
+         * The join table has no organization column, so the validator check inside the replace is the only guard,
+         * and the list is a full set, so a control left out is unlinked.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("The control list replaces the links with controls of the organization")
+        void controlList_replacesTheLinksWithControlsOfTheOrganization() {
+            // Arrange
+            // The item proves one old control; the edit names one other control of the organization.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .type(ComplianceEvidenceType.FILE).build();
+            evidence.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
+            ComplianceControl newControl = ComplianceControl.builder().id(UUID.randomUUID()).build();
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            when(evidenceValidator.ensureControlsExist(organizationId, List.of(newControl.getId())))
+                    .thenReturn(List.of(newControl));
+
+            // Act: the admin saves the item with the new control list.
+            service.updateEvidence(user, organizationId, evidenceId,
+                    anUpdateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(newControl.getId()), 0L));
+
+            // Assert
+            // The item proves only the new control and the admin is its editor.
+            assertThat(theSavedEvidence().getControls()).containsExactly(newControl);
+            assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
+            // The edit was checked against its version and answered with the item's detail.
+            verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
+            verify(evidenceQueryService).toDetailResponse(user, organizationId, evidence);
         }
 
         /**
@@ -512,24 +551,28 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @updated 2026-12-07
          */
         @Test
-        void update_paddedTexts_stripsThem() {
+        @DisplayName("A padded title and description are stripped, as on a create")
+        void paddedTexts_stripsThem() {
+            // Arrange: the organization has EVD-01.
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
                     .key("EVD-01").type(ComplianceEvidenceType.FILE).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
 
+            // Act: the admin saves the item with a padded title and description.
             service.updateEvidence(user, organizationId, evidenceId, new ComplianceEvidenceUpdateRequest(" Audit logs ",
                     "  Shipped to the SIEM  ", ComplianceEvidenceType.FILE, null, null, null, COLLECTED, null,
                     List.of(), 0L));
 
-            ComplianceEvidence updated = saved();
-            assertThat(updated.getTitle()).isEqualTo("Audit logs");
-            assertThat(updated.getDescription()).isEqualTo("Shipped to the SIEM");
+            // Assert: both texts are stored stripped.
+            ComplianceEvidence updatedEvidence = theSavedEvidence();
+            assertThat(updatedEvidence.getTitle()).isEqualTo("Audit logs");
+            assertThat(updatedEvidence.getDescription()).isEqualTo("Shipped to the SIEM");
         }
     }
 
     /**
      * Purpose:
-     * Groups the tests of an evidence delete.
+     * Pins how {@link ComplianceEvidenceServiceImpl#deleteEvidence} removes an evidence item from the register.
      *
      * Bigger picture:
      * A deleted item is hidden, not removed, so its history stays.
@@ -537,9 +580,10 @@ class ComplianceEvidenceServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Deleting an evidence item")
     class DeleteEvidence {
 
         /**
@@ -552,15 +596,19 @@ class ComplianceEvidenceServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
+        @DisplayName("A deleted item is marked deleted and keeps its row, links and files")
         void evidenceOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
+            // Arrange: the organization has the item.
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
 
+            // Act: the admin deletes the item.
             service.deleteEvidence(user, organizationId, evidenceId);
 
+            // Assert: the item is marked deleted and its row is never removed.
             verify(evidenceRepository).deleteByIdWithoutRelations(evidenceId);
             verify(evidenceRepository, never()).delete(any(ComplianceEvidence.class));
         }

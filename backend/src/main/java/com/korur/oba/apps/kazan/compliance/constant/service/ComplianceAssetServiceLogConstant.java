@@ -12,7 +12,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 public final class ComplianceAssetServiceLogConstant {
 
@@ -39,6 +39,41 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after an asset and its control links are removed.
     public static final String ASSET_DELETED = "Asset deleted: id={}, organizationId={}";
+
+    // Logged after the parts of a deleted asset are sent back to review.
     public static final String ASSET_PARTS_RESET = "Parts of a deleted asset set back to NEW: id={}, "
             + "organizationId={}, parts={}";
+
+    // Logged when a page of the asset inventory is asked for.
+    public static final String ASSETS_LISTING = "Listing assets: organizationId={}, page={}, amount={}";
+
+    // Logged after a page of the asset inventory is read, with its size and the total that matched.
+    public static final String ASSETS_LISTED = "Assets listed: organizationId={}, count={}, total={}";
+
+    // Logged when a bulk write asks for list rows of several assets.
+    public static final String ASSET_ROWS_BUILDING = "Building asset rows: organizationId={}, assets={}";
+
+    // Logged after the list rows of several assets are put together.
+    public static final String ASSET_ROWS_BUILT = "Asset rows built: organizationId={}, count={}";
+
+    // Logged when an admin starts to create an asset.
+    public static final String ASSET_CREATING = "Creating asset: userId={}, organizationId={}";
+
+    // Logged when an admin starts to edit an asset.
+    public static final String ASSET_UPDATING = "Updating asset: id={}, userId={}, organizationId={}";
+
+    // Logged when an admin starts to delete an asset.
+    public static final String ASSET_DELETING = "Deleting asset: id={}, userId={}, organizationId={}";
+
+    // Logged when one asset is asked for.
+    public static final String ASSET_READING = "Reading asset: id={}, organizationId={}";
+
+    // Logged after one asset is read.
+    public static final String ASSET_READ = "Asset read: id={}, organizationId={}";
+
+    // Logged when the detail of an asset is put together.
+    public static final String ASSET_DETAIL_BUILDING = "Building asset detail: id={}, organizationId={}";
+
+    // Logged after the detail of an asset is put together, with the number of its risks and controls.
+    public static final String ASSET_DETAIL_BUILT = "Asset detail built: id={}, organizationId={}, risks={}, controls={}";
 }

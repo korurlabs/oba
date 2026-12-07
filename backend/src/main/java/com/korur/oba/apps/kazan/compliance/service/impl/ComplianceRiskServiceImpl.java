@@ -12,10 +12,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
@@ -115,7 +115,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who creates the risk
      * @param organizationId the organization of the request
      * @param request        the risk fields and the IDs of its assets
@@ -125,21 +125,29 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     @Transactional
     public ComplianceRiskDetailResponse createRisk(User user, UUID organizationId,
                                                    ComplianceRiskCreateRequest request) {
+        // Record who starts to create a risk in which organization.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATING, user.getId(), organizationId);
+
         // 1. Validate the assessment and the assets
+        // Copy the request onto a new risk, clean its texts and refuse an inconsistent approval or acceptance.
         ComplianceRisk risk = riskMapper.toEntity(request);
         normalizeTexts(risk);
         validateAssessment(risk);
+        // Link the assets of the organization before a number is taken, so a refused request uses none.
         ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
 
         // 2. Take the next number and build the key
+        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
         int number = settingService.nextRiskNumber(organizationId);
+        // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
         String prefix = settingQueryService.getRiskKeyPrefix(organizationId);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceRiskConstant.KEY_FORMAT, prefix, number);
 
         // 3. Store the risk
+        // Set every column the row needs before the first flush, so it is never written without them.
         risk.setOrganizationId(organizationId);
         risk.setNumber(number);
         risk.setKey(key);
@@ -148,9 +156,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk = riskRepository.saveAndFlush(risk);
 
         // 4. Log the create and return the risk
+        // Record the key, score and number of assets the risk was stored with.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATED, risk.getId(), organizationId, key,
                 risk.getScore(), assets.linked().size());
-
+        // Answer in the same shape as a register row, so the screen needs no second read.
         return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
@@ -185,7 +194,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
@@ -199,16 +208,22 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     @Transactional
     public ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
                                                    ComplianceRiskUpdateRequest request) {
+        // Record who starts to edit which risk.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATING, riskId, user.getId(), organizationId);
+
         // 1. Load the risk and check its version
+        // Refuse the edit when someone saved the risk after this client read it.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
         riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // 2. Copy the fields and check the assessment
+        // Copy the new fields, clean the texts and refuse an inconsistent approval or acceptance.
         riskMapper.updateEntity(risk, request);
         normalizeTexts(risk);
         validateAssessment(risk);
 
         // 3. Replace the three link sets
+        // Make the assets, requirements and vulnerabilities match the request, each within the organization.
         ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
         ComplianceLinkReplacementInternal<ComplianceRequirement> requirements = riskMapperHelper.replaceRequirements(
@@ -217,12 +232,13 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
                 organizationId, risk, request.vulnerabilityIds());
 
         // 4. Save, log and return the risk
+        // Store the editor of this save.
         risk.setUpdatedById(user.getId());
         risk = riskRepository.saveAndFlush(risk);
-
+        // Record the score and how many links of each kind the risk keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
                 assets.linked().size(), requirements.linked().size(), vulnerabilities.linked().size());
-
+        // Answer in the same shape as a register row, with the new version for the next update.
         return riskQueryService.toDetailResponse(organizationId, risk);
     }
 
@@ -238,7 +254,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the admin who deletes
      * @param organizationId the organization of the request
      * @param riskId         the risk
@@ -246,12 +262,14 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     @Override
     @Transactional
     public void deleteRisk(User user, UUID organizationId, UUID riskId) {
+        // Record who starts to delete which risk.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_DELETING, riskId, user.getId(), organizationId);
+        // Load the risk of this organization, so another organization's risk reads as missing.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
-
         // Marks only the risk as deleted. A JPA delete would also remove the rows of
         // the three join tables the risk owns.
         riskRepository.deleteByIdWithoutRelations(risk.getId());
-
+        // Record that the risk is gone.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_DELETED, riskId, organizationId);
     }
 
@@ -267,10 +285,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param risk the risk with the request's fields
      */
     private void validateAssessment(ComplianceRisk risk) {
+        // An approval needs its date and approver; an accepted risk needs its justification.
         riskValidator.validateApproval(risk.getApproval(), risk.getApprovedOn(), risk.getApprovedBy());
         riskValidator.validateAcceptance(risk.getTreatment(), risk.getAcceptanceJustification());
     }
@@ -294,6 +313,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param risk the ComplianceRisk with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceRisk risk) {
+        // Required texts are only stripped; optional texts have one empty state, null.
         risk.setTitle(TextUtil.strip(risk.getTitle()));
         risk.setOwnerRole(TextUtil.strip(risk.getOwnerRole()));
         risk.setCategory(TextUtil.blankToNull(risk.getCategory()));

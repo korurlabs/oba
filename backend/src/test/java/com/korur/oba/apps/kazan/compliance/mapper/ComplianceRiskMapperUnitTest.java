@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,8 +76,9 @@ class ComplianceRiskMapperUnitTest {
      * @param justification the acceptance justification, or null
      * @return the {@link ComplianceRiskCreateRequest}
      */
-    private static ComplianceRiskCreateRequest riskRequest(String title, String category,
-                                                           ComplianceRiskTreatment treatment, String justification) {
+    private static ComplianceRiskCreateRequest aRiskCreateRequest(String title, String category,
+                                                                  ComplianceRiskTreatment treatment,
+                                                                  String justification) {
         return new ComplianceRiskCreateRequest(title, category, "   ", "  CTO  ", 4, 3, treatment, "  plan  ",
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
                 justification, List.of(UUID.randomUUID()));
@@ -100,7 +103,7 @@ class ComplianceRiskMapperUnitTest {
      * @param version the version the client read
      * @return the {@link ComplianceRiskUpdateRequest}
      */
-    private static ComplianceRiskUpdateRequest riskUpdateRequest(String title, String category, long version) {
+    private static ComplianceRiskUpdateRequest aRiskUpdateRequest(String title, String category, long version) {
         return new ComplianceRiskUpdateRequest(title, category, null, "  CTO  ", 4, 3, ComplianceRiskTreatment.REDUCTION,
                 "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
                 null, List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), List.of(UUID.randomUUID()), version);
@@ -121,7 +124,8 @@ class ComplianceRiskMapperUnitTest {
      * @param requirementId the id of the linked requirement
      * @return the mocked link row
      */
-    private static ComplianceRiskRequirementLinkProjection requirementLink(UUID riskId, UUID requirementId) {
+    private static ComplianceRiskRequirementLinkProjection anAccessControlRequirementLink(UUID riskId,
+                                                                                         UUID requirementId) {
         ComplianceRiskRequirementLinkProjection link = mock(ComplianceRiskRequirementLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
         when(link.getRequirementId()).thenReturn(requirementId);
@@ -146,7 +150,7 @@ class ComplianceRiskMapperUnitTest {
      * @param vulnerabilityId the id of the linked vulnerability
      * @return the mocked link row
      */
-    private static ComplianceRiskVulnerabilityLinkProjection vulnerabilityLink(UUID riskId, UUID vulnerabilityId) {
+    private static ComplianceRiskVulnerabilityLinkProjection anOpenHeapOverflowLink(UUID riskId, UUID vulnerabilityId) {
         ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
         when(link.getVulnerabilityId()).thenReturn(vulnerabilityId);
@@ -175,9 +179,9 @@ class ComplianceRiskMapperUnitTest {
      * @param outcome the outcome of the control
      * @return the mocked link row
      */
-    private static ComplianceRequirementControlLinkProjection controlLink(UUID requirementId, UUID controlId,
-                                                                          String controlKey, String controlName,
-                                                                          ComplianceControlOutcome outcome) {
+    private static ComplianceRequirementControlLinkProjection aRequirementControlLink(
+            UUID requirementId, UUID controlId, String controlKey, String controlName,
+            ComplianceControlOutcome outcome) {
         ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
         when(link.getRequirementId()).thenReturn(requirementId);
         when(link.getControlId()).thenReturn(controlId);
@@ -189,244 +193,229 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the texts of a request are copied exactly as sent, padding and blanks included, and the scales are
-     * copied.
+     * Builds a user with a name, as the last editor of a risk.
      *
      * Bigger picture:
-     * The mapper only copies fields; stripping texts and storing a blank optional text as none is input
-     * normalisation the command service does after the mapping.
+     * The response shows the editor's name, which lives on the user's profile.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param firstName the first name of the user
+     * @param lastName the last name of the user
+     * @return the user with a random id
      */
-    @Test
-    void toEntity_paddedTextsAndBlankOptionals_copiesThemAsSent() {
-        ComplianceRisk risk = riskMapper.toEntity(riskRequest("  Token leak  ", "  ", ComplianceRiskTreatment.REDUCTION,
-                null));
-
-        assertThat(risk.getTitle()).isEqualTo("  Token leak  ");
-        assertThat(risk.getCategory()).isEqualTo("  ");
-        assertThat(risk.getTreatmentPlan()).isEqualTo("  plan  ");
-        assertThat(risk.getLikelihood()).isEqualTo(4);
-        assertThat(risk.getImpact()).isEqualTo(3);
-    }
-
-    /**
-     * Purpose:
-     * Checks that id, organization, number, key, score, creator and links stay unset, and the acceptance justification
-     * is copied as sent.
-     *
-     * Bigger picture:
-     * The score is a generated column and the rest are set by the service, so a request can never choose them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toEntity_fullRequest_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
-        ComplianceRisk risk = riskMapper.toEntity(riskRequest("t", "Access", ComplianceRiskTreatment.ACCEPTANCE,
-                "  small  "));
-
-        assertThat(risk.getId()).isNull();
-        assertThat(risk.getOrganizationId()).isNull();
-        assertThat(risk.getNumber()).isZero();
-        assertThat(risk.getKey()).isNull();
-        assertThat(risk.getScore()).isZero();
-        assertThat(risk.getCreatedById()).isNull();
-        assertThat(risk.getUpdatedById()).isNull();
-        assertThat(risk.getAssets()).isEmpty();
-        assertThat(risk.getAcceptanceJustification()).isEqualTo("  small  ");
-        assertThat(risk.getVersion()).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that an update replaces the title, clears optional texts sent as null, keeps the stored version and
-     * leaves the links alone.
-     *
-     * Bigger picture:
-     * An update replaces the whole risk, so leaving a field out removes its old value. The version in the request is
-     * only compared by the service; copying it would let a client reset the optimistic lock. The link sets are
-     * replaced by the service against the organization's own assets, requirements and vulnerabilities, so the mapper
-     * must not touch them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void updateEntity_nullOptional_clearsItAndKeepsTheVersion() {
-        ComplianceRisk risk = ComplianceRisk.builder().title("old").category("Access").description("old").version(2)
-                .build();
-
-        riskMapper.updateEntity(risk, riskUpdateRequest("new", null, 9));
-
-        assertThat(risk.getTitle()).isEqualTo("new");
-        assertThat(risk.getCategory()).isNull();
-        assertThat(risk.getDescription()).isNull();
-        assertThat(risk.getVersion()).isEqualTo(2);
-        assertThat(risk.getAssets()).isEmpty();
-        assertThat(risk.getRequirements()).isEmpty();
-        assertThat(risk.getVulnerabilities()).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the list row carries the score and copies the given level, assets, controls and vulnerabilities and
-     * the requirement links.
-     *
-     * Bigger picture:
-     * The risk detail shows what is threatened, which requirements apply and which controls treat the risk in one
-     * response. Which controls treat the risk and how severe a vulnerability is are decided by the caller; the mapper
-     * places what it is given.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toListResponse_links_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
-        UUID assetId = UUID.randomUUID();
-        UUID requirementId = UUID.randomUUID();
-        UUID controlId = UUID.randomUUID();
-        UUID vulnerabilityId = UUID.randomUUID();
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("KRSK-07")
-                .title("Token leak").ownerRole("CTO").likelihood(3).impact(4).score(12)
-                .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
-                .approval(ComplianceRiskApproval.DRAFT).build();
-        ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "KAST-03", "Oba",
-                ComplianceAssetLevel.HIGH);
-        ComplianceRequirementControlResponse control = riskMapper.toControlResponse(controlLink(requirementId,
-                controlId, "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
-        ComplianceRiskVulnerabilityResponse vulnerability = riskMapper.toVulnerabilityResponse(
-                vulnerabilityLink(risk.getId(), vulnerabilityId), VulnerabilitySeverity.CRITICAL);
-
-        ComplianceRiskListResponse response = riskMapper.toListResponse(risk, null, ComplianceRiskLevel.HIGH,
-                List.of(asset), List.of(requirementLink(risk.getId(), requirementId)), List.of(control),
-                List.of(vulnerability));
-
-        assertThat(response.score()).isEqualTo(12);
-        assertThat(response.level()).isEqualTo(ComplianceRiskLevel.HIGH);
-        assertThat(response.assets()).containsExactly(asset);
-        assertThat(response.requirements()).hasSize(1);
-        assertThat(response.requirements().get(0).id()).isEqualTo(requirementId);
-        assertThat(response.requirements().get(0).code()).isEqualTo("A.5.15");
-        assertThat(response.controls()).containsExactly(control);
-        assertThat(response.vulnerabilities()).containsExactly(vulnerability);
-        assertThat(response.updatedById()).isNull();
-        assertThat(response.updatedByFirstName()).isNull();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a requirement's control link becomes a control summary with its key, name and outcome.
-     *
-     * Bigger picture:
-     * The caller picks the controls of the risk's requirements and maps each link through this method.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toControlResponse_link_copiesTheControl() {
-        UUID controlId = UUID.randomUUID();
-
-        ComplianceRequirementControlResponse control = riskMapper.toControlResponse(controlLink(UUID.randomUUID(),
-                controlId, "KCTL-02", "Backups", ComplianceControlOutcome.FAIL));
-
-        assertThat(control.id()).isEqualTo(controlId);
-        assertThat(control.key()).isEqualTo("KCTL-02");
-        assertThat(control.name()).isEqualTo("Backups");
-        assertThat(control.outcome()).isEqualTo(ComplianceControlOutcome.FAIL);
-    }
-
-    /**
-     * Purpose:
-     * Checks that a vulnerability link becomes a summary with the severity passed in and the link's status.
-     *
-     * Bigger picture:
-     * The severity is derived from the impact score outside the mapper, so the mapper only places it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toVulnerabilityResponse_link_carriesTheGivenSeverity() {
-        UUID vulnerabilityId = UUID.randomUUID();
-
-        ComplianceRiskVulnerabilityResponse vulnerability = riskMapper.toVulnerabilityResponse(
-                vulnerabilityLink(UUID.randomUUID(), vulnerabilityId), VulnerabilitySeverity.LOW);
-
-        assertThat(vulnerability.id()).isEqualTo(vulnerabilityId);
-        assertThat(vulnerability.severity()).isEqualTo(VulnerabilitySeverity.LOW);
-    }
-
-    /**
-     * Purpose:
-     * Checks that the detail response carries the id and name of the last editor and the version.
-     *
-     * Bigger picture:
-     * Reviewers of the risk register see who last changed a risk, and the client sends the version back with its next
-     * write.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_savedEditor_carriesTheEditorFieldsAndTheVersion() {
+    private static User anEditor(String firstName, String lastName) {
         User editor = User.builder().id(UUID.randomUUID()).build();
-        editor.getProfile().setFirstName("Ada");
-        editor.getProfile().setLastName("Lovelace");
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedById(editor.getId()).version(5)
-                .build();
-
-        ComplianceRiskDetailResponse response = riskMapper.toDetailResponse(risk, editor, ComplianceRiskLevel.LOW,
-                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-
-        assertThat(response.updatedById()).isEqualTo(editor.getId());
-        assertThat(response.updatedByFirstName()).isEqualTo("Ada");
-        assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
-        assertThat(response.version()).isEqualTo(5);
+        editor.getProfile().setFirstName(firstName);
+        editor.getProfile().setLastName(lastName);
+        return editor;
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail response copies the asset, requirement and vulnerability IDs exactly in the order the
-     * caller passed them, and keeps empty lists empty.
-     *
-     * Bigger picture:
-     * The caller sorts the IDs; the mapper only copies them, so the order a client sees is the one the caller chose
-     * and a risk without links still answers lists it can send back.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_givenIds_copiesThemInOrder() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).build();
+    @Nested
+    @DisplayName("Turning a create request into a new risk")
+    class ToEntity {
 
-        ComplianceRiskDetailResponse response = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
-                List.of(), List.of(), List.of(), List.of(), List.of(first, second), List.of(second), List.of());
+        @Test
+        @DisplayName("The texts and scales are copied exactly as sent, because stripping and clearing blanks is the service's job after the mapping")
+        void paddedTextsAndBlankOptionals_areCopiedAsSent() {
+            // Arrange: a request with a padded title and a blank category.
+            ComplianceRiskCreateRequest createRequest = aRiskCreateRequest("  Token leak  ", "  ",
+                    ComplianceRiskTreatment.REDUCTION, null);
 
-        assertThat(response.assetIds()).containsExactly(first, second);
-        assertThat(response.requirementIds()).containsExactly(second);
-        assertThat(response.vulnerabilityIds()).isNotNull().isEmpty();
+            // Act: the request is mapped to a new risk.
+            ComplianceRisk newRisk = riskMapper.toEntity(createRequest);
+
+            // Assert: the texts and the likelihood and impact are copied unchanged.
+            assertThat(newRisk.getTitle()).isEqualTo("  Token leak  ");
+            assertThat(newRisk.getCategory()).isEqualTo("  ");
+            assertThat(newRisk.getTreatmentPlan()).isEqualTo("  plan  ");
+            assertThat(newRisk.getLikelihood()).isEqualTo(4);
+            assertThat(newRisk.getImpact()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("The id, organization, number, key, score, editors, links and version stay unset, because the service and the database set them, while the acceptance justification is copied")
+        void fullRequest_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
+            // Arrange: an accepted risk request with a padded justification.
+            ComplianceRiskCreateRequest createRequest = aRiskCreateRequest("t", "Access",
+                    ComplianceRiskTreatment.ACCEPTANCE, "  small  ");
+
+            // Act: the request is mapped to a new risk.
+            ComplianceRisk newRisk = riskMapper.toEntity(createRequest);
+
+            // Assert: none of the fields the service or database sets were filled, and the justification is copied.
+            assertThat(newRisk.getId()).isNull();
+            assertThat(newRisk.getOrganizationId()).isNull();
+            assertThat(newRisk.getNumber()).isZero();
+            assertThat(newRisk.getKey()).isNull();
+            assertThat(newRisk.getScore()).isZero();
+            assertThat(newRisk.getCreatedById()).isNull();
+            assertThat(newRisk.getUpdatedById()).isNull();
+            assertThat(newRisk.getAssets()).isEmpty();
+            assertThat(newRisk.getAcceptanceJustification()).isEqualTo("  small  ");
+            assertThat(newRisk.getVersion()).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("Applying an edit to a stored risk")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("An edit replaces the title and clears optional texts sent as null, but keeps the stored version and the links, which only the service replaces")
+        void nullOptional_isClearedAndTheVersionAndLinksAreKept() {
+            // Arrange: a stored risk at version 2, and an edit read at version 9 with no category and one link of
+            // each kind.
+            ComplianceRisk storedRisk = ComplianceRisk.builder().title("old").category("Access").description("old")
+                    .version(2).build();
+            ComplianceRiskUpdateRequest updateRequest = aRiskUpdateRequest("new", null, 9);
+
+            // Act: the edit is applied to the stored risk.
+            riskMapper.updateEntity(storedRisk, updateRequest);
+
+            // Assert: the title changes, the optional texts are cleared, the version and the link sets stay.
+            assertThat(storedRisk.getTitle()).isEqualTo("new");
+            assertThat(storedRisk.getCategory()).isNull();
+            assertThat(storedRisk.getDescription()).isNull();
+            assertThat(storedRisk.getVersion()).isEqualTo(2);
+            assertThat(storedRisk.getAssets()).isEmpty();
+            assertThat(storedRisk.getRequirements()).isEmpty();
+            assertThat(storedRisk.getVulnerabilities()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a row of the risk register")
+    class ToListResponse {
+
+        @Test
+        @DisplayName("A row shows the stored score and places the level, assets, requirements, controls and vulnerabilities the caller decided")
+        void linkedRisk_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
+            // Arrange: a risk with score 12 linked to one asset, one requirement with a passing control and one
+            // critical vulnerability.
+            UUID assetId = UUID.randomUUID();
+            UUID requirementId = UUID.randomUUID();
+            UUID controlId = UUID.randomUUID();
+            UUID vulnerabilityId = UUID.randomUUID();
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("KRSK-07")
+                    .title("Token leak").ownerRole("CTO").likelihood(3).impact(4).score(12)
+                    .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
+                    .approval(ComplianceRiskApproval.DRAFT).build();
+            ComplianceAssetSummaryResponse threatenedAsset = new ComplianceAssetSummaryResponse(assetId, "KAST-03",
+                    "Oba", ComplianceAssetLevel.HIGH);
+            ComplianceRequirementControlResponse treatingControl = riskMapper.toControlResponse(
+                    aRequirementControlLink(requirementId, controlId, "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
+            ComplianceRiskVulnerabilityResponse linkedVulnerability = riskMapper.toVulnerabilityResponse(
+                    anOpenHeapOverflowLink(risk.getId(), vulnerabilityId), VulnerabilitySeverity.CRITICAL);
+
+            // Act: the register row of the risk is built with a high level.
+            ComplianceRiskListResponse riskRow = riskMapper.toListResponse(risk, null, ComplianceRiskLevel.HIGH,
+                    List.of(threatenedAsset), List.of(anAccessControlRequirementLink(risk.getId(), requirementId)),
+                    List.of(treatingControl), List.of(linkedVulnerability));
+
+            // Assert: the score, level and every link are shown, and the editor fields are empty.
+            assertThat(riskRow.score()).isEqualTo(12);
+            assertThat(riskRow.level()).isEqualTo(ComplianceRiskLevel.HIGH);
+            assertThat(riskRow.assets()).containsExactly(threatenedAsset);
+            assertThat(riskRow.requirements()).hasSize(1);
+            assertThat(riskRow.requirements().get(0).id()).isEqualTo(requirementId);
+            assertThat(riskRow.requirements().get(0).code()).isEqualTo("A.5.15");
+            assertThat(riskRow.controls()).containsExactly(treatingControl);
+            assertThat(riskRow.vulnerabilities()).containsExactly(linkedVulnerability);
+            assertThat(riskRow.updatedById()).isNull();
+            assertThat(riskRow.updatedByFirstName()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing a control that treats a risk")
+    class ToControlResponse {
+
+        @Test
+        @DisplayName("A control of the risk's requirements is shown with its key, name and outcome")
+        void requirementControlLink_isShownWithKeyNameAndOutcome() {
+            // Arrange: a link to the failing Backups control.
+            UUID controlId = UUID.randomUUID();
+            ComplianceRequirementControlLinkProjection controlLink = aRequirementControlLink(UUID.randomUUID(),
+                    controlId, "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
+
+            // Act: the control is described.
+            ComplianceRequirementControlResponse treatingControl = riskMapper.toControlResponse(controlLink);
+
+            // Assert: the control's id, key, name and outcome are shown.
+            assertThat(treatingControl.id()).isEqualTo(controlId);
+            assertThat(treatingControl.key()).isEqualTo("KCTL-02");
+            assertThat(treatingControl.name()).isEqualTo("Backups");
+            assertThat(treatingControl.outcome()).isEqualTo(ComplianceControlOutcome.FAIL);
+        }
+    }
+
+    @Nested
+    @DisplayName("Describing a vulnerability linked to a risk")
+    class ToVulnerabilityResponse {
+
+        @Test
+        @DisplayName("The vulnerability is shown with the severity the caller derived from its impact score, which the mapper only places")
+        void vulnerabilityLink_carriesTheGivenSeverity() {
+            // Arrange: a link to an open vulnerability with impact score 9.1.
+            UUID vulnerabilityId = UUID.randomUUID();
+            ComplianceRiskVulnerabilityLinkProjection vulnerabilityLink = anOpenHeapOverflowLink(UUID.randomUUID(),
+                    vulnerabilityId);
+
+            // Act: the vulnerability is described with a low severity.
+            ComplianceRiskVulnerabilityResponse linkedVulnerability = riskMapper.toVulnerabilityResponse(
+                    vulnerabilityLink, VulnerabilitySeverity.LOW);
+
+            // Assert: the given severity is shown, not one derived from the score.
+            assertThat(linkedVulnerability.id()).isEqualTo(vulnerabilityId);
+            assertThat(linkedVulnerability.severity()).isEqualTo(VulnerabilitySeverity.LOW);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the detail of a risk")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("The detail shows who last changed the risk and the version the next write sends back")
+        void savedEditor_isShownWithTheVersion() {
+            // Arrange: a risk at version 5 last edited by Ada.
+            User editor = anEditor("Ada", "Lovelace");
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedById(editor.getId())
+                    .version(5).build();
+
+            // Act: the detail of the risk is built.
+            ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, editor,
+                    ComplianceRiskLevel.LOW, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    List.of());
+
+            // Assert: the editor and the version are shown.
+            assertThat(riskDetail.updatedById()).isEqualTo(editor.getId());
+            assertThat(riskDetail.updatedByFirstName()).isEqualTo("Ada");
+            assertThat(riskDetail.updatedByLastName()).isEqualTo("Lovelace");
+            assertThat(riskDetail.version()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("The asset, requirement and vulnerability IDs keep the order the caller sorted them in, and a risk without links still gets lists it can send back")
+        void givenIds_keepTheCallersOrderAndEmptyStaysEmpty() {
+            // Arrange: the caller sorted two asset IDs and one requirement ID, and found no vulnerability.
+            UUID firstId = UUID.randomUUID();
+            UUID secondId = UUID.randomUUID();
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).build();
+
+            // Act: the detail of the risk is built with those IDs.
+            ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
+                    List.of(), List.of(), List.of(), List.of(), List.of(firstId, secondId), List.of(secondId),
+                    List.of());
+
+            // Assert: the IDs keep the caller's order and the empty list stays an empty list.
+            assertThat(riskDetail.assetIds()).containsExactly(firstId, secondId);
+            assertThat(riskDetail.requirementIds()).containsExactly(secondId);
+            assertThat(riskDetail.vulnerabilityIds()).isNotNull().isEmpty();
+        }
     }
 
     /**

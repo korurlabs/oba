@@ -15,6 +15,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceControlServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
@@ -27,6 +29,9 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -42,12 +47,15 @@ import com.korur.oba.dojo.dto.SortResolver;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceControlQueryServiceImpl implements ComplianceControlQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceControlQueryServiceImpl.class);
 
     // Reads the controls that match the filters.
     private final ComplianceControlRepository controlRepository;
@@ -61,6 +69,9 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
     // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
 
+    // Records each read, so a slow or surprising answer can be traced to its request.
+    private final LoggingService loggingService;
+
     /**
      * Purpose:
      * Lists the organization's controls that match the query, in the requested order.
@@ -73,16 +84,23 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param query          the optional status and key filters, search and sort
      * @return the matching controls, as {@link ComplianceControlListResponse} rows
      */
     @Override
     public List<ComplianceControlListResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
-        List<ComplianceControl> controls = controlRepository.findAll(
+        // Record which organization asks for its controls.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROLS_LISTING, organizationId);
+        // Read the organization's controls that match the filters, in the requested order.
+        List<ComplianceControl> matchingControls = controlRepository.findAll(
                 ComplianceControlSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return controlMapper.toListResponses(controls);
+        // Turn each control into the row the list shows.
+        List<ComplianceControlListResponse> controlList = controlMapper.toListResponses(matchingControls);
+        // Record how many controls matched, to explain a list that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROLS_LISTED, organizationId, controlList.size());
+        return controlList;
     }
 
     /**
@@ -97,7 +115,7 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @return the control's {@link ComplianceControlDetailResponse}
@@ -106,8 +124,15 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      */
     @Override
     public ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId) {
+        // Record which control is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_READING, controlId, organizationId);
+        // Load the control; a control of another organization reads as missing.
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
-        return toDetailResponse(control);
+        // Answer with the same detail every write of a control returns.
+        ComplianceControlDetailResponse controlDetail = toDetailResponse(control);
+        // Record that the control was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_READ, controlId, organizationId);
+        return controlDetail;
     }
 
     /**
@@ -117,20 +142,34 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * Bigger picture:
      * The single place that shapes a {@link ComplianceControlDetailResponse}: {@link #getControl}
      * and every write of {@link ComplianceControlServiceImpl} answer through it.
-     * {@link #sortedRequirementIds} and {@link #sortedAssetIds} read the IDs from the control's own
-     * link sets inside the caller's transaction, and {@link ComplianceControlMapper#toDetailResponse}
+     * {@link #listRequirementsInTheOrderTheDatabaseSorts} and {@link #listAssetsInTheOrderTheDatabaseSorts}
+     * read the IDs from the control's own link sets inside the caller's transaction, and
+     * {@link ComplianceControlMapper#toDetailResponse}
      * copies them with the fields.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param control the control, with its requirement and asset sets still loadable in this transaction
      * @return the control's {@link ComplianceControlDetailResponse}
      */
     @Override
     public ComplianceControlDetailResponse toDetailResponse(ComplianceControl control) {
-        return controlMapper.toDetailResponse(control, sortedRequirementIds(control), sortedAssetIds(control));
+        // Record which control's detail is built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DETAIL_BUILDING, control.getId(),
+                control.getOrganizationId());
+        // The edit screen compares the requirements in a stable order, so they are listed sorted.
+        List<UUID> requirementsTheControlServes = listRequirementsInTheOrderTheDatabaseSorts(control);
+        // The edit screen compares the assets the same way, so they are listed sorted too.
+        List<UUID> assetsTheControlProtects = listAssetsInTheOrderTheDatabaseSorts(control);
+        // Copy the control's fields with those requirements and assets into the detail.
+        ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control,
+                requirementsTheControlServes, assetsTheControlProtects);
+        // Record how many requirements and assets the control is linked to.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DETAIL_BUILT, control.getId(),
+                control.getOrganizationId(), requirementsTheControlServes.size(), assetsTheControlProtects.size());
+        return controlDetail;
     }
 
     /**
@@ -150,25 +189,25 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param control the control, with its requirement set still loadable in this transaction
      * @return the requirement IDs, sorted; empty when the control serves none
      */
-    private static List<UUID> sortedRequirementIds(ComplianceControl control) {
-        List<UUID> requirementIds = new ArrayList<>();
+    private static List<UUID> listRequirementsInTheOrderTheDatabaseSorts(ComplianceControl control) {
+        List<UUID> requirementsTheControlServes = new ArrayList<>();
         // A control built without its link set serves no requirement, so the answer is an empty list, never null.
         if (control.getRequirements() == null) {
-            return requirementIds;
+            return requirementsTheControlServes;
         }
 
-        Map<String, UUID> sorted = new TreeMap<>();
+        Map<String, UUID> requirementsByText = new TreeMap<>();
         // Goal: a stable order the edit screen can compare with what it sends back. We file each linked
         // requirement's ID under its text, and the tree map keeps the texts sorted.
         for (ComplianceRequirement requirement : control.getRequirements()) {
-            sorted.put(requirement.getId().toString(), requirement.getId());
+            requirementsByText.put(requirement.getId().toString(), requirement.getId());
         }
-        requirementIds.addAll(sorted.values());
-        return requirementIds;
+        requirementsTheControlServes.addAll(requirementsByText.values());
+        return requirementsTheControlServes;
     }
 
     /**
@@ -180,31 +219,31 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * Fills {@link ComplianceControlDetailResponse#assetIds()} through
      * {@link ComplianceControlMapper#toDetailResponse}, the list an edit screen sends back as
      * {@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest#assetIds()}.
-     * It uses the same text order as {@link #sortedRequirementIds}, the order PostgreSQL gives
-     * UUIDs. A missing set reads as no links, so the answer is never null and a client can
-     * always send it back.
+     * It uses the same text order as {@link #listRequirementsInTheOrderTheDatabaseSorts}, the order
+     * PostgreSQL gives UUIDs. A missing set reads as no links, so the answer is never null and a
+     * client can always send it back.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param control the control, with its asset set still loadable in this transaction
      * @return the asset IDs, sorted; empty when the control protects none
      */
-    private static List<UUID> sortedAssetIds(ComplianceControl control) {
-        List<UUID> assetIds = new ArrayList<>();
+    private static List<UUID> listAssetsInTheOrderTheDatabaseSorts(ComplianceControl control) {
+        List<UUID> assetsTheControlProtects = new ArrayList<>();
         // A control built without its asset set protects no asset, so the answer is an empty list, never null.
         if (control.getAssets() == null) {
-            return assetIds;
+            return assetsTheControlProtects;
         }
 
-        Map<String, UUID> sorted = new TreeMap<>();
+        Map<String, UUID> assetsByText = new TreeMap<>();
         // Goal: a stable order the edit screen can compare with what it sends back. We file each linked asset's ID
         // under its text, and the tree map keeps the texts sorted.
         for (ComplianceAsset asset : control.getAssets()) {
-            sorted.put(asset.getId().toString(), asset.getId());
+            assetsByText.put(asset.getId().toString(), asset.getId());
         }
-        assetIds.addAll(sorted.values());
-        return assetIds;
+        assetsTheControlProtects.addAll(assetsByText.values());
+        return assetsTheControlProtects;
     }
 }

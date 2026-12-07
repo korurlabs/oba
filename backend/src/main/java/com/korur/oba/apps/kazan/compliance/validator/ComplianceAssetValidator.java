@@ -85,6 +85,7 @@ public class ComplianceAssetValidator {
      */
     public ComplianceAsset ensureAssetExists(UUID organizationId, UUID assetId) {
         Optional<ComplianceAsset> asset = assetRepository.findByIdAndOrganizationId(assetId, organizationId);
+        // Another organization's asset reads as missing, so its existence does not leak.
         if (asset.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_NOT_FOUND,
                     assetId, organizationId);
@@ -154,8 +155,7 @@ public class ComplianceAssetValidator {
     public List<ComplianceAsset> ensureAssetsExist(UUID organizationId, Collection<UUID> assetIds) {
         Set<UUID> wanted = new LinkedHashSet<>(assetIds);
         List<ComplianceAsset> assets = new ArrayList<>();
-
-        // No IDs means no links, so there is nothing to look up.
+        // No IDs means no links to check, so the query is skipped.
         if (wanted.isEmpty()) {
             return assets;
         }
@@ -163,8 +163,10 @@ public class ComplianceAssetValidator {
 
         // Fewer rows than IDs: some ID is no asset of this organization, which must never be linked.
         if (assets.size() != wanted.size()) {
-            // Remove every found asset, so only the wrong IDs are left for the error values the client marks.
+            // Goal: the refusal names exactly the IDs that are no asset of the organization.
+            // Every found ID leaves the wanted set.
             for (ComplianceAsset asset : assets) {
+                // What stays in the wanted set after the loop is unknown to the organization.
                 wanted.remove(asset.getId());
             }
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
@@ -174,8 +176,8 @@ public class ComplianceAssetValidator {
         }
 
         List<UUID> unkeyed = new ArrayList<>();
-
-        // Collect the finds outside the inventory, since a risk or control on them could not be rated or audited.
+        // Goal: collect the finds outside the inventory, since a risk or control on them could not be rated or
+        // audited.
         for (ComplianceAsset asset : assets) {
             // A find that waits for review, is part of another asset or was ignored is named in the refusal.
             if (!isKeyed(asset)) {
@@ -237,6 +239,7 @@ public class ComplianceAssetValidator {
     public void validateRetirement(ComplianceAssetStatus status, String retirementReason) {
         boolean retired = status == ComplianceAssetStatus.RETIRED;
         boolean reasonGiven = retirementReason != null;
+        // A retired asset with a reason, or a live asset without one, is consistent.
         if (retired == reasonGiven) {
             return;
         }
@@ -273,10 +276,12 @@ public class ComplianceAssetValidator {
         }
         List<ComplianceRisk> risks = riskRepository.findByOrganizationIdAndAssets_Id(asset.getOrganizationId(),
                 asset.getId());
+        // No risk names the asset, so it can go.
         if (risks.isEmpty()) {
             return;
         }
         List<String> riskKeys = new ArrayList<>();
+        // Goal: the refusal names the risks that still name the asset, so the admin knows what to change first.
         for (ComplianceRisk risk : risks) {
             riskKeys.add(risk.getKey());
         }

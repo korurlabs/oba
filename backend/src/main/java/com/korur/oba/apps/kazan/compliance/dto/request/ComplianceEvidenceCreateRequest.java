@@ -53,7 +53,8 @@ public record ComplianceEvidenceCreateRequest(
         String title,
 
         // What the item proves, in Markdown; a blank one is stored as null.
-        @Schema(description = "What the evidence proves, Markdown", nullable = true)
+        @Schema(description = "What the evidence proves, Markdown", nullable = true,
+                example = "Pull request that ships the audit logs to a store outside the cluster.")
         @Size(max = ComplianceEvidenceConstant.DESCRIPTION_MAX_LENGTH,
                 message = ComplianceEvidenceConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
@@ -65,15 +66,18 @@ public record ComplianceEvidenceCreateRequest(
         ComplianceEvidenceType type,
 
         // Source of a PULL_REQUEST item; null for every other type.
-        @Schema(description = "Pull request share of the organization; only for PULL_REQUEST", nullable = true)
+        @Schema(description = "Pull request share of the organization; only for PULL_REQUEST", nullable = true,
+                example = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID pullRequestId,
 
         // Source of a TICKET item; null for every other type.
-        @Schema(description = "Ticket of the organization; only for TICKET", nullable = true)
+        @Schema(description = "Ticket of the organization; only for TICKET", nullable = true,
+                example = "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f")
         UUID ticketId,
 
         // Source of a BACKUP_RUN item; null for every other type.
-        @Schema(description = "Backup run of the organization; only for BACKUP_RUN", nullable = true)
+        @Schema(description = "Backup run of the organization; only for BACKUP_RUN", nullable = true,
+                example = "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a")
         UUID backupRunId,
 
         // Day the item was collected, which starts its validity.

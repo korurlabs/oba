@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.service;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
 
 // 2. Third-party
 
@@ -33,22 +34,21 @@ public interface ComplianceAssetQueryService {
 
     /**
      * Purpose:
-     * Lists the assets of the organization with their derived criticality, risks and controls. Not paged:
-     * an inventory holds tens of assets.
+     * Lists one page of the organization's assets with their derived criticality, risks and controls.
      *
      * Bigger picture:
-     * Feeds the asset inventory screen; criticality is derived from confidentiality, integrity and
-     * availability, never stored.
+     * Feeds the asset inventory screen, which a discovery sync can fill with hundreds of assets, so it is
+     * paged; criticality is derived from confidentiality, integrity and availability, never stored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
-     * @param query the optional search, key, category and status filters and the sort
-     * @return the matching assets
+     * @param query the page, the optional search, key, category and status filters and the sort
+     * @return the page of matching assets, with the total that matched
      */
-    List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
+    Page<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
 
     /**
      * Purpose:

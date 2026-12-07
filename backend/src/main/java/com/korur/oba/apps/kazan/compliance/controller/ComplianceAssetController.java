@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.controller;
 
 // 1. Framework-level
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -85,33 +86,36 @@ public class ComplianceAssetController {
 
     /**
      * Purpose:
-     * Lists the assets, optionally narrowed by search, key, category and status.
+     * Lists one page of the assets, optionally narrowed by search, key, category and status.
      *
      * Bigger picture:
-     * Feeds the inventory screen, and the asset pickers of risks and controls.
+     * Feeds the inventory screen, and the asset pickers of risks and controls. Paged, since
+     * a discovery sync can bring hundreds of assets; the pagination block of the response
+     * carries the total.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param query the optional filters and the sort
-     * @return the assets, wrapped in the standard response
+     * @param query the page, the optional filters and the sort
+     * @return the page of assets, wrapped in the standard response with its pagination
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "List assets", description = "Every asset of the organization with its derived "
-            + "criticality, risks and controls, by number unless sortBy says otherwise. Optional filters, "
-            + "combined: search matches the key or the name, partial and case ignored; key keeps the one asset "
-            + "with exactly that key, case ignored; category; status")
+    @Operation(summary = "List assets", description = "One page of the organization's assets with their derived "
+            + "criticality, risks and controls, by number unless sortBy says otherwise. page starts at 1, amount "
+            + "is 1 to 50 (25 when absent). Optional filters, combined: search matches the key or the name, "
+            + "partial and case ignored; key keeps the one asset with exactly that key, case ignored; category; "
+            + "status. sortBy is one of key (sorts by number), name, category, status, updatedAt")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Unknown category or status, or a filter too long "
-                    + "(GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, unknown "
+                    + "category or status, or a filter too long (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> listAssets(
@@ -119,7 +123,7 @@ public class ComplianceAssetController {
             @Valid @ModelAttribute @ParameterObject ComplianceAssetQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceAssetControllerLogConstant.ASSET_LIST_REQUEST);
 
-        List<ComplianceAssetListResponse> response = assetQueryService.listAssets(organizationId, query);
+        Page<ComplianceAssetListResponse> response = assetQueryService.listAssets(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_LIST_COMPLETED);

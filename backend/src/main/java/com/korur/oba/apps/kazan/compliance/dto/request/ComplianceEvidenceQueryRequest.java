@@ -62,7 +62,8 @@ public class ComplianceEvidenceQueryRequest extends QuerySortRequest {
     private ComplianceEvidenceType type;
 
     // Shows the evidence behind one control, as the control detail does; null means all evidence.
-    @Schema(description = "Keep the evidence linked to this control", nullable = true)
+    @Schema(description = "Keep the evidence linked to this control", nullable = true,
+            example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
     private UUID controlId;
 
     /**

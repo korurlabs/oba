@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.validator;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,9 +56,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Asset rules of the compliance register")
 class ComplianceAssetValidatorUnitTest {
 
     // The organization the request acts in.
@@ -102,6 +104,41 @@ class ComplianceAssetValidatorUnitTest {
 
     /**
      * Purpose:
+     * Builds the asset every lookup asks for.
+     *
+     * Bigger picture:
+     * The lookups compare the asset they get with this one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @return the asset with the shared ID
+     */
+    private ComplianceAsset anAsset() {
+        return ComplianceAsset.builder().id(assetId).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds a risk that carries only its key.
+     *
+     * Bigger picture:
+     * The delete refusal names the blocking risks by key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param key the risk key
+     * @return the risk
+     */
+    private static ComplianceRisk aRiskWithKey(String key) {
+        return ComplianceRisk.builder().key(key).build();
+    }
+
+    /**
+     * Purpose:
      * Builds a GitHub find with the given ID and discovery status.
      *
      * Bigger picture:
@@ -134,9 +171,10 @@ class ComplianceAssetValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Looking up one asset of the organization")
     class EnsureAssetExists {
 
         /**
@@ -149,14 +187,21 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void assetOfTheOrganization_returnsIt() {
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).build();
-            when(assetRepository.findByIdAndOrganizationId(assetId, organizationId)).thenReturn(Optional.of(asset));
+        @DisplayName("An asset of the organization is returned as stored")
+        void assetOfTheOrganization_isReturnedAsStored() {
+            // Arrange: the organization owns the asset.
+            ComplianceAsset storedAsset = anAsset();
+            when(assetRepository.findByIdAndOrganizationId(assetId, organizationId))
+                    .thenReturn(Optional.of(storedAsset));
 
-            assertThat(validator.ensureAssetExists(organizationId, assetId)).isSameAs(asset);
+            // Act: an asset endpoint looks the asset up.
+            ComplianceAsset foundAsset = validator.ensureAssetExists(organizationId, assetId);
+
+            // Assert: the stored asset comes back.
+            assertThat(foundAsset).isSameAs(storedAsset);
         }
 
         /**
@@ -169,12 +214,15 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void assetOfAnotherOrganization_throwsNotFound() {
+        @DisplayName("An asset the organization does not own reads as missing")
+        void assetOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no asset with the ID.
             when(assetRepository.findByIdAndOrganizationId(assetId, organizationId)).thenReturn(Optional.empty());
 
+            // Act and Assert: the lookup answers not found with the asset code.
             assertThatThrownBy(() -> validator.ensureAssetExists(organizationId, assetId))
                     .isInstanceOf(NotFoundException.class)
                     .satisfies(exception ->
@@ -192,9 +240,10 @@ class ComplianceAssetValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Checking the assets a risk or control should link to")
     class EnsureAssetsExist {
 
         /**
@@ -207,11 +256,16 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void noIds_returnsNoneWithoutAQuery() {
-            assertThat(validator.ensureAssetsExist(organizationId, List.of())).isEmpty();
+        @DisplayName("An empty list is accepted without asking the database")
+        void noAssets_areAcceptedWithoutAQuery() {
+            // Act: a risk save checks an empty asset list.
+            List<ComplianceAsset> linkedAssets = validator.ensureAssetsExist(organizationId, List.of());
+
+            // Assert: nothing comes back, and the assets were not read.
+            assertThat(linkedAssets).isEmpty();
             verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId),
                     anyCollection());
         }
@@ -226,15 +280,21 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void allAssetsOfTheOrganization_returnsThemAndCountsDuplicatesOnce() {
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).build();
+        @DisplayName("Assets of the organization are accepted, and one named twice counts once")
+        void assetsOfTheOrganization_areAcceptedAndCountedOnce() {
+            // Arrange: the organization owns the asset the request names twice.
+            ComplianceAsset storedAsset = anAsset();
             when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
-                    .thenReturn(List.of(asset));
+                    .thenReturn(List.of(storedAsset));
 
-            assertThat(validator.ensureAssetsExist(organizationId, List.of(assetId, assetId))).containsExactly(asset);
+            // Act: a risk save checks the requested assets.
+            List<ComplianceAsset> linkedAssets = validator.ensureAssetsExist(organizationId, List.of(assetId, assetId));
+
+            // Assert: the asset comes back once.
+            assertThat(linkedAssets).containsExactly(storedAsset);
         }
 
         /**
@@ -247,20 +307,23 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void anIdOfAnotherOrganization_throwsValidationNamingIt() {
-            UUID foreign = UUID.randomUUID();
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).build();
+        @DisplayName("An asset of another organization is refused naming only that asset")
+        void assetOfAnotherOrganization_isRefusedNamingIt() {
+            // Arrange: the organization owns the first asset, the second belongs elsewhere.
+            UUID foreignAssetId = UUID.randomUUID();
+            ComplianceAsset storedAsset = anAsset();
             when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
-                    .thenReturn(List.of(asset));
+                    .thenReturn(List.of(storedAsset));
 
-            assertThatThrownBy(() -> validator.ensureAssetsExist(organizationId, List.of(assetId, foreign)))
+            // Act and Assert: the check refuses with the asset code and names only the foreign asset.
+            assertThatThrownBy(() -> validator.ensureAssetsExist(organizationId, List.of(assetId, foreignAssetId)))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND);
                         assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreign)));
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreignAssetId)));
                     });
         }
 
@@ -277,14 +340,20 @@ class ComplianceAssetValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void aManualAssetAndAnInScopeFind_returnsBoth() {
-            ComplianceAsset manual = ComplianceAsset.builder().id(assetId).build();
+        @DisplayName("A find reviewed as in scope is accepted next to a hand-made asset")
+        void inScopeFindNextToAManualAsset_isAccepted() {
+            // Arrange: the organization owns a hand-made asset and a find reviewed as IN_SCOPE.
+            ComplianceAsset manual = anAsset();
             ComplianceAsset inScope = find(UUID.randomUUID(), ComplianceAssetDiscoveryStatus.IN_SCOPE);
             when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
                     .thenReturn(List.of(manual, inScope));
 
-            assertThat(validator.ensureAssetsExist(organizationId, List.of(assetId, inScope.getId())))
-                    .containsExactly(manual, inScope);
+            // Act: a risk save checks both assets.
+            List<ComplianceAsset> linkedAssets = validator.ensureAssetsExist(organizationId,
+                    List.of(assetId, inScope.getId()));
+
+            // Assert: both come back in the order of the database.
+            assertThat(linkedAssets).containsExactly(manual, inScope);
         }
 
         /**
@@ -304,12 +373,15 @@ class ComplianceAssetValidatorUnitTest {
          */
         @ParameterizedTest
         @EnumSource(value = ComplianceAssetDiscoveryStatus.class, names = {"NEW", "LINKED", "IGNORED"})
-        void aFindOutsideTheInventory_throwsValidationNamingIt(ComplianceAssetDiscoveryStatus status) {
-            ComplianceAsset manual = ComplianceAsset.builder().id(assetId).build();
+        @DisplayName("A find outside the inventory is refused naming only that find")
+        void findOutsideTheInventory_isRefusedNamingIt(ComplianceAssetDiscoveryStatus status) {
+            // Arrange: the organization owns a hand-made asset and a find that is not in the inventory.
+            ComplianceAsset manual = anAsset();
             ComplianceAsset unkeyed = find(UUID.randomUUID(), status);
             when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
                     .thenReturn(List.of(manual, unkeyed));
 
+            // Act and Assert: the check refuses with the not-keyed code and names only the find.
             assertThatThrownBy(() -> validator.ensureAssetsExist(organizationId, List.of(assetId, unkeyed.getId())))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED);
@@ -329,9 +401,10 @@ class ComplianceAssetValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Keeping the retirement reason in step with the status")
     class ValidateRetirement {
 
         /**
@@ -344,10 +417,12 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void retiredWithReasonOrActiveWithout_passes() {
+        @DisplayName("A retired asset with a reason and an active asset without one are both consistent")
+        void retiredWithReasonOrActiveWithout_isAccepted() {
+            // Act and Assert: both consistent states pass the check.
             assertThatCode(() -> validator.validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced"))
                     .doesNotThrowAnyException();
             assertThatCode(() -> validator.validateRetirement(ComplianceAssetStatus.ACTIVE, null))
@@ -364,10 +439,12 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void retiredWithoutReason_throwsValidation() {
+        @DisplayName("A retired asset without a reason is refused")
+        void retiredWithoutReason_isRefused() {
+            // Act and Assert: the check refuses with the retirement code.
             assertThatThrownBy(() -> validator.validateRetirement(ComplianceAssetStatus.RETIRED, null))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -384,10 +461,12 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void activeWithReason_throwsValidation() {
+        @DisplayName("An active asset with a retirement reason is refused")
+        void activeWithReason_isRefused() {
+            // Act and Assert: the check refuses with the retirement code.
             assertThatThrownBy(() -> validator.validateRetirement(ComplianceAssetStatus.ACTIVE, "Replaced"))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -405,9 +484,10 @@ class ComplianceAssetValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Refusing to delete an asset that risks depend on")
     class EnsureDeletable {
 
         // The asset of the organization that the delete targets.
@@ -424,12 +504,15 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void noRiskLinksToIt_passes() {
+        @DisplayName("An asset no risk links to may be deleted")
+        void noRiskLinksToIt_isDeletable() {
+            // Arrange: no risk of the organization names the asset.
             when(riskRepository.findByOrganizationIdAndAssets_Id(organizationId, assetId)).thenReturn(List.of());
 
+            // Act and Assert: the delete check passes.
             assertThatCode(() -> validator.ensureDeletable(asset)).doesNotThrowAnyException();
         }
 
@@ -443,13 +526,16 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void risksLinkToIt_throwsConflictNamingTheirKeys() {
+        @DisplayName("An asset that risks link to is refused naming the risk keys in order")
+        void risksLinkToIt_isRefusedNamingTheirKeys() {
+            // Arrange: two risks of the organization name the asset.
             when(riskRepository.findByOrganizationIdAndAssets_Id(organizationId, assetId)).thenReturn(List.of(
-                    ComplianceRisk.builder().key("KRSK-01").build(), ComplianceRisk.builder().key("KRSK-04").build()));
+                    aRiskWithKey("KRSK-01"), aRiskWithKey("KRSK-04")));
 
+            // Act and Assert: the delete check refuses with a conflict naming both risk keys.
             assertThatThrownBy(() -> validator.ensureDeletable(asset))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_RISKS);
@@ -458,12 +544,28 @@ class ComplianceAssetValidatorUnitTest {
                     });
         }
 
+        /**
+         * Purpose:
+         * Checks that a discovered asset is refused with KAZ_STA_030 before any risk is read.
+         *
+         * Bigger picture:
+         * A find of Azure or GitHub leaves the inventory through its review as ignored, not through a delete, as
+         * the error message tells the user.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-07
+         */
         @Test
-        void discoveredAsset_throwsConflictWithoutAskingForRisks() {
+        @DisplayName("A discovered asset is refused without asking for its risks")
+        void discoveredAsset_isRefusedWithoutAskingForRisks() {
+            // Arrange: the asset came from an Azure discovery and was reviewed as in scope.
             ComplianceAsset discovered = ComplianceAsset.builder().id(assetId).organizationId(organizationId)
                     .source(ComplianceAssetSource.AZURE).resourceType(ComplianceAssetResourceType.AZURE_KEY_VAULT)
                     .discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE).build();
 
+            // Act and Assert: the delete check refuses with the discovered code and reads no risk.
             assertThatThrownBy(() -> validator.ensureDeletable(discovered))
                     .isInstanceOfSatisfying(ConflictException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_DISCOVERED));
@@ -481,13 +583,31 @@ class ComplianceAssetValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Refusing an asset edit based on an outdated version")
     class EnsureVersion {
 
         // The ID of the asset the cases check.
         private final UUID assetId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Builds the asset the version cases edit, stored at version 3.
+         *
+         * Bigger picture:
+         * Every version case compares the client's version with this stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @return the stored asset
+         */
+        private ComplianceAsset anAssetAtVersion3() {
+            return ComplianceAsset.builder().id(assetId).version(3L).build();
+        }
 
         /**
          * Purpose:
@@ -499,13 +619,16 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void storedVersion_passes() {
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+        @DisplayName("An edit based on the stored version is accepted without a refusal log")
+        void storedVersion_isAccepted() {
+            // Arrange: the asset is stored at version 3.
+            ComplianceAsset storedAsset = anAssetAtVersion3();
 
-            assertThatCode(() -> validator.ensureVersion(organizationId, asset, 3L)).doesNotThrowAnyException();
+            // Act and Assert: an edit based on version 3 passes, and nothing is refused.
+            assertThatCode(() -> validator.ensureVersion(organizationId, storedAsset, 3L)).doesNotThrowAnyException();
             verifyNoInteractions(loggingService);
         }
 
@@ -519,13 +642,16 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void olderVersion_throwsConflictWithTheStoredVersion() {
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+        @DisplayName("An edit based on an older version is refused naming the asset and the stored version")
+        void olderVersion_isRefusedWithTheStoredVersion() {
+            // Arrange: the asset is stored at version 3.
+            ComplianceAsset storedAsset = anAssetAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, asset, 2L))
+            // Act and Assert: an edit based on version 2 is refused with the stored version.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedAsset, 2L))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_VERSION_OUTDATED.getCode());
@@ -545,13 +671,16 @@ class ComplianceAssetValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void newerVersion_throwsConflict() {
-            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).version(3L).build();
+        @DisplayName("An edit based on a version that was never stored is refused")
+        void newerVersion_isRefused() {
+            // Arrange: the asset is stored at version 3.
+            ComplianceAsset storedAsset = anAssetAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, asset, 4L))
+            // Act and Assert: an edit based on version 4 is refused.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedAsset, 4L))
                     .isInstanceOf(ConflictException.class);
         }
     }

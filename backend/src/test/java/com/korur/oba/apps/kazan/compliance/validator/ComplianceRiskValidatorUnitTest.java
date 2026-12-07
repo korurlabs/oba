@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,9 +56,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Risk rules of the compliance register")
 class ComplianceRiskValidatorUnitTest {
 
     // The day of the fixed clock in UTC, the latest valid approval date.
@@ -130,9 +132,10 @@ class ComplianceRiskValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Looking up one risk of the organization")
     class EnsureRiskExists {
 
         /**
@@ -145,14 +148,20 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void riskOfTheOrganization_returnsIt() {
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
-            when(riskRepository.findByIdAndOrganizationId(riskId, organizationId)).thenReturn(Optional.of(risk));
+        @DisplayName("A risk of the organization is returned as stored")
+        void riskOfTheOrganization_isReturnedAsStored() {
+            // Arrange: the organization owns the risk.
+            ComplianceRisk storedRisk = ComplianceRisk.builder().id(riskId).build();
+            when(riskRepository.findByIdAndOrganizationId(riskId, organizationId)).thenReturn(Optional.of(storedRisk));
 
-            assertThat(validator.ensureRiskExists(organizationId, riskId)).isSameAs(risk);
+            // Act: a risk endpoint looks the risk up.
+            ComplianceRisk foundRisk = validator.ensureRiskExists(organizationId, riskId);
+
+            // Assert: the stored risk comes back.
+            assertThat(foundRisk).isSameAs(storedRisk);
         }
 
         /**
@@ -165,12 +174,15 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void riskOfAnotherOrganization_throwsNotFound() {
+        @DisplayName("A risk the organization does not own reads as missing")
+        void riskOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no risk with the ID.
             when(riskRepository.findByIdAndOrganizationId(riskId, organizationId)).thenReturn(Optional.empty());
 
+            // Act and Assert: the lookup answers not found with the risk code.
             assertThatThrownBy(() -> validator.ensureRiskExists(organizationId, riskId))
                     .isInstanceOf(NotFoundException.class)
                     .satisfies(exception -> assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND));
@@ -188,9 +200,10 @@ class ComplianceRiskValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Keeping the approval date and approvers in step with the approval")
     class ValidateApproval {
 
         /**
@@ -203,10 +216,12 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void approvedTodayWithApprovers_passes() {
+        @DisplayName("An approval dated today with approvers is accepted")
+        void approvedTodayWithApprovers_isAccepted() {
+            // Act and Assert: an approval on the latest valid day passes.
             assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY, "CISO"))
                     .doesNotThrowAnyException();
         }
@@ -221,10 +236,12 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void draftWithNeither_passes() {
+        @DisplayName("A draft without an approval date and approvers is accepted")
+        void draftWithNeither_isAccepted() {
+            // Act and Assert: a draft without approval data passes.
             assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, null, null))
                     .doesNotThrowAnyException();
         }
@@ -239,10 +256,12 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void approvedTomorrow_throwsValidation() {
+        @DisplayName("An approval dated tomorrow is refused naming the approval")
+        void approvedTomorrow_isRefusedNamingTheApproval() {
+            // Act and Assert: an approval dated in the future is refused with the approval code and field.
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY.plusDays(1),
                     "CISO"))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
@@ -262,12 +281,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void approvedWithoutDateOrApprovers_throwsValidation() {
+        @DisplayName("An approval without a date, or without approvers, is refused")
+        void approvedWithoutDateOrApprovers_isRefused() {
+            // Act and Assert: an approval without a date is refused.
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, null, "CISO"))
                     .isInstanceOf(ValidationException.class);
+
+            // Act and Assert: an approval without approvers is refused.
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.APPROVED, TODAY, null))
                     .isInstanceOf(ValidationException.class);
         }
@@ -282,12 +305,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void draftWithADateOrApprovers_throwsValidation() {
+        @DisplayName("A draft with an approval date, or with approvers, is refused")
+        void draftWithADateOrApprovers_isRefused() {
+            // Act and Assert: a draft with an approval date is refused.
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, TODAY, null))
                     .isInstanceOf(ValidationException.class);
+
+            // Act and Assert: a draft with approvers is refused.
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, null, "CISO"))
                     .isInstanceOf(ValidationException.class);
         }
@@ -303,9 +330,10 @@ class ComplianceRiskValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Requiring a justification for an accepted risk")
     class ValidateAcceptance {
 
         /**
@@ -318,12 +346,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void acceptanceWithJustificationOrOtherTreatment_passes() {
+        @DisplayName("An acceptance with a justification, and another treatment without one, are accepted")
+        void acceptanceWithJustificationOrOtherTreatment_isAccepted() {
+            // Act and Assert: an acceptance with its justification passes.
             assertThatCode(() -> validator.validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, "Low impact"))
                     .doesNotThrowAnyException();
+
+            // Act and Assert: a reduction needs no justification.
             assertThatCode(() -> validator.validateAcceptance(ComplianceRiskTreatment.REDUCTION, null))
                     .doesNotThrowAnyException();
         }
@@ -338,10 +370,12 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void acceptanceWithoutJustification_throwsValidation() {
+        @DisplayName("An acceptance without a justification is refused")
+        void acceptanceWithoutJustification_isRefused() {
+            // Act and Assert: the check refuses with the justification code.
             assertThatThrownBy(() -> validator.validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, null))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -360,9 +394,10 @@ class ComplianceRiskValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Checking the requirements a risk should link to")
     class EnsureRequirementsExist {
 
         /**
@@ -375,11 +410,17 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void noIds_returnsNone() {
-            assertThat(validator.ensureRequirementsExist(List.of(), riskId, organizationId)).isEmpty();
+        @DisplayName("An empty list is accepted without asking the database")
+        void noRequirements_areAcceptedWithoutAQuery() {
+            // Act: a risk update unlinks every requirement.
+            List<ComplianceRequirement> linkedRequirements =
+                    validator.ensureRequirementsExist(List.of(), riskId, organizationId);
+
+            // Assert: nothing comes back, and the requirements were not read.
+            assertThat(linkedRequirements).isEmpty();
             verify(requirementRepository, never()).findAllById(anyCollection());
         }
 
@@ -393,16 +434,22 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void knownRequirements_returnsThem() {
-            UUID id = UUID.randomUUID();
-            ComplianceRequirement requirement = ComplianceRequirement.builder().id(id).build();
-            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of(requirement));
+        @DisplayName("Known requirements are accepted, and one named twice counts once")
+        void knownRequirements_areAcceptedAndCountedOnce() {
+            // Arrange: the catalogue holds the requirement the request names twice.
+            UUID requirementId = UUID.randomUUID();
+            ComplianceRequirement storedRequirement = ComplianceRequirement.builder().id(requirementId).build();
+            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of(storedRequirement));
 
-            assertThat(validator.ensureRequirementsExist(List.of(id, id), riskId, organizationId))
-                    .containsExactly(requirement);
+            // Act: a risk update checks the requested requirements.
+            List<ComplianceRequirement> linkedRequirements = validator.ensureRequirementsExist(
+                    List.of(requirementId, requirementId), riskId, organizationId);
+
+            // Assert: the requirement comes back once.
+            assertThat(linkedRequirements).containsExactly(storedRequirement);
         }
 
         /**
@@ -415,18 +462,22 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void anUnknownRequirement_throwsValidationNamingIt() {
-            UUID unknown = UUID.randomUUID();
+        @DisplayName("An unknown requirement is refused naming it under requirementIds")
+        void unknownRequirement_isRefusedNamingIt() {
+            // Arrange: the catalogue does not hold the requested requirement.
+            UUID unknownRequirementId = UUID.randomUUID();
             when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of());
 
-            assertThatThrownBy(() -> validator.ensureRequirementsExist(List.of(unknown), riskId, organizationId))
+            // Act and Assert: the check refuses with the requirement code and names the unknown ID.
+            assertThatThrownBy(() -> validator.ensureRequirementsExist(List.of(unknownRequirementId), riskId,
+                    organizationId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND);
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
-                                ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, List.of(unknown)));
+                                ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, List.of(unknownRequirementId)));
                     });
         }
     }
@@ -441,13 +492,31 @@ class ComplianceRiskValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Refusing a risk edit based on an outdated version")
     class EnsureVersion {
 
         // The ID of the risk the cases check.
         private final UUID riskId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Builds the risk the version cases edit, stored at version 3.
+         *
+         * Bigger picture:
+         * Every version case compares the client's version with this stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @return the stored risk
+         */
+        private ComplianceRisk aRiskAtVersion3() {
+            return ComplianceRisk.builder().id(riskId).version(3L).build();
+        }
 
         /**
          * Purpose:
@@ -459,13 +528,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void storedVersion_passes() {
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+        @DisplayName("An edit based on the stored version is accepted without a refusal log")
+        void storedVersion_isAccepted() {
+            // Arrange: the risk is stored at version 3.
+            ComplianceRisk storedRisk = aRiskAtVersion3();
 
-            assertThatCode(() -> validator.ensureVersion(organizationId, risk, 3L)).doesNotThrowAnyException();
+            // Act and Assert: an edit based on version 3 passes, and nothing is refused.
+            assertThatCode(() -> validator.ensureVersion(organizationId, storedRisk, 3L)).doesNotThrowAnyException();
             verifyNoInteractions(loggingService);
         }
 
@@ -479,13 +551,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void olderVersion_throwsConflictWithTheStoredVersion() {
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+        @DisplayName("An edit based on an older version is refused naming the risk and the stored version")
+        void olderVersion_isRefusedWithTheStoredVersion() {
+            // Arrange: the risk is stored at version 3.
+            ComplianceRisk storedRisk = aRiskAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 2L))
+            // Act and Assert: an edit based on version 2 is refused with the stored version.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedRisk, 2L))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED.getCode());
@@ -505,13 +580,16 @@ class ComplianceRiskValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void newerVersion_throwsConflict() {
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+        @DisplayName("An edit based on a version that was never stored is refused")
+        void newerVersion_isRefused() {
+            // Arrange: the risk is stored at version 3.
+            ComplianceRisk storedRisk = aRiskAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 4L))
+            // Act and Assert: an edit based on version 4 is refused.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedRisk, 4L))
                     .isInstanceOf(ConflictException.class);
         }
     }
