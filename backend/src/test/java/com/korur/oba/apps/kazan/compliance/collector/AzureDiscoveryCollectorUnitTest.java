@@ -49,7 +49,7 @@ class AzureDiscoveryCollectorUnitTest {
     private final UUID organizationId = UUID.randomUUID();
 
     private static AzureGraphResourcePayload resource(String id, String type, Map<String, String> tags) {
-        return new AzureGraphResourcePayload(id, "sensey-prod-aks", type, "westeurope", "Sensey-Prod-RG",
+        return new AzureGraphResourcePayload(id, "example-prod-aks", type, "westeurope", "Example-Prod-RG",
                 SUBSCRIPTION_ID, tags);
     }
 
@@ -101,12 +101,12 @@ class AzureDiscoveryCollectorUnitTest {
     @Test
     void collect_mapsSubscriptionsAndResourcesWithLowerCasedIdsAndKeepsTags() {
         UUID connectionId = UUID.randomUUID();
-        String aksId = "/subscriptions/" + SUBSCRIPTION_ID + "/resourceGroups/Sensey-Prod-RG/providers/"
-                + "Microsoft.ContainerService/managedClusters/sensey-prod-aks";
+        String aksId = "/subscriptions/" + SUBSCRIPTION_ID + "/resourceGroups/Example-Prod-RG/providers/"
+                + "Microsoft.ContainerService/managedClusters/example-prod-aks";
         when(connectionQueryService.listConnectedConnectionIds(organizationId)).thenReturn(List.of(connectionId));
         when(resourceManagerQueryService.listResourceInventory(eq(organizationId), eq(connectionId), anyList()))
                 .thenReturn(new AzureResourceInventoryPayload(
-                        List.of(new AzureSubscriptionPayload(SUBSCRIPTION_ID, "Korur Production", "Enabled")),
+                        List.of(new AzureSubscriptionPayload(SUBSCRIPTION_ID, "Example Production", "Enabled")),
                         List.of(resource(aksId, "microsoft.containerservice/managedclusters",
                                 Map.of("kazan-asset", "KAST-03")))));
 
@@ -117,12 +117,12 @@ class AzureDiscoveryCollectorUnitTest {
         ComplianceDiscoveredResource subscription =
                 found.get("/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05");
         assertThat(subscription.resourceType()).isEqualTo(ComplianceAssetResourceType.AZURE_SUBSCRIPTION);
-        assertThat(subscription.resourceName()).isEqualTo("Korur Production");
+        assertThat(subscription.resourceName()).isEqualTo("Example Production");
         assertThat(subscription.detail()).isEqualTo("Enabled");
         assertThat(subscription.region()).isNull();
         ComplianceDiscoveredResource aks = found.get(aksId.toLowerCase(Locale.ROOT));
         assertThat(aks.resourceType()).isEqualTo(ComplianceAssetResourceType.AZURE_AKS_CLUSTER);
-        assertThat(aks.resourceGroup()).isEqualTo("Sensey-Prod-RG");
+        assertThat(aks.resourceGroup()).isEqualTo("Example-Prod-RG");
         assertThat(aks.region()).isEqualTo("westeurope");
         assertThat(aks.subscriptionId()).isEqualTo(SUBSCRIPTION_ID);
         assertThat(aks.tags()).containsEntry("kazan-asset", "KAST-03");

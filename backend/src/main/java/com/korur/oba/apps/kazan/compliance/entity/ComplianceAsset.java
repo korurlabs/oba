@@ -142,7 +142,7 @@ public class ComplianceAsset extends BaseEntity {
             updatable = false)
     private String externalId;
 
-    // The provider's name, such as sensey-prod-aks or korurlabs/oba.
+    // The provider's name, such as example-prod-aks or example-org/oba.
     @Column(name = "resource_name", length = ComplianceDiscoveryConstant.RESOURCE_NAME_MAX_LENGTH, nullable = true)
     private String resourceName;
 

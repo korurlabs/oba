@@ -317,7 +317,7 @@ class ComplianceAssetMapperUnitTest {
                     .category(ComplianceAssetCategory.SOFTWARE).status(ComplianceAssetStatus.ACTIVE)
                     .source(ComplianceAssetSource.GITHUB).discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED)
                     .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY).externalId("102")
-                    .resourceName("korurlabs/oba-docs").tags(Map.of("docs", "")).detail("public")
+                    .resourceName("example-org/oba-docs").tags(Map.of("docs", "")).detail("public")
                     .firstSeenAt(seenAt).lastSeenAt(seenAt).partOfId(parent.getId()).reviewedAt(seenAt)
                     .reviewedById(reviewer.getId()).version(5).build();
 
@@ -334,7 +334,7 @@ class ComplianceAssetMapperUnitTest {
             assertThat(findRow.discoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.LINKED);
             assertThat(findRow.resourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
             assertThat(findRow.externalId()).isEqualTo("102");
-            assertThat(findRow.resourceName()).isEqualTo("korurlabs/oba-docs");
+            assertThat(findRow.resourceName()).isEqualTo("example-org/oba-docs");
             assertThat(findRow.tags()).isEqualTo(Map.of("docs", ""));
             assertThat(findRow.detail()).isEqualTo("public");
             assertThat(findRow.lastSeenAt()).isEqualTo(seenAt);
@@ -358,7 +358,7 @@ class ComplianceAssetMapperUnitTest {
             // Arrange: a find with a CTO owner, low ratings and a resource name from the sync.
             ComplianceAsset asset = ComplianceAsset.builder().ownerRole("CTO")
                     .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                    .availability(ComplianceAssetLevel.LOW).resourceName("sensey-aks").build();
+                    .availability(ComplianceAssetLevel.LOW).resourceName("example-aks").build();
 
             // Act: a review sends only the confidentiality and the availability.
             assetMapper.applyInScope(asset, null, ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.MEDIUM);
@@ -368,7 +368,7 @@ class ComplianceAssetMapperUnitTest {
             assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
             assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.LOW);
             assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.MEDIUM);
-            assertThat(asset.getResourceName()).isEqualTo("sensey-aks");
+            assertThat(asset.getResourceName()).isEqualTo("example-aks");
         }
 
         @Test

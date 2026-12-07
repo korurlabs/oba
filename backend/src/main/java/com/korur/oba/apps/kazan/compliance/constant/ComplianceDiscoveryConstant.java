@@ -55,6 +55,8 @@ public final class ComplianceDiscoveryConstant {
     // The last error stored for a failure that carries no error code of its own.
     public static final String ERROR_UNEXPECTED = "UNEXPECTED";
     public static final int LAST_ERROR_MAX_LENGTH = 255;
+    // Unchanged finds marked as seen per statement, well below the bind parameter limit of PostgreSQL.
+    public static final int SEEN_BATCH_SIZE = 1000;
 
     // --- Review ---
     public static final int REVIEW_ASSET_IDS_MAX_SIZE = 200;

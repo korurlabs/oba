@@ -3,6 +3,9 @@ package com.korur.oba.apps.kazan.compliance.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -31,7 +34,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Repository
 public interface ComplianceAssetRepository
@@ -83,6 +86,25 @@ public interface ComplianceAssetRepository
      * @return the source's assets
      */
     List<ComplianceAsset> findByOrganizationIdAndSource(UUID organizationId, ComplianceAssetSource source);
+
+    /**
+     * Marks finds of the organization as seen by a sync, without touching their version or
+     * update time. A find whose provider data did not change is not changed by being seen
+     * again, so a reviewer who loaded it before the sync can still save it.
+     *
+     * @param organizationId ID of the organization
+     * @param ids            IDs of the finds the sync saw unchanged
+     * @param seenAt         start of the sync
+     * @return the number of finds marked
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.compliance_assets
+            SET last_seen_at = :seenAt
+            WHERE organization_id = :organizationId AND id IN (:ids)
+            """, nativeQuery = true)
+    int markSeen(@Param("organizationId") UUID organizationId, @Param("ids") Collection<UUID> ids,
+                 @Param("seenAt") Instant seenAt);
 
     /**
      * Counts the assets of a source with a discovery status.

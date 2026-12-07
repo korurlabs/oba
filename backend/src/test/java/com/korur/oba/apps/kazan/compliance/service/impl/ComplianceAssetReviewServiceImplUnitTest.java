@@ -30,8 +30,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewItemRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.embedded.ComplianceAssetReviewEmbeddedUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
@@ -137,15 +137,15 @@ class ComplianceAssetReviewServiceImplUnitTest {
      * @since 2026-12-06
      * @updated 2026-12-07
      */
-    private static ComplianceAssetReviewRequest request(List<ComplianceAsset> assets,
+    private static ComplianceAssetReviewUpdateRequest request(List<ComplianceAsset> assets,
                                                         ComplianceAssetDiscoveryStatus target, String ownerRole,
                                                         ComplianceAssetLevel level, UUID parentId, String note) {
-        List<ComplianceAssetReviewItemRequest> items = new ArrayList<>();
+        List<ComplianceAssetReviewEmbeddedUpdateRequest> items = new ArrayList<>();
         // Each find is sent with the version it has, as an up-to-date review table would send it.
         for (ComplianceAsset asset : assets) {
-            items.add(new ComplianceAssetReviewItemRequest(asset.getId(), asset.getVersion()));
+            items.add(new ComplianceAssetReviewEmbeddedUpdateRequest(asset.getId(), asset.getVersion()));
         }
-        return new ComplianceAssetReviewRequest(items, target, ownerRole, level, level, level, parentId, note);
+        return new ComplianceAssetReviewUpdateRequest(items, target, ownerRole, level, level, level, parentId, note);
     }
 
     /**
@@ -188,7 +188,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         keyed.setNumber(3);
         keyed.setKey("KAST-03");
         List<ComplianceAsset> assets = List.of(fresh, keyed);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE,
                 " Platform Lead ", ComplianceAssetLevel.HIGH, null, null);
         when(reviewValidator.ensureAllDiscovered(organizationId, idsOf(assets))).thenReturn(assets);
         when(settingRepository.incrementAndGetAssetKeyCounter(organizationId)).thenReturn(7);
@@ -230,7 +230,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
     void reviewAssets_inScopeIncomplete_issuesNoKeyAndWritesNothing() {
         ComplianceAsset fresh = find(ComplianceAssetDiscoveryStatus.NEW);
         List<ComplianceAsset> assets = List.of(fresh);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE, null, null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE, null, null,
                 null, null);
         when(reviewValidator.ensureAllDiscovered(organizationId, idsOf(assets))).thenReturn(assets);
         doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE))
@@ -262,7 +262,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).build();
         List<ComplianceAsset> assets = List.of(part);
         Set<UUID> ids = idsOf(assets);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.LINKED, null, null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.LINKED, null, null,
                 parent.getId(), null);
         when(reviewValidator.ensureAllDiscovered(organizationId, ids)).thenReturn(assets);
         when(reviewValidator.ensureParent(organizationId, ids, parent.getId())).thenReturn(parent);
@@ -296,7 +296,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.IN_SCOPE);
         List<ComplianceAsset> assets = List.of(asset);
         Set<UUID> ids = idsOf(assets);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.IGNORED, null, null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.IGNORED, null, null,
                 null, "  dev sandbox ");
         when(reviewValidator.ensureAllDiscovered(organizationId, ids)).thenReturn(assets);
         when(assetRepository.saveAllAndFlush(assets)).thenReturn(assets);
@@ -327,7 +327,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.IN_SCOPE);
         List<ComplianceAsset> assets = List.of(asset);
         Set<UUID> ids = idsOf(assets);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.IGNORED, null, null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.IGNORED, null, null,
                 null, "dev sandbox");
         when(reviewValidator.ensureAllDiscovered(organizationId, ids)).thenReturn(assets);
         doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS))
@@ -362,7 +362,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         asset.setReviewedAt(NOW.minusSeconds(60));
         List<ComplianceAsset> assets = List.of(asset);
         Set<UUID> ids = idsOf(assets);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.NEW, null, null, null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.NEW, null, null, null,
                 null);
         when(reviewValidator.ensureAllDiscovered(organizationId, ids)).thenReturn(assets);
         when(assetRepository.saveAllAndFlush(assets)).thenReturn(assets);
@@ -396,8 +396,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
     void reviewAssets_staleVersion_refusesWithTheStoredVersionAndWritesNothing() {
         ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.NEW);
         List<ComplianceAsset> assets = List.of(asset);
-        ComplianceAssetReviewRequest request = new ComplianceAssetReviewRequest(
-                List.of(new ComplianceAssetReviewItemRequest(asset.getId(), 1)), ComplianceAssetDiscoveryStatus.IGNORED,
+        ComplianceAssetReviewUpdateRequest request = new ComplianceAssetReviewUpdateRequest(
+                List.of(new ComplianceAssetReviewEmbeddedUpdateRequest(asset.getId(), 1)), ComplianceAssetDiscoveryStatus.IGNORED,
                 null, null, null, null, null, "dev sandbox");
         when(reviewValidator.ensureAllDiscovered(organizationId, idsOf(assets))).thenReturn(assets);
 
@@ -432,7 +432,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
         asset.setConfidentiality(ComplianceAssetLevel.LOW);
         asset.setKey("KAST-02");
         List<ComplianceAsset> assets = List.of(asset);
-        ComplianceAssetReviewRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE, "   ", null,
+        ComplianceAssetReviewUpdateRequest request = request(assets, ComplianceAssetDiscoveryStatus.IN_SCOPE, "   ", null,
                 null, null);
         when(reviewValidator.ensureAllDiscovered(organizationId, idsOf(assets))).thenReturn(assets);
         when(assetRepository.saveAllAndFlush(assets)).thenReturn(assets);

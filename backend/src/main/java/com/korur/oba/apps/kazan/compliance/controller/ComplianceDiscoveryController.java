@@ -27,7 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceDiscoveryControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceDiscoveryControllerResponseConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceDiscoverySourceResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetReviewService;
@@ -91,7 +91,7 @@ public class ComplianceDiscoveryController {
     public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> reviewAssets(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceAssetReviewRequest request) {
+            @RequestBody @Valid ComplianceAssetReviewUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceDiscoveryControllerLogConstant.REVIEW_REQUEST);
 
         List<ComplianceAssetListResponse> response = reviewService.reviewAssets(user, organizationId, request);

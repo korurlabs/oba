@@ -16,12 +16,16 @@ public final class ComplianceDiscoveryServiceLogConstant {
             "Compliance discovery skipped: a sync of source={} is already running for organization {}";
     public static final String SYNC_STARTED = "Compliance discovery started: source={}, organizationId={}";
     public static final String SYNC_FAILED = "Compliance discovery failed: source={}, organizationId={}, error={}";
+    public static final String SYNC_STORE_FAILED =
+            "Compliance discovery could not store its finds: source={}, organizationId={}; the source is released";
     public static final String SYNC_SUCCEEDED =
             "Compliance discovery succeeded: source={}, organizationId={}, finds={}";
     public static final String SYNC_NOW_ALL_RUNNING =
             "Compliance discovery sync now refused: every source is already running for organization {}";
+    public static final String FINDS_WRITING =
+            "Compliance discovery writing finds: source={}, organizationId={}, listed={}";
     public static final String FINDS_UPSERTED =
-            "Compliance discovery wrote finds: source={}, organizationId={}, inserted={}, refreshed={}";
+            "Compliance discovery wrote finds: source={}, organizationId={}, inserted={}, changed={}, unchanged={}";
     public static final String FINDS_REVIEWED =
             "Compliance finds reviewed: organizationId={}, count={}, status={}";
     public static final String ASSET_KEY_ISSUED = "Compliance asset key issued on review: organizationId={}, key={}";

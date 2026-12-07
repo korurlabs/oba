@@ -2,7 +2,9 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +20,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.collector.ComplianceDiscoveryCollector;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceDiscoveryResult;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryRecordService;
@@ -30,6 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -102,6 +107,28 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
         assertThrows(IllegalStateException.class, () -> service.sync(organizationId, ComplianceAssetSource.AZURE));
 
         verify(recordService).recordFailed(any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("When storing the finds fails, the source is released with the failure stored and the error is rethrown")
+    void sync_storingTheFindsFails_releasesTheSourceAndRethrows() {
+        // Arrange: the provider answers, but storing its finds fails because a reviewer saved one at the same time.
+        ComplianceDiscoveryResult result = new ComplianceDiscoveryResult(ComplianceAssetSource.AZURE, List.of());
+        when(azure.isAvailable(organizationId)).thenReturn(true);
+        when(recordService.claim(organizationId, ComplianceAssetSource.AZURE, NOW)).thenReturn(true);
+        when(azure.collect(organizationId)).thenReturn(result);
+        ObjectOptimisticLockingFailureException concurrentReview =
+                new ObjectOptimisticLockingFailureException(ComplianceAsset.class, UUID.randomUUID());
+        doThrow(concurrentReview).when(recordService).recordSucceeded(organizationId, result, NOW);
+
+        // Act: the sync runs.
+        ObjectOptimisticLockingFailureException thrown = assertThrows(ObjectOptimisticLockingFailureException.class,
+                () -> service.sync(organizationId, ComplianceAssetSource.AZURE));
+
+        // Assert: the caller gets the error, and the source is released with the failure as its last error.
+        assertThat(thrown).isSameAs(concurrentReview);
+        verify(recordService).recordFailed(organizationId, ComplianceAssetSource.AZURE,
+                ComplianceDiscoveryConstant.ERROR_UNEXPECTED);
     }
 
     @Test

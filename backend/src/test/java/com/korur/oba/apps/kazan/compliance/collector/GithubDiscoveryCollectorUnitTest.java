@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.collector;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,7 +41,7 @@ class GithubDiscoveryCollectorUnitTest {
                                                               boolean archived, List<String> topics,
                                                               long ownerId, String ownerType) {
         return new GithubRepositoryMetadataPayload(id, fullName, privateRepository, archived, topics, ownerId,
-                "korurlabs", ownerType);
+                "example-org", ownerType);
     }
 
     @Test
@@ -74,8 +75,8 @@ class GithubDiscoveryCollectorUnitTest {
     @Test
     void collect_ownerBecomesOneOrganizationAndRepositoriesKeepArchivedAndTopics() {
         when(githubClient.listRepositoryMetadata()).thenReturn(List.of(
-                repository(11L, "korurlabs/oba", true, false, List.of("backend", "java"), 9L, "Organization"),
-                repository(12L, "korurlabs/old-site", false, true, List.of(), 9L, "Organization")));
+                repository(11L, "example-org/oba", true, false, List.of("backend", "java"), 9L, "Organization"),
+                repository(12L, "example-org/old-site", false, true, List.of(), 9L, "Organization")));
 
         ComplianceDiscoveryResult result = collector.collect(organizationId);
 
@@ -84,16 +85,33 @@ class GithubDiscoveryCollectorUnitTest {
         ComplianceDiscoveredResource organization = result.resources().get(0);
         assertThat(organization.resourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_ORGANIZATION);
         assertThat(organization.externalId()).isEqualTo("9");
-        assertThat(organization.resourceName()).isEqualTo("korurlabs");
+        assertThat(organization.resourceName()).isEqualTo("example-org");
         ComplianceDiscoveredResource oba = result.resources().get(1);
         assertThat(oba.resourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
         assertThat(oba.externalId()).isEqualTo("11");
-        assertThat(oba.resourceName()).isEqualTo("korurlabs/oba");
+        assertThat(oba.resourceName()).isEqualTo("example-org/oba");
         assertThat(oba.detail()).isEqualTo("private");
         assertThat(oba.tags()).containsEntry("backend", "").containsEntry("java", "");
         assertThat(oba.subscriptionId()).isNull();
         ComplianceDiscoveredResource oldSite = result.resources().get(2);
         assertThat(oldSite.detail()).isEqualTo("public · archived");
+    }
+
+    @Test
+    @DisplayName("A repository that paging lists twice is one find, so the stored write is never refused for it")
+    void collect_repositoryListedTwice_isOneFind() {
+        // Arrange: a repository that shifted into the next page and is listed on both.
+        when(githubClient.listRepositoryMetadata()).thenReturn(List.of(
+                repository(11L, "example-org/oba", true, false, List.of(), 9L, "Organization"),
+                repository(12L, "example-org/docs", false, false, List.of(), 9L, "Organization"),
+                repository(11L, "example-org/oba", true, false, List.of(), 9L, "Organization")));
+
+        // Act: the collector reads GitHub.
+        ComplianceDiscoveryResult result = collector.collect(organizationId);
+
+        // Assert: the organization and each repository once, in the order first listed.
+        assertThat(result.resources()).extracting(ComplianceDiscoveredResource::externalId)
+                .containsExactly("9", "11", "12");
     }
 
     @Test

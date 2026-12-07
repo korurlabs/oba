@@ -297,7 +297,7 @@ class AzureResourceManagerClientUnitTest {
 
     private static String graphRow(String id, String name, String subscriptionId, String tags) {
         return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"type\":\"microsoft.keyvault/vaults\","
-                + "\"location\":\"westeurope\",\"resourceGroup\":\"Sensey-Prod-RG\",\"subscriptionId\":\""
+                + "\"location\":\"westeurope\",\"resourceGroup\":\"Example-Prod-RG\",\"subscriptionId\":\""
                 + subscriptionId + "\",\"tags\":" + tags + "}";
     }
 
@@ -323,22 +323,22 @@ class AzureResourceManagerClientUnitTest {
                 .andExpect(jsonPath("$.options.resultFormat").value("objectArray"))
                 .andExpect(jsonPath("$.options['$skipToken']").doesNotExist())
                 .andRespond(withSuccess(graphPage("page2", "false",
-                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Sensey-Prod-RG/providers/"
-                                + "Microsoft.KeyVault/vaults/kagi-prod-kv", "kagi-prod-kv", subscription.toString(),
+                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Example-Prod-RG/providers/"
+                                + "Microsoft.KeyVault/vaults/example-app-kv", "example-app-kv", subscription.toString(),
                                 "{\"kazan-asset\":\"KAST-11\"}")), MediaType.APPLICATION_JSON));
         server.expect(requestTo(GRAPH_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.options['$skipToken']").value("page2"))
                 .andRespond(withSuccess(graphPage(null, "false",
-                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Sensey-Prod-RG/providers/"
-                                + "Microsoft.KeyVault/vaults/sensey-prod-kv", "sensey-prod-kv",
+                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Example-Prod-RG/providers/"
+                                + "Microsoft.KeyVault/vaults/example-prod-kv", "example-prod-kv",
                                 subscription.toString(), "null")), MediaType.APPLICATION_JSON));
 
         List<AzureGraphResourcePayload> result = client.listResources(connection, List.of(subscription), VAULT_TYPES);
 
-        assertThat(result).extracting(AzureGraphResourcePayload::name).containsExactly("kagi-prod-kv", "sensey-prod-kv");
+        assertThat(result).extracting(AzureGraphResourcePayload::name).containsExactly("example-app-kv", "example-prod-kv");
         assertThat(result.get(0).tags()).containsEntry("kazan-asset", "KAST-11");
-        assertThat(result.get(0).resourceGroup()).isEqualTo("Sensey-Prod-RG");
+        assertThat(result.get(0).resourceGroup()).isEqualTo("Example-Prod-RG");
         assertThat(result.get(0).location()).isEqualTo("westeurope");
         assertThat(result.get(0).subscriptionId()).isEqualTo(subscription);
         assertThat(result.get(1).tags()).isEmpty();

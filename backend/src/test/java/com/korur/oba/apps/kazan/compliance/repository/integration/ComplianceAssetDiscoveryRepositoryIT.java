@@ -82,7 +82,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         return ComplianceAsset.builder().organizationId(organization).name(externalId)
                 .category(ComplianceAssetCategory.SOFTWARE).location("GitHub")
                 .source(ComplianceAssetSource.GITHUB).resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
-                .externalId(externalId).resourceName("korurlabs/" + externalId)
+                .externalId(externalId).resourceName("example-org/" + externalId)
                 .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW).firstSeenAt(SEEN_AT).lastSeenAt(SEEN_AT);
     }
 
@@ -113,7 +113,7 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         assertEquals(ComplianceAssetSource.GITHUB, loaded.get().getSource());
         assertEquals(ComplianceAssetDiscoveryStatus.NEW, loaded.get().getDiscoveryStatus());
         assertEquals(ComplianceAssetResourceType.GITHUB_REPOSITORY, loaded.get().getResourceType());
-        assertEquals("korurlabs/101", loaded.get().getResourceName());
+        assertEquals("example-org/101", loaded.get().getResourceName());
         assertEquals(subscriptionId, loaded.get().getSubscriptionId());
         assertEquals(Map.of("kazan-asset", "KAST-03", "env", "prod"), loaded.get().getTags());
         assertEquals(SEEN_AT, loaded.get().getFirstSeenAt());

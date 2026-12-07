@@ -176,11 +176,11 @@ public record ComplianceAssetDetailResponse(
         // The provider's stable id, or null for a MANUAL asset.
         @Schema(description = "The provider's stable id; null for a MANUAL asset", nullable = true,
                 example = "/subscriptions/0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d/resourcegroups/prod/providers/"
-                        + "microsoft.containerservice/managedclusters/sensey-prod-aks")
+                        + "microsoft.containerservice/managedclusters/example-prod-aks")
         String externalId,
 
         // The provider's name, or null.
-        @Schema(description = "The provider's name", nullable = true, example = "sensey-prod-aks")
+        @Schema(description = "The provider's name", nullable = true, example = "example-prod-aks")
         String resourceName,
 
         // The Azure subscription of the resource, or null.
@@ -188,7 +188,7 @@ public record ComplianceAssetDetailResponse(
         UUID subscriptionId,
 
         // The Azure resource group of the resource, or null.
-        @Schema(description = "Azure resource group of the resource", nullable = true, example = "rg-sensey-prod")
+        @Schema(description = "Azure resource group of the resource", nullable = true, example = "rg-example-prod")
         String resourceGroup,
 
         // The Azure region of the resource, or null.

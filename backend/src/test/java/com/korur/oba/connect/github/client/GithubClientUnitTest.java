@@ -272,7 +272,7 @@ class GithubClientUnitTest {
                                            long ownerId, String ownerType) {
             return "{\"id\":" + id + ",\"full_name\":\"" + fullName + "\",\"private\":true,\"archived\":" + archived
                     + ",\"topics\":[" + topics + "],\"owner\":{\"id\":" + ownerId
-                    + ",\"login\":\"korurlabs\",\"type\":\"" + ownerType + "\"}}";
+                    + ",\"login\":\"example-org\",\"type\":\"" + ownerType + "\"}}";
         }
 
         private void expectMetadataToken() {
@@ -286,20 +286,20 @@ class GithubClientUnitTest {
             // Arrange
             expectMetadataToken();
             expectGet(PAGE_1, repositories(2,
-                    metadataRepo(2, "korurlabs/zeta", true, "\"legacy\"", 9L, "Organization"),
-                    metadataRepo(1, "korurlabs/Alpha", false, "", 9L, "Organization")));
+                    metadataRepo(2, "example-org/zeta", true, "\"legacy\"", 9L, "Organization"),
+                    metadataRepo(1, "example-org/Alpha", false, "", 9L, "Organization")));
 
             // Act
             List<GithubRepositoryMetadataPayload> result = client.listRepositoryMetadata();
 
             // Assert
             assertThat(result).extracting(GithubRepositoryMetadataPayload::fullName)
-                    .containsExactly("korurlabs/Alpha", "korurlabs/zeta");
+                    .containsExactly("example-org/Alpha", "example-org/zeta");
             GithubRepositoryMetadataPayload zeta = result.get(1);
             assertThat(zeta.archived()).isTrue();
             assertThat(zeta.topics()).containsExactly("legacy");
             assertThat(zeta.ownerId()).isEqualTo(9L);
-            assertThat(zeta.ownerLogin()).isEqualTo("korurlabs");
+            assertThat(zeta.ownerLogin()).isEqualTo("example-org");
             assertThat(zeta.ownerType()).isEqualTo("Organization");
             server.verify();
         }

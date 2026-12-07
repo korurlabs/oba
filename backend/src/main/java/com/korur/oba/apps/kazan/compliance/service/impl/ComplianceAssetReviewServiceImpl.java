@@ -20,8 +20,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewItemRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.embedded.ComplianceAssetReviewEmbeddedUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
@@ -121,7 +121,7 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
     @Override
     @Transactional
     public List<ComplianceAssetListResponse> reviewAssets(User user, UUID organizationId,
-                                                          ComplianceAssetReviewRequest request) {
+                                                          ComplianceAssetReviewUpdateRequest request) {
         // 1. Check the review
         Map<UUID, Long> versions = versionsById(request);
         Set<UUID> ids = versions.keySet();
@@ -215,10 +215,10 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * @param request the review
      * @return the version per asset ID, in the order sent
      */
-    private static Map<UUID, Long> versionsById(ComplianceAssetReviewRequest request) {
+    private static Map<UUID, Long> versionsById(ComplianceAssetReviewUpdateRequest request) {
         Map<UUID, Long> versions = new LinkedHashMap<>();
         // Goal: one lookup set and one version per asset. Each entry of the review adds its asset and version.
-        for (ComplianceAssetReviewItemRequest item : request.assets()) {
+        for (ComplianceAssetReviewEmbeddedUpdateRequest item : request.assets()) {
             versions.put(item.assetId(), item.version());
         }
         return versions;

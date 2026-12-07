@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -16,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -62,8 +65,8 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
     private GithubClient githubClient;
 
     private static GithubRepositoryMetadataPayload repository(long id, String name, boolean archived) {
-        return new GithubRepositoryMetadataPayload(id, "korurlabs/" + name, true, archived, List.of("prod"),
-                OWNER_ID, "korurlabs", "Organization");
+        return new GithubRepositoryMetadataPayload(id, "example-org/" + name, true, archived, List.of("prod"),
+                OWNER_ID, "example-org", "Organization");
     }
 
     private void stubGithub(Tenant tenant, List<GithubRepositoryMetadataPayload> repositories) {
@@ -79,6 +82,15 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
         return jdbcTemplate.queryForObject("SELECT id::text FROM kazan.compliance_assets WHERE organization_id = ? "
                 + "AND external_id = ? AND resource_type = 'GITHUB_REPOSITORY'", String.class,
                 tenant.organization().getId(), externalId);
+    }
+
+    private long storedVersion(String assetId) {
+        return count("SELECT version FROM kazan.compliance_assets WHERE id = ?::uuid", assetId);
+    }
+
+    private Instant storedLastSeen(String assetId) {
+        return jdbcTemplate.queryForObject("SELECT last_seen_at FROM kazan.compliance_assets WHERE id = ?::uuid",
+                Timestamp.class, assetId).toInstant();
     }
 
     private MvcResult review(Tenant tenant, String body) throws Exception {
@@ -114,7 +126,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
     private String inScope(String... ids) {
         return "{" + items(ids) + ",\"discoveryStatus\":\"IN_SCOPE\","
-                + "\"ownerRole\":\"Kalseer Lead Engineer\",\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\","
+                + "\"ownerRole\":\"Lead Engineer\",\"confidentiality\":\"HIGH\",\"integrity\":\"HIGH\","
                 + "\"availability\":\"MEDIUM\"}";
     }
 
@@ -137,7 +149,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                 .isEqualTo(3);
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ? "
                 + "AND resource_type = 'GITHUB_ORGANIZATION' AND category = 'THIRD_PARTY_SERVICE' "
-                + "AND name = 'korurlabs'", organizationId)).isEqualTo(1);
+                + "AND name = 'example-org'", organizationId)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ? "
                 + "AND external_id = '102' AND category = 'SOFTWARE' AND detail = 'private · archived' "
                 + "AND tags = '{\"prod\": \"\"}'::jsonb", organizationId)).isEqualTo(1);
@@ -159,10 +171,40 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ? "
                 + "AND external_id = '101' AND name = 'Oba backend' AND location = 'GitHub EU' "
-                + "AND resource_name = 'korurlabs/oba-renamed' AND detail = 'private · archived'",
+                + "AND resource_name = 'example-org/oba-renamed' AND detail = 'private · archived'",
                 tenant.organization().getId())).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ?",
                 tenant.organization().getId())).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("A sync keeps the version of every find whose provider data is unchanged and raises it only on a change")
+    void repeatedSync_unchangedFindsKeepTheirVersionAndAChangedFindGetsANewOne() throws Exception {
+        // Arrange: a first sync stores two repositories, and their versions and last-seen time are noted.
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false), repository(102, "legacy", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        String legacy = findId(tenant, "102");
+        long obaVersion = storedVersion(oba);
+        long legacyVersion = storedVersion(legacy);
+        Instant firstSeen = storedLastSeen(oba);
+
+        // Act: a second sync finds both repositories unchanged.
+        syncNow(tenant);
+
+        // Assert: both keep their version, and the sync still marks them as seen.
+        assertThat(storedVersion(oba)).isEqualTo(obaVersion);
+        assertThat(storedVersion(legacy)).isEqualTo(legacyVersion);
+        assertThat(storedLastSeen(oba)).isAfter(firstSeen);
+
+        // Act: a third sync finds one repository archived.
+        stubGithub(tenant, List.of(repository(101, "oba", false), repository(102, "legacy", true)));
+        syncNow(tenant);
+
+        // Assert: only the archived repository gets a new version.
+        assertThat(storedVersion(oba)).isEqualTo(obaVersion);
+        assertThat(storedVersion(legacy)).isGreaterThan(legacyVersion);
     }
 
     @Test

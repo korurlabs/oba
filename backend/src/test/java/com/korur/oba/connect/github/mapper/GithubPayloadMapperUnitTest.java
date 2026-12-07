@@ -66,8 +66,8 @@ class GithubPayloadMapperUnitTest {
         void repositories_mapEveryEntryInOrder() {
             // Arrange
             List<GithubApiRepository> repositories = List.of(
-                    new GithubApiRepository(2L, "senseylabs/b", false, false, null, null),
-                    new GithubApiRepository(1L, "senseylabs/a", true, false, null, null));
+                    new GithubApiRepository(2L, "example-org/b", false, false, null, null),
+                    new GithubApiRepository(1L, "example-org/a", true, false, null, null));
 
             // Act
             List<GithubRepositoryPayload> result = mapper.toRepositoryPayloads(repositories);

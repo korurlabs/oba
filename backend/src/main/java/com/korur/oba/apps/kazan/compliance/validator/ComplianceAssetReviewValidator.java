@@ -18,7 +18,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
@@ -123,7 +123,7 @@ public class ComplianceAssetReviewValidator {
      * @throws ValidationException if an asset would miss one of the four, naming the asset
      */
     public void validateInScopeComplete(UUID organizationId, List<ComplianceAsset> assets,
-                                        ComplianceAssetReviewRequest request) {
+                                        ComplianceAssetReviewUpdateRequest request) {
         boolean ownerRoleGiven = request.ownerRole() != null && !request.ownerRole().isBlank();
         for (ComplianceAsset asset : assets) {
             boolean complete = (ownerRoleGiven || asset.getOwnerRole() != null)

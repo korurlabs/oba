@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -54,5 +54,5 @@ public interface ComplianceAssetReviewService {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if an asset changed since the
      *         reviewer read it, or risks link to an asset being linked, ignored or set back to NEW
      */
-    List<ComplianceAssetListResponse> reviewAssets(User user, UUID organizationId, ComplianceAssetReviewRequest request);
+    List<ComplianceAssetListResponse> reviewAssets(User user, UUID organizationId, ComplianceAssetReviewUpdateRequest request);
 }

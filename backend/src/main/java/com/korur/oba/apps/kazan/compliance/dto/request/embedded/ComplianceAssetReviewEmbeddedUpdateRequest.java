@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.compliance.dto.request;
+package com.korur.oba.apps.kazan.compliance.dto.request.embedded;
 
 // 1. Framework-level
 
@@ -11,6 +11,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 
 /**
  * Purpose:
@@ -21,7 +22,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
  * admin or reviewed again since the review table was loaded. Each selected find
  * carries the version of its row in {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse},
  * so a stale one refuses the whole review with 409 and the stored version instead of
- * overwriting the newer change. Part of {@link ComplianceAssetReviewRequest}.
+ * overwriting the newer change. Part of {@link ComplianceAssetReviewUpdateRequest}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -31,7 +32,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
  * @param version the asset version the review is based on
  */
 @Schema(description = "One asset of a compliance asset review")
-public record ComplianceAssetReviewItemRequest(
+public record ComplianceAssetReviewEmbeddedUpdateRequest(
 
         // The discovered asset to review.
         @Schema(description = "ID of the discovered asset", requiredMode = Schema.RequiredMode.REQUIRED,
