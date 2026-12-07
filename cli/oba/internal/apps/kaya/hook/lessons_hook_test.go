@@ -88,15 +88,15 @@ func lesson(id, title, updatedAt string) kayatest.StoredLesson {
 	return kayatest.StoredLesson{ID: id, Title: title, UpdatedAt: updatedAt}
 }
 
-func TestLessonsHook_firstContactWritesTheFileAndStoresBothStateFieldsAndNamesNothing(t *testing.T) {
+func TestLessonsHook_firstContactWritesTheFileAndStoresBothStateFieldsAndNamesEveryTitle(t *testing.T) {
 	lk, root := setupLessonsHook(t)
 	// Kaya lists by creation, so the newest edit need not come first.
 	lk.Set(lesson("l1", "Use the factory", "2026-10-01T10:00:00Z"), lesson("l2", "Pin the base image", "2026-10-03T10:00:00.5Z"), lesson("l3", "Name the branch", "2026-10-02T10:00:00Z"))
 
 	context := startSession(t, root)
 
-	if strings.Contains(context, lessonsAnnouncement) {
-		t.Fatalf("first contact named lessons: %s", context)
+	if want := "\n" + lessonsAnnouncement + "\n- Use the factory\n- Pin the base image\n- Name the branch"; !strings.HasSuffix(context, want) {
+		t.Fatalf("first contact: context = %q", context)
 	}
 	file := lessonsFile(t, root)
 	if file != "Derived from Kaya. Do not edit; run oba kaya lessons list for the text.\n\n- Use the factory\n- Pin the base image\n- Name the branch\n" {

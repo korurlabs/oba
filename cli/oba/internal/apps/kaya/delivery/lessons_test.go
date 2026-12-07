@@ -110,12 +110,12 @@ func TestFetchLessons_namesTheChangedTitlesInOneLine(t *testing.T) {
 	}
 }
 
-func TestFetchLessons_firstContactNamesNothingButAnEmptyAnswerBeforeItNamesEverything(t *testing.T) {
+func TestFetchLessons_aFirstContactAndAnEmptyAnswerBeforeItNameEverything(t *testing.T) {
 	f := newFixture(t)
 	rows := []client.Lesson{lessonAt("One", "2026-10-01T10:00:00Z", false), lessonAt("Two", "2026-10-02T10:00:00Z", false)}
 
 	first, err := f.d.Checkout.FetchLessons(context.Background(), &fakeLessons{lessons: rows, etag: `"e"`}, "remote", State{})
-	if err != nil || len(first.Changed) != 0 {
+	if err != nil || len(first.Changed) != 2 {
 		t.Fatalf("first contact: %+v, %v", first, err)
 	}
 
