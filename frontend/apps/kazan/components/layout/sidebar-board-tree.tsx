@@ -346,7 +346,7 @@ export function SidebarBoardTree() {
   // instead of "no boards".
   const { data: boardsResponse, isPending } = useBoards({
     includeChildren: true,
-    amount: 100,
+    amount: 50,
   });
   const boards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
 

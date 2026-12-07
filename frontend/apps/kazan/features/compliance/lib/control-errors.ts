@@ -23,3 +23,11 @@ export function controlErrorKey(error: unknown): ControlErrorKey | null {
 export function isControlNotFound(error: unknown): boolean {
   return isApiError(error, CONTROL_ERROR_CODES.notFound);
 }
+
+/**
+ * True when someone changed the control after the copy the write was based
+ * on was read; the server wrote nothing and the user has to reload.
+ */
+export function isControlStale(error: unknown): boolean {
+  return isApiError(error, CONTROL_ERROR_CODES.stale);
+}

@@ -165,9 +165,10 @@ const LOG_PREFIX = "[realtime]";
  * - `connecting`: no session has reached CONNECTED yet; the first attempt is open.
  * - `connected`: subscribed; signals arrive live.
  * - `reconnecting`: a session was lost or an attempt failed; the next attempt
- *   is open or scheduled.
+ *   is open or scheduled. A browser without a network stays here, backing
+ *   off: `navigator.onLine` is not trusted (see `openSession`).
  * - `offline`: no attempt is made: there is no signed-in organization, the
- *   browser is offline, the server refused the identity or organization
+ *   server refused the identity or organization
  *   (`RTM_SEC_002`, from the session or from the ticket request), or no
  *   WebSocket URL could be built.
  */
@@ -432,9 +433,6 @@ export function createRealtimeConnection(options: RealtimeConnectionOptions): Re
     }
   };
 
-  const isBrowserOffline = (): boolean =>
-    typeof navigator !== "undefined" && navigator.onLine === false;
-
   /**
    * `force` drops the socket without the DISCONNECT handshake, whose graceful
    * form waits for a RECEIPT that a dying server may never send; a socket left
@@ -496,10 +494,10 @@ export function createRealtimeConnection(options: RealtimeConnectionOptions): Re
   const openSession = (): void => {
     // One attempt at a time: a second one would request a second ticket.
     if (stopped || current !== null) return;
-    if (isBrowserOffline()) {
-      options.onStatus("offline", null);
-      return;
-    }
+    // `navigator.onLine` is not consulted: browsers report false while the
+    // network works (Chrome on macOS behind some VPNs and virtual interfaces),
+    // and a client that waited for `online` would then never connect. An
+    // attempt made while truly offline fails fast and backs off like any other.
 
     const client: Client = makeClient();
     current = client;
@@ -529,12 +527,6 @@ export function createRealtimeConnection(options: RealtimeConnectionOptions): Re
 
       if (outcome === "routine") {
         openSession();
-        return;
-      }
-
-      if (isBrowserOffline()) {
-        // The `online` listener reconnects; a timer would only spin.
-        options.onStatus("offline", errorCode);
         return;
       }
 

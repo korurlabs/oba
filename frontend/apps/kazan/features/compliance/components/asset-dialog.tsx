@@ -19,7 +19,8 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
+import { useAssetDetail, useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
+import { assetLabel } from "../lib/asset-inventory";
 import { assetCriticality } from "../lib/risk-register";
 import {
   assetFormDefaults,
@@ -38,7 +39,7 @@ import {
   AssetStatus,
   CIA_LEVELS,
   createAssetFormSchema,
-  type Asset,
+  type AssetListResponse,
   type AssetFormInput,
   type AssetFormValues,
 } from "../schemas";
@@ -46,7 +47,7 @@ import { CriticalityChip } from "./register-chips";
 
 interface AssetDialogProps {
   /** The asset to edit; absent when one is added. */
-  asset?: Asset;
+  asset?: AssetListResponse;
   /** Opens the edit dialog with the asset set to retired, so only the reason is left. */
   retire?: boolean;
   open: boolean;
@@ -54,7 +55,7 @@ interface AssetDialogProps {
 }
 
 /** The form values the dialog opens with. */
-function openingValues(asset: Asset | undefined, retire: boolean): AssetFormInput {
+function openingValues(asset: AssetListResponse | undefined, retire: boolean): AssetFormInput {
   return asset && retire ? assetRetireDefaults(asset) : assetFormDefaults(asset);
 }
 
@@ -87,6 +88,11 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
   const createAsset = useCreateAsset();
   const updateAsset = useUpdateAsset();
   const isPending = createAsset.isPending || updateAsset.isPending;
+  // The row already carries the version, so the form opens from it at once;
+  // the asset read by id replaces it when it arrives, and again when a stale
+  // save refetches it, so a retry is based on the version someone else stored.
+  const detailQuery = useAssetDetail(asset?.id, { enabled: open });
+  const base = detailQuery.data?.data ?? asset;
 
   const categoryOptions = useMemo(
     (): SelectOption[] =>
@@ -105,22 +111,22 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
 
   const form = useForm<AssetFormInput, unknown, AssetFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: openingValues(asset, retire),
+    defaultValues: openingValues(base, retire),
     mode: "onChange",
   });
   const status = useWatch({ control: form.control, name: "status" });
 
   // The dialog stays mounted between uses, so each opening starts from the
-  // asset it was opened for.
+  // asset it was opened for, in its latest copy.
   useEffect(() => {
-    if (open) form.reset(openingValues(asset, retire));
-  }, [open, asset, retire, form]);
+    if (open) form.reset(openingValues(base, retire));
+  }, [open, base, retire, form]);
 
   const onSubmit = (values: AssetFormValues) => {
     const onSuccess = () => onOpenChange(false);
-    if (asset) {
-      const data = assetFormToUpdateRequest(values, asset.version);
-      updateAsset.mutate({ assetId: asset.id, data }, { onSuccess });
+    if (base) {
+      const data = assetFormToUpdateRequest(values, base.version);
+      updateAsset.mutate({ assetId: base.id, data }, { onSuccess });
       return;
     }
     createAsset.mutate(assetFormToRequest(values), { onSuccess });
@@ -137,7 +143,7 @@ export function AssetDialog({ asset, retire = false, open, onOpenChange }: Asset
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>
-            {asset ? tAssets("editTitle", { key: asset.key }) : tAssets("add")}
+            {base ? tAssets("editTitle", { key: assetLabel(base) }) : tAssets("add")}
           </DialogTitle>
           <DialogDescription>{tAssets("dialogDescription")}</DialogDescription>
         </DialogHeader>

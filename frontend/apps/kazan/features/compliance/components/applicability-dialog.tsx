@@ -24,12 +24,12 @@ import {
   createApplicabilityFormSchema,
   type ApplicabilityFormInput,
   type ApplicabilityFormValues,
-  type ComplianceRequirement,
+  type RequirementListResponse,
 } from "../schemas";
 
 interface ApplicabilityDialogProps {
   /** The requirement to decide on; kept after closing so the closing animation still shows it. */
-  requirement?: ComplianceRequirement;
+  requirement?: RequirementListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }

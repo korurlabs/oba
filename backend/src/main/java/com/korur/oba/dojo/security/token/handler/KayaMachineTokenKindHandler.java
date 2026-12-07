@@ -66,8 +66,8 @@ public class KayaMachineTokenKindHandler implements ApiTokenKindHandler {
     }
 
     @Override
-    public Optional<ApiTokenRefusedPaths> refusedPaths() {
-        return Optional.empty();
+    public List<ApiTokenRefusedPaths> refusedPaths() {
+        return List.of();
     }
 
     @Override

@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.SkillFolder;
 import com.korur.oba.apps.kaya.render.dto.embedded.SkillPartFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
 import com.korur.oba.apps.kaya.toolparameter.enums.ToolParameterFormat;
@@ -75,7 +76,7 @@ public final class SkillFolderParser {
             throw RenderRefusals.invalidFile(directory, String.format(RenderConstant.SKILL_WITHOUT_SKILL_FILE_REASON, directory));
         }
         String skillPath = directory + RenderConstant.SKILL_FILE;
-        Frontmatter frontmatter = IndexFields.frontmatter(skillPath, IndexFields.text(skillPath, skillFile));
+        FrontmatterInternal frontmatter = IndexFields.frontmatter(skillPath, IndexFields.text(skillPath, skillFile));
         String description = IndexFields.optionalText(skillPath, frontmatter, RenderConstant.FRONTMATTER_DESCRIPTION,
                 RenderConstant.DESCRIPTION_MAX);
         parts.sort(Comparator.comparing(SkillPartFile::path));

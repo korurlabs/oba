@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { ArrowLeft, Info, Plus } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
-import { SenseyTable } from "@oba/shared/components/sensey-table";
+import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
@@ -13,18 +14,21 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { useAssets, useDeleteAsset } from "../hooks/use-assets";
+import { useAssetDetail, useAssets, useDeleteAsset } from "../hooks/use-assets";
 import { useAssetColumns } from "../hooks/use-asset-columns";
 import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
 import { toAssetListParams } from "../hooks/register-filter-params";
+import { assetLabel } from "../lib/asset-inventory";
+import { assetErrorKey } from "../lib/register-errors";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import {
   ASSET_CATEGORIES,
+  ASSET_PAGE_SIZE_OPTIONS,
   ASSET_STATUSES,
   AssetCategorySchema,
   AssetSortBySchema,
   AssetStatusSchema,
-  type Asset,
+  type AssetListResponse,
 } from "../schemas";
 import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetDialog } from "./asset-dialog";
@@ -34,9 +38,10 @@ import { RegisterLoadError } from "./register-load-error";
 /**
  * The asset inventory: what the organization protects, each with its owner
  * role, confidentiality, integrity and availability and the criticality
- * derived from them. Search, category and status filters and the sort live
- * in the URL and run on the server. A row opens the asset's panel with the
- * risks on it. Members read; organization admins add, edit and delete.
+ * derived from them. Search, category and status filters, the sort and the
+ * page live in the URL and run on the server. A row opens the asset's panel
+ * with the risks on it, read by id, so a link opens it whatever page is
+ * shown. Members read; organization admins add, edit and delete.
  */
 export function AssetRegister() {
   const t = useTranslations("compliance.assets");
@@ -48,13 +53,38 @@ export function AssetRegister() {
   const params = useMemo(() => toAssetListParams(filters), [filters]);
   const isNarrowed = Boolean(params.search || params.category || params.status);
   const query = useAssets(params);
-  const assets = useMemo((): Asset[] => query.data?.data ?? [], [query.data?.data]);
-  const selectedAsset = assets.find((asset) => asset.id === filters.selected);
+  const assets = useMemo((): AssetListResponse[] => query.data?.data ?? [], [query.data?.data]);
+  const totalPages = query.data?.pagination?.totalPages ?? 0;
+  const totalElements = query.data?.pagination?.totalElements ?? 0;
+  const selectedQuery = useAssetDetail(filters.selected);
+  const selectedAsset = selectedQuery.data?.data;
+  const tRegister = useTranslations("compliance.register");
+
+  // A link to an asset that is gone, or a read that failed, says so and
+  // closes the panel instead of leaving the reader with nothing.
+  const selectedError = selectedQuery.error;
+  useEffect(() => {
+    if (!selectedError) return;
+    toast.error(
+      assetErrorKey(selectedError) === "notFound"
+        ? t("errors.notFound")
+        : tRegister("detailLoadError")
+    );
+    void setFilters({ selected: null });
+  }, [selectedError, t, tRegister, setFilters]);
+
+  // A delete or a narrower filter elsewhere can leave the page in the URL
+  // past the last one; the list then moves to the last page that exists.
+  useEffect(() => {
+    if (totalPages > 0 && filters.page > totalPages) {
+      void setFilters({ page: totalPages });
+    }
+  }, [filters.page, totalPages, setFilters]);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Asset | undefined>(undefined);
+  const [editing, setEditing] = useState<AssetListResponse | undefined>(undefined);
   const [isRetiring, setIsRetiring] = useState(false);
-  const [deleting, setDeleting] = useState<Asset | undefined>(undefined);
+  const [deleting, setDeleting] = useState<AssetListResponse | undefined>(undefined);
   // Set when the server refused the delete because risks still hold the asset.
   const [blockingRiskKeys, setBlockingRiskKeys] = useState<string[] | null>(null);
   const deleteAsset = useDeleteAsset({ onRefusedForRisks: setBlockingRiskKeys });
@@ -64,16 +94,16 @@ export function AssetRegister() {
     setIsRetiring(false);
     setIsDialogOpen(true);
   }, []);
-  const handleEdit = useCallback((asset: Asset) => {
+  const handleEdit = useCallback((asset: AssetListResponse) => {
     setEditing(asset);
     setIsRetiring(false);
     setIsDialogOpen(true);
   }, []);
-  const handleDelete = useCallback((asset: Asset) => {
+  const handleDelete = useCallback((asset: AssetListResponse) => {
     setBlockingRiskKeys(null);
     setDeleting(asset);
   }, []);
-  const handleRetire = (asset: Asset) => {
+  const handleRetire = (asset: AssetListResponse) => {
     setDeleting(undefined);
     setBlockingRiskKeys(null);
     setEditing(asset);
@@ -90,10 +120,14 @@ export function AssetRegister() {
     (next: SortingState) => {
       const parsed = AssetSortBySchema.safeParse(next[0]?.id);
       if (!next[0] || !parsed.success) {
-        void setFilters({ sortBy: null, sortDirection: null });
+        void setFilters({ sortBy: null, sortDirection: null, page: 1 });
         return;
       }
-      void setFilters({ sortBy: parsed.data, sortDirection: next[0].desc ? "desc" : "asc" });
+      void setFilters({
+        sortBy: parsed.data,
+        sortDirection: next[0].desc ? "desc" : "asc",
+        page: 1,
+      });
     },
     [setFilters]
   );
@@ -113,7 +147,17 @@ export function AssetRegister() {
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const handleClearFilters = () => {
     setSearchResetSignal((current) => current + 1);
-    void setFilters({ search: null, category: null, status: null });
+    void setFilters({ search: null, category: null, status: null, page: 1 });
+  };
+
+  const pagination: SenseyTablePaginationConfig = {
+    page: filters.page,
+    pageSize: filters.amount,
+    totalElements,
+    totalPages,
+    pageSizeOptions: ASSET_PAGE_SIZE_OPTIONS,
+    onPageChange: (page) => void setFilters({ page }),
+    onPageSizeChange: (amount) => void setFilters({ amount, page: 1 }),
   };
 
   const emptyMessage: ReactNode = (
@@ -153,7 +197,7 @@ export function AssetRegister() {
       <div className="flex w-full flex-wrap items-center gap-2">
         <SenseySearchInput
           value={filters.search}
-          onSearchChange={(value) => void setFilters({ search: value ?? null })}
+          onSearchChange={(value) => void setFilters({ search: value ?? null, page: 1 })}
           placeholder={t("filter.search")}
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
@@ -163,7 +207,7 @@ export function AssetRegister() {
             value={filters.category ?? ""}
             onValueChange={(value) => {
               const parsed = AssetCategorySchema.safeParse(value);
-              void setFilters({ category: parsed.success ? parsed.data : null });
+              void setFilters({ category: parsed.success ? parsed.data : null, page: 1 });
             }}
             options={categoryOptions}
             placeholder={t("filter.categoryAll")}
@@ -175,7 +219,7 @@ export function AssetRegister() {
             value={filters.status ?? ""}
             onValueChange={(value) => {
               const parsed = AssetStatusSchema.safeParse(value);
-              void setFilters({ status: parsed.success ? parsed.data : null });
+              void setFilters({ status: parsed.success ? parsed.data : null, page: 1 });
             }}
             options={statusOptions}
             placeholder={t("filter.statusAll")}
@@ -195,9 +239,10 @@ export function AssetRegister() {
       {query.isError ? (
         <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
-        <SenseyTable<Asset>
+        <SenseyTable<AssetListResponse>
           columns={columns}
           data={assets}
+          pagination={pagination}
           sorting={sorting}
           onSortingChange={handleSortingChange}
           isLoading={query.isPending}
@@ -229,11 +274,14 @@ export function AssetRegister() {
             onOpenChange={setIsDialogOpen}
           />
           <RegisterDeleteDialog
-            title={t("deleteTitle", { key: deleting?.key ?? "" })}
+            title={t("deleteTitle", { key: deleting ? assetLabel(deleting) : "" })}
             description={
               blockingRiskKeys
                 ? t("errors.hasRisks", { keys: blockingRiskKeys.join(", ") })
-                : t("deleteConfirm", { key: deleting?.key ?? "", name: deleting?.name ?? "" })
+                : t("deleteConfirm", {
+                    key: deleting ? assetLabel(deleting) : "",
+                    name: deleting?.name ?? "",
+                  })
             }
             alternative={
               blockingRiskKeys && deleting

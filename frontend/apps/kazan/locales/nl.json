@@ -1794,7 +1794,10 @@
       "duplicateName": "Deze organisatie heeft al een beheersmaatregel met deze naam.",
       "notFound": "Deze beheersmaatregel bestaat niet meer.",
       "notAllowed": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
-      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
+      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw.",
+      "stale": "Deze beheersmaatregel is door iemand anders gewijzigd. Laad opnieuw om de nieuwste versie te zien.",
+      "assetNotFound": "Een gekoppeld asset bestaat niet meer.",
+      "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat."
     },
     "toast": {
       "created": "Beheersmaatregel toegevoegd",
@@ -1803,7 +1806,9 @@
       "statusUpdated": "Status opgeslagen",
       "deleted": "Beheersmaatregel verwijderd",
       "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
-      "deleteError": "De beheersmaatregel kon niet worden verwijderd."
+      "deleteError": "De beheersmaatregel kon niet worden verwijderd.",
+      "reload": "Opnieuw laden",
+      "reloadError": "De beheersmaatregel kon niet opnieuw worden geladen."
     },
     "soa": {
       "title": "Eisen",
@@ -1888,7 +1893,8 @@
     },
     "register": {
       "loadError": "Deze lijst kon niet worden geladen.",
-      "pickerError": "De opties konden niet worden geladen."
+      "pickerError": "De opties konden niet worden geladen.",
+      "detailLoadError": "Dit item kon niet worden geladen."
     },
     "assets": {
       "title": "Assets",
@@ -1973,7 +1979,8 @@
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit asset bestaat niet meer.",
         "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
-        "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit."
+        "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit.",
+        "stale": "Dit asset is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {
         "created": "Asset toegevoegd",
@@ -2120,8 +2127,9 @@
         "approvalInconsistent": "Goedkeuringsdatum en goedkeurders horen alleen bij een goedgekeurd risico.",
         "vulnerabilityNotFound": "Een gekoppelde kwetsbaarheid bestaat niet meer.",
         "assetNotFound": "Een gekoppeld asset bestaat niet meer.",
-        "frameworkNotFound": "Het ISO 27001-raamwerk is niet beschikbaar.",
-        "requirementNotInFramework": "Een gekoppelde eis hoort niet bij ISO 27001."
+        "stale": "Dit risico is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan.",
+        "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat.",
+        "requirementNotFound": "Een gekoppelde eis bestaat niet meer."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2165,7 +2173,8 @@
       "source": {
         "backupRun": "Back-uprun",
         "files": "Bijgevoegde bestanden",
-        "ticket": "Ticket"
+        "ticket": "Ticket",
+        "ticketHidden": "Een ticket op een bord waar je geen lid van bent"
       },
       "fields": {
         "title": "Titel",
@@ -2206,7 +2215,8 @@
         "notFound": "Dit bewijs bestaat niet meer.",
         "sourceInvalid": "De bron past niet bij het type, of hoort niet bij deze organisatie.",
         "validityInvalid": "Geldig tot kan niet vóór de verzameldatum liggen.",
-        "controlNotFound": "Een gekoppelde beheersmaatregel bestaat niet meer."
+        "controlNotFound": "Een gekoppelde beheersmaatregel bestaat niet meer.",
+        "stale": "Dit bewijs is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {
         "created": "Bewijs toegevoegd",

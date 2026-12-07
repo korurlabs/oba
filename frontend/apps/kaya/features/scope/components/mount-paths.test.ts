@@ -235,15 +235,11 @@ describe("mount paths", () => {
     expect(mountTabStart("roles", KAGI)).toBe(".agents/roles/kagi/");
     expect(mountTabStart("hooks", KAGI)).toBeNull();
     expect(mountDocsFolder(KAGI)).toBe("docs/private/conventions/projects/kagi/");
-    expect(mountNewFileFolder("docs/private/conventions/backend/", KAGI)).toBe(
-      "docs/private/conventions/projects/kagi/"
+    expect(mountNewFileFolder(".agents/skills/", KAGI)).toBe(".agents/skills/kagi-");
+    expect(mountNewFileFolder(".agents/skills/kagi-api/references/", KAGI)).toBe(
+      ".agents/skills/kagi-api/references/"
     );
-    expect(mountNewFileFolder("docs/private/conventions/projects/kagi/api/", KAGI)).toBe(
-      "docs/private/conventions/projects/kagi/api/"
-    );
-    expect(mountNewFileFolder("docs/private/conventions/backend/", null)).toBe(
-      "docs/private/conventions/backend/"
-    );
+    expect(mountNewFileFolder(".agents/skills/", null)).toBe(".agents/skills/");
   });
 
   test("patterns are classified against the mount folder, brace groups one by one", () => {

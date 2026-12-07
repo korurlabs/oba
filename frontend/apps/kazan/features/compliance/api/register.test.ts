@@ -48,11 +48,21 @@ beforeEach(() => {
 
 describe("register API", () => {
   test("sends the list filters and sort as query parameters, leaving empty ones out", async () => {
-    await api.listAssets({ search: "vault", sortBy: "key", sortDirection: "asc" });
+    await api.listAssets({
+      page: 2,
+      amount: 50,
+      search: "vault",
+      sortBy: "key",
+      sortDirection: "asc",
+    });
     await api.listRisks({ assetId: "a-1", search: "", sortBy: "score", sortDirection: "desc" });
     await api.listEvidence({ type: "TICKET", sortBy: "collectedAt", sortDirection: "desc" });
     expect(calls.map((call) => [call.method, call.url, call.config?.params])).toEqual([
-      ["GET", "/kazan/compliance/assets", { search: "vault", sortBy: "key", sortDirection: "asc" }],
+      [
+        "GET",
+        "/kazan/compliance/assets",
+        { page: 2, amount: 50, search: "vault", sortBy: "key", sortDirection: "asc" },
+      ],
       [
         "GET",
         "/kazan/compliance/risks",
@@ -77,28 +87,34 @@ describe("register API", () => {
     ]);
   });
 
-  test("puts each link list on its own endpoint with the version, 0 included", async () => {
-    const requirements = { frameworkKey: "ISO27001:2022", requirementIds: ["q-1"], version: 0 };
-    await api.setRiskRequirements("r-1", requirements);
-    await api.setRiskVulnerabilities("r-1", { vulnerabilityIds: ["v-1"], version: 0 });
-    await api.setEvidenceControls("e-1", { controlIds: [], version: 0 });
-    expect(calls).toEqual([
-      { method: "PUT", url: "/kazan/compliance/risks/r-1/requirements", body: requirements },
-      {
-        method: "PUT",
-        url: "/kazan/compliance/risks/r-1/vulnerabilities",
-        body: { vulnerabilityIds: ["v-1"], version: 0 },
-      },
-      {
-        method: "PUT",
-        url: "/kazan/compliance/evidence/e-1/controls",
-        body: { controlIds: [], version: 0 },
-      },
+  test("reads each item by its id on its own detail path", async () => {
+    await api.getAsset("a-1");
+    await api.getRisk("r-1");
+    await api.getEvidence("e-1");
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ["GET", "/kazan/compliance/assets/a-1"],
+      ["GET", "/kazan/compliance/risks/r-1"],
+      ["GET", "/kazan/compliance/evidence/e-1"],
     ]);
-    for (const call of calls) expect(call.body).toHaveProperty("version", 0);
   });
 
-  test("every edit sends the version it was based on, 0 included", async () => {
+  test("the paged asset list sends the page and the page size even when empty filters are left out", async () => {
+    await api.listAssets({
+      page: 1,
+      amount: 25,
+      search: "",
+      sortBy: "updatedAt",
+      sortDirection: "desc",
+    });
+    expect(calls[0]?.config?.params).toEqual({
+      page: 1,
+      amount: 25,
+      sortBy: "updatedAt",
+      sortDirection: "desc",
+    });
+  });
+
+  test("every edit sends its links and the version it was based on, 0 included", async () => {
     const asset = {
       name: "Vault",
       category: "SOFTWARE" as const,
@@ -128,6 +144,8 @@ describe("register API", () => {
       approvedBy: null,
       acceptanceJustification: null,
       assetIds: ["a-1"],
+      requirementIds: ["q-1"],
+      vulnerabilityIds: [],
       version: 0,
     };
     const evidence = {
@@ -139,6 +157,7 @@ describe("register API", () => {
       backupRunId: null,
       collectedAt: "2026-12-01",
       validUntil: null,
+      controlIds: ["c-1"],
       version: 0,
     };
     await api.updateAsset("a-1", asset);

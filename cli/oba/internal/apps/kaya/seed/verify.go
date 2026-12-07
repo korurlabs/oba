@@ -11,6 +11,9 @@ import (
 type Mismatch struct {
 	Path   string
 	Reason string
+	// ByDesign marks a link or file Kaya writes into every release itself that the disk does not
+	// hold yet before the cut-over: the release differs from the disk on purpose.
+	ByDesign bool
 }
 
 // Compare checks a release against what the repository holds at delivered paths: the seed passes
@@ -36,19 +39,21 @@ func Compare(release client.Release, disk map[string]Entry, cutOver bool) []Mism
 		entry, ok := disk[file.Path]
 		narrowed := file.NarrowedBy != "" && !cutOver
 		switch {
+		case !ok && !cutOver && WrittenByKaya(file.Path, file.Mode == client.ModeSymlink) != "":
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: "in the release, not on disk: " + WrittenByKaya(file.Path, file.Mode == client.ModeSymlink), ByDesign: true})
 		case !ok:
-			mismatches = append(mismatches, Mismatch{file.Path, "in the release, not on disk"})
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: "in the release, not on disk"})
 		case entry.Mode != file.Mode:
-			mismatches = append(mismatches, Mismatch{file.Path, fmt.Sprintf("mode %s in the release, %s on disk", file.Mode, entry.Mode)})
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: fmt.Sprintf("mode %s in the release, %s on disk", file.Mode, entry.Mode)})
 		case file.Mode == client.ModeSymlink && entry.Target != file.Target:
-			mismatches = append(mismatches, Mismatch{file.Path, fmt.Sprintf("link to %s in the release, to %s on disk", file.Target, entry.Target)})
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: fmt.Sprintf("link to %s in the release, to %s on disk", file.Target, entry.Target)})
 		case file.Mode != client.ModeSymlink && entry.SHA256 != file.SHA256 && !narrowed:
-			mismatches = append(mismatches, Mismatch{file.Path, fmt.Sprintf("sha256 %s in the release, %s on disk", short(file.SHA256), short(entry.SHA256))})
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: fmt.Sprintf("sha256 %s in the release, %s on disk", short(file.SHA256), short(entry.SHA256))})
 		}
 	}
 	for path := range disk {
 		if !delivered[path] && (cutOver || !overridden[path]) {
-			mismatches = append(mismatches, Mismatch{path, "on disk, not in the release"})
+			mismatches = append(mismatches, Mismatch{Path: path, Reason: "on disk, not in the release"})
 		}
 	}
 	sort.Slice(mismatches, func(i, j int) bool { return mismatches[i].Path < mismatches[j].Path })

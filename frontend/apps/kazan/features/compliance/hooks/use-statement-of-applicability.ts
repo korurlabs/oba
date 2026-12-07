@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { listFrameworks, listRequirements, setRequirementApplicability } from "../api";
 import { applicabilityErrorKey } from "../lib/applicability-errors";
-import type { ApplicabilityRequest, RequirementListParams } from "../schemas";
+import type { ApplicabilityUpdateRequest, RequirementListParams } from "../schemas";
 import { FRAMEWORK_KEYS, REQUIREMENT_KEYS } from "./query-keys";
 
 export { FRAMEWORK_KEYS, REQUIREMENT_KEYS };
@@ -43,8 +43,13 @@ export function useSetRequirementApplicability() {
     ]);
 
   return useMutation({
-    mutationFn: ({ requirementId, data }: { requirementId: string; data: ApplicabilityRequest }) =>
-      setRequirementApplicability(requirementId, data),
+    mutationFn: ({
+      requirementId,
+      data,
+    }: {
+      requirementId: string;
+      data: ApplicabilityUpdateRequest;
+    }) => setRequirementApplicability(requirementId, data),
     onSuccess: () => {
       toast.success(t("toast.saved"));
       return refresh();

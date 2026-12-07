@@ -1,4 +1,4 @@
-import { ComplianceRequirementStatus, type ComplianceReadiness } from "../schemas";
+import { ComplianceRequirementStatus, type ReadinessResponse } from "../schemas";
 import { NO_VALUE } from "./display";
 import { clampPercentage } from "./score-level";
 
@@ -6,7 +6,7 @@ import { clampPercentage } from "./score-level";
  * The readiness bar's width: the server's percentage within 0 to 100, or 0
  * when nothing is applicable.
  */
-export function readinessWidth(readiness: ComplianceReadiness): number {
+export function readinessWidth(readiness: ReadinessResponse): number {
   return readiness.applicableCount === 0 ? 0 : clampPercentage(readiness.readinessPercentage);
 }
 
@@ -15,7 +15,7 @@ export function readinessWidth(readiness: ComplianceReadiness): number {
  * percent sign, or a dash when nothing is applicable, since 0 % would read as
  * the worst possible readiness.
  */
-export function formatReadiness(readiness: ComplianceReadiness): string {
+export function formatReadiness(readiness: ReadinessResponse): string {
   if (readiness.applicableCount === 0) return NO_VALUE;
   return `${readinessWidth(readiness)}%`;
 }

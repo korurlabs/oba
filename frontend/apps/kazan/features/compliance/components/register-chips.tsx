@@ -42,18 +42,22 @@ export function CriticalityChip({
 
 /**
  * Confidentiality, integrity and availability as three letters with their
- * level, such as "H · H · M", spelled out for screen readers and on hover.
+ * level, such as "H · H · M", spelled out for screen readers and on hover;
+ * the dash while a level is unset, as on a discovered find not yet reviewed.
  */
 export function CiaTriple({
   confidentiality,
   integrity,
   availability,
 }: {
-  confidentiality: CiaLevelValue;
-  integrity: CiaLevelValue;
-  availability: CiaLevelValue;
+  confidentiality: CiaLevelValue | null;
+  integrity: CiaLevelValue | null;
+  availability: CiaLevelValue | null;
 }) {
   const t = useTranslations("compliance.assets");
+  if (!confidentiality || !integrity || !availability) {
+    return <span className="text-muted-foreground">{NO_VALUE}</span>;
+  }
   const label = t("ciaLabel", {
     confidentiality: t(`cia.${confidentiality}`),
     integrity: t(`cia.${integrity}`),

@@ -37,6 +37,12 @@ export const CONTROL_ERROR_CODES = {
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
   invalid: "GEN_VAL_001",
+  /** Someone changed the control after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_031",
+  /** A linked asset is not an asset of the organization (422). */
+  assetNotFound: "KAZ_VAL_072",
+  /** A linked asset is a discovered find that is not in the inventory (422). */
+  assetNotInInventory: "KAZ_VAL_080",
 } as const;
 
 /** Refusals of an applicability write that the client names in its own words. */
@@ -59,6 +65,8 @@ export const ASSET_ERROR_CODES = {
   hasRisks: "KAZ_STA_026",
   /** A retired asset without a reason, or an active one with a reason (422). */
   retirementInconsistent: "KAZ_VAL_073",
+  /** Someone changed the asset after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_032",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
@@ -77,10 +85,12 @@ export const RISK_ERROR_CODES = {
   vulnerabilityNotFound: "KAZ_VAL_071",
   /** A linked asset is not an asset of the organization (422). */
   assetNotFound: "KAZ_VAL_072",
-  /** The framework of the requirement links is unknown (404). */
-  frameworkNotFound: "KAZ_NOT_025",
-  /** A linked requirement is not of the framework named in the request (422). */
-  requirementNotInFramework: "KAZ_VAL_068",
+  /** A linked asset is a discovered find that is not in the inventory (422). */
+  assetNotInInventory: "KAZ_VAL_080",
+  /** No requirement has a linked id (422). */
+  requirementNotFound: "KAZ_VAL_068",
+  /** Someone changed the risk after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
@@ -97,6 +107,8 @@ export const EVIDENCE_ERROR_CODES = {
   validityInvalid: "KAZ_VAL_075",
   /** A linked control is not a control of the organization (422). */
   controlNotFound: "KAZ_VAL_076",
+  /** Someone changed the evidence after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_034",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
@@ -204,11 +216,17 @@ export const SortDirection = SortDirectionSchema.enum;
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**
- * Body of create and of the full edit. On create a missing outcome is `TODO`;
- * on edit a missing outcome keeps the stored one. A missing status is derived
- * from the outcome, or kept on an edit that does not change the outcome.
+ * The version of the control copy a write is based on. The server refuses a
+ * write whose version is not the stored one, so a save never overwrites a
+ * change the user has not seen.
  */
-export const controlRequestSchema = z.object({
+const controlVersionSchema = z.number().int().min(0);
+
+/**
+ * Body of create. A missing outcome is `TODO`; a missing status is derived
+ * from the outcome.
+ */
+export const controlCreateRequestSchema = z.object({
   name: z.string().min(1).max(CONTROL_NAME_MAX_LENGTH),
   description: z.string().max(CONTROL_TEXT_MAX_LENGTH).nullable().optional(),
   expected: z.string().min(1).max(CONTROL_TEXT_MAX_LENGTH),
@@ -218,12 +236,33 @@ export const controlRequestSchema = z.object({
   status: ControlStatusSchema.nullable().optional(),
 });
 
-export const controlOutcomeRequestSchema = z.object({
-  outcome: ControlOutcomeSchema,
+/** The server takes at most this many requirement links in one control update. */
+export const CONTROL_REQUIREMENT_IDS_MAX = 200;
+
+/** The server takes at most this many asset links in one control update. */
+export const CONTROL_ASSET_IDS_MAX = 200;
+
+/**
+ * Body of the full edit. A missing outcome keeps the stored one; a missing
+ * status is derived from a changed outcome, or kept. `requirementIds` (over
+ * every framework) and `assetIds` are the control's full sets of links, not
+ * deltas: the server unlinks every id left out, so an edit that does not
+ * touch links sends the sets it read back unchanged.
+ */
+export const controlUpdateRequestSchema = controlCreateRequestSchema.extend({
+  requirementIds: z.array(z.string()).max(CONTROL_REQUIREMENT_IDS_MAX),
+  assetIds: z.array(z.string()).max(CONTROL_ASSET_IDS_MAX),
+  version: controlVersionSchema,
 });
 
-export const controlStatusRequestSchema = z.object({
+export const controlOutcomeUpdateRequestSchema = z.object({
+  outcome: ControlOutcomeSchema,
+  version: controlVersionSchema,
+});
+
+export const controlStatusUpdateRequestSchema = z.object({
   status: ControlStatusSchema,
+  version: controlVersionSchema,
 });
 
 /** Query of the control list; no status lists every control. */
@@ -237,8 +276,9 @@ export const frameworkListParamsSchema = z.object({
 });
 
 /**
- * Query of the requirement list, which is not paged. `search` matches code or
- * title in part; `applicable` keeps only the applicable or the excluded rows.
+ * Query of the requirement list, which is not paged. `search` matches the key,
+ * code, title or description in part, case ignored; `applicable` keeps only
+ * the applicable or the excluded rows.
  */
 export const requirementListParamsSchema = z.object({
   frameworkKey: z.string(),
@@ -252,7 +292,7 @@ export const requirementListParamsSchema = z.object({
  * Body of the applicability write. The server strips the justification,
  * reads a blank one as none, and requires one when `applicable` is false.
  */
-export const applicabilityRequestSchema = z.object({
+export const applicabilityUpdateRequestSchema = z.object({
   applicable: z.boolean(),
   justification: z.string().max(JUSTIFICATION_MAX_LENGTH).nullable(),
 });
@@ -309,11 +349,12 @@ export const createControlFormSchema = (t: (key: string) => string) =>
 // ── Response Schemas ────────────────────────────────────────────────
 
 /**
- * A control as the server returns it. `key` (such as `KCTL-23`) and `number`
- * are handed out by the server on create and never change; no request carries
- * them.
+ * A row of the control register. `key` (such as `KCTL-23`) and `number` are
+ * handed out by the server on create and never change; no request carries
+ * them. A row has no version and no requirement links: a write first reads
+ * the control's detail.
  */
-export const controlSchema = z.object({
+export const controlListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   number: z.number().int(),
@@ -328,12 +369,25 @@ export const controlSchema = z.object({
 });
 
 /**
+ * One control with what a write needs, answered by the control read and by
+ * every control write. `requirementIds` holds every requirement the control
+ * serves, of every framework, sorted, and is empty rather than null.
+ */
+export const controlDetailResponseSchema = controlListResponseSchema.extend({
+  requirementIds: z.array(z.string()),
+  /** The assets the control protects, sorted, empty rather than null. */
+  assetIds: z.array(z.string()),
+  /** Goes up by one on every change of the control, its requirement links included. */
+  version: z.number().int(),
+});
+
+/**
  * The organization's current score. Before the first scoring change it is
  * `0`, `UNKNOWN`, an empty breakdown, no scorable control and a null
  * `lastCalculatedAt`. The breakdown is keyed by category name and holds only
  * categories with at least one scorable control.
  */
-export const complianceScoreSchema = z.object({
+export const complianceScoreResponseSchema = z.object({
   scorePercentage: z.number(),
   scoreLevel: ComplianceScoreLevelSchema,
   breakdownByCategory: z.partialRecord(ControlCategorySchema, z.number()),
@@ -346,7 +400,7 @@ export const complianceScoreSchema = z.object({
  * score held before the window, the last one is today; `UNKNOWN` days are
  * left out, so the list can be shorter than the window or empty.
  */
-export const complianceScoreTrendPointSchema = z.object({
+export const complianceScoreTrendPointResponseSchema = z.object({
   date: dateOnlySchema,
   scorePercentage: z.number(),
   scoreLevel: ComplianceScoreLevelSchema,
@@ -359,7 +413,7 @@ export const complianceScoreTrendPointSchema = z.object({
  * on neither side; `NOT_IMPLEMENTED` counts in the denominator only. One
  * count per status.
  */
-export const complianceReadinessSchema = z.object({
+export const readinessResponseSchema = z.object({
   requirementCount: z.number().int(),
   applicableCount: z.number().int(),
   notApplicableCount: z.number().int(),
@@ -369,18 +423,18 @@ export const complianceReadinessSchema = z.object({
   readinessPercentage: z.number().int(),
 });
 
-export const complianceFrameworkSchema = z.object({
+export const frameworkListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
   version: z.string(),
   publisher: z.string(),
   description: z.string().nullable(),
-  readiness: complianceReadinessSchema,
+  readiness: readinessResponseSchema,
 });
 
 /** A control linked to a requirement, as the requirement row shows it. */
-export const requirementControlSchema = z.object({
+export const requirementControlResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
@@ -394,7 +448,7 @@ export const requirementControlSchema = z.object({
  * user who decided is deleted. `theme` is null for a framework without
  * themes. Titles are ISO's short English titles.
  */
-export const complianceRequirementSchema = z.object({
+export const requirementListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   frameworkKey: z.string(),
@@ -412,28 +466,39 @@ export const complianceRequirementSchema = z.object({
   applicabilityUpdatedByFirstName: z.string().nullable(),
   applicabilityUpdatedByLastName: z.string().nullable(),
   status: ComplianceRequirementStatusSchema,
-  controls: z.array(requirementControlSchema),
+  controls: z.array(requirementControlResponseSchema),
 });
+
+/**
+ * One requirement as the applicability write answers it: the same fields as
+ * a list row, so the table replaces the row in place.
+ */
+export const requirementDetailResponseSchema = requirementListResponseSchema;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
-export type ControlRequest = z.infer<typeof controlRequestSchema>;
-export type ControlOutcomeRequest = z.infer<typeof controlOutcomeRequestSchema>;
-export type ControlStatusRequest = z.infer<typeof controlStatusRequestSchema>;
+export type ControlCreateRequest = z.infer<typeof controlCreateRequestSchema>;
+export type ControlUpdateRequest = z.infer<typeof controlUpdateRequestSchema>;
+export type ControlOutcomeUpdateRequest = z.infer<typeof controlOutcomeUpdateRequestSchema>;
+export type ControlStatusUpdateRequest = z.infer<typeof controlStatusUpdateRequestSchema>;
 export type ControlListParams = z.infer<typeof controlListParamsSchema>;
 /** What the form fields hold: number inputs may still be strings. */
 export type ControlFormInput = z.input<ReturnType<typeof createControlFormSchema>>;
 /** What the form submits after validation. */
 export type ControlFormValues = z.output<ReturnType<typeof createControlFormSchema>>;
-export type Control = z.infer<typeof controlSchema>;
-export type ComplianceScore = z.infer<typeof complianceScoreSchema>;
-export type ComplianceScoreTrendPoint = z.infer<typeof complianceScoreTrendPointSchema>;
-export type ComplianceReadiness = z.infer<typeof complianceReadinessSchema>;
-export type ComplianceFramework = z.infer<typeof complianceFrameworkSchema>;
-export type ComplianceRequirement = z.infer<typeof complianceRequirementSchema>;
+export type ControlListResponse = z.infer<typeof controlListResponseSchema>;
+export type ControlDetailResponse = z.infer<typeof controlDetailResponseSchema>;
+export type ComplianceScoreResponse = z.infer<typeof complianceScoreResponseSchema>;
+export type ComplianceScoreTrendPointResponse = z.infer<
+  typeof complianceScoreTrendPointResponseSchema
+>;
+export type ReadinessResponse = z.infer<typeof readinessResponseSchema>;
+export type FrameworkListResponse = z.infer<typeof frameworkListResponseSchema>;
+export type RequirementListResponse = z.infer<typeof requirementListResponseSchema>;
+export type RequirementDetailResponse = z.infer<typeof requirementDetailResponseSchema>;
 export type FrameworkListParams = z.infer<typeof frameworkListParamsSchema>;
 export type RequirementListParams = z.infer<typeof requirementListParamsSchema>;
-export type ApplicabilityRequest = z.infer<typeof applicabilityRequestSchema>;
+export type ApplicabilityUpdateRequest = z.infer<typeof applicabilityUpdateRequestSchema>;
 export type ApplicabilityFormInput = z.input<ReturnType<typeof createApplicabilityFormSchema>>;
 export type ApplicabilityFormValues = z.output<ReturnType<typeof createApplicabilityFormSchema>>;
 
@@ -493,20 +558,76 @@ export type AssetStatus = z.infer<typeof AssetStatusSchema>;
 export const AssetStatus = AssetStatusSchema.enum;
 export const ASSET_STATUSES: readonly AssetStatus[] = AssetStatusSchema.options;
 
+/** Where an asset comes from: added by hand, or found in Azure or GitHub. */
+export const AssetSourceSchema = z.enum(["MANUAL", "AZURE", "GITHUB"]);
+export type AssetSource = z.infer<typeof AssetSourceSchema>;
+export const AssetSource = AssetSourceSchema.enum;
+export const ASSET_SOURCES: readonly AssetSource[] = AssetSourceSchema.options;
+
+/**
+ * The review state of a discovered asset: new, in the inventory, part of
+ * another asset, or outside the ISMS scope. A manual asset has none.
+ */
+export const AssetDiscoveryStatusSchema = z.enum(["NEW", "IN_SCOPE", "LINKED", "IGNORED"]);
+export type AssetDiscoveryStatus = z.infer<typeof AssetDiscoveryStatusSchema>;
+export const AssetDiscoveryStatus = AssetDiscoveryStatusSchema.enum;
+export const ASSET_DISCOVERY_STATUSES: readonly AssetDiscoveryStatus[] =
+  AssetDiscoveryStatusSchema.options;
+
+/** The provider resource a discovered asset stands for. */
+export const AssetResourceTypeSchema = z.enum([
+  "AZURE_SUBSCRIPTION",
+  "AZURE_AKS_CLUSTER",
+  "AZURE_CONTAINER_REGISTRY",
+  "AZURE_KEY_VAULT",
+  "AZURE_POSTGRESQL_SERVER",
+  "AZURE_STORAGE_ACCOUNT",
+  "GITHUB_ORGANIZATION",
+  "GITHUB_REPOSITORY",
+]);
+export type AssetResourceType = z.infer<typeof AssetResourceTypeSchema>;
+export const AssetResourceType = AssetResourceTypeSchema.enum;
+export const ASSET_RESOURCE_TYPES: readonly AssetResourceType[] = AssetResourceTypeSchema.options;
+
 /** Server sort keys of the asset list; `key` sorts by the number behind it. */
-export const AssetSortBySchema = z.enum(["key", "name", "category", "status", "updatedAt"]);
+export const AssetSortBySchema = z.enum([
+  "key",
+  "name",
+  "category",
+  "status",
+  "updatedAt",
+  "source",
+  "discoveryStatus",
+  "resourceType",
+  "firstSeenAt",
+  "lastSeenAt",
+]);
 export type AssetSortBy = z.infer<typeof AssetSortBySchema>;
 export const AssetSortBy = AssetSortBySchema.enum;
 export const ASSET_SORT_BY: readonly AssetSortBy[] = AssetSortBySchema.options;
 
+/** Rows per page of the asset list; the server accepts 1 to 50. */
+export const ASSET_PAGE_SIZE_MAX = 50;
+export const ASSET_PAGE_SIZE_OPTIONS = [10, 25, ASSET_PAGE_SIZE_MAX];
+export const ASSET_PAGE_SIZE_DEFAULT = 25;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
-/** Query of the asset list, which is not paged. `key` is an exact match. */
+/**
+ * Query of the asset list, the one register list the server pages, since
+ * discovered finds can run into the hundreds. `page` is 1-based; `key` is an
+ * exact match.
+ */
 export const assetListParamsSchema = z.object({
+  page: z.number().int().min(1),
+  amount: z.number().int().min(1).max(ASSET_PAGE_SIZE_MAX),
   search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
   key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
   category: AssetCategorySchema.optional(),
   status: AssetStatusSchema.optional(),
+  source: AssetSourceSchema.optional(),
+  discoveryStatus: AssetDiscoveryStatusSchema.optional(),
+  resourceType: AssetResourceTypeSchema.optional(),
   sortBy: AssetSortBySchema,
   sortDirection: SortDirectionSchema,
 });
@@ -605,32 +726,58 @@ export const assetRiskSchema = z.object({
 });
 
 /**
- * An asset as the server returns it. `criticality` is derived on every read
- * as the median of confidentiality, integrity and availability.
+ * An asset row as the server returns it. `criticality` is derived on every
+ * read as the median of confidentiality, integrity and availability. A
+ * discovered find that is not in the inventory yet has no key, number, owner
+ * role or levels; the provider fields are set only on a discovered asset.
+ * Unlike the other register rows it carries `version`, because a discovery
+ * review sends it back per asset.
  */
-export const assetSchema = z.object({
+export const assetListResponseSchema = z.object({
   id: z.string(),
-  key: z.string(),
-  number: z.number().int(),
+  key: z.string().nullable(),
+  number: z.number().int().nullable(),
   name: z.string(),
   category: AssetCategorySchema,
-  ownerRole: z.string(),
+  ownerRole: z.string().nullable(),
   location: z.string().nullable(),
-  confidentiality: CiaLevelSchema,
-  integrity: CiaLevelSchema,
-  availability: CiaLevelSchema,
-  /** Null while a level is unset, as on a discovered asset not yet reviewed. */
-  criticality: CiaLevelSchema.nullish(),
+  confidentiality: CiaLevelSchema.nullable(),
+  integrity: CiaLevelSchema.nullable(),
+  availability: CiaLevelSchema.nullable(),
+  criticality: CiaLevelSchema.nullable(),
   description: z.string().nullable(),
   status: AssetStatusSchema,
   retirementReason: z.string().nullable(),
   risks: z.array(assetRiskSchema),
   /** The controls that protect the asset, by control number. */
   controls: z.array(linkedControlSchema),
+  source: AssetSourceSchema,
+  discoveryStatus: AssetDiscoveryStatusSchema.nullable(),
+  resourceType: AssetResourceTypeSchema.nullable(),
+  externalId: z.string().nullable(),
+  resourceName: z.string().nullable(),
+  subscriptionId: z.string().nullable(),
+  resourceGroup: z.string().nullable(),
+  region: z.string().nullable(),
+  tags: z.record(z.string(), z.string()).nullable(),
+  detail: z.string().nullable(),
+  firstSeenAt: instantSchema.nullable(),
+  lastSeenAt: instantSchema.nullable(),
+  partOfAssetId: z.string().nullable(),
+  partOfAssetKey: z.string().nullable(),
+  partOfAssetName: z.string().nullable(),
+  reviewNote: z.string().nullable(),
+  reviewedAt: instantSchema.nullable(),
+  reviewedById: z.string().nullable(),
+  reviewedByFirstName: z.string().nullable(),
+  reviewedByLastName: z.string().nullable(),
   /** The version to send with the next write of the asset. */
   version: z.number().int(),
   ...registerAuditFields,
 });
+
+/** One asset as read by id, created or saved; the same fields as the row. */
+export const assetDetailResponseSchema = assetListResponseSchema;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
@@ -640,7 +787,8 @@ export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
-export type Asset = z.infer<typeof assetSchema>;
+export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
+export type AssetDetailResponse = z.infer<typeof assetDetailResponseSchema>;
 
 // ══ Risks ══════════════════════════════════════════════════════════
 
@@ -652,7 +800,6 @@ export const RISK_OWNER_ROLE_MAX_LENGTH = 100;
 export const RISK_TEXT_MAX_LENGTH = 20000;
 export const RISK_APPROVED_BY_MAX_LENGTH = 255;
 export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
-export const RISK_FRAMEWORK_KEY_MAX_LENGTH = 32;
 /** Most ids one link list of a risk may hold: assets, requirements or vulnerabilities. */
 export const RISK_LINKS_MAX = 200;
 
@@ -719,7 +866,7 @@ export const riskListParamsSchema = z.object({
 /**
  * Body of create, with the asset links: a risk is a scenario on at least one
  * asset. The request has no key, number or score. Requirement and
- * vulnerability links have their own endpoints.
+ * vulnerability links are set by the update.
  */
 export const riskCreateRequestSchema = z.object({
   title: z.string().min(1).max(RISK_TITLE_MAX_LENGTH),
@@ -739,20 +886,14 @@ export const riskCreateRequestSchema = z.object({
   assetIds: z.array(z.string()).min(1).max(RISK_LINKS_MAX),
 });
 
-/** Body of the full edit, based on the version of the risk copy it was filled from. */
+/**
+ * Body of the full edit, based on the version of the risk copy it was filled
+ * from. Each link list is the full new set, not a delta: the server replaces
+ * the stored set with it, so an edit that does not touch a list sends the set
+ * it read back unchanged. `requirementIds` covers every framework.
+ */
 export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
-  version: registerVersionSchema,
-});
-
-/** Replaces the risk's requirement links within one framework; may be empty. */
-export const riskRequirementsRequestSchema = z.object({
-  frameworkKey: z.string().min(1).max(RISK_FRAMEWORK_KEY_MAX_LENGTH),
   requirementIds: z.array(z.string()).max(RISK_LINKS_MAX),
-  version: registerVersionSchema,
-});
-
-/** Replaces the vulnerabilities that make the risk more likely; may be empty. */
-export const riskVulnerabilitiesRequestSchema = z.object({
   vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX),
   version: registerVersionSchema,
 });
@@ -850,7 +991,7 @@ export const riskAssetSchema = z.object({
   key: z.string(),
   name: z.string(),
   /** Null while a level is unset, as on a discovered asset not yet reviewed. */
-  criticality: CiaLevelSchema.nullish(),
+  criticality: CiaLevelSchema.nullable(),
 });
 
 export const riskRequirementSchema = z.object({
@@ -872,11 +1013,12 @@ export const riskVulnerabilitySchema = z.object({
 });
 
 /**
- * A risk as the server returns it. `score` (likelihood × impact) and `level`
- * are derived; `controls` are the distinct controls linked to any of the
- * risk's requirements.
+ * A risk row as the server returns it. `score` (likelihood × impact) and
+ * `level` are derived; `controls` are the distinct controls linked to any of
+ * the risk's requirements. A row has no version and no link ids: an edit
+ * first reads the risk's detail.
  */
-export const riskSchema = z.object({
+export const riskListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   number: z.number().int(),
@@ -900,9 +1042,20 @@ export const riskSchema = z.object({
   requirements: z.array(riskRequirementSchema),
   controls: z.array(riskControlSchema),
   vulnerabilities: z.array(riskVulnerabilitySchema),
-  /** The version to send with the next write of the risk or its links. */
-  version: z.number().int(),
   ...registerAuditFields,
+});
+
+/**
+ * One risk as read by id, created or saved: the row plus its stored link sets
+ * (each sorted, empty rather than null), which an update sends back unchanged
+ * when it does not edit them, and the version the update is based on.
+ */
+export const riskDetailResponseSchema = riskListResponseSchema.extend({
+  assetIds: z.array(z.string()),
+  requirementIds: z.array(z.string()),
+  vulnerabilityIds: z.array(z.string()),
+  /** The version to send with the next write of the risk. */
+  version: z.number().int(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
@@ -910,15 +1063,14 @@ export const riskSchema = z.object({
 export type RiskListParams = z.infer<typeof riskListParamsSchema>;
 export type RiskCreateRequest = z.infer<typeof riskCreateRequestSchema>;
 export type RiskUpdateRequest = z.infer<typeof riskUpdateRequestSchema>;
-export type RiskRequirementsRequest = z.infer<typeof riskRequirementsRequestSchema>;
-export type RiskVulnerabilitiesRequest = z.infer<typeof riskVulnerabilitiesRequestSchema>;
 export type RiskFormInput = z.input<ReturnType<typeof createRiskFormSchema>>;
 export type RiskFormValues = z.output<ReturnType<typeof createRiskFormSchema>>;
 export type RiskAsset = z.infer<typeof riskAssetSchema>;
 export type RiskRequirement = z.infer<typeof riskRequirementSchema>;
 export type RiskControl = z.infer<typeof riskControlSchema>;
 export type RiskVulnerability = z.infer<typeof riskVulnerabilitySchema>;
-export type Risk = z.infer<typeof riskSchema>;
+export type RiskListResponse = z.infer<typeof riskListResponseSchema>;
+export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
 
 // ══ Evidence ═══════════════════════════════════════════════════════
 
@@ -966,7 +1118,7 @@ export const evidenceListParamsSchema = z.object({
 
 /**
  * Body of create. Only the source column of the type is set; the others are
- * null. The controls have their own endpoint.
+ * null. The controls are set by the update.
  */
 export const evidenceCreateRequestSchema = z.object({
   title: z.string().min(1).max(EVIDENCE_TITLE_MAX_LENGTH),
@@ -979,13 +1131,12 @@ export const evidenceCreateRequestSchema = z.object({
   validUntil: dateOnlySchema.nullable(),
 });
 
-/** Body of the full edit, based on the version of the evidence copy it was filled from. */
+/**
+ * Body of the full edit, based on the version of the evidence copy it was
+ * filled from. `controlIds` is the full new set of controls the item proves,
+ * not a delta; it may be empty.
+ */
 export const evidenceUpdateRequestSchema = evidenceCreateRequestSchema.extend({
-  version: registerVersionSchema,
-});
-
-/** Replaces the controls the evidence proves; may be empty. */
-export const evidenceControlsRequestSchema = z.object({
   controlIds: z.array(z.string()).max(EVIDENCE_CONTROLS_MAX),
   version: registerVersionSchema,
 });
@@ -1094,12 +1245,14 @@ export const createEvidenceFormSchema = (
 export const evidenceControlSchema = linkedControlSchema;
 
 /**
- * An evidence item as the server returns it. Only the source of its type is
+ * An evidence row as the server returns it. Only the source of its type is
  * set: a Kazan pull request share, a ticket or a backup run, each with its
  * id and the display fields of that source. Every display field may be
- * null, for instance once the source is deleted.
+ * null, for instance once the source is deleted; the ticket's key and title
+ * are also null for a reader who is not on the ticket's board. A row has no
+ * version and no control ids: an edit first reads the item's detail.
  */
-export const evidenceSchema = z.object({
+export const evidenceListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   number: z.number().int(),
@@ -1124,9 +1277,18 @@ export const evidenceSchema = z.object({
   collectedByLastName: z.string().nullable(),
   validUntil: dateOnlySchema.nullable(),
   controls: z.array(evidenceControlSchema),
-  /** The version to send with the next write of the evidence or its controls. */
-  version: z.number().int(),
   ...registerAuditFields,
+});
+
+/**
+ * One evidence item as read by id, created or saved: the row plus its stored
+ * control set (sorted, empty rather than null) and the version an update is
+ * based on.
+ */
+export const evidenceDetailResponseSchema = evidenceListResponseSchema.extend({
+  controlIds: z.array(z.string()),
+  /** The version to send with the next write of the evidence. */
+  version: z.number().int(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
@@ -1134,8 +1296,8 @@ export const evidenceSchema = z.object({
 export type EvidenceListParams = z.infer<typeof evidenceListParamsSchema>;
 export type EvidenceCreateRequest = z.infer<typeof evidenceCreateRequestSchema>;
 export type EvidenceUpdateRequest = z.infer<typeof evidenceUpdateRequestSchema>;
-export type EvidenceControlsRequest = z.infer<typeof evidenceControlsRequestSchema>;
 export type EvidenceFormInput = z.input<ReturnType<typeof createEvidenceFormSchema>>;
 export type EvidenceFormValues = z.output<ReturnType<typeof createEvidenceFormSchema>>;
 export type EvidenceControl = z.infer<typeof evidenceControlSchema>;
-export type Evidence = z.infer<typeof evidenceSchema>;
+export type EvidenceListResponse = z.infer<typeof evidenceListResponseSchema>;
+export type EvidenceDetailResponse = z.infer<typeof evidenceDetailResponseSchema>;

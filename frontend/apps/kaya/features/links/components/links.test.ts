@@ -70,14 +70,14 @@ describe("the page a target opens", () => {
     expect(linkHref(DOC, FILES, search)).not.toContain("inherited");
   });
 
-  test("a skill directory or file opens the skill; settings open the Allowlist", () => {
+  test("a skill directory or file opens the skill; settings open no page", () => {
     expect(linkHref(".agents/skills/kazan", FILES, new URLSearchParams())).toBe(
       "/skills?skill=.agents%2Fskills%2Fkazan"
     );
     expect(linkHref(".agents/skills/kazan/SKILL.md", FILES, new URLSearchParams())).toBe(
       "/skills?skill=.agents%2Fskills%2Fkazan"
     );
-    expect(linkHref(".claude/settings.json", FILES, new URLSearchParams())).toBe("/allowlist");
+    expect(linkHref(".claude/settings.json", FILES, new URLSearchParams())).toBeNull();
   });
 
   test("a part of a skill opens the skill's document at that file", () => {

@@ -9,26 +9,34 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonEvidenceRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonEvidenceCreatedResponse;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 
 /**
  * The writes of lessons. Every member creates; the author, an ADMIN or an OWNER edits and deletes.
- * A delete is final. A method that takes a user relies on its caller to have established that the
- * user acts in the organization; a method that takes a machine token checks it itself.
+ * A delete is final. Only an {@link com.korur.oba.apps.kaya.lesson.enums.LessonStatus#APPROVED}
+ * lesson reaches sessions: a lesson from a checkout, or one a MEMBER writes or edits, waits for the
+ * decision of an ADMIN or OWNER who neither wrote it nor owns the agent that did. A method that
+ * takes a user relies on its caller to have established that the user acts in the organization; a
+ * method that takes a machine token checks it itself.
  */
 public interface LessonService {
 
     /**
-     * Creates a lesson written by a member, which no session recorded.
+     * Creates a lesson written by a member, which no session recorded. It is APPROVED when the author
+     * is an ADMIN or OWNER, who decides on the lessons of others anyway, and PROPOSED otherwise.
      *
      * @param user           the author
      * @param organizationId the organization of the request
      * @param request        the title, text and optional repository
      * @return the lesson
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
@@ -50,24 +58,10 @@ public interface LessonService {
     void admitCreate(User user);
 
     /**
-     * Creates a lesson recorded by a Claude Code session.
-     *
-     * @param user            the author
-     * @param organizationId  the organization of the request
-     * @param request         the title, text and optional repository
-     * @param claudeSessionId the session that recorded the lesson, or null when it is not known;
-     *                        Kaya need not have seen this session yet
-     * @return the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
-     *         organization has no such repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
-     *         an archived repository
-     */
-    LessonDetailResponse create(User user, UUID organizationId, LessonRequest request, String claudeSessionId);
-
-    /**
      * Replaces the title, text and repository of a lesson. A lesson of a repository archived since
-     * can still be edited; only moving a lesson to an archived repository is refused.
+     * can still be edited; only moving a lesson to an archived repository is refused. An edit by an
+     * ADMIN or OWNER keeps the status; an edit by anyone else, the author, puts the lesson back to
+     * PROPOSED, so changed text reaches sessions only after a decision.
      *
      * @param user           the signed-in user
      * @param organizationId the organization of the request
@@ -97,11 +91,35 @@ public interface LessonService {
     void delete(User user, UUID organizationId, UUID lessonId);
 
     /**
-     * Adds a lesson from a checkout, written by the user of the machine token.
+     * Decides on a lesson by the rules of {@link com.korur.oba.apps.kaya.lesson.enums.LessonDecision}
+     * and records who decided, when and why. The lesson's updatedAt changes with it, so the ETag of
+     * the delivery changes when a lesson starts or stops reaching sessions.
+     *
+     * @param user           the reviewer, an ADMIN or OWNER
+     * @param organizationId the organization of the request
+     * @param lessonId       the lesson
+     * @param request        the decision and its reason
+     * @return the lesson after the decision
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent,
+     *         GEN_SEC_003 below ADMIN, KAY_LSN_002 for the author of the lesson or the owner of the
+     *         agent that wrote it
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such lesson
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_LSN_001 when the
+     *         decision does not apply to the lesson's status
+     */
+    LessonDetailResponse decide(User user, UUID organizationId, UUID lessonId, LessonDecisionRequest request);
+
+    /**
+     * Adds a lesson from a checkout, written by the user of the machine token, which may be an agent's.
+     * The lesson is always PROPOSED, and the event that led to it, when the request names one, is
+     * kept as its PROPOSAL evidence.
      *
      * @param principal the machine token
-     * @param request   the lesson and the checkout's remote
+     * @param request   the lesson, the checkout's remote and the optional evidence
      * @return the id of the lesson and its page in the web app
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_018 for an
+     *         evidence url a reviewer cannot trust
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when a
      *         lesson of the repository names a remote the organization does not have
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
@@ -137,4 +155,21 @@ public interface LessonService {
      *         organization has no such lesson
      */
     void delete(MachinePrincipal principal, UUID lessonId);
+
+    /**
+     * Records a later event an approved lesson would have prevented, as RECURRENCE evidence of the
+     * user of the machine token, which may be an agent's. It counts towards the lesson's recurrences
+     * since its last decision. The caller charges it like a lesson first, with
+     * {@link #admitCreate(MachinePrincipal)}.
+     *
+     * @param principal the machine token
+     * @param lessonId  the lesson
+     * @param request   the event
+     * @return the id of the evidence
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such APPROVED lesson
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_018 for a
+     *         url a reviewer cannot trust
+     */
+    LessonEvidenceCreatedResponse addEvidence(MachinePrincipal principal, UUID lessonId, LessonEvidenceRequest request);
 }

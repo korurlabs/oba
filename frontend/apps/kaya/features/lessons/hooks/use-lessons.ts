@@ -6,13 +6,14 @@ import { useIdentity } from "@/lib/identity/identity-context";
 
 import {
   createLesson,
+  decideLesson,
   deleteLesson,
   getLesson,
   getLessonFilters,
   listLessons,
   updateLesson,
 } from "../api";
-import type { LessonQueryRequest, LessonRequest } from "../schemas";
+import type { LessonDecisionRequest, LessonQueryRequest, LessonRequest } from "../schemas";
 
 export const LESSONS_PAGE_SIZE = 25;
 
@@ -101,6 +102,24 @@ export function useUpdateLesson() {
         invalidateLessonLists(queryClient, organization.organizationId),
       ]),
     onError: (error: unknown) => console.warn("[lessons] Edit refused", error),
+  });
+}
+
+/** A decision changes the status the list shows and filters on, so both reload. */
+export function useDecideLesson() {
+  const queryClient = useQueryClient();
+  const { organization } = useIdentity();
+  return useMutation({
+    mutationFn: ({ lessonId, data }: { lessonId: string; data: LessonDecisionRequest }) =>
+      decideLesson(lessonId, data),
+    onSuccess: (_result, { lessonId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: LESSON_KEYS.detail(organization.organizationId, lessonId),
+        }),
+        invalidateLessonLists(queryClient, organization.organizationId),
+      ]),
+    onError: (error: unknown) => console.warn("[lessons] Decision refused", error),
   });
 }
 

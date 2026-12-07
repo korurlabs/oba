@@ -7,20 +7,22 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CiaTriple, CriticalityChip } from "../components/register-chips";
-import { AssetStatus, type Asset } from "../schemas";
+import { assetLabel } from "../lib/asset-inventory";
+import { NO_VALUE } from "../lib/display";
+import { AssetStatus, type AssetListResponse } from "../schemas";
 
 export interface AssetColumnsOptions {
   canManage: boolean;
-  onEdit: (asset: Asset) => void;
-  onDelete: (asset: Asset) => void;
+  onEdit: (asset: AssetListResponse) => void;
+  onDelete: (asset: AssetListResponse) => void;
 }
 
 /** Columns of the asset table; a sortable column's id is the server's `sortBy` value. */
 export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOptions) {
   const t = useTranslations("compliance.assets");
 
-  return useMemo<ColumnDef<Asset, unknown>[]>(() => {
-    const columns: ColumnDef<Asset, unknown>[] = [
+  return useMemo<ColumnDef<AssetListResponse, unknown>[]>(() => {
+    const columns: ColumnDef<AssetListResponse, unknown>[] = [
       {
         id: "key",
         accessorKey: "key",
@@ -28,7 +30,7 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
         size: 90,
         cell: ({ row }) => (
           <span className="font-mono text-xs font-semibold whitespace-nowrap">
-            {row.original.key}
+            {row.original.key ?? NO_VALUE}
           </span>
         ),
       },
@@ -58,7 +60,7 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
         header: t("columns.owner"),
         size: 160,
         enableSorting: false,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
+        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole ?? NO_VALUE}</span>,
       },
       {
         id: "cia",
@@ -108,7 +110,7 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("editTitle", { key: row.original.key })}
+              aria-label={t("editTitle", { key: assetLabel(row.original) })}
               onClick={(event) => {
                 event.stopPropagation();
                 onEdit(row.original);
@@ -119,7 +121,7 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("deleteTitle", { key: row.original.key })}
+              aria-label={t("deleteTitle", { key: assetLabel(row.original) })}
               onClick={(event) => {
                 event.stopPropagation();
                 onDelete(row.original);

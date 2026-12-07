@@ -24,13 +24,17 @@ import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { useControls } from "../hooks/use-controls";
-import { useCreateEvidence, useUpdateEvidence, type SavedEvidence } from "../hooks/use-evidence";
+import {
+  useCreateEvidence,
+  useEvidenceDetail,
+  useUpdateEvidence,
+  type SavedEvidence,
+} from "../hooks/use-evidence";
 import { joinSourceParts } from "../lib/evidence-source";
 import {
   evidenceFormDefaults,
   evidenceFormToRequest,
   evidenceFormToUpdateRequest,
-  sameIds,
 } from "../lib/register-forms";
 import {
   EVIDENCE_DESCRIPTION_MAX_LENGTH,
@@ -39,11 +43,13 @@ import {
   EvidenceType,
   SortDirection,
   createEvidenceFormSchema,
-  type Evidence,
+  type EvidenceDetailResponse,
+  type EvidenceListResponse,
   type EvidenceFormInput,
   type EvidenceFormValues,
 } from "../schemas";
 import { PickerLoadError } from "./picker-load-error";
+import { RegisterDetailLoader } from "./register-detail-loader";
 
 /** Tickets offered at once by the ticket picker; the search narrows them on the server. */
 const TICKET_PICKER_AMOUNT = 20;
@@ -54,14 +60,14 @@ type EvidenceFormControl = Control<EvidenceFormInput, unknown, EvidenceFormValue
 
 interface EvidenceDialogProps {
   /** The evidence to edit; absent when one is added. */
-  evidence?: Evidence;
+  evidence?: EvidenceListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 interface SourceFieldProps {
   control: EvidenceFormControl;
-  evidence?: Evidence;
+  evidence?: EvidenceDetailResponse;
   disabled: boolean;
 }
 
@@ -77,7 +83,7 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
   const currentTicketId = evidence?.ticketId ?? null;
   const currentTicketLabel =
     joinSourceParts([evidence?.ticketKey ?? null, evidence?.ticketTitle ?? null]) ||
-    t("source.ticket");
+    t("source.ticketHidden");
   const options = useMemo((): SelectOption[] => {
     const byId = new Map<string, SelectOption>();
     // The linked ticket stays a choice even when the search does not find it.
@@ -163,7 +169,7 @@ function BackupRunSourceField({ control, evidence, disabled }: SourceFieldProps)
 }
 
 interface EvidenceFormProps {
-  evidence?: Evidence;
+  evidence?: EvidenceDetailResponse;
   createEvidence: ReturnType<typeof useCreateEvidence>;
   updateEvidence: ReturnType<typeof useUpdateEvidence>;
   onClose: () => void;
@@ -181,7 +187,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   const t = useTranslations("compliance");
   const tEvidence = useTranslations("compliance.evidence");
   const tCommon = useTranslations("common");
-  const [saved, setSaved] = useState<Evidence | undefined>(undefined);
+  const [saved, setSaved] = useState<EvidenceDetailResponse | undefined>(undefined);
   const target = saved ?? evidence;
   const schema = useMemo(
     () => createEvidenceFormSchema(t, { requireStagedFiles: !target }),
@@ -227,11 +233,10 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   };
 
   // A failed request is surfaced by the mutation's toast; the dialog then
-  // stays open with the entered values. A save whose controls or files
-  // failed keeps editing the saved evidence.
+  // stays open with the entered values, except after a stale save, which
+  // refills it with the latest copy. A new evidence item whose controls or
+  // files failed keeps editing the created item.
   const onSubmit = (values: EvidenceFormValues) => {
-    const initialControlIds = target?.controls.map((control) => control.id) ?? [];
-    const controlIds = sameIds(initialControlIds, values.controlIds) ? null : values.controlIds;
     const onSuccess = ({ evidence: result, linkError, uploadError }: SavedEvidence) => {
       if (!linkError && !uploadError) {
         onClose();
@@ -242,13 +247,13 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
     };
     if (target) {
       const data = evidenceFormToUpdateRequest(values, target.version);
-      updateEvidence.mutate({ evidenceId: target.id, data, controlIds }, { onSuccess });
+      updateEvidence.mutate({ evidenceId: target.id, data }, { onSuccess });
       return;
     }
     createEvidence.mutate(
       {
         data: evidenceFormToRequest(values),
-        controlIds,
+        controlIds: values.controlIds,
         stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [],
       },
       { onSuccess }
@@ -390,6 +395,8 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
  * they are uploaded at once.
  */
 export function EvidenceDialog({ evidence, open, onOpenChange }: EvidenceDialogProps) {
+  const tEvidence = useTranslations("compliance.evidence");
+  const detailQuery = useEvidenceDetail(evidence?.id, { enabled: open });
   const createEvidence = useCreateEvidence();
   const updateEvidence = useUpdateEvidence();
   const isPending = createEvidence.isPending || updateEvidence.isPending;
@@ -403,12 +410,29 @@ export function EvidenceDialog({ evidence, open, onOpenChange }: EvidenceDialogP
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
-        <EvidenceForm
-          evidence={evidence}
-          createEvidence={createEvidence}
-          updateEvidence={updateEvidence}
-          onClose={() => onOpenChange(false)}
-        />
+        {evidence ? (
+          <RegisterDetailLoader
+            title={tEvidence("editTitle", { key: evidence.key })}
+            query={detailQuery}
+          >
+            {(detail) => (
+              // A new version, such as the one a stale save refetches, refills the form.
+              <EvidenceForm
+                key={`${detail.id}:${detail.version}`}
+                evidence={detail}
+                createEvidence={createEvidence}
+                updateEvidence={updateEvidence}
+                onClose={() => onOpenChange(false)}
+              />
+            )}
+          </RegisterDetailLoader>
+        ) : (
+          <EvidenceForm
+            createEvidence={createEvidence}
+            updateEvidence={updateEvidence}
+            onClose={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -3,10 +3,10 @@
 import { useTranslations } from "next-intl";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ComplianceRequirement } from "../schemas";
+import type { RequirementListResponse } from "../schemas";
 
 interface RequirementTitleProps {
-  requirement: ComplianceRequirement;
+  requirement: RequirementListResponse;
   isExpanded: boolean;
   onToggle: (requirementId: string) => void;
 }

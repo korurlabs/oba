@@ -24,10 +24,16 @@ export const COMPLIANCE_SCORE_KEYS = {
     [...COMPLIANCE_SCORE_KEYS.all, "trend", days] as const,
 };
 
-/** The list key spells "no filter" as `ALL`, so a prefetch and the hook agree on it. */
+/**
+ * The list key spells "no filter" as `ALL`, so a prefetch and the hook agree
+ * on it. `lists` covers every status filter; `detail` holds one control with
+ * its version and requirement links, which the list rows lack.
+ */
 export const CONTROL_KEYS = {
   all: ["compliance-controls"] as const,
-  list: (status?: ControlStatus) => [...CONTROL_KEYS.all, "list", status ?? "ALL"] as const,
+  lists: () => [...CONTROL_KEYS.all, "list"] as const,
+  list: (status?: ControlStatus) => [...CONTROL_KEYS.lists(), status ?? "ALL"] as const,
+  detail: (controlId: string) => [...CONTROL_KEYS.all, "detail", controlId] as const,
 };
 
 /*
@@ -55,20 +61,26 @@ export const REQUIREMENT_KEYS = {
  * Assets and risks show each other (an asset lists its risks, a risk its
  * assets), so a write to either refreshes both roots. Evidence stands alone.
  * The list keys hold the whole request object; React Query hashes it by
- * value, and a missing filter is simply absent from it.
+ * value, and a missing filter is simply absent from it. `detail` holds one
+ * item as read by id, with the version and link ids an edit is based on;
+ * `inventory` holds every page of the asset list, which the pickers offer.
  */
 
 export const ASSET_KEYS = {
   all: ["compliance-assets"] as const,
   list: (params: AssetListParams) => [...ASSET_KEYS.all, "list", params] as const,
+  inventory: () => [...ASSET_KEYS.all, "inventory"] as const,
+  detail: (assetId: string) => [...ASSET_KEYS.all, "detail", assetId] as const,
 };
 
 export const RISK_KEYS = {
   all: ["compliance-risks"] as const,
   list: (params: RiskListParams) => [...RISK_KEYS.all, "list", params] as const,
+  detail: (riskId: string) => [...RISK_KEYS.all, "detail", riskId] as const,
 };
 
 export const EVIDENCE_KEYS = {
   all: ["compliance-evidence"] as const,
   list: (params: EvidenceListParams) => [...EVIDENCE_KEYS.all, "list", params] as const,
+  detail: (evidenceId: string) => [...EVIDENCE_KEYS.all, "detail", evidenceId] as const,
 };

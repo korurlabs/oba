@@ -8,7 +8,7 @@ import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Evidence } from "../schemas";
+import type { EvidenceListResponse } from "../schemas";
 import { controlKeyHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { EvidenceSource } from "../components/evidence-source";
@@ -16,8 +16,8 @@ import { EvidenceSource } from "../components/evidence-source";
 export interface EvidenceColumnsOptions {
   canManage: boolean;
   today: string;
-  onEdit: (evidence: Evidence) => void;
-  onDelete: (evidence: Evidence) => void;
+  onEdit: (evidence: EvidenceListResponse) => void;
+  onDelete: (evidence: EvidenceListResponse) => void;
 }
 
 /** Columns of the evidence table; a sortable column's id is the server's `sortBy` value. */
@@ -25,8 +25,8 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
   const t = useTranslations("compliance.evidence");
   const locale = useLocale();
 
-  return useMemo<ColumnDef<Evidence, unknown>[]>(() => {
-    const columns: ColumnDef<Evidence, unknown>[] = [
+  return useMemo<ColumnDef<EvidenceListResponse, unknown>[]>(() => {
+    const columns: ColumnDef<EvidenceListResponse, unknown>[] = [
       {
         id: "key",
         accessorKey: "key",

@@ -15,6 +15,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.dto.internal.RenderedMailBodyInternal;
 import com.korur.oba.connect.notification.dto.AttachmentEmail;
 
 class MailHtmlRendererUnitTest {
@@ -34,7 +35,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void blankLines_separateParagraphsAndSingleBreaksBecomeLineBreaks() {
             // Act
-            RenderedMailBody result = renderer.render("Hallo Jan,\n\nRegel 1\r\nRegel 2\n \n\n\nGroet,\rPiet", null);
+            RenderedMailBodyInternal result = renderer.render("Hallo Jan,\n\nRegel 1\r\nRegel 2\n \n\n\nGroet,\rPiet", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "Hallo Jan," + P_END + P + "Regel 1<br>Regel 2" + P_END
@@ -45,7 +46,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void consecutiveDashLines_formOneListBetweenTheTextAroundThem() {
             // Act
-            RenderedMailBody result = renderer.render("We bieden:\n- scans\n- training\nTot snel", null);
+            RenderedMailBodyInternal result = renderer.render("We bieden:\n- scans\n- training\nTot snel", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "We bieden:" + P_END + OutreachConstant.LIST_OPEN
@@ -55,7 +56,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void dashWithoutSpace_isText() {
             // Act
-            RenderedMailBody result = renderer.render("-5 procent", null);
+            RenderedMailBodyInternal result = renderer.render("-5 procent", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "-5 procent" + P_END));
@@ -64,7 +65,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void markupInTheBody_isEscapedBeforeAnyTagIsAdded() {
             // Act
-            RenderedMailBody result = renderer.render("<b>Hi</b> & \"you\"\n- <script>x</script>", null);
+            RenderedMailBodyInternal result = renderer.render("<b>Hi</b> & \"you\"\n- <script>x</script>", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "&lt;b&gt;Hi&lt;/b&gt; &amp; &quot;you&quot;" + P_END
@@ -75,7 +76,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void nonAsciiLetters_areKeptAsTheyAre() {
             // Act
-            RenderedMailBody result = renderer.render("Merhaba Ayşe, teşekkürler", null);
+            RenderedMailBodyInternal result = renderer.render("Merhaba Ayşe, teşekkürler", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "Merhaba Ayşe, teşekkürler" + P_END));
@@ -92,7 +93,7 @@ class MailHtmlRendererUnitTest {
                 "You receive this e-mail because you are a customer."})
         void lastParagraphWithAFooterPrefix_isRenderedAsFinePrintAfterTheSignature(String note) {
             // Act
-            RenderedMailBody result = renderer.render("Hallo\n\n" + note, "<table id=\"signature\"></table>");
+            RenderedMailBodyInternal result = renderer.render("Hallo\n\n" + note, "<table id=\"signature\"></table>");
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "Hallo" + P_END) + "<table id=\"signature\"></table>"
@@ -102,7 +103,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void footerPrefixInAnEarlierParagraph_staysBodyText() {
             // Act
-            RenderedMailBody result = renderer.render("U ontvangt deze e-mail van ons.\n\nGroet", null);
+            RenderedMailBodyInternal result = renderer.render("U ontvangt deze e-mail van ons.\n\nGroet", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body(P + "U ontvangt deze e-mail van ons." + P_END
@@ -112,7 +113,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void urlsInTheFooter_becomeEscapedLinksWithoutTheClosingPunctuation() {
             // Act
-            RenderedMailBody result = renderer.render("Hallo\n\nU ontvangt deze e-mail van ons. Afmelden: "
+            RenderedMailBodyInternal result = renderer.render("Hallo\n\nU ontvangt deze e-mail van ons. Afmelden: "
                     + "https://example.com/af?a=1&b=2.\nPrivacy: \"http://example.com/privacy\"", null);
 
             // Assert
@@ -127,7 +128,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void markupInTheFooter_isEscaped() {
             // Act
-            RenderedMailBody result = renderer.render("You receive this e-mail <img src=x onerror=alert(1)>", null);
+            RenderedMailBodyInternal result = renderer.render("You receive this e-mail <img src=x onerror=alert(1)>", null);
 
             // Assert
             assertThat(result.html()).isEqualTo(body("") + OutreachConstant.FOOTER_OPEN
@@ -141,7 +142,7 @@ class MailHtmlRendererUnitTest {
         @Test
         void signature_isPlacedBetweenTheBodyAndTheFooter() {
             // Act
-            RenderedMailBody result = renderer.render("Hallo\n\nYou receive this e-mail as a test.",
+            RenderedMailBodyInternal result = renderer.render("Hallo\n\nYou receive this e-mail as a test.",
                     "<table id=\"signature\"><tr><td>Jan</td></tr></table>");
 
             // Assert
@@ -160,7 +161,7 @@ class MailHtmlRendererUnitTest {
                     + "</td></tr></table>";
 
             // Act
-            RenderedMailBody result = renderer.render("Hallo", signature);
+            RenderedMailBodyInternal result = renderer.render("Hallo", signature);
 
             // Assert
             List<AttachmentEmail> images = result.inlineImages();
@@ -182,7 +183,7 @@ class MailHtmlRendererUnitTest {
             String signature = "<table id=\"signature\"><tr><td>Jan</td><td>Jansen</td></tr></table>";
 
             // Act
-            RenderedMailBody result = renderer.render("Hallo", signature);
+            RenderedMailBodyInternal result = renderer.render("Hallo", signature);
 
             // Assert
             assertThat(result.inlineImages()).isEmpty();

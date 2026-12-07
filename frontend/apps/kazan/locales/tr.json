@@ -1794,7 +1794,10 @@
       "duplicateName": "Bu organizasyonda bu adla bir kontrol zaten var.",
       "notFound": "Bu kontrol artık yok.",
       "notAllowed": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
-      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin."
+      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin.",
+      "stale": "Bu kontrol başka biri tarafından değiştirildi. En son sürümü görmek için yeniden yükleyin.",
+      "assetNotFound": "Bağlı bir varlık artık yok.",
+      "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu."
     },
     "toast": {
       "created": "Kontrol eklendi",
@@ -1803,7 +1806,9 @@
       "statusUpdated": "Durum kaydedildi",
       "deleted": "Kontrol silindi",
       "saveError": "Kontrol kaydedilemedi.",
-      "deleteError": "Kontrol silinemedi."
+      "deleteError": "Kontrol silinemedi.",
+      "reload": "Yeniden yükle",
+      "reloadError": "Kontrol yeniden yüklenemedi."
     },
     "soa": {
       "title": "Gereksinimler",
@@ -1888,7 +1893,8 @@
     },
     "register": {
       "loadError": "Bu liste yüklenemedi.",
-      "pickerError": "Seçenekler yüklenemedi."
+      "pickerError": "Seçenekler yüklenemedi.",
+      "detailLoadError": "Bu kayıt yüklenemedi."
     },
     "assets": {
       "title": "Varlıklar",
@@ -1973,7 +1979,8 @@
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu varlık artık yok.",
         "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
-        "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın."
+        "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın.",
+        "stale": "Bu varlık başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {
         "created": "Varlık eklendi",
@@ -2120,8 +2127,9 @@
         "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir.",
         "vulnerabilityNotFound": "Bağlı bir zafiyet artık yok.",
         "assetNotFound": "Bağlı bir varlık artık yok.",
-        "frameworkNotFound": "ISO 27001 çerçevesi kullanılamıyor.",
-        "requirementNotInFramework": "Bağlı bir gereksinim ISO 27001'e ait değil."
+        "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
+        "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
+        "requirementNotFound": "Bağlı bir gereksinim artık yok."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2165,7 +2173,8 @@
       "source": {
         "backupRun": "Yedekleme çalışması",
         "files": "Ekli dosyalar",
-        "ticket": "Talep"
+        "ticket": "Talep",
+        "ticketHidden": "Üyesi olmadığınız bir panodaki talep"
       },
       "fields": {
         "title": "Başlık",
@@ -2206,7 +2215,8 @@
         "notFound": "Bu kanıt artık yok.",
         "sourceInvalid": "Kaynak türle eşleşmiyor veya bu organizasyona ait değil.",
         "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
-        "controlNotFound": "Bağlı bir kontrol artık yok."
+        "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "stale": "Bu kanıt başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {
         "created": "Kanıt eklendi",

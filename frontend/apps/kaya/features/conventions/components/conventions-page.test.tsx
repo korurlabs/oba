@@ -21,9 +21,28 @@ function doc(path: string, ownerId = "p-1"): ScopeFile {
     ownerId,
   };
 }
+// Two skills' references, one nested and inherited, beside the old location's docs.
+const FLYWAY = doc(
+  ".agents/skills/backend-persistence/references/62-flyway-migration-convention.md"
+);
+const TABLE = doc(".agents/skills/frontend-ui/references/10-table-convention.md");
+const SHADCN = doc(".agents/skills/frontend-ui/references/08-shadcn/cli.md", "p-org");
+const SKILL = doc(".agents/skills/frontend-ui/SKILL.md");
 const INDEX = doc("docs/private/conventions/_index.md");
 const CQRS = doc("docs/private/conventions/backend/03-service-cqrs-convention.md");
 const SECURITY = doc("docs/private/conventions/security/01-secrets.md", "p-org");
+const RULE = doc(".agents/rules/a.md");
+const OLD_LABEL = "Old location, removed with the village pack";
+const FLYWAY_KEY = ".agents/skills/backend-persistence/references";
+const UI_KEY = ".agents/skills/frontend-ui/references";
+const ALL_OPEN = [
+  FLYWAY_KEY,
+  UI_KEY,
+  `${UI_KEY}/08-shadcn`,
+  "docs/private/conventions",
+  "docs/private/conventions/backend",
+  "docs/private/conventions/security",
+].join(",");
 const owner = (id: string, name: string) => ({
   id,
   name,
@@ -34,7 +53,7 @@ const owner = (id: string, name: string) => ({
   repositoryIds: [],
 });
 const PACK = {
-  files: [SECURITY, doc(".agents/rules/a.md"), CQRS, INDEX],
+  files: [SECURITY, SHADCN, RULE, CQRS, TABLE, SKILL, INDEX, FLYWAY],
   edit: null,
   origins: new Map(),
   effective: new Map(),
@@ -51,7 +70,12 @@ const REPOSITORY = {
   scope: { kind: "REPOSITORY", repositoryId: "r-1" },
 } as unknown as ReadyScope;
 
+/** A pack scope delivering only these files. */
+const packWith = (files: ScopeFile[]) => ({ ...PACK, files }) as unknown as ReadyScope;
+
 let ready: ReadyScope = PACK;
+let description: string | null = null;
+let askedVersions: readonly string[] | null = null;
 let source: EditSource | null = { kind: "single", packId: "p-1", current: null };
 const url = "scope=pack%3Ap-1&inherited=true&panel=links";
 
@@ -64,7 +88,10 @@ const actualWrite = { ...(await import("@/features/versions/hooks/use-change-wri
 const actualConventions = { ...(await import("../hooks/use-conventions")) };
 mock.module("@/features/scope/components", () => ({
   ...actualScope,
-  ScopePage: ({ children }: { children: (ready: ReadyScope) => ReactNode }) => children(ready),
+  ScopePage: (props: { description: string; children: (ready: ReadyScope) => ReactNode }) => {
+    description = props.description;
+    return props.children(ready);
+  },
 }));
 mock.module("next/navigation", () => ({
   ...actualNavigation,
@@ -81,21 +108,24 @@ mock.module("@/features/versions/hooks/use-change-write", () => ({
 }));
 mock.module("../hooks/use-conventions", () => ({
   ...actualConventions,
-  useConventions: () => ({
-    data: {
-      data: [
-        {
-          id: "c-1",
-          versionId: "v-1",
-          path: "backend/03-service-cqrs-convention.md",
-          title: "CQRS",
-          sizeBytes: 1,
-        },
-      ],
-    },
-    error: null,
-    refetch: async () => undefined,
-  }),
+  useConventions: (versionIds: readonly string[]) => {
+    askedVersions = versionIds;
+    return {
+      data: {
+        data: [
+          {
+            id: "c-1",
+            versionId: "v-1",
+            path: "backend/03-service-cqrs-convention.md",
+            title: "CQRS",
+            sizeBytes: 1,
+          },
+        ],
+      },
+      error: null,
+      refetch: async () => undefined,
+    };
+  },
 }));
 afterAll(() => {
   mock.module("@/features/scope/components", () => actualScope);
@@ -105,11 +135,11 @@ afterAll(() => {
   mock.module("../hooks/use-conventions", () => actualConventions);
 });
 
-const { ConventionsPage } = await import("./conventions-page");
+const { CONVENTIONS_DESCRIPTION, ConventionsPage } = await import("./conventions-page");
 
-function render(scope: ReadyScope, open = ".,backend,security"): string {
+function render(scope: ReadyScope, open = ALL_OPEN): string {
   ready = scope;
-  if (scope === PACK) source = { kind: "single", packId: "p-1", current: null };
+  if (scope.scope.kind === "PACK") source = { kind: "single", packId: "p-1", current: null };
   return renderToStaticMarkup(
     <NuqsTestingAdapter searchParams={open === "" ? "" : `?open=${open}`}>
       <ConventionsPage />
@@ -118,29 +148,47 @@ function render(scope: ReadyScope, open = ".,backend,security"): string {
 }
 
 describe("ConventionsPage", () => {
-  test("every folder starts closed: a toggle row with its count and no docs", () => {
+  test("every folder starts closed: one toggle row per skill and the old location, with no docs", () => {
     const html = render(PACK, "");
-    // Three folder toggles and the toolbar's closed filter menu.
+    // Three area toggles and the toolbar's closed filter menu.
     expect(html.match(/aria-expanded="false"/g)?.length).toBe(4);
     expect(html).not.toContain('aria-expanded="true"');
-    expect(html).toContain("backend/</span>");
+    expect(html).toContain("backend-persistence</span>");
+    expect(html).toContain("frontend-ui</span>");
+    expect(html).toContain(`${OLD_LABEL}</span>`);
+    expect(html).not.toContain("08-shadcn/</span>");
+    expect(html).not.toContain("62-flyway");
     expect(html).not.toContain("_index.md");
-    expect(html).not.toContain("03-service-cqrs");
-    expect(html).toContain('aria-label="New file in backend/"');
+    expect(html).toContain(`aria-label="New file in ${FLYWAY_KEY}/"`);
   });
 
   test("the open parameter opens only the folders it names", () => {
-    const html = render(PACK, "backend");
+    const html = render(PACK, UI_KEY);
     expect(html.match(/aria-expanded="true"/g)?.length).toBe(1);
-    expect(html).toContain("03-service-cqrs");
-    expect(html).not.toContain("01-secrets.md");
+    expect(html).toContain("10-table-convention.md");
+    expect(html).toContain("08-shadcn/</span>");
+    expect(html).not.toContain("cli.md");
+    expect(html).not.toContain("62-flyway");
+    expect(html).not.toContain("03-service-cqrs");
   });
 
-  test("the docs are one table, a header row per folder, in path order", () => {
+  test("an old folder key opens nothing", () => {
+    const html = render(PACK, "backend");
+    expect(html).not.toContain('aria-expanded="true"');
+    expect(html).not.toContain("03-service-cqrs");
+  });
+
+  test("the docs are one table: skills by name, nested folders below, then the old location", () => {
     const html = render(PACK);
     expect(html).toContain('aria-label="Convention docs"');
     const order = [
-      "docs/private/conventions/</span>",
+      "backend-persistence</span>",
+      "62-flyway-migration-convention.md",
+      "frontend-ui</span>",
+      "10-table-convention.md",
+      "08-shadcn/</span>",
+      "cli.md",
+      `${OLD_LABEL}</span>`,
       "_index.md",
       "backend/</span>",
       "03-service-cqrs",
@@ -150,6 +198,7 @@ describe("ConventionsPage", () => {
     expect(order.every((at: number) => at !== -1)).toBe(true);
     expect([...order].sort((a: number, b: number) => a - b)).toEqual(order);
     expect(html).not.toContain(".agents/rules/a.md");
+    expect(html).not.toContain("SKILL.md");
   });
 
   test("a row links to the doc's own page, keeping the scope but not the open panel", () => {
@@ -157,7 +206,16 @@ describe("ConventionsPage", () => {
     expect(html).toContain(
       `href="/conventions/${encodeURIComponent(CQRS.path)}?scope=pack%3Ap-1&amp;inherited=true"`
     );
+    expect(html).toContain(
+      `href="/conventions/${encodeURIComponent(FLYWAY.path)}?scope=pack%3Ap-1&amp;inherited=true"`
+    );
+  });
+
+  test("an old doc shows its frontmatter title, a reference the title of its file name", () => {
+    const html = render(PACK);
     expect(html).toContain(">CQRS</td>");
+    expect(html).toContain(">Flyway migration convention</td>");
+    expect(html).toContain(">Cli</td>");
   });
 
   test("an inherited doc names its pack; the pack's own doc names none", () => {
@@ -166,39 +224,75 @@ describe("ConventionsPage", () => {
     expect(html).not.toContain("from pack village");
   });
 
-  test("a pack offers New convention and one per folder; a repository's release offers none", () => {
+  test("a pack offers New convention and one per skill folder, none in the old location; a repository's release offers none", () => {
     const pack = render(PACK);
     expect(pack).toContain("New convention");
-    expect(pack).toContain('aria-label="New file in backend/"');
+    expect(pack).toContain(`aria-label="New file in ${FLYWAY_KEY}/"`);
+    expect(pack).toContain(`aria-label="New file in ${UI_KEY}/08-shadcn/"`);
+    expect(pack).not.toContain('aria-label="New file in docs/private/conventions/');
     const repository = render(REPOSITORY);
     expect(repository).not.toContain("New convention");
+    expect(repository).not.toContain("New file in");
     expect(repository).not.toContain('title="Filter"');
     expect(repository).toContain("from pack village");
+  });
+
+  test("with references only, there is no old location and no convention list is asked for", () => {
+    const html = render(packWith([FLYWAY, TABLE, SHADCN, SKILL, RULE]));
+    expect(html).toContain("backend-persistence</span>");
+    expect(html).toContain("62-flyway-migration-convention.md");
+    expect(html).not.toContain(OLD_LABEL);
+    expect(askedVersions).toEqual([]);
+  });
+
+  test("with old docs only, the old location lists them and offers no folder a new doc", () => {
+    const html = render(packWith([INDEX, CQRS, SECURITY, RULE]));
+    expect(html).toContain(`${OLD_LABEL}</span>`);
+    expect(html).toContain(">CQRS</td>");
+    expect(html).toContain("New convention");
+    expect(html).not.toContain("New file in");
+    expect([...(askedVersions ?? [])].sort()).toEqual(["v-1", "v-org"]);
+  });
+
+  test("a scope with neither references nor old docs shows the empty state", () => {
+    const html = render(packWith([RULE, SKILL]));
+    expect(html).toContain("No convention docs yet");
+    expect(html).not.toContain('aria-label="Convention docs"');
+  });
+
+  test("the heading's description is the final copy, and no text has an em dash", () => {
+    render(PACK);
+    expect(description).toBe(
+      "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/."
+    );
+    expect(description).toBe(CONVENTIONS_DESCRIPTION);
+    expect(CONVENTIONS_DESCRIPTION).not.toContain("\u2014");
+    expect(OLD_LABEL).not.toContain("\u2014");
   });
 
   test("with a change of another pack open, New convention is disabled with the lock tip and no folder offers one", () => {
     ready = PACK;
     source = { kind: "locked", openPackName: "org" };
     const html = renderToStaticMarkup(
-      <NuqsTestingAdapter searchParams="?open=.,backend,security">
+      <NuqsTestingAdapter searchParams={`?open=${ALL_OPEN}`}>
         <ConventionsPage />
       </NuqsTestingAdapter>
     );
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^]*?New convention<\/button>/);
     expect(html).toContain('aria-label="Why is this disabled?"');
-    expect(html).not.toContain('aria-label="New file in backend/"');
+    expect(html).not.toContain("New file in");
   });
 
   test("while the edit source loads, New convention is disabled and shows no lock tip", () => {
     ready = PACK;
     source = null;
     const html = renderToStaticMarkup(
-      <NuqsTestingAdapter searchParams="?open=.,backend,security">
+      <NuqsTestingAdapter searchParams={`?open=${ALL_OPEN}`}>
         <ConventionsPage />
       </NuqsTestingAdapter>
     );
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^]*?New convention<\/button>/);
     expect(html).not.toContain("Why is this disabled?");
-    expect(html).not.toContain('aria-label="New file in backend/"');
+    expect(html).not.toContain("New file in");
   });
 });

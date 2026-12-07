@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NO_VALUE } from "../lib/display";
 import { useRisksOfAsset } from "../hooks/use-risks";
 import { riskDetailHref } from "../lib/compliance-routes";
-import type { Asset } from "../schemas";
+import type { AssetListResponse } from "../schemas";
 import { DetailRow } from "./detail-row";
 import { CiaTriple, CriticalityChip, RiskLevelChip } from "./register-chips";
 import { RegisterLoadError } from "./register-load-error";
@@ -60,11 +60,11 @@ function AssetRisks({ assetId }: { assetId: string }) {
 }
 
 interface AssetDetailSheetProps {
-  asset: Asset | undefined;
+  asset: AssetListResponse | undefined;
   open: boolean;
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
-  onEdit: (asset: Asset) => void;
+  onEdit: (asset: AssetListResponse) => void;
 }
 
 /** The asset's fields and the risks on it, in a panel beside the list. */
@@ -87,7 +87,7 @@ export function AssetDetailSheet({
           <>
             <SheetHeader>
               <SheetTitle className="flex items-center gap-2">
-                <span className="font-mono text-sm">{asset.key}</span>
+                {asset.key && <span className="font-mono text-sm">{asset.key}</span>}
                 <span className="min-w-0">{asset.name}</span>
               </SheetTitle>
               <SheetDescription>{t(`categories.${asset.category}`)}</SheetDescription>
@@ -105,7 +105,7 @@ export function AssetDetailSheet({
                 </Button>
               )}
               <dl className="flex flex-col gap-2">
-                <DetailRow label={t("columns.owner")}>{asset.ownerRole}</DetailRow>
+                <DetailRow label={t("columns.owner")}>{asset.ownerRole ?? NO_VALUE}</DetailRow>
                 <DetailRow label={t("fields.location")}>{asset.location ?? NO_VALUE}</DetailRow>
                 <DetailRow label={t("columns.cia")}>
                   <CiaTriple

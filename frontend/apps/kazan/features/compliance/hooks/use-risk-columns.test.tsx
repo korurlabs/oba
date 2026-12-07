@@ -5,12 +5,12 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
 import { NO_VALUE } from "../lib/display";
-import type { Risk } from "../schemas";
+import type { RiskListResponse } from "../schemas";
 import { useRiskColumns } from "./use-risk-columns";
 
 const risks = en.compliance.risks;
 
-function makeRisk(overrides: Partial<Risk> = {}): Risk {
+function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
   return {
     id: "risk-1",
     key: "KRSK-03",
@@ -38,7 +38,6 @@ function makeRisk(overrides: Partial<Risk> = {}): Risk {
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
-    version: 0,
     createdAt: "2026-11-25T08:30:00Z",
     updatedAt: "2026-11-25T08:30:00Z",
     ...overrides,
@@ -54,8 +53,8 @@ function wrap(children: ReactNode) {
 }
 
 /** Reads the columns the hook builds. */
-function columnsFor(canManage: boolean): ColumnDef<Risk, unknown>[] {
-  let captured: ColumnDef<Risk, unknown>[] = [];
+function columnsFor(canManage: boolean): ColumnDef<RiskListResponse, unknown>[] {
+  let captured: ColumnDef<RiskListResponse, unknown>[] = [];
   function Probe() {
     captured = useRiskColumns({ canManage, onEdit: () => undefined, onDelete: () => undefined });
     return null;
@@ -64,7 +63,7 @@ function columnsFor(canManage: boolean): ColumnDef<Risk, unknown>[] {
   return captured;
 }
 
-function cellMarkup(id: string, risk: Risk, canManage = false): string {
+function cellMarkup(id: string, risk: RiskListResponse, canManage = false): string {
   const column = columnsFor(canManage).find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const render = column.cell as (context: unknown) => ReactNode;

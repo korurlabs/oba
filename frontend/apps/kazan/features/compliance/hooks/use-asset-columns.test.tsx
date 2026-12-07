@@ -5,12 +5,12 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
 import { NO_VALUE } from "../lib/display";
-import type { Asset } from "../schemas";
+import type { AssetListResponse } from "../schemas";
 import { useAssetColumns } from "./use-asset-columns";
 
 const assets = en.compliance.assets;
 
-function makeAsset(overrides: Partial<Asset> = {}): Asset {
+function makeAsset(overrides: Partial<AssetListResponse> = {}): AssetListResponse {
   return {
     id: "asset-1",
     key: "KAST-07",
@@ -28,6 +28,26 @@ function makeAsset(overrides: Partial<Asset> = {}): Asset {
     retirementReason: null,
     risks: [],
     controls: [],
+    source: "MANUAL",
+    discoveryStatus: null,
+    resourceType: null,
+    externalId: null,
+    resourceName: null,
+    subscriptionId: null,
+    resourceGroup: null,
+    region: null,
+    tags: null,
+    detail: null,
+    firstSeenAt: null,
+    lastSeenAt: null,
+    partOfAssetId: null,
+    partOfAssetKey: null,
+    partOfAssetName: null,
+    reviewNote: null,
+    reviewedAt: null,
+    reviewedById: null,
+    reviewedByFirstName: null,
+    reviewedByLastName: null,
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
@@ -47,8 +67,8 @@ function wrap(children: ReactNode) {
 }
 
 /** Reads the columns the hook builds. */
-function columnsFor(canManage: boolean): ColumnDef<Asset, unknown>[] {
-  let captured: ColumnDef<Asset, unknown>[] = [];
+function columnsFor(canManage: boolean): ColumnDef<AssetListResponse, unknown>[] {
+  let captured: ColumnDef<AssetListResponse, unknown>[] = [];
   function Probe() {
     captured = useAssetColumns({ canManage, onEdit: () => undefined, onDelete: () => undefined });
     return null;
@@ -57,7 +77,7 @@ function columnsFor(canManage: boolean): ColumnDef<Asset, unknown>[] {
   return captured;
 }
 
-function cellMarkup(id: string, asset: Asset, canManage = false): string {
+function cellMarkup(id: string, asset: AssetListResponse, canManage = false): string {
   const column = columnsFor(canManage).find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const render = column.cell as (context: unknown) => ReactNode;

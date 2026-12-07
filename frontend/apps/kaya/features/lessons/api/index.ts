@@ -3,6 +3,7 @@ import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@/types/api";
 
 import type {
+  LessonDecisionRequest,
   LessonDetailResponse,
   LessonFiltersResponse,
   LessonListResponse,
@@ -45,4 +46,13 @@ export async function updateLesson(lessonId: string, data: LessonRequest) {
 /** Removes the lesson for good; only the author, an ADMIN or an OWNER may. */
 export async function deleteLesson(lessonId: string): Promise<void> {
   await api.delete(API_ROUTES.lessons.detail(lessonId));
+}
+
+/** Approves, rejects or retires the lesson; only an ADMIN or OWNER who did not write it may. */
+export async function decideLesson(lessonId: string, data: LessonDecisionRequest) {
+  const res = await api.post<ApiResponse<LessonDetailResponse>>(
+    API_ROUTES.lessons.decision(lessonId),
+    data
+  );
+  return res.data;
 }

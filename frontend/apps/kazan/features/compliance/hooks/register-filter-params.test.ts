@@ -22,6 +22,8 @@ const SEEDED_ID = "b0000000-0000-0000-0000-000000000001";
 describe("toAssetListParams", () => {
   test("an empty URL asks for every asset by key", () => {
     expect(toAssetListParams(loadAssetFilterParams(""))).toEqual({
+      page: 1,
+      amount: 25,
       sortBy: "key",
       sortDirection: "asc",
     });
@@ -33,6 +35,8 @@ describe("toAssetListParams", () => {
         loadAssetFilterParams("?search=%20vault%20&category=INFORMATION&status=ACTIVE&sortBy=name")
       )
     ).toEqual({
+      page: 1,
+      amount: 25,
       search: "vault",
       category: "INFORMATION",
       status: "ACTIVE",
@@ -46,7 +50,18 @@ describe("toAssetListParams", () => {
       toAssetListParams(
         loadAssetFilterParams("?category=CAR&status=gone&sortBy=weight&sortDirection=up&search=%20")
       )
-    ).toEqual({ sortBy: "key", sortDirection: "asc" });
+    ).toEqual({ page: 1, amount: 25, sortBy: "key", sortDirection: "asc" });
+  });
+
+  test("sends the page and the page size, kept within what the server accepts", () => {
+    expect(toAssetListParams(loadAssetFilterParams("?page=3&amount=50"))).toMatchObject({
+      page: 3,
+      amount: 50,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?page=0&amount=500"))).toMatchObject({
+      page: 1,
+      amount: 50,
+    });
   });
 
   test("the prefetch key and the hook key agree", () => {
@@ -143,7 +158,7 @@ describe("toEvidenceListParams", () => {
   });
 
   test("the list query refuses a search or key over the server's limits", () => {
-    const base = { sortBy: "key", sortDirection: "asc" } as const;
+    const base = { page: 1, amount: 25, sortBy: "key", sortDirection: "asc" } as const;
     expect(
       assetListParamsSchema.safeParse({
         ...base,
@@ -155,5 +170,12 @@ describe("toEvidenceListParams", () => {
         .success
     ).toBe(false);
     expect(assetListParamsSchema.safeParse({ ...base, key: "KAST-03" }).success).toBe(true);
+  });
+
+  test("the asset list query refuses a page size over the server's maximum", () => {
+    const base = { page: 1, sortBy: "key", sortDirection: "asc" } as const;
+    expect(assetListParamsSchema.safeParse({ ...base, amount: 50 }).success).toBe(true);
+    expect(assetListParamsSchema.safeParse({ ...base, amount: 51 }).success).toBe(false);
+    expect(assetListParamsSchema.safeParse({ ...base, page: 0, amount: 25 }).success).toBe(false);
   });
 });

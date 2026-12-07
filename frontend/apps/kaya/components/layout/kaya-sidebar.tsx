@@ -14,17 +14,17 @@ import {
   Lightbulb,
   MessagesSquare,
   ScrollText,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Webhook,
 } from "lucide-react";
 
 import { matchesPath, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
 
 import { mayLeavePage } from "@/features/versions/components/draft-context";
 
-/** The menu sections: what the agents did, and what steers them. */
-type NavSection = "Activity" | "Configuration";
+/** The menu sections: what the agents did, what steers them, and what they may not do. */
+type NavSection = "Activity" | "Configuration" | "Guardrails";
 
 type NavItem = {
   label: string;
@@ -49,23 +49,31 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Runs", href: "/runs", icon: Bot, section: "Activity" },
   { label: "Lessons", href: "/lessons", icon: Lightbulb, section: "Activity" },
   { label: "Accounts", href: "/accounts", icon: CreditCard, section: "Activity" },
+  { label: "Repositories", href: "/repositories", icon: FolderGit2, section: "Activity" },
   { label: "Packs", href: "/packs", icon: Boxes, section: "Configuration" },
   { label: "Skills", href: "/skills", icon: Sparkles, section: "Configuration" },
-  { label: "Allowlist", href: "/allowlist", icon: ShieldCheck, section: "Configuration" },
   { label: "Rules", href: "/rules", icon: ScrollText, section: "Configuration" },
   { label: "Conventions", href: "/conventions", icon: BookOpen, section: "Configuration" },
-  { label: "Guardrails", href: "/guardrails", icon: ShieldAlert, section: "Configuration" },
   { label: "Path mapping", href: "/path-mapping", icon: FolderTree, section: "Configuration" },
-  { label: "Changes", href: "/changes", icon: GitPullRequest, section: "Configuration" },
+  {
+    label: "Permissions",
+    href: "/guardrails/permissions",
+    icon: ShieldCheck,
+    section: "Guardrails",
+  },
+  { label: "Hooks", href: "/guardrails/hooks", icon: Webhook, section: "Guardrails" },
 ];
 
-const NAV_SECTIONS: readonly NavSection[] = ["Activity", "Configuration"];
+const NAV_SECTIONS: readonly NavSection[] = ["Activity", "Configuration", "Guardrails"];
 
-/** Repositories sit apart below the sections: every pack and release is delivered to one. */
-const REPOSITORIES_ITEM: NavItem = {
-  label: "Repositories",
-  href: "/repositories",
-  icon: FolderGit2,
+/**
+ * Changes sit apart below the sections: a change is how every edit of a pack
+ * reaches review, whichever page it was made on.
+ */
+const CHANGES_ITEM: NavItem = {
+  label: "Changes",
+  href: "/changes",
+  icon: GitPullRequest,
 };
 
 /**
@@ -100,5 +108,5 @@ export const KAYA_NAV_SECTIONS: readonly SkyNavSection[] = NAV_SECTIONS.map(
   })
 );
 
-/** Repositories, set apart at the foot of the menu. */
-export const KAYA_REPOSITORIES_ITEM: SkyNavItem = toSkyItem(REPOSITORIES_ITEM);
+/** Changes, set apart at the foot of the menu. */
+export const KAYA_CHANGES_ITEM: SkyNavItem = toSkyItem(CHANGES_ITEM);

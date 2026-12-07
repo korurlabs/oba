@@ -2,14 +2,18 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
-import type { Control } from "../schemas";
+import type { ControlListResponse } from "../schemas";
 
 // Who the reader is and which controls come back are stand-ins; the list, its
 // columns, the access rule and the messages are real.
 let role: "OWNER" | "ADMIN" | "MEMBER";
 
 const ORGANIZATION_ID = "org-1";
-function makeControl(id: string, name: string, category: Control["category"]): Control {
+function makeControl(
+  id: string,
+  name: string,
+  category: ControlListResponse["category"]
+): ControlListResponse {
   const number = Number(id.slice(1));
   return {
     id,
@@ -23,11 +27,11 @@ function makeControl(id: string, name: string, category: Control["category"]): C
     outcome: "FAIL",
     status: "DONE",
     updatedAt: new Date("2026-11-25T08:30:00Z"),
-  } as unknown as Control;
+  } as unknown as ControlListResponse;
 }
 
 const mfaControl = makeControl("c1", "MFA on admin accounts", "IDENTITY");
-let controls: Control[];
+let controls: ControlListResponse[];
 let filters: {
   status: string | null;
   category: string | null;
@@ -72,6 +76,14 @@ mock.module("../hooks/use-controls", () => ({
   useSetControlStatus: () => idleMutation,
   useCreateControl: () => ({ isPending: false, mutate: () => undefined }),
   useUpdateControl: () => ({ isPending: false, mutate: () => undefined }),
+  useControl: () => ({
+    data: undefined,
+    isFetching: false,
+    isError: false,
+    error: null,
+    refetch: () => Promise.resolve(),
+  }),
+  useReloadControl: () => async () => undefined,
   useDeleteControl: () => ({ isPending: false, mutate: () => undefined }),
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
@@ -141,7 +153,7 @@ describe("ControlList cards", () => {
   test("shows the description and the fix steps in full, keeping their line breaks", () => {
     const steps = "1. Renew the licence.\n2. Enforce the policy.\n3. Register a key.";
     const description = "A long description that a reader needs in full.\n\nImpact: everything.";
-    controls = [{ ...mfaControl, description, expected: steps } as Control];
+    controls = [{ ...mfaControl, description, expected: steps } as ControlListResponse];
     const html = markup();
 
     expect(html).toContain(steps);
@@ -196,7 +208,7 @@ describe("control card saves", () => {
     rows,
     savingControlIds,
   }: {
-    rows: Control[];
+    rows: ControlListResponse[];
     savingControlIds: Set<string>;
   }) {
     return (
@@ -315,7 +327,7 @@ describe("ControlList filters", () => {
   ];
 
   test("filterControls keeps one category, the uncategorized ones, or every control", () => {
-    const names = (list: Control[]) => list.map((control) => control.name);
+    const names = (list: ControlListResponse[]) => list.map((control) => control.name);
     expect(names(filterControls(mixed(), { category: "IDENTITY" }))).toEqual([
       "MFA on admin accounts",
       "Admin MFA for break-glass",
@@ -325,7 +337,7 @@ describe("ControlList filters", () => {
   });
 
   test("filterControls matches the key, ignoring case", () => {
-    const names = (list: Control[]) => list.map((control) => control.name);
+    const names = (list: ControlListResponse[]) => list.map((control) => control.name);
     expect(names(filterControls(mixed(), { search: "kctl-03" }))).toEqual([
       "Admin MFA for break-glass",
     ]);
@@ -335,7 +347,7 @@ describe("ControlList filters", () => {
   });
 
   test("filterControls matches the name, ignoring case and surrounding spaces", () => {
-    const names = (list: Control[]) => list.map((control) => control.name);
+    const names = (list: ControlListResponse[]) => list.map((control) => control.name);
     expect(names(filterControls(mixed(), { search: "  mfa " }))).toEqual([
       "MFA on admin accounts",
       "Admin MFA for break-glass",
@@ -347,11 +359,11 @@ describe("ControlList filters", () => {
 
   test("filterControls with a key keeps only that exact key, ignoring case", () => {
     const keyed = [
-      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as Control,
-      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as Control,
-      { ...makeControl("c19", "Nineteen", "DATA"), key: "KCTL-19" } as Control,
+      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as ControlListResponse,
+      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as ControlListResponse,
+      { ...makeControl("c19", "Nineteen", "DATA"), key: "KCTL-19" } as ControlListResponse,
     ];
-    const names = (list: Control[]) => list.map((control) => control.name);
+    const names = (list: ControlListResponse[]) => list.map((control) => control.name);
     expect(names(filterControls(keyed, { key: "KCTL-1" }))).toEqual(["One"]);
     expect(names(filterControls(keyed, { key: " kctl-1 " }))).toEqual(["One"]);
     expect(filterControls(keyed, { key: "KCTL-2" })).toHaveLength(0);
@@ -361,8 +373,8 @@ describe("ControlList filters", () => {
 
   test("a key in the URL shows only that control, with a chip that lifts it", () => {
     controls = [
-      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as Control,
-      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as Control,
+      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as ControlListResponse,
+      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as ControlListResponse,
     ];
     filters = { status: null, category: null, search: null, key: "KCTL-1", view: "cards" };
     const html = markup();
@@ -406,7 +418,10 @@ describe("ControlList filters", () => {
 describe("ControlList views", () => {
   const mixed = () => [
     makeControl("c1", "MFA on admin accounts", "IDENTITY"),
-    { ...makeControl("c2", "Backups restore", "DATA"), status: "IN_PROGRESS" } as Control,
+    {
+      ...makeControl("c2", "Backups restore", "DATA"),
+      status: "IN_PROGRESS",
+    } as ControlListResponse,
     makeControl("c3", "No category control", null),
   ];
   const pressed = (html: string) =>

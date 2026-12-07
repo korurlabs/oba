@@ -20,7 +20,7 @@ import type {
   VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
 import { assetDetailHref, controlKeyHref, vulnerabilityKeyHref } from "../lib/compliance-routes";
-import type { Risk } from "../schemas";
+import type { RiskListResponse } from "../schemas";
 import { DetailRow } from "./detail-row";
 import { ControlOutcomeChip } from "./control-outcome-chip";
 import { CriticalityChip, RiskLevelChip } from "./register-chips";
@@ -65,11 +65,11 @@ function DetailSection({
 }
 
 interface RiskDetailSheetProps {
-  risk: Risk | undefined;
+  risk: RiskListResponse | undefined;
   open: boolean;
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
-  onEdit: (risk: Risk) => void;
+  onEdit: (risk: RiskListResponse) => void;
 }
 
 /**

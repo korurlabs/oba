@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { useAllAssets } from "../hooks/use-assets";
+import { useAssetInventory } from "../hooks/use-assets";
 import { useDeleteRisk, useRisks } from "../hooks/use-risks";
 import { useRiskColumns } from "../hooks/use-risk-columns";
 import { useRiskFilterParams } from "../hooks/use-risk-filter-params";
@@ -28,7 +28,7 @@ import {
   RiskSortBySchema,
   RiskStatusSchema,
   RiskTreatmentSchema,
-  type Risk,
+  type RiskListResponse,
 } from "../schemas";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
@@ -55,7 +55,7 @@ export function RiskRegister() {
   const [filters, setFilters] = useRiskFilterParams();
   const params = useMemo(() => toRiskListParams(filters), [filters]);
   const query = useRisks(params);
-  const risks = useMemo((): Risk[] => query.data?.data ?? [], [query.data?.data]);
+  const risks = useMemo((): RiskListResponse[] => query.data?.data ?? [], [query.data?.data]);
   const visibleRisks = useMemo(
     () => filterRisksByCell(risks, filters.likelihood, filters.impact),
     [risks, filters.likelihood, filters.impact]
@@ -75,30 +75,30 @@ export function RiskRegister() {
   );
   const selectedRisk = risks.find((risk) => risk.id === filters.selected);
 
-  const assetsQuery = useAllAssets();
+  const assetsQuery = useAssetInventory();
   const assetOptions = useMemo(
     (): SelectOption[] =>
       (assetsQuery.data?.data ?? []).map((asset) => ({
         value: asset.id,
-        label: `${asset.key} · ${asset.name}`,
+        label: asset.key ? `${asset.key} · ${asset.name}` : asset.name,
       })),
     [assetsQuery.data?.data]
   );
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Risk | undefined>(undefined);
-  const [deleting, setDeleting] = useState<Risk | undefined>(undefined);
+  const [editing, setEditing] = useState<RiskListResponse | undefined>(undefined);
+  const [deleting, setDeleting] = useState<RiskListResponse | undefined>(undefined);
   const deleteRisk = useDeleteRisk();
 
   const handleAdd = useCallback(() => {
     setEditing(undefined);
     setIsDialogOpen(true);
   }, []);
-  const handleEdit = useCallback((risk: Risk) => {
+  const handleEdit = useCallback((risk: RiskListResponse) => {
     setEditing(risk);
     setIsDialogOpen(true);
   }, []);
-  const handleDelete = useCallback((risk: Risk) => setDeleting(risk), []);
+  const handleDelete = useCallback((risk: RiskListResponse) => setDeleting(risk), []);
   const columns = useRiskColumns({ canManage, onEdit: handleEdit, onDelete: handleDelete });
 
   const sorting = useMemo(
@@ -281,7 +281,7 @@ export function RiskRegister() {
       {query.isError ? (
         <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
-        <SenseyTable<Risk>
+        <SenseyTable<RiskListResponse>
           columns={columns}
           data={visibleRisks}
           sorting={sorting}

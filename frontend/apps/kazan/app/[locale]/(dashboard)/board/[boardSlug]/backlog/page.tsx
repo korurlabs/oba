@@ -26,7 +26,7 @@ interface BacklogPageProps {
  * Server-prefetch the stable, on-mount queries for the Backlog tab:
  *
  *   - backlog detail   (useBacklog)         -> ["backlog", "detail", boardId]
- *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 100 }]
+ *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 50 }]
  *
  * Skipped (left client-side):
  *   - tickets list (useTickets): its key embeds the localStorage-backed

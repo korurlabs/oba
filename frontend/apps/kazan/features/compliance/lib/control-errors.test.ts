@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { controlErrorKey, isControlNotFound } from "./control-errors";
+import { controlErrorKey, isControlNotFound, isControlStale } from "./control-errors";
 
 describe("controlErrorKey", () => {
   test.each([
@@ -8,6 +8,7 @@ describe("controlErrorKey", () => {
     ["KAZ_NOT_020", "notFound"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],
+    ["KAZ_STA_031", "stale"],
   ])("%s maps to %s", (code, key) => {
     expect(controlErrorKey(new ApiError("refused", { code }))).toBe(key as "invalid");
   });
@@ -27,5 +28,21 @@ describe("isControlNotFound", () => {
     );
     expect(isControlNotFound(new ApiError("dup", { code: "KAZ_STA_020" }))).toBe(false);
     expect(isControlNotFound(new Error("gone"))).toBe(false);
+  });
+});
+
+describe("isControlStale", () => {
+  test("is true only for the stale-version code", () => {
+    expect(
+      isControlStale(
+        new ApiError("stale", {
+          code: "KAZ_STA_031",
+          status: 409,
+          errorValues: { controlId: "c-1", version: 4 },
+        })
+      )
+    ).toBe(true);
+    expect(isControlStale(new ApiError("dup", { code: "KAZ_STA_020", status: 409 }))).toBe(false);
+    expect(isControlStale(new Error("stale"))).toBe(false);
   });
 });

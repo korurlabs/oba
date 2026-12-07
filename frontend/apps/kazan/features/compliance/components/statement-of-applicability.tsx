@@ -26,7 +26,7 @@ import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import {
   ISO27001_FRAMEWORK_KEY,
   RequirementSortBySchema,
-  type ComplianceRequirement,
+  type RequirementListResponse,
 } from "../schemas";
 import { ApplicabilityDialog } from "./applicability-dialog";
 import { ComplianceLoadError } from "./compliance-load-error";
@@ -82,11 +82,11 @@ export function StatementOfApplicability() {
   const params = useMemo(() => toRequirementListParams(filters), [filters]);
   const isNarrowed = Boolean(params.search || params.applicable !== undefined);
   const { data, isPending, isError, isFetching, refetch } = useRequirements(params);
-  const requirements = useMemo((): ComplianceRequirement[] => data?.data ?? [], [data?.data]);
+  const requirements = useMemo((): RequirementListResponse[] => data?.data ?? [], [data?.data]);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<ComplianceRequirement | undefined>(undefined);
-  const handleEdit = useCallback((requirement: ComplianceRequirement) => {
+  const [editing, setEditing] = useState<RequirementListResponse | undefined>(undefined);
+  const handleEdit = useCallback((requirement: RequirementListResponse) => {
     setEditing(requirement);
     setIsDialogOpen(true);
   }, []);
@@ -202,7 +202,7 @@ export function StatementOfApplicability() {
           onRetry={() => void refetch()}
         />
       ) : (
-        <SenseyTable<ComplianceRequirement>
+        <SenseyTable<RequirementListResponse>
           columns={columns}
           data={requirements}
           sorting={sorting}

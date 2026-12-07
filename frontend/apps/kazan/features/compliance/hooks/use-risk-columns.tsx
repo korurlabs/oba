@@ -7,12 +7,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { RiskLevelChip } from "../components/register-chips";
 import { NO_VALUE } from "../lib/display";
-import type { Risk } from "../schemas";
+import type { RiskListResponse } from "../schemas";
 
 export interface RiskColumnsOptions {
   canManage: boolean;
-  onEdit: (risk: Risk) => void;
-  onDelete: (risk: Risk) => void;
+  onEdit: (risk: RiskListResponse) => void;
+  onDelete: (risk: RiskListResponse) => void;
 }
 
 /**
@@ -25,8 +25,8 @@ export interface RiskColumnsOptions {
 export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptions) {
   const t = useTranslations("compliance.risks");
 
-  return useMemo<ColumnDef<Risk, unknown>[]>(() => {
-    const columns: ColumnDef<Risk, unknown>[] = [
+  return useMemo<ColumnDef<RiskListResponse, unknown>[]>(() => {
+    const columns: ColumnDef<RiskListResponse, unknown>[] = [
       {
         id: "key",
         accessorKey: "key",

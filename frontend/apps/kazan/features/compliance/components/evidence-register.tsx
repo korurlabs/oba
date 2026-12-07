@@ -23,7 +23,7 @@ import {
   EVIDENCE_TYPES,
   EvidenceSortBySchema,
   EvidenceTypeSchema,
-  type Evidence,
+  type EvidenceListResponse,
 } from "../schemas";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
@@ -47,22 +47,25 @@ export function EvidenceRegister() {
   const params = useMemo(() => toEvidenceListParams(filters), [filters]);
   const isNarrowed = Boolean(params.search || params.type);
   const query = useEvidenceList(params);
-  const evidence = useMemo((): Evidence[] => query.data?.data ?? [], [query.data?.data]);
+  const evidence = useMemo(
+    (): EvidenceListResponse[] => query.data?.data ?? [],
+    [query.data?.data]
+  );
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Evidence | undefined>(undefined);
-  const [deleting, setDeleting] = useState<Evidence | undefined>(undefined);
+  const [editing, setEditing] = useState<EvidenceListResponse | undefined>(undefined);
+  const [deleting, setDeleting] = useState<EvidenceListResponse | undefined>(undefined);
   const deleteEvidence = useDeleteEvidence();
 
   const handleAdd = useCallback(() => {
     setEditing(undefined);
     setIsDialogOpen(true);
   }, []);
-  const handleEdit = useCallback((item: Evidence) => {
+  const handleEdit = useCallback((item: EvidenceListResponse) => {
     setEditing(item);
     setIsDialogOpen(true);
   }, []);
-  const handleDelete = useCallback((item: Evidence) => setDeleting(item), []);
+  const handleDelete = useCallback((item: EvidenceListResponse) => setDeleting(item), []);
   const columns = useEvidenceColumns({
     canManage,
     today,
@@ -166,7 +169,7 @@ export function EvidenceRegister() {
       {query.isError ? (
         <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
-        <SenseyTable<Evidence>
+        <SenseyTable<EvidenceListResponse>
           columns={columns}
           data={evidence}
           sorting={sorting}

@@ -29,8 +29,8 @@ const guardrailPrefix = ".agents/rules/guardrails/"
 // before anything is written, so that even a validly signed release cannot make the CLI write
 // outside the delivered paths: every path on the allow-list and spelled once (no two paths that
 // differ only in letter case or Unicode normalization, as macOS file systems would merge them),
-// no path below a delivered link, no link at a SKILL.md, under .agents/hooks/ or at
-// .claude/settings.json, and every link, followed through the other links as the file system
+// no path below a delivered link, no link at a SKILL.md, under .agents/hooks/, at
+// .claude/settings.json or at a generated Codex file, and every link, followed through the other links as the file system
 // follows them, ending inside the repository at a delivered file or at a delivered directory
 // this release puts files in, as .claude/rules -> ../.agents/rules does.
 func ValidateManifest(m Manifest) error {
@@ -91,7 +91,10 @@ func ManifestProblems(m Manifest) []string {
 }
 
 func fileProblem(file ManifestFile) string {
-	if !seed.IsAllowedPath(file.Path) {
+	// A retired link is accepted only as a link, with its target checked like any other, so that
+	// a checkout can still leave an older release that holds it.
+	retiredLink := file.Path == seed.RetiredTemplatesLink && file.Mode == ModeSymlink
+	if !seed.IsAllowedPath(file.Path) && !seed.IsGeneratedPath(file.Path) && !retiredLink {
 		return "not a path Kaya delivers"
 	}
 	switch file.Mode {
@@ -109,6 +112,8 @@ func fileProblem(file ManifestFile) string {
 			return "a hook is never a link"
 		case file.Path == SettingsPath:
 			return "settings are never a link"
+		case seed.IsGeneratedPath(file.Path):
+			return "a generated Codex file is never a link"
 		case file.Target == "" || strings.TrimSpace(file.Target) == "" || strings.HasPrefix(file.Target, "/") ||
 			strings.Contains(file.Target, `\`) || len(file.Target) > 500:
 			return "the link target must be a relative path"

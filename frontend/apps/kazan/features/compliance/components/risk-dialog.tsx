@@ -23,8 +23,8 @@ import {
 } from "@oba/shared/features/form";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
-import { useAllAssets } from "../hooks/use-assets";
-import { useCreateRisk, useUpdateRisk, type RiskLinks, type SavedRisk } from "../hooks/use-risks";
+import { useAssetInventory } from "../hooks/use-assets";
+import { useCreateRisk, useRiskDetail, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
 import { useRequirements } from "../hooks/use-statement-of-applicability";
 import { controlKeyHref } from "../lib/compliance-routes";
 import { riskLevelFromScore } from "../lib/risk-register";
@@ -32,7 +32,6 @@ import {
   riskFormDefaults,
   riskFormToRequest,
   riskFormToUpdateRequest,
-  sameIds,
 } from "../lib/register-forms";
 import {
   ISO27001_FRAMEWORK_KEY,
@@ -55,19 +54,21 @@ import {
   RiskTreatment,
   SortDirection,
   createRiskFormSchema,
-  type Risk,
+  type RiskDetailResponse,
+  type RiskListResponse,
   type RiskFormInput,
   type RiskFormValues,
 } from "../schemas";
 import { PickerLoadError } from "./picker-load-error";
 import { RiskLevelChip } from "./register-chips";
+import { RegisterDetailLoader } from "./register-detail-loader";
 
 /** Vulnerabilities offered at once by the picker; the search narrows them on the server. */
 const VULNERABILITY_PICKER_AMOUNT = 50;
 
 interface RiskDialogProps {
   /** The risk to edit; absent when one is added. */
-  risk?: Risk;
+  risk?: RiskListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -107,7 +108,7 @@ function mergeOptions(...lists: SelectOption[][]): SelectOption[] {
 }
 
 interface RiskFormProps {
-  risk?: Risk;
+  risk?: RiskDetailResponse;
   createRisk: ReturnType<typeof useCreateRisk>;
   updateRisk: ReturnType<typeof useUpdateRisk>;
   onClose: () => void;
@@ -125,11 +126,11 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const tRisks = useTranslations("compliance.risks");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createRiskFormSchema(t), [t]);
-  const [saved, setSaved] = useState<Risk | undefined>(undefined);
+  const [saved, setSaved] = useState<RiskDetailResponse | undefined>(undefined);
   const target = saved ?? risk;
   const isPending = createRisk.isPending || updateRisk.isPending;
 
-  const assetsQuery = useAllAssets();
+  const assetsQuery = useAssetInventory();
   const requirementsQuery = useRequirements({
     frameworkKey: ISO27001_FRAMEWORK_KEY,
     sortBy: RequirementSortBySchema.enum.code,
@@ -153,7 +154,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
         })),
         (assetsQuery.data?.data ?? []).map((asset) => ({
           value: asset.id,
-          label: `${asset.key} · ${asset.name}`,
+          label: asset.key ? `${asset.key} · ${asset.name}` : asset.name,
         }))
       ),
     [target?.assets, assetsQuery.data?.data]
@@ -223,20 +224,10 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   });
 
   // A failed request is surfaced by the mutation's toast; the dialog then
-  // stays open with the entered values. A save whose links failed keeps
-  // editing the saved risk.
+  // stays open with the entered values, except after a stale save, which
+  // refills it with the latest copy. A new risk whose links failed keeps
+  // editing the created risk.
   const onSubmit = (values: RiskFormValues) => {
-    const initialRequirementIds = target?.requirements.map((requirement) => requirement.id) ?? [];
-    const initialVulnerabilityIds =
-      target?.vulnerabilities.map((vulnerability) => vulnerability.id) ?? [];
-    const links: RiskLinks = {
-      requirementIds: sameIds(initialRequirementIds, values.requirementIds)
-        ? null
-        : values.requirementIds,
-      vulnerabilityIds: sameIds(initialVulnerabilityIds, values.vulnerabilityIds)
-        ? null
-        : values.vulnerabilityIds,
-    };
     const onSuccess = (result: SavedRisk) => {
       if (result.linkError) {
         setSaved(result.risk);
@@ -246,9 +237,13 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     };
     if (target) {
       const data = riskFormToUpdateRequest(values, target.version);
-      updateRisk.mutate({ riskId: target.id, data, links }, { onSuccess });
+      updateRisk.mutate({ riskId: target.id, data }, { onSuccess });
       return;
     }
+    const links = {
+      requirementIds: values.requirementIds,
+      vulnerabilityIds: values.vulnerabilityIds,
+    };
     createRisk.mutate({ data: riskFormToRequest(values), links }, { onSuccess });
   };
 
@@ -527,6 +522,8 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
  * controls of the risk follow from its requirements and are shown read-only.
  */
 export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
+  const tRisks = useTranslations("compliance.risks");
+  const detailQuery = useRiskDetail(risk?.id, { enabled: open });
   const createRisk = useCreateRisk();
   const updateRisk = useUpdateRisk();
   const isPending = createRisk.isPending || updateRisk.isPending;
@@ -540,12 +537,26 @@ export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
-        <RiskForm
-          risk={risk}
-          createRisk={createRisk}
-          updateRisk={updateRisk}
-          onClose={() => onOpenChange(false)}
-        />
+        {risk ? (
+          <RegisterDetailLoader title={tRisks("editTitle", { key: risk.key })} query={detailQuery}>
+            {(detail) => (
+              // A new version, such as the one a stale save refetches, refills the form.
+              <RiskForm
+                key={`${detail.id}:${detail.version}`}
+                risk={detail}
+                createRisk={createRisk}
+                updateRisk={updateRisk}
+                onClose={() => onOpenChange(false)}
+              />
+            )}
+          </RegisterDetailLoader>
+        ) : (
+          <RiskForm
+            createRisk={createRisk}
+            updateRisk={updateRisk}
+            onClose={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

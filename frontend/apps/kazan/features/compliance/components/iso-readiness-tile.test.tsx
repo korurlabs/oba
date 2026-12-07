@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
-import type { ComplianceFramework } from "../schemas";
+import type { FrameworkListResponse } from "../schemas";
 
 // The framework read is a stand-in; the tile and the messages are real.
-let frameworks: ComplianceFramework[];
+let frameworks: FrameworkListResponse[];
 let state: { isPending: boolean; isError: boolean };
 
 const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
@@ -35,7 +35,9 @@ afterAll(() => {
 
 const { IsoReadinessTile } = await import("./iso-readiness-tile");
 
-function framework(readiness: Partial<ComplianceFramework["readiness"]> = {}): ComplianceFramework {
+function framework(
+  readiness: Partial<FrameworkListResponse["readiness"]> = {}
+): FrameworkListResponse {
   return {
     id: "f-1",
     key: "ISO27001:2022",

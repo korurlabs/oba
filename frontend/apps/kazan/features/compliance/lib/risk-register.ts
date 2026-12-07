@@ -1,5 +1,11 @@
 import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
-import { CIA_LEVELS, RISK_RATINGS, RiskLevel, type CiaLevel, type Risk } from "../schemas";
+import {
+  CIA_LEVELS,
+  RISK_RATINGS,
+  RiskLevel,
+  type CiaLevel,
+  type RiskListResponse,
+} from "../schemas";
 
 /*
  * The derived values of the risk register, as the server computes them. The
@@ -89,7 +95,7 @@ export interface HeatMapRow {
  * rating outside 1–5 is not counted.
  */
 export function buildRiskHeatMap(
-  risks: readonly Pick<Risk, "likelihood" | "impact">[]
+  risks: readonly Pick<RiskListResponse, "likelihood" | "impact">[]
 ): HeatMapRow[] {
   const counts = new Map<string, number>();
   for (const risk of risks) {
@@ -111,7 +117,7 @@ export function buildRiskHeatMap(
  * The risks in one heat map cell; with no cell chosen (either rating
  * missing), every risk.
  */
-export function filterRisksByCell<T extends Pick<Risk, "likelihood" | "impact">>(
+export function filterRisksByCell<T extends Pick<RiskListResponse, "likelihood" | "impact">>(
   risks: readonly T[],
   likelihood: number | null,
   impact: number | null

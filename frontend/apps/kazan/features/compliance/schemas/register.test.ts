@@ -17,13 +17,10 @@ import {
   createEvidenceFormSchema,
   createRiskFormSchema,
   assetUpdateRequestSchema,
-  evidenceControlsRequestSchema,
   evidenceUpdateRequestSchema,
   riskCreateRequestSchema,
-  riskRequirementsRequestSchema,
   riskUpdateRequestSchema,
-  riskVulnerabilitiesRequestSchema,
-  type Asset,
+  type AssetListResponse,
   type RiskFormInput,
 } from ".";
 
@@ -145,7 +142,7 @@ describe("asset form", () => {
   });
 
   test("the retire defaults keep the asset and set it to retired with the reason left to add", () => {
-    const asset: Asset = {
+    const asset: AssetListResponse = {
       id: "asset-1",
       key: "KAST-07",
       number: 7,
@@ -162,6 +159,26 @@ describe("asset form", () => {
       retirementReason: null,
       risks: [],
       controls: [],
+      source: "MANUAL",
+      discoveryStatus: null,
+      resourceType: null,
+      externalId: null,
+      resourceName: null,
+      subscriptionId: null,
+      resourceGroup: null,
+      region: null,
+      tags: null,
+      detail: null,
+      firstSeenAt: null,
+      lastSeenAt: null,
+      partOfAssetId: null,
+      partOfAssetKey: null,
+      partOfAssetName: null,
+      reviewNote: null,
+      reviewedAt: null,
+      reviewedById: null,
+      reviewedByFirstName: null,
+      reviewedByLastName: null,
       updatedById: null,
       updatedByFirstName: null,
       updatedByLastName: null,
@@ -290,6 +307,8 @@ describe("register version", () => {
     expect(assetFormToUpdateRequest(values, 0)).toEqual({ ...asset, version: 0 });
     expect(riskFormToUpdateRequest(createRiskFormSchema(t, TODAY).parse(riskForm()), 0)).toEqual({
       ...risk,
+      requirementIds: [],
+      vulnerabilityIds: [],
       version: 0,
     });
     const evidenceValues = createEvidenceFormSchema(t, { requireStagedFiles: false }).parse({
@@ -299,17 +318,18 @@ describe("register version", () => {
       ticketId: "ticket-1",
       collectedAt: TODAY,
     });
-    expect(evidenceFormToUpdateRequest(evidenceValues, 0)).toEqual({ ...evidence, version: 0 });
+    expect(evidenceFormToUpdateRequest(evidenceValues, 0)).toEqual({
+      ...evidence,
+      controlIds: [],
+      version: 0,
+    });
   });
 
-  test("an edit or link body without a version, or with null, is refused", () => {
+  test("an edit body without a version, or with null, is refused", () => {
     const bodies = [
       [assetUpdateRequestSchema, asset],
-      [riskUpdateRequestSchema, risk],
-      [evidenceUpdateRequestSchema, evidence],
-      [riskRequirementsRequestSchema, { frameworkKey: "ISO27001:2022", requirementIds: [] }],
-      [riskVulnerabilitiesRequestSchema, { vulnerabilityIds: [] }],
-      [evidenceControlsRequestSchema, { controlIds: [] }],
+      [riskUpdateRequestSchema, { ...risk, requirementIds: [], vulnerabilityIds: [] }],
+      [evidenceUpdateRequestSchema, { ...evidence, controlIds: [] }],
     ] as const;
     for (const [schema, body] of bodies) {
       expect(schema.safeParse(body).success).toBe(false);

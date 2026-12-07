@@ -44,8 +44,10 @@ func NewCmd() *cobra.Command {
 		Long: `Reads every pack below packs/ of a clone of your agent config repository and, per
 repository, its packs from .agents/.managed.json and its own files at the paths Kaya delivers
 (AGENTS.md, .agents/AGENTS.md, .agents/{rules,skills,roles,workflows,templates,hooks}/,
-.claude/{agents,skills}/, .claude/settings.json), with their file modes and symlinks. The tool
-links it delivers are the root AGENTS.md, .claude/rules and .claude/templates. It uploads the
+.claude/{agents,skills}/, .claude/settings.json), with their file modes and symlinks. The
+provider links (a root AGENTS.md link, .claude/rules) and the Codex files (.codex/hooks.json,
+.codex/rules/permissions.rules) are not imported: Kaya adds them to every release that delivers
+their source. .claude/templates is not imported either: no provider reads it. It uploads the
 blobs the server is missing, posts the seed run, prints its report and compares each
 repository's release with the repository on disk.
 

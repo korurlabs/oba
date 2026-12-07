@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
-import type { Risk } from "../schemas";
+import type { RiskDetailResponse } from "../schemas";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
-// dialog shows it in place; the save hooks and picker queries are replaced. The
-// form body is real.
+// dialog shows it in place; the save hooks, the detail read and the picker
+// queries are replaced. The form body is real.
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const actualAssets = { ...(await import("../hooks/use-assets")) };
@@ -35,12 +35,21 @@ mock.module("@/components/ui/dialog", () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
+// The risk the detail read answers with; null makes the read fail.
+let detail: RiskDetailResponse | null = null;
+const detailQuery = () => ({
+  ...emptyQuery(),
+  data: detail ? { success: true, message: "ok", data: detail } : undefined,
+  isError: detail === null,
+});
+
 mock.module("../hooks/use-risks", () => ({
   ...actualRisks,
   useCreateRisk: idleMutation,
   useUpdateRisk: idleMutation,
+  useRiskDetail: detailQuery,
 }));
-mock.module("../hooks/use-assets", () => ({ ...actualAssets, useAllAssets: emptyQuery }));
+mock.module("../hooks/use-assets", () => ({ ...actualAssets, useAssetInventory: emptyQuery }));
 mock.module("../hooks/use-statement-of-applicability", () => ({
   ...actualSoa,
   useRequirements: emptyQuery,
@@ -61,7 +70,7 @@ const { RiskDialog } = await import("./risk-dialog");
 
 const fields = en.compliance.risks.fields;
 
-function makeRisk(overrides: Partial<Risk> = {}): Risk {
+function makeRisk(overrides: Partial<RiskDetailResponse> = {}): RiskDetailResponse {
   return {
     id: "risk-1",
     key: "KRSK-03",
@@ -86,6 +95,9 @@ function makeRisk(overrides: Partial<Risk> = {}): Risk {
     requirements: [],
     controls: [],
     vulnerabilities: [],
+    assetIds: ["asset-1"],
+    requirementIds: [],
+    vulnerabilityIds: [],
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
@@ -99,13 +111,27 @@ function makeRisk(overrides: Partial<Risk> = {}): Risk {
 // The shared select reads its empty-list text from the shared messages.
 const messages = { ...shared, ...en };
 
-function render(risk?: Risk): string {
+function render(risk?: RiskDetailResponse): string {
+  detail = risk ?? null;
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
       <RiskDialog risk={risk} open onOpenChange={() => undefined} />
     </NextIntlClientProvider>
   );
 }
+
+describe("RiskDialog detail read", () => {
+  test("an edit whose detail cannot be read shows the error instead of the form", () => {
+    detail = null;
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <RiskDialog risk={makeRisk()} open onOpenChange={() => undefined} />
+      </NextIntlClientProvider>
+    );
+    expect(html).toContain(en.compliance.register.detailLoadError);
+    expect(html).not.toContain(fields.approval);
+  });
+});
 
 describe("RiskDialog approval fields", () => {
   test("a draft risk shows no approval date or approvers", () => {

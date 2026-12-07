@@ -5,12 +5,12 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
 import { NO_VALUE } from "../lib/display";
-import type { Evidence } from "../schemas";
+import type { EvidenceListResponse } from "../schemas";
 import { useEvidenceColumns } from "./use-evidence-columns";
 
 const TODAY = "2026-12-06";
 
-function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
+function makeEvidence(overrides: Partial<EvidenceListResponse> = {}): EvidenceListResponse {
   return {
     id: "e-1",
     key: "KEVD-07",
@@ -37,7 +37,6 @@ function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
     updatedById: null,
     updatedByFirstName: null,
     updatedByLastName: null,
-    version: 0,
     createdAt: "2026-11-25T08:30:00Z",
     updatedAt: "2026-11-25T08:30:00Z",
     ...overrides,
@@ -53,8 +52,8 @@ function wrap(children: ReactNode) {
 }
 
 /** Reads the columns the hook builds. */
-function columnsFor(canManage: boolean): ColumnDef<Evidence, unknown>[] {
-  let captured: ColumnDef<Evidence, unknown>[] = [];
+function columnsFor(canManage: boolean): ColumnDef<EvidenceListResponse, unknown>[] {
+  let captured: ColumnDef<EvidenceListResponse, unknown>[] = [];
   function Probe() {
     captured = useEvidenceColumns({
       canManage,
@@ -68,7 +67,7 @@ function columnsFor(canManage: boolean): ColumnDef<Evidence, unknown>[] {
   return captured;
 }
 
-function cellMarkup(id: string, evidence: Evidence): string {
+function cellMarkup(id: string, evidence: EvidenceListResponse): string {
   const column = columnsFor(false).find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const render = column.cell as (context: unknown) => ReactNode;

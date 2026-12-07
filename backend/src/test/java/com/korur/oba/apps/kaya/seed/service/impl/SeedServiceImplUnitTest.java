@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.mock_data.RenderStore;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.repository.service.RepositoryService;
 import com.korur.oba.apps.kaya.seed.dto.embedded.SeedRefusedFile;
@@ -57,6 +58,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -72,6 +74,8 @@ class SeedServiceImplUnitTest {
     private static final String RULE_SHA = "a".repeat(64);
     private static final String STRAY_SHA = "b".repeat(64);
     private static final String NOT_DELIVERABLE_CODE = "KAY_CFG_028";
+    private static final String CODEX_HOOKS_PATH = ".codex/hooks.json";
+    private static final String CODEX_HOOKS_SHA = "c".repeat(64);
 
     @Mock
     private SeedRunRepository seedRunRepository;
@@ -120,7 +124,8 @@ class SeedServiceImplUnitTest {
         when(blobQueryService.sumSizes(eq(organizationId), any())).thenReturn(20L);
         when(blobQueryService.getContents(eq(organizationId), any())).thenReturn(Map.of(
                 RULE_SHA, "# Backend\n".getBytes(StandardCharsets.UTF_8),
-                STRAY_SHA, "todo\n".getBytes(StandardCharsets.UTF_8)));
+                STRAY_SHA, "todo\n".getBytes(StandardCharsets.UTF_8),
+                CODEX_HOOKS_SHA, "{}\n".getBytes(StandardCharsets.UTF_8)));
         when(validationQueryService.validateFile(any())).thenReturn(List.of());
         when(validationQueryService.validateLinks(anyList())).thenReturn(List.of());
         when(packQueryService.findByName(organizationId, PACK_NAME)).thenReturn(Optional.of(pack));
@@ -174,6 +179,32 @@ class SeedServiceImplUnitTest {
             SeedSetReport set = report.sets().get(0);
             assertEquals(SeedSetOutcome.UPDATED, set.outcome());
             assertEquals(version.getId(), set.versionId());
+        }
+
+        @Test
+        void codexHooksFile_isRefusedAsGeneratedByTheRealScreenAndTheRuleIsSeeded() {
+            // Arrange: the screen is the real one, so the code and the reason are the ones a draft save gets
+            RenderStore store = new RenderStore();
+            when(renderQueryService.screen(anyList())).thenAnswer(invocation -> store.renderQueryService.screen(invocation.getArgument(0)));
+            when(renderQueryService.countEntities(anyList())).thenReturn(Map.of(EntityKind.RULE, 1));
+            when(versionService.seed(any(), any(), any(), anyList(), anyString()))
+                    .thenReturn(Optional.of(Version.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                            .packId(pack.getId()).number(2).baseVersion(Version.builder().id(pack.getCurrentVersionId()).build()).build()));
+            SeedSetRequest set = new SeedSetRequest(SeedSetKind.PACK, PACK_NAME, null, List.of(
+                    new SeedFileRequest(RULE_PATH, RULE_SHA, FileMode.FILE, null),
+                    new SeedFileRequest(CODEX_HOOKS_PATH, CODEX_HOOKS_SHA, FileMode.FILE, null)));
+
+            // Act
+            SeedRunResponse response = service.seed(owner, organizationId, new SeedRequest(SOURCE_REF, List.of(set), null, null, null));
+
+            // Assert
+            assertEquals(SeedRunStatus.PASSED, response.status());
+            assertEquals(1, response.report().refused().size());
+            SeedRefusedFile refused = response.report().refused().get(0);
+            assertEquals(CODEX_HOOKS_PATH, refused.path());
+            assertEquals(NOT_DELIVERABLE_CODE, refused.errorCode());
+            assertEquals(List.of(RULE_PATH), seededFiles().stream().map(SourceFile::path).toList());
+            verify(validationQueryService, never()).validateFile(argThat(candidate -> CODEX_HOOKS_PATH.equals(candidate.path())));
         }
 
         @Test

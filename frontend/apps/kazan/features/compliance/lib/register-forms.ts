@@ -8,17 +8,17 @@ import {
   RiskApproval,
   RiskStatus,
   RiskTreatment,
-  type Asset,
+  type AssetDetailResponse,
   type AssetFormInput,
   type AssetFormValues,
   type AssetCreateRequest,
   type AssetUpdateRequest,
-  type Evidence,
+  type EvidenceDetailResponse,
   type EvidenceFormInput,
   type EvidenceFormValues,
   type EvidenceCreateRequest,
   type EvidenceUpdateRequest,
-  type Risk,
+  type RiskDetailResponse,
   type RiskFormInput,
   type RiskFormValues,
   type RiskCreateRequest,
@@ -39,8 +39,12 @@ function orNull(value: string): string | null {
 
 // ── Asset ───────────────────────────────────────────────────────────
 
-/** Form values of the create dialog, or of the edit dialog for `asset`. */
-export function assetFormDefaults(asset?: Asset): AssetFormInput {
+/**
+ * Form values of the create dialog, or of the edit dialog for `asset`. A
+ * discovered find not yet reviewed has no owner role or levels; the form
+ * starts those as for a new asset.
+ */
+export function assetFormDefaults(asset?: AssetDetailResponse): AssetFormInput {
   if (!asset) {
     return {
       name: "",
@@ -58,11 +62,11 @@ export function assetFormDefaults(asset?: Asset): AssetFormInput {
   return {
     name: asset.name,
     category: asset.category,
-    ownerRole: asset.ownerRole,
+    ownerRole: asset.ownerRole ?? "",
     location: asset.location ?? "",
-    confidentiality: asset.confidentiality,
-    integrity: asset.integrity,
-    availability: asset.availability,
+    confidentiality: asset.confidentiality ?? CiaLevel.MEDIUM,
+    integrity: asset.integrity ?? CiaLevel.MEDIUM,
+    availability: asset.availability ?? CiaLevel.MEDIUM,
     description: asset.description ?? "",
     status: asset.status,
     retirementReason: asset.retirementReason ?? "",
@@ -74,7 +78,7 @@ export function assetFormDefaults(asset?: Asset): AssetFormInput {
  * whose delete was refused because risks still hold it. The reader only adds
  * the reason.
  */
-export function assetRetireDefaults(asset: Asset): AssetFormInput {
+export function assetRetireDefaults(asset: AssetDetailResponse): AssetFormInput {
   return { ...assetFormDefaults(asset), status: AssetStatus.RETIRED };
 }
 
@@ -111,8 +115,12 @@ export function assetFormToUpdateRequest(
  */
 export const RISK_DEFAULT_OWNER_ROLE = "CISO";
 
-/** Form values of the create dialog, or of the edit dialog for `risk`. */
-export function riskFormDefaults(risk?: Risk): RiskFormInput {
+/**
+ * Form values of the create dialog, or of the edit dialog for `risk`. The
+ * links come from the detail's stored id sets, so requirements of every
+ * framework are kept, not only the ones the picker offers.
+ */
+export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
   if (!risk) {
     return {
       title: "",
@@ -149,9 +157,9 @@ export function riskFormDefaults(risk?: Risk): RiskFormInput {
     approvedOn: risk.approvedOn ?? "",
     approvedBy: risk.approvedBy ?? "",
     acceptanceJustification: risk.acceptanceJustification ?? "",
-    assetIds: risk.assets.map((asset) => asset.id),
-    requirementIds: risk.requirements.map((requirement) => requirement.id),
-    vulnerabilityIds: risk.vulnerabilities.map((vulnerability) => vulnerability.id),
+    assetIds: [...risk.assetIds],
+    requirementIds: [...risk.requirementIds],
+    vulnerabilityIds: [...risk.vulnerabilityIds],
   };
 }
 
@@ -181,25 +189,26 @@ export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
   };
 }
 
-/** The edit request body, based on the risk copy at `version`. */
+/**
+ * The edit request body, based on the risk copy at `version`, with the full
+ * sets of requirement and vulnerability links the form holds.
+ */
 export function riskFormToUpdateRequest(
   values: RiskFormValues,
   version: number
 ): RiskUpdateRequest {
-  return { ...riskFormToRequest(values), version };
-}
-
-/** True when two id lists hold the same ids, in any order. */
-export function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((id) => set.has(id));
+  return {
+    ...riskFormToRequest(values),
+    requirementIds: values.requirementIds,
+    vulnerabilityIds: values.vulnerabilityIds,
+    version,
+  };
 }
 
 // ── Evidence ────────────────────────────────────────────────────────
 
 /** Form values of the create dialog, or of the edit dialog for `evidence`. */
-export function evidenceFormDefaults(evidence?: Evidence): EvidenceFormInput {
+export function evidenceFormDefaults(evidence?: EvidenceDetailResponse): EvidenceFormInput {
   if (!evidence) {
     return {
       title: "",
@@ -224,7 +233,7 @@ export function evidenceFormDefaults(evidence?: Evidence): EvidenceFormInput {
     stagedFileCount: 0,
     collectedAt: evidence.collectedAt,
     validUntil: evidence.validUntil ?? "",
-    controlIds: evidence.controls.map((control) => control.id),
+    controlIds: [...evidence.controlIds],
   };
 }
 
@@ -243,10 +252,10 @@ export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceCreat
   };
 }
 
-/** The edit request body, based on the evidence copy at `version`. */
+/** The edit request body, based on the evidence copy at `version`, with the full set of controls. */
 export function evidenceFormToUpdateRequest(
   values: EvidenceFormValues,
   version: number
 ): EvidenceUpdateRequest {
-  return { ...evidenceFormToRequest(values), version };
+  return { ...evidenceFormToRequest(values), controlIds: values.controlIds, version };
 }

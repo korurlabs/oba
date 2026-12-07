@@ -58,7 +58,7 @@ func Launch(ctx context.Context, command []string, stderr io.Writer) error {
 }
 
 // launchCheckout is the checkout of the working directory, recognised after the repository list
-// was refreshed (within onlineTimeout), so a repository added to Kaya is delivered from this
+// was refreshed (within OnlineTimeout), so a repository added to Kaya is delivered from this
 // launch on. Outside git it reaches nothing. A failed refresh leaves the cached list, and an API
 // the token may not be sent to leaves the session on the cached release; both are named on stderr.
 func launchCheckout(ctx context.Context, stderr io.Writer) (*Checkout, Machine, error) {
@@ -71,7 +71,7 @@ func launchCheckout(ctx context.Context, stderr io.Writer) (*Checkout, Machine, 
 		_, _ = fmt.Fprintln(stderr, "oba kaya:", err)
 		return checkout, Machine{Err: err}, nil
 	}
-	refreshCtx, cancel := context.WithTimeout(ctx, onlineTimeout)
+	refreshCtx, cancel := context.WithTimeout(ctx, OnlineTimeout)
 	defer cancel()
 	if _, err := m.RefreshRepositoryList(refreshCtx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "oba kaya:", err)

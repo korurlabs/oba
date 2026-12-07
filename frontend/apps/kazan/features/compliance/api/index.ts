@@ -3,77 +3,103 @@ import { API_ROUTES } from "@/lib/api-routes";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
-  ApplicabilityRequest,
-  Asset,
+  ApplicabilityUpdateRequest,
+  AssetDetailResponse,
+  AssetListResponse,
   AssetListParams,
   AssetCreateRequest,
   AssetUpdateRequest,
-  Evidence,
-  EvidenceControlsRequest,
+  EvidenceDetailResponse,
+  EvidenceListResponse,
   EvidenceListParams,
   EvidenceCreateRequest,
   EvidenceUpdateRequest,
-  Risk,
+  RiskDetailResponse,
+  RiskListResponse,
   RiskListParams,
   RiskCreateRequest,
   RiskUpdateRequest,
-  RiskRequirementsRequest,
-  RiskVulnerabilitiesRequest,
-  ComplianceFramework,
-  ComplianceRequirement,
+  FrameworkListResponse,
+  RequirementDetailResponse,
+  RequirementListResponse,
   FrameworkListParams,
   RequirementListParams,
-  Control,
+  ControlDetailResponse,
+  ControlListResponse,
   ControlListParams,
-  ControlOutcomeRequest,
-  ControlRequest,
-  ControlStatusRequest,
-  ComplianceScore,
-  ComplianceScoreTrendPoint,
+  ControlCreateRequest,
+  ControlOutcomeUpdateRequest,
+  ControlStatusUpdateRequest,
+  ControlUpdateRequest,
+  ComplianceScoreResponse,
+  ComplianceScoreTrendPointResponse,
 } from "../schemas";
 
 export async function getComplianceScore() {
-  const res = await api.get<ApiResponse<ComplianceScore>>(API_ROUTES.compliance.current);
+  const res = await api.get<ApiResponse<ComplianceScoreResponse>>(API_ROUTES.compliance.current);
   return res.data;
 }
 
 export async function getComplianceScoreTrend(days: number) {
-  const res = await api.get<ApiResponse<ComplianceScoreTrendPoint[]>>(API_ROUTES.compliance.trend, {
-    params: { days },
-  });
+  const res = await api.get<ApiResponse<ComplianceScoreTrendPointResponse[]>>(
+    API_ROUTES.compliance.trend,
+    {
+      params: { days },
+    }
+  );
   return res.data;
 }
 
 export async function listControls(params?: ControlListParams) {
-  const res = await api.get<ApiResponse<Control[]>>(API_ROUTES.compliance.controls, {
+  const res = await api.get<ApiResponse<ControlListResponse[]>>(API_ROUTES.compliance.controls, {
     params: params?.status ? { status: params.status } : undefined,
   });
   return res.data;
 }
 
-export async function createControl(data: ControlRequest) {
-  const res = await api.post<ApiResponse<Control>>(API_ROUTES.compliance.controls, data);
+/**
+ * One control with its version and requirement links, which the list rows
+ * lack; every write of an existing control is based on it. 404
+ * `KAZ_NOT_020` when the control is gone.
+ */
+export async function getControl(controlId: string) {
+  const res = await api.get<ApiResponse<ControlDetailResponse>>(
+    API_ROUTES.compliance.controlDetail(controlId)
+  );
   return res.data;
 }
 
-export async function updateControl(controlId: string, data: ControlRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+export async function createControl(data: ControlCreateRequest) {
+  const res = await api.post<ApiResponse<ControlDetailResponse>>(
+    API_ROUTES.compliance.controls,
+    data
+  );
+  return res.data;
+}
+
+/**
+ * Replaces the control's fields and its full set of requirement links in one
+ * write. 409 `KAZ_STA_031` when `data.version` is not the stored version;
+ * nothing is written then.
+ */
+export async function updateControl(controlId: string, data: ControlUpdateRequest) {
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlDetail(controlId),
     data
   );
   return res.data;
 }
 
-export async function setControlOutcome(controlId: string, data: ControlOutcomeRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+export async function setControlOutcome(controlId: string, data: ControlOutcomeUpdateRequest) {
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlOutcome(controlId),
     data
   );
   return res.data;
 }
 
-export async function setControlStatus(controlId: string, data: ControlStatusRequest) {
-  const res = await api.put<ApiResponse<Control>>(
+export async function setControlStatus(controlId: string, data: ControlStatusUpdateRequest) {
+  const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlStatus(controlId),
     data
   );
@@ -86,15 +112,18 @@ export async function deleteControl(controlId: string): Promise<void> {
 
 /** The frameworks, each with the organization's readiness; `key` narrows them to 0 or 1. */
 export async function listFrameworks(params?: FrameworkListParams) {
-  const res = await api.get<ApiResponse<ComplianceFramework[]>>(API_ROUTES.compliance.frameworks, {
-    params: filterEmptyValues(params) ?? {},
-  });
+  const res = await api.get<ApiResponse<FrameworkListResponse[]>>(
+    API_ROUTES.compliance.frameworks,
+    {
+      params: filterEmptyValues(params) ?? {},
+    }
+  );
   return res.data;
 }
 
 /** The Statement of Applicability rows of one framework, in the order asked for. */
 export async function listRequirements(params: RequirementListParams) {
-  const res = await api.get<ApiResponse<ComplianceRequirement[]>>(
+  const res = await api.get<ApiResponse<RequirementListResponse[]>>(
     API_ROUTES.compliance.requirements,
     { params: filterEmptyValues(params) ?? {} }
   );
@@ -104,9 +133,9 @@ export async function listRequirements(params: RequirementListParams) {
 /** Sets whether a requirement applies; the server answers with the recomputed row. */
 export async function setRequirementApplicability(
   requirementId: string,
-  data: ApplicabilityRequest
+  data: ApplicabilityUpdateRequest
 ) {
-  const res = await api.put<ApiResponse<ComplianceRequirement>>(
+  const res = await api.put<ApiResponse<RequirementDetailResponse>>(
     API_ROUTES.compliance.requirementApplicability(requirementId),
     data
   );
@@ -115,21 +144,36 @@ export async function setRequirementApplicability(
 
 // ── Assets ──────────────────────────────────────────────────────────
 
-/** The organization's assets, filtered and sorted on the server; not paged. */
+/**
+ * One page of the organization's assets, filtered and sorted on the server;
+ * the totals are in `pagination`. A page past the end has no rows.
+ */
 export async function listAssets(params: AssetListParams) {
-  const res = await api.get<ApiResponse<Asset[]>>(API_ROUTES.compliance.assets, {
+  const res = await api.get<ApiResponse<AssetListResponse[]>>(API_ROUTES.compliance.assets, {
     params: filterEmptyValues(params) ?? {},
   });
   return res.data;
 }
 
-export async function createAsset(data: AssetCreateRequest) {
-  const res = await api.post<ApiResponse<Asset>>(API_ROUTES.compliance.assets, data);
+/** One asset; 404 `KAZ_NOT_027` when it is gone. */
+export async function getAsset(assetId: string) {
+  const res = await api.get<ApiResponse<AssetDetailResponse>>(
+    API_ROUTES.compliance.assetDetail(assetId)
+  );
   return res.data;
 }
 
+export async function createAsset(data: AssetCreateRequest) {
+  const res = await api.post<ApiResponse<AssetDetailResponse>>(API_ROUTES.compliance.assets, data);
+  return res.data;
+}
+
+/** 409 `KAZ_STA_032` when `data.version` is not the stored version; nothing is written then. */
 export async function updateAsset(assetId: string, data: AssetUpdateRequest) {
-  const res = await api.put<ApiResponse<Asset>>(API_ROUTES.compliance.assetDetail(assetId), data);
+  const res = await api.put<ApiResponse<AssetDetailResponse>>(
+    API_ROUTES.compliance.assetDetail(assetId),
+    data
+  );
   return res.data;
 }
 
@@ -141,35 +185,33 @@ export async function deleteAsset(assetId: string): Promise<void> {
 
 /** The organization's risks, filtered and sorted on the server; not paged. */
 export async function listRisks(params: RiskListParams) {
-  const res = await api.get<ApiResponse<Risk[]>>(API_ROUTES.compliance.risks, {
+  const res = await api.get<ApiResponse<RiskListResponse[]>>(API_ROUTES.compliance.risks, {
     params: filterEmptyValues(params) ?? {},
   });
   return res.data;
 }
 
-export async function createRisk(data: RiskCreateRequest) {
-  const res = await api.post<ApiResponse<Risk>>(API_ROUTES.compliance.risks, data);
-  return res.data;
-}
-
-export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
-  const res = await api.put<ApiResponse<Risk>>(API_ROUTES.compliance.riskDetail(riskId), data);
-  return res.data;
-}
-
-/** Replaces the risk's requirement links within one framework; answers with the whole risk. */
-export async function setRiskRequirements(riskId: string, data: RiskRequirementsRequest) {
-  const res = await api.put<ApiResponse<Risk>>(
-    API_ROUTES.compliance.riskRequirements(riskId),
-    data
+/** One risk with its link ids and version; 404 `KAZ_NOT_026` when it is gone. */
+export async function getRisk(riskId: string) {
+  const res = await api.get<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskDetail(riskId)
   );
   return res.data;
 }
 
-/** Replaces the vulnerabilities that make the risk more likely; answers with the whole risk. */
-export async function setRiskVulnerabilities(riskId: string, data: RiskVulnerabilitiesRequest) {
-  const res = await api.put<ApiResponse<Risk>>(
-    API_ROUTES.compliance.riskVulnerabilities(riskId),
+export async function createRisk(data: RiskCreateRequest) {
+  const res = await api.post<ApiResponse<RiskDetailResponse>>(API_ROUTES.compliance.risks, data);
+  return res.data;
+}
+
+/**
+ * Replaces the risk's fields and its asset, requirement and vulnerability
+ * links in one write. 409 `KAZ_STA_033` when `data.version` is not the stored
+ * version; nothing is written then.
+ */
+export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
+  const res = await api.put<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskDetail(riskId),
     data
   );
   return res.data;
@@ -183,29 +225,36 @@ export async function deleteRisk(riskId: string): Promise<void> {
 
 /** The organization's evidence, filtered and sorted on the server; not paged. */
 export async function listEvidence(params: EvidenceListParams) {
-  const res = await api.get<ApiResponse<Evidence[]>>(API_ROUTES.compliance.evidence, {
+  const res = await api.get<ApiResponse<EvidenceListResponse[]>>(API_ROUTES.compliance.evidence, {
     params: filterEmptyValues(params) ?? {},
   });
   return res.data;
 }
 
-export async function createEvidence(data: EvidenceCreateRequest) {
-  const res = await api.post<ApiResponse<Evidence>>(API_ROUTES.compliance.evidence, data);
+/** One evidence item with its control ids and version; 404 `KAZ_NOT_028` when it is gone. */
+export async function getEvidence(evidenceId: string) {
+  const res = await api.get<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidenceDetail(evidenceId)
+  );
   return res.data;
 }
 
-export async function updateEvidence(evidenceId: string, data: EvidenceUpdateRequest) {
-  const res = await api.put<ApiResponse<Evidence>>(
-    API_ROUTES.compliance.evidenceDetail(evidenceId),
+export async function createEvidence(data: EvidenceCreateRequest) {
+  const res = await api.post<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidence,
     data
   );
   return res.data;
 }
 
-/** Replaces the controls the evidence proves; answers with the whole evidence item. */
-export async function setEvidenceControls(evidenceId: string, data: EvidenceControlsRequest) {
-  const res = await api.put<ApiResponse<Evidence>>(
-    API_ROUTES.compliance.evidenceControls(evidenceId),
+/**
+ * Replaces the evidence item's fields and the controls it proves in one
+ * write. 409 `KAZ_STA_034` when `data.version` is not the stored version;
+ * nothing is written then.
+ */
+export async function updateEvidence(evidenceId: string, data: EvidenceUpdateRequest) {
+  const res = await api.put<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidenceDetail(evidenceId),
     data
   );
   return res.data;

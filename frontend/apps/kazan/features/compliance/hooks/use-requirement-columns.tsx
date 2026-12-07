@@ -12,12 +12,12 @@ import { RequirementTitle } from "../components/requirement-title";
 import { controlKeyHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { applicabilityDeciderName } from "../lib/requirement-display";
-import type { ComplianceRequirement } from "../schemas";
+import type { RequirementListResponse } from "../schemas";
 
 interface RequirementColumnsOptions {
   /** True for an organization OWNER or ADMIN, the only roles the server lets set applicability. */
   canManage: boolean;
-  onEditApplicability: (requirement: ComplianceRequirement) => void;
+  onEditApplicability: (requirement: RequirementListResponse) => void;
   /** The rows opened to show what the requirement asks and how it looks in practice. */
   expandedIds: ReadonlySet<string>;
   onToggleExpanded: (requirementId: string) => void;
@@ -40,8 +40,8 @@ export function useRequirementColumns({
 }: RequirementColumnsOptions) {
   const t = useTranslations("compliance.soa");
 
-  return useMemo<ColumnDef<ComplianceRequirement, unknown>[]>(() => {
-    const columns: ColumnDef<ComplianceRequirement, unknown>[] = [
+  return useMemo<ColumnDef<RequirementListResponse, unknown>[]>(() => {
+    const columns: ColumnDef<RequirementListResponse, unknown>[] = [
       {
         id: "code",
         accessorKey: "code",

@@ -9,6 +9,8 @@ import { z } from "zod";
 import type { Values } from "nuqs";
 import {
   ASSET_CATEGORIES,
+  ASSET_PAGE_SIZE_DEFAULT,
+  ASSET_PAGE_SIZE_MAX,
   ASSET_SORT_BY,
   ASSET_STATUSES,
   EVIDENCE_SORT_BY,
@@ -57,7 +59,13 @@ const parseAsId = createParser({
 const sortDirection = (fallback: SortDirection) =>
   parseAsStringEnum<SortDirection>([...SortDirectionSchema.options]).withDefault(fallback);
 
+/**
+ * The asset list is the one register the server pages: `page` is 1-based and
+ * `amount` holds the rows per page.
+ */
 export const assetFilterParams = {
+  page: parseAsInteger.withOptions({ scroll: true }).withDefault(1),
+  amount: parseAsInteger.withDefault(ASSET_PAGE_SIZE_DEFAULT),
   search: parseAsString,
   category: parseAsStringEnum<AssetCategory>([...ASSET_CATEGORIES]),
   status: parseAsStringEnum<AssetStatus>([...ASSET_STATUSES]),
@@ -105,9 +113,18 @@ function searchOf(value: string | null): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** The asset list request of the URL state; a missing filter is left out. */
+/**
+ * The asset list request of the URL state; a missing filter is left out. A
+ * page or page size the server would refuse, as a hand-edited URL may hold,
+ * is brought into its range instead.
+ */
 export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
-  const params: AssetListParams = { sortBy: filters.sortBy, sortDirection: filters.sortDirection };
+  const params: AssetListParams = {
+    page: Math.max(1, filters.page),
+    amount: Math.min(Math.max(1, filters.amount), ASSET_PAGE_SIZE_MAX),
+    sortBy: filters.sortBy,
+    sortDirection: filters.sortDirection,
+  };
   const search = searchOf(filters.search);
   if (search) params.search = search;
   if (filters.category) params.category = filters.category;

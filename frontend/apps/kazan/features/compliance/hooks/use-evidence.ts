@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import {
@@ -8,17 +8,12 @@ import {
   StorageEntityType,
   uploadAttachments,
 } from "@oba/shared/features/attachments";
-import {
-  createEvidence,
-  deleteEvidence,
-  listEvidence,
-  setEvidenceControls,
-  updateEvidence,
-} from "../api";
+import { createEvidence, deleteEvidence, getEvidence, listEvidence, updateEvidence } from "../api";
+import { showStaleToast } from "../lib/control-error-toast";
 import { evidenceErrorKey } from "../lib/register-errors";
 import type {
-  Evidence,
   EvidenceCreateRequest,
+  EvidenceDetailResponse,
   EvidenceListParams,
   EvidenceUpdateRequest,
 } from "../schemas";
@@ -26,6 +21,9 @@ import type { ApiResponse } from "@oba/shared/schema";
 import { EVIDENCE_KEYS } from "./query-keys";
 
 export { EVIDENCE_KEYS };
+
+/** One stale-save toast at a time, however often the user retries the save. */
+const EVIDENCE_STALE_TOAST_ID = "compliance-evidence-stale";
 
 /** The organization's evidence, filtered and sorted on the server. */
 export function useEvidenceList(params: EvidenceListParams) {
@@ -35,30 +33,62 @@ export function useEvidenceList(params: EvidenceListParams) {
   });
 }
 
+/** One evidence item with its control ids and version, as an edit is based on; idle while there is no id. */
+export function useEvidenceDetail(
+  evidenceId: string | null | undefined,
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    queryKey: EVIDENCE_KEYS.detail(evidenceId ?? ""),
+    queryFn: () => getEvidence(evidenceId ?? ""),
+    enabled: !!evidenceId && (options?.enabled ?? true),
+  });
+}
+
 /*
  * Known refusals are named in the app's words; anything else falls back to
- * the server's message.
+ * the server's message. A save refused as stale refetches the evidence at
+ * once, so the open dialog refills with the version someone else stored.
  *
- * Evidence is saved in steps: the evidence, then the controls it proves
- * through their own endpoint, then, for a new file evidence, the files
- * picked before it existed. When the evidence is saved and a later step
- * fails, it exists: the result carries it with the error of that step, the
- * toast says exactly what failed, and the dialog keeps editing that
- * evidence, where files upload straight to it, so a retry never creates a
- * second one.
+ * An edit stores the evidence and its controls in one write. A new item is
+ * saved in steps: the evidence, then the controls it proves in an update
+ * based on the version the create answered with (the create takes no
+ * controls), then, for a file evidence, the files picked before it existed.
+ * When the evidence is created and a later step fails, it exists: the result
+ * carries it with the error of that step, the toast says exactly what
+ * failed, and the dialog keeps editing that evidence, where files upload
+ * straight to it, so a retry never creates a second one.
  */
 
+function invalidateEvidence(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
+}
+
 function useEvidenceErrorToast() {
+  const queryClient = useQueryClient();
   const t = useTranslations("compliance.evidence");
+  const tCompliance = useTranslations("compliance");
   return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
     const key = evidenceErrorKey(error);
+    if (key === "stale") {
+      const reload = () => void invalidateEvidence(queryClient);
+      showStaleToast({
+        id: EVIDENCE_STALE_TOAST_ID,
+        message: t("errors.stale"),
+        reloadLabel: tCompliance("toast.reload"),
+        reload,
+      });
+      reload();
+      return;
+    }
     toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
+    if (key === "notFound") void invalidateEvidence(queryClient);
   };
 }
 
 /** A saved evidence item, and the errors of the steps after the save that failed. */
 export interface SavedEvidence {
-  evidence: Evidence;
+  evidence: EvidenceDetailResponse;
   /** The controls were not stored. */
   linkError: Error | null;
   /** The staged files were not uploaded. */
@@ -70,26 +100,35 @@ function asError(error: unknown): Error {
 }
 
 /** The evidence of a write's response; a response without one counts as a failed save. */
-function evidenceOf(response: ApiResponse<Evidence>, message: string): Evidence {
+function evidenceOf(
+  response: ApiResponse<EvidenceDetailResponse>,
+  message: string
+): EvidenceDetailResponse {
   if (!response.data) throw new Error(message);
   return response.data;
 }
 
 /**
- * Stores the controls of a saved evidence item; null leaves them unchanged.
- * The link sends the version the save answered with, so it is never refused
- * as stale by the save just before it.
+ * Stores the controls of an evidence item just created from `data`; without
+ * controls there is nothing to write. The update is based on the version the
+ * create answered with, so it is never refused as stale by the create just
+ * before it.
  */
 export async function linkControls(
-  saved: Evidence,
-  controlIds: string[] | null
-): Promise<{ evidence: Evidence; linkError: Error | null }> {
-  if (controlIds === null) return { evidence: saved, linkError: null };
+  created: EvidenceDetailResponse,
+  data: EvidenceCreateRequest,
+  controlIds: string[]
+): Promise<{ evidence: EvidenceDetailResponse; linkError: Error | null }> {
+  if (controlIds.length === 0) return { evidence: created, linkError: null };
   try {
-    const linked = await setEvidenceControls(saved.id, { controlIds, version: saved.version });
-    return { evidence: linked.data ?? saved, linkError: null };
+    const linked = await updateEvidence(created.id, {
+      ...data,
+      controlIds,
+      version: created.version,
+    });
+    return { evidence: linked.data ?? created, linkError: null };
   } catch (error) {
-    return { evidence: saved, linkError: asError(error) };
+    return { evidence: created, linkError: asError(error) };
   }
 }
 
@@ -121,8 +160,8 @@ function useSavedEvidenceToast() {
 
 interface CreateEvidenceVariables {
   data: EvidenceCreateRequest;
-  /** The controls the evidence proves; null or empty stores none. */
-  controlIds: string[] | null;
+  /** The controls the evidence proves; empty stores none. */
+  controlIds: string[];
   /** Files picked before the evidence existed, uploaded once it is created. */
   stagedFiles: File[];
 }
@@ -140,10 +179,7 @@ export function useCreateEvidence() {
       stagedFiles,
     }: CreateEvidenceVariables): Promise<SavedEvidence> => {
       const created = evidenceOf(await createEvidence(data), t("toast.saveError"));
-      const { evidence, linkError } = await linkControls(
-        created,
-        controlIds && controlIds.length > 0 ? controlIds : null
-      );
+      const { evidence, linkError } = await linkControls(created, data, controlIds);
       if (stagedFiles.length === 0) return { evidence, linkError, uploadError: null };
       try {
         await uploadAttachments(StorageEntityType.EVIDENCE, evidence.id, stagedFiles);
@@ -157,7 +193,7 @@ export function useCreateEvidence() {
       void queryClient.invalidateQueries({
         queryKey: ATTACHMENT_KEYS.list(StorageEntityType.EVIDENCE, saved.evidence.id),
       });
-      return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
+      return invalidateEvidence(queryClient);
     },
     onError: (error: Error) => showError(error, "toast.saveError"),
   });
@@ -165,9 +201,8 @@ export function useCreateEvidence() {
 
 interface UpdateEvidenceVariables {
   evidenceId: string;
+  /** The fields and the full set of controls the evidence proves. */
   data: EvidenceUpdateRequest;
-  /** The controls the evidence proves, or null to leave them unchanged. */
-  controlIds: string[] | null;
 }
 
 export function useUpdateEvidence() {
@@ -177,25 +212,15 @@ export function useUpdateEvidence() {
   const showSaved = useSavedEvidenceToast();
 
   return useMutation({
-    mutationFn: async ({
-      evidenceId,
-      data,
-      controlIds,
-    }: UpdateEvidenceVariables): Promise<SavedEvidence> => {
-      const updated = evidenceOf(await updateEvidence(evidenceId, data), t("toast.saveError"));
-      const { evidence, linkError } = await linkControls(updated, controlIds);
-      return { evidence, linkError, uploadError: null };
+    mutationFn: async ({ evidenceId, data }: UpdateEvidenceVariables): Promise<SavedEvidence> => {
+      const evidence = evidenceOf(await updateEvidence(evidenceId, data), t("toast.saveError"));
+      return { evidence, linkError: null, uploadError: null };
     },
     onSuccess: (saved) => {
       showSaved(saved, "toast.updated");
-      return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
+      return invalidateEvidence(queryClient);
     },
-    onError: (error: Error) => {
-      showError(error, "toast.saveError");
-      if (evidenceErrorKey(error) === "notFound") {
-        void queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
-      }
-    },
+    onError: (error: Error) => showError(error, "toast.saveError"),
   });
 }
 
@@ -206,15 +231,11 @@ export function useDeleteEvidence() {
 
   return useMutation({
     mutationFn: (evidenceId: string) => deleteEvidence(evidenceId),
-    onSuccess: () => {
+    onSuccess: (_, evidenceId) => {
       toast.success(t("toast.deleted"));
-      return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
+      queryClient.removeQueries({ queryKey: EVIDENCE_KEYS.detail(evidenceId) });
+      return invalidateEvidence(queryClient);
     },
-    onError: (error: Error) => {
-      showError(error, "toast.deleteError");
-      if (evidenceErrorKey(error) === "notFound") {
-        void queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
-      }
-    },
+    onError: (error: Error) => showError(error, "toast.deleteError"),
   });
 }

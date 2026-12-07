@@ -5,13 +5,13 @@ import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { buildRiskHeatMap, RISK_LEVEL_CELL_CLASSES } from "../lib/risk-register";
-import { RISK_RATINGS, type Risk } from "../schemas";
+import { RISK_RATINGS, type RiskListResponse } from "../schemas";
 
 /** The grid of a heat map row: the likelihood label, then one column per impact. */
 const ROW_GRID_CLASS = "grid grid-cols-[1.5rem_repeat(5,minmax(0,1fr))] gap-1";
 
 interface RiskHeatMapProps {
-  risks: readonly Pick<Risk, "likelihood" | "impact">[];
+  risks: readonly Pick<RiskListResponse, "likelihood" | "impact">[];
   /** The chosen cell, or nulls when none is chosen. */
   likelihood: number | null;
   impact: number | null;

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.render.helper.Frontmatter;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,7 +60,7 @@ class RuleNarrowerUnitTest {
 
     @Test
     void patterns_commaSeparatedString_keepsBraceGroupsWhole() {
-        Frontmatter frontmatter = FrontmatterParser.parse("---\npaths: \"a/{b,c}/**, d/**\"\n---\n");
+        FrontmatterInternal frontmatter = FrontmatterParser.parse("---\npaths: \"a/{b,c}/**, d/**\"\n---\n");
         assertEquals(List.of("a/{b,c}/**", "d/**"), RuleNarrower.patterns(frontmatter));
     }
 

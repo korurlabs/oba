@@ -46,13 +46,13 @@ class KindTenantIsolationIT extends AbstractVersionIT {
             new Kind("/kaya/templates", "kaya.templates", true),
             new Kind("/kaya/hooks", "kaya.hooks", true),
             new Kind("/kaya/subagents", "kaya.subagents", true),
-            new Kind("/kaya/settings", "kaya.settings", true),
             new Kind("/kaya/skills", "kaya.skills", true),
             new Kind("/kaya/scripts", "kaya.scripts", false),
             new Kind("/kaya/references", "kaya.reference_files", false),
             new Kind("/kaya/tool-parameters", "kaya.tool_parameters", false));
 
-    private static final String GUARDRAIL_TEXT = "---\ncategory: SECURITY\ndeny:\n  - Read(./.env)\n---\nNever read secrets.\n";
+    private static final String GUARDRAIL_TEXT = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: FILE\ndecision: DENY\n"
+            + "patterns:\n  - ./.env\n---\nNever read secrets.\n";
 
     private UUID ownVersion;
     private UUID foreignVersion;
