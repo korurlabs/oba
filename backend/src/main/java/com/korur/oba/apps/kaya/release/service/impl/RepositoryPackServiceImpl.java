@@ -24,9 +24,11 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -44,6 +46,7 @@ import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
+import com.korur.oba.apps.kaya.release.dto.response.RepositoryCreateResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
@@ -55,7 +58,10 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackService;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.repository.service.RepositoryService;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
@@ -66,7 +72,8 @@ import com.korur.oba.apps.kaya.version.entity.Version;
  * and releases the repository when the composed order changed, sets a pack's required flag under
  * the release locks of every active repository, and moves a pack under another parent under the
  * release locks of every repository that composes it or a pack below it, releasing each whose
- * composition changed.
+ * composition changed, and connects a new repository with its first release under the locks of the
+ * required packs.
  */
 @Service
 @RequiredArgsConstructor
@@ -83,6 +90,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     private final RepositoryPackQueryService repositoryPackQueryService;
     private final ValidationQueryService validationQueryService;
     private final RepositoryQueryService repositoryQueryService;
+    private final RepositoryService repositoryService;
     private final PackQueryService packQueryService;
     private final PackService packService;
     private final ReleaseMapper releaseMapper;
@@ -282,6 +290,64 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_PARENT_RELEASED,
                 packId, organizationId, previousParentId, parentId, releaseCount, repositoryIds.size());
         return releaseMapper.toPackParentResponse(packId, parentId, releaseCount);
+    }
+
+    @Override
+    @Transactional
+    public RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
+        // The lock an approval of a required pack takes before it reads the repositories that
+        // compose it, in id order as a pack list change takes them: the approval then sees the new
+        // repository either before or after, never half, and cannot change the check below.
+        Set<UUID> requiredPackIds = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
+        for (UUID packId : requiredPackIds) {
+            releaseService.lockOwner(packId);
+        }
+        // Checked before the insert, so a refusal writes nothing: a delivered checkout without a
+        // release would refuse every tool but the read-only ones.
+        if (!anyApprovedVersion(organizationId, requiredPackIds)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATE_NOTHING_APPROVED,
+                    actor.getId(), organizationId);
+            throw new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
+        }
+
+        RepositoryResponse repository = repositoryService.createRepository(actor, organizationId, request);
+        UUID repositoryId = repository.id();
+        releaseService.lockReleases(repositoryId);
+
+        // A new repository has no packs of its own, so it composes the required packs only. A
+        // refusal rolls the inserted row back with everything else.
+        CompositionInternal composition = composer.compose(organizationId, repositoryId, List.of(), Map.of());
+        validationQueryService.requireValid(validationQueryService.validateComposition(composition.toCandidate()));
+
+        Optional<UUID> cause = causeOf(composition);
+        Optional<Release> release = Optional.empty();
+        if (cause.isPresent()) {
+            release = releaseService.releaseRepository(organizationId, repositoryId, cause.get());
+        }
+        // The check above found an approved version, so a missing release is a defect; throwing
+        // rolls the row back rather than connecting a repository without a release.
+        if (release.isEmpty()) {
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATED_RELEASED,
+                repositoryId, organizationId, release.get().getNumber());
+        return releaseMapper.toCreateResponse(repository, release.get());
+    }
+
+    /**
+     * Whether a pack on the chain of any required pack has an approved version: those chains are
+     * what the composer puts at the root of every repository, so this is exactly when a new
+     * repository's composition has a version to release.
+     */
+    private boolean anyApprovedVersion(UUID organizationId, Set<UUID> requiredPackIds) {
+        for (UUID packId : requiredPackIds) {
+            for (Pack pack : packQueryService.getChain(organizationId, packId)) {
+                if (pack.getCurrentVersionId() != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private List<RepositoryPack> writeRows(UUID repositoryId, List<PackMountInternal> mounts) {

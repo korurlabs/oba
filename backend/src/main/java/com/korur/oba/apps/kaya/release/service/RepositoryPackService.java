@@ -15,21 +15,26 @@ import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
+import com.korur.oba.apps.kaya.release.dto.response.RepositoryCreateResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Changes the packs a repository composes: its own pack order, the required packs every
  * repository of the organization composes, and the parent chain a pack brings in. A changed
- * composition is released at once.
+ * composition is released at once. It also connects a new repository together with its first
+ * release, so a connected repository is never without one.
  *
  * It writes the {@link com.korur.oba.apps.kaya.release.entity.RepositoryPack} rows of a repository,
  * sets the required flag through {@link com.korur.oba.apps.kaya.pack.service.PackService},
  * checks each pack with {@link com.korur.oba.apps.kaya.pack.service.PackQueryService} and the
- * repository with {@link com.korur.oba.apps.kaya.repository.service.RepositoryQueryService}, and
+ * repository with {@link com.korur.oba.apps.kaya.repository.service.RepositoryQueryService}, inserts
+ * a new repository through {@link com.korur.oba.apps.kaya.repository.service.RepositoryService}, and
  * releases the new order through {@link ReleaseService}.
  *
  * Called by {@link com.korur.oba.apps.kaya.release.controller.RepositoryPackController},
+ * {@link com.korur.oba.apps.kaya.repository.controller.RepositoryController},
  * {@link com.korur.oba.apps.kaya.release.controller.PackRequiredController} and
  * {@link com.korur.oba.apps.kaya.seed.service.SeedService}, which stores the pack list a root project
  * names.
@@ -118,4 +123,27 @@ public interface RepositoryPackService {
      *         changed composition gives a path from two owners
      */
     PackRequiredResponse setPackRequired(User actor, UUID organizationId, UUID packId, PackRequiredRequest request);
+
+    /**
+     * Connects a new repository to the organization by its git remote and builds its first release
+     * from the organization's required packs, in one transaction. The required packs are locked
+     * first, so an approval of one of them sees the repository either before or after, never half.
+     * When no required pack, nor any ancestor of one, has an approved version, the request is
+     * refused before anything is written: a delivered checkout without a release would refuse every
+     * tool but the read-only ones. A composition that breaks a rule rolls the repository back too.
+     *
+     * @param actor          the signed-in user, OWNER of the organization
+     * @param organizationId the organization of the request
+     * @param request        the remote and the optional display name
+     * @return the connected repository and its first release, never null
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
+     *         remoteUrl when Kaya does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_038 when no
+     *         required pack or ancestor of one has an approved version; KAY_VAL_018 with repositoryId
+     *         and status when the organization already has a repository with this remote, ACTIVE or
+     *         ARCHIVED; KAY_CFG_003 when the composition gives a path from two packs not on one chain
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when the
+     *         composition breaks a rule
+     */
+    RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request);
 }
