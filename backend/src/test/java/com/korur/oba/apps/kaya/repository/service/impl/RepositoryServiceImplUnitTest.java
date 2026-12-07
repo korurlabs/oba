@@ -17,15 +17,18 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryUpdateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.mapper.RepositoryMapper;
 import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
+import com.korur.oba.apps.kaya.repository.constant.service.RepositoryServiceLogConstant;
 import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 
@@ -35,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -143,6 +147,82 @@ class RepositoryServiceImplUnitTest {
         void invalidRemote_throwsBadRequestWithoutEchoingTheRemote() {
             BadRequestException exception = assertThrows(BadRequestException.class, () ->
                     service.connectRepository(organizationId, "https://tok3n@github.com/only-one", null));
+
+            assertEquals("GEN_API_001", exception.getErrorCode());
+            assertEquals(false, exception.getErrorValues().toString().contains("tok3n"));
+            verify(repositoryRepository, never()).insertIfAbsent(any(), anyString(), anyString());
+        }
+    }
+
+    @Nested
+    class CreateRepository {
+
+        private final User actor = User.builder().id(UUID.randomUUID()).build();
+
+        @Test
+        void newRemote_insertsWithTheDisplayNameAndLogsTheAuditLine() {
+            Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
+            when(repositoryRepository.insertIfAbsent(organizationId, "Village", REMOTE)).thenReturn(1);
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
+                    .thenReturn(Optional.of(repository));
+
+            RepositoryResponse result = service.createRepository(actor, organizationId,
+                    new RepositoryCreateRequest("git@GitHub.com:senseylabs/Village.git", " Village "));
+
+            assertEquals(repository.getId(), result.id());
+            assertEquals(REMOTE, result.remoteUrl());
+            assertEquals(RepositoryStatus.ACTIVE, result.status());
+            verify(repositoryRepository).insertIfAbsent(organizationId, "Village", REMOTE);
+            verify(loggingService).info(any(), any(), eq(RepositoryServiceLogConstant.REPOSITORY_CREATED),
+                    eq(actor.getId()), eq(repository.getId()), eq(REMOTE), eq(organizationId));
+        }
+
+        @Test
+        void noName_usesTheLastPathSegment() {
+            Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
+            when(repositoryRepository.insertIfAbsent(organizationId, "village", REMOTE)).thenReturn(1);
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
+                    .thenReturn(Optional.of(repository));
+
+            service.createRepository(actor, organizationId,
+                    new RepositoryCreateRequest("https://github.com/senseylabs/village", null));
+
+            verify(repositoryRepository).insertIfAbsent(organizationId, "village", REMOTE);
+        }
+
+        @Test
+        void existingActiveRemote_throwsConflictWithRepositoryIdAndStatus() {
+            Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
+            when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
+                    .thenReturn(Optional.of(repository));
+
+            ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
+                    organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
+
+            assertEquals("KAY_VAL_018", exception.getErrorCode());
+            assertEquals(repository.getId().toString(), exception.getErrorValues().get("repositoryId"));
+            assertEquals("ACTIVE", exception.getErrorValues().get("status"));
+        }
+
+        @Test
+        void existingArchivedRemote_throwsConflictWithTheArchivedStatus() {
+            Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ARCHIVED);
+            when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
+                    .thenReturn(Optional.of(repository));
+
+            ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
+                    organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
+
+            assertEquals("KAY_VAL_018", exception.getErrorCode());
+            assertEquals("ARCHIVED", exception.getErrorValues().get("status"));
+        }
+
+        @Test
+        void invalidRemote_throwsBadRequestWithoutEchoingTheRemote() {
+            BadRequestException exception = assertThrows(BadRequestException.class, () -> service.createRepository(actor,
+                    organizationId, new RepositoryCreateRequest("https://tok3n@github.com/only-one", null)));
 
             assertEquals("GEN_API_001", exception.getErrorCode());
             assertEquals(false, exception.getErrorValues().toString().contains("tok3n"));
