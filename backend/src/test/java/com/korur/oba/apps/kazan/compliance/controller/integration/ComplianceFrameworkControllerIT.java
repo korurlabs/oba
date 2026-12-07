@@ -1,12 +1,15 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -76,7 +79,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @param code the Annex A code, such as A.8.13
      * @return the requirement id as text
      */
-    private String requirementId(String code) {
+    private String idOfSeededRequirement(String code) {
         return jdbcTemplate.queryForObject("SELECT id::text FROM kazan.compliance_requirements WHERE key = ?",
                 String.class, ISO + "/" + code);
     }
@@ -98,17 +101,17 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the id of the new control
      * @throws Exception when the request cannot be performed or its body read
      */
-    private String createControl(Tenant tenant, String name, String outcome) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()),
+    private String aControl(Tenant tenant, String name, String outcome) throws Exception {
+        MvcResult createdControl = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()),
                         "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5,\"outcome\":\"%s\"}"
                                 .formatted(name, outcome)))
                 .andExpect(status().isCreated()).andReturn();
-        return read(result, "$.data.id");
+        return read(createdControl, "$.data.id");
     }
 
     /**
      * Purpose:
-     * Builds the JSON body of a control update that keeps the fields createControl set
+     * Builds the JSON body of a control update that keeps the fields aControl set
      * and sends the given requirement ids as the control's full link set.
      *
      * Bigger picture:
@@ -119,12 +122,12 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param name the control name, as createControl set it
+     * @param name the control name, as aControl set it
      * @param version the control version the update is based on
      * @param requirementIds the requirement ids to link, of any framework, duplicates allowed
      * @return the request body
      */
-    private static String linksBody(String name, long version, String... requirementIds) {
+    private static String aControlUpdateWithLinks(String name, long version, String... requirementIds) {
         List<String> quoted = new ArrayList<>();
         // Goal: build the JSON id list of the request. We quote every requirement id as a JSON string.
         for (String id : requirementIds) {
@@ -171,7 +174,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the result of the request
      * @throws Exception when the request cannot be performed or its body read
      */
-    private MvcResult link(Tenant tenant, String controlId, String body) throws Exception {
+    private MvcResult updateControlWithLinks(Tenant tenant, String controlId, String body) throws Exception {
         return mockMvc.perform(in(tenant, put(CONTROLS + "/" + controlId), jwtOf(tenant.admin().getUser()), body))
                 .andReturn();
     }
@@ -193,7 +196,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the result of the request
      * @throws Exception when the request cannot be performed or its body read
      */
-    private MvcResult setApplicability(Tenant tenant, String requirementId, String body) throws Exception {
+    private MvcResult decideApplicability(Tenant tenant, String requirementId, String body) throws Exception {
         return mockMvc.perform(in(tenant, put(REQUIREMENTS + "/" + requirementId + "/applicability"),
                 jwtOf(tenant.admin().getUser()), body)).andReturn();
     }
@@ -214,7 +217,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the JSON body
      * @throws Exception when the request cannot be performed or its body read
      */
-    private String listJson(Tenant tenant, String query) throws Exception {
+    private String requirementListAsMember(Tenant tenant, String query) throws Exception {
         return mockMvc.perform(in(tenant, get(REQUIREMENTS + query), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
@@ -235,8 +238,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the codes in response order
      * @throws Exception when the request cannot be performed or its body read
      */
-    private List<String> listCodes(Tenant tenant, String query) throws Exception {
-        return JsonPath.read(listJson(tenant, query), "$.data[*].code");
+    private List<String> requirementCodesAsMember(Tenant tenant, String query) throws Exception {
+        return JsonPath.read(requirementListAsMember(tenant, query), "$.data[*].code");
     }
 
     /**
@@ -255,10 +258,10 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @return the field value as text
      * @throws Exception when the request cannot be performed or its body read
      */
-    private String isoReadiness(Tenant tenant, String field) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", ISO),
+    private String isoReadinessOf(Tenant tenant, String field) throws Exception {
+        MvcResult frameworkList = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", ISO),
                 jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
-        return read(result, "$.data[0].readiness." + field);
+        return read(frameworkList, "$.data[0].readiness." + field);
     }
 
     /**
@@ -276,7 +279,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @param key a framework key no other test uses
      * @return the id of the inserted requirement as text
      */
-    private String insertOtherFramework(String key) {
+    private String aSecondFrameworkWithOneRequirement(String key) {
         UUID frameworkId = jdbcTemplate.queryForObject("""
                 INSERT INTO kazan.compliance_frameworks (key, name, version, publisher)
                 VALUES (?, 'Test framework', '1', 'Test') RETURNING id
@@ -308,864 +311,990 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     // -------------------------------------------------------------------------
-    // Lists
+    // Tests
     // -------------------------------------------------------------------------
 
-    /**
-     * Purpose:
-     * Checks that a new organization sees all 93 requirements in document order, all
-     * applicable and not implemented, with every field of a row filled.
-     *
-     * Bigger picture:
-     * This is the starting Statement of Applicability of every organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_freshOrganization_93RowsInDocumentOrderAllApplicableAndNotImplemented() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Listing the compliance frameworks an organization can work with")
+    class ListFrameworks {
 
-        String json = listJson(tenant, "?frameworkKey=iso27001:2022");
+        @Test
+        @DisplayName("A framework key is matched exactly and in any letter case, and a new organization starts with zero readiness")
+        void keyInAnyCase_returnsTheFrameworkWithAZeroReadiness() throws Exception {
+            // Arrange: a new organization that has made no decision yet.
+            Tenant tenant = newTenant();
 
-        List<String> codes = JsonPath.read(json, "$.data[*].code");
-        assertThat(codes).hasSize(93);
-        assertThat(codes.getFirst()).isEqualTo("A.5.1");
-        assertThat(codes.getLast()).isEqualTo("A.8.34");
-        assertThat(JsonPath.<List<Boolean>>read(json, "$.data[*].applicable")).containsOnly(true);
-        assertThat(JsonPath.<List<String>>read(json, "$.data[*].status")).containsOnly("NOT_IMPLEMENTED");
-        assertThat(JsonPath.<String>read(json, "$.data[71].key")).isEqualTo(ISO + "/A.8.13");
-        assertThat(JsonPath.<String>read(json, "$.data[71].frameworkKey")).isEqualTo(ISO);
-        assertThat(JsonPath.<String>read(json, "$.data[71].theme")).isEqualTo("TECHNOLOGICAL");
-        assertThat(JsonPath.<String>read(json, "$.data[71].description")).startsWith("Backups of information");
-        assertThat(JsonPath.<String>read(json, "$.data[71].guidance")).isNotBlank();
-        assertThat(JsonPath.<List<Object>>read(json, "$.data[71].controls")).isEmpty();
-        assertThat(JsonPath.<Object>read(json, "$.data[71].justification")).isNull();
-        assertThat(JsonPath.<Object>read(json, "$.data[71].applicabilityUpdatedAt")).isNull();
+            // Act: a member filters the framework list by the key written in lower case.
+            ResultActions frameworkList = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", "iso27001:2022"),
+                    jwtOf(tenant.member().getUser()), null));
+
+            // Assert: only ISO/IEC 27001 comes back, and all 93 requirements are applicable and not implemented.
+            frameworkList.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].key").value(ISO))
+                    .andExpect(jsonPath("$.data[0].name").value("ISO/IEC 27001"))
+                    .andExpect(jsonPath("$.data[0].readiness.requirementCount").value(93))
+                    .andExpect(jsonPath("$.data[0].readiness.applicableCount").value(93))
+                    .andExpect(jsonPath("$.data[0].readiness.notImplementedCount").value(93))
+                    .andExpect(jsonPath("$.data[0].readiness.readinessPercentage").value(0));
+        }
+
+        @Test
+        @DisplayName("Half of a framework key finds no framework, because the key filter is exact")
+        void partOfAKey_returnsNoFramework() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member filters the framework list by the key without its year.
+            ResultActions frameworkList = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", "ISO27001"),
+                    jwtOf(tenant.member().getUser()), null));
+
+            // Assert: the list is empty.
+            frameworkList.andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("A search finds a framework by part of its name, ignoring letter case")
+        void searchWords_findAFrameworkByPartOfItsName() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member searches the framework list for part of the name.
+            MvcResult frameworkSearch = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("search", "iec 270"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+
+            // Assert: ISO/IEC 27001 is among the frameworks found.
+            assertThat(JsonPath.<List<String>>read(frameworkSearch.getResponse().getContentAsString(),
+                    "$.data[*].key")).contains(ISO);
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the framework key filter is exact and ignores case, that search is
-     * partial, and that a fresh organization's readiness is zero.
-     *
-     * Bigger picture:
-     * Filters follow the query request rule: key exact, search partial.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listFrameworks_keyIsExactCaseIgnoredAndSearchPartial() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Listing the requirements of the Statement of Applicability")
+    class ListRequirements {
 
-        mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", "iso27001:2022"), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].key").value(ISO))
-                .andExpect(jsonPath("$.data[0].name").value("ISO/IEC 27001"))
-                .andExpect(jsonPath("$.data[0].readiness.requirementCount").value(93))
-                .andExpect(jsonPath("$.data[0].readiness.applicableCount").value(93))
-                .andExpect(jsonPath("$.data[0].readiness.notImplementedCount").value(93))
-                .andExpect(jsonPath("$.data[0].readiness.readinessPercentage").value(0));
-        mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", "ISO27001"), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-        MvcResult search = mockMvc.perform(in(tenant, get(FRAMEWORKS).param("search", "iec 270"),
-                jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
-        assertThat(JsonPath.<List<String>>read(search.getResponse().getContentAsString(), "$.data[*].key")).contains(ISO);
+        @Test
+        @DisplayName("A new organization sees all 93 requirements in document order, all applicable and not implemented, with every field of a row filled")
+        void freshOrganization_seesAll93RequirementsInDocumentOrderAllApplicableAndNotImplemented()
+                throws Exception {
+            // Arrange: a new organization that has decided nothing and linked no control.
+            Tenant tenant = newTenant();
+
+            // Act: a member opens the requirement list of ISO/IEC 27001.
+            String requirementList = requirementListAsMember(tenant, "?frameworkKey=iso27001:2022");
+
+            // Assert: the list is complete and ordered, and the backup requirement shows its full row.
+            List<String> requirementCodes = JsonPath.read(requirementList, "$.data[*].code");
+            assertThat(requirementCodes).hasSize(93);
+            assertThat(requirementCodes.getFirst()).isEqualTo("A.5.1");
+            assertThat(requirementCodes.getLast()).isEqualTo("A.8.34");
+            assertThat(JsonPath.<List<Boolean>>read(requirementList, "$.data[*].applicable")).containsOnly(true);
+            assertThat(JsonPath.<List<String>>read(requirementList, "$.data[*].status"))
+                    .containsOnly("NOT_IMPLEMENTED");
+            assertThat(JsonPath.<String>read(requirementList, "$.data[71].key")).isEqualTo(ISO + "/A.8.13");
+            assertThat(JsonPath.<String>read(requirementList, "$.data[71].frameworkKey")).isEqualTo(ISO);
+            assertThat(JsonPath.<String>read(requirementList, "$.data[71].theme")).isEqualTo("TECHNOLOGICAL");
+            assertThat(JsonPath.<String>read(requirementList, "$.data[71].description"))
+                    .startsWith("Backups of information");
+            assertThat(JsonPath.<String>read(requirementList, "$.data[71].guidance")).isNotBlank();
+            assertThat(JsonPath.<List<Object>>read(requirementList, "$.data[71].controls")).isEmpty();
+            assertThat(JsonPath.<Object>read(requirementList, "$.data[71].justification")).isNull();
+            assertThat(JsonPath.<Object>read(requirementList, "$.data[71].applicabilityUpdatedAt")).isNull();
+        }
+
+        @Test
+        @DisplayName("A search matches part of the text in any letter case, treats percent and underscore as plain characters, and an unknown framework has no requirements")
+        void searchWords_matchPartOfTheTextAndTreatWildcardCharactersAsPlainText() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member searches by a word in capitals, by a code prefix, by wildcard characters, and in an unknown framework.
+            List<String> backupMatches = requirementCodesAsMember(tenant, "?frameworkKey=" + ISO + "&search=BACKUP");
+            List<String> codePrefixMatches = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&search=a.8.1");
+            List<String> percentMatches = requirementCodesAsMember(tenant, "?frameworkKey=" + ISO + "&search=%25");
+            List<String> underscoreMatches = requirementCodesAsMember(tenant, "?frameworkKey=" + ISO + "&search=_");
+            List<String> unknownFrameworkMatches = requirementCodesAsMember(tenant, "?frameworkKey=unknown");
+
+            // Assert: words and prefixes match partly, a wildcard character matches nothing, an unknown framework is empty.
+            assertThat(backupMatches).containsExactly("A.8.13");
+            assertThat(codePrefixMatches).hasSize(11).contains("A.8.1", "A.8.19");
+            assertThat(percentMatches).isEmpty();
+            assertThat(underscoreMatches).isEmpty();
+            assertThat(unknownFrameworkMatches).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A requirement key is matched exactly and in any letter case, and a search also finds the key and the description")
+        void requirementKey_isMatchedExactlyAndSearchAlsoFindsKeyAndDescription() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member looks requirements up by key in lower case, by a key prefix, by a bare code, and searches by description and by key.
+            List<String> keyInLowerCase = requirementCodesAsMember(tenant, "?key=iso27001:2022/a.8.13");
+            List<String> keyThatIsAlsoAPrefix = requirementCodesAsMember(tenant, "?key=" + ISO + "/A.8.1");
+            List<String> bareCode = requirementCodesAsMember(tenant, "?key=A.8.13");
+            List<String> descriptionSearch = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&search=LEAST");
+            List<String> keySearch = requirementCodesAsMember(tenant, "?search=27001:2022/A.8.13");
+
+            // Assert: a key finds exactly one requirement, a bare code none, and a search finds by description and key.
+            assertThat(keyInLowerCase).containsExactly("A.8.13");
+            assertThat(keyThatIsAlsoAPrefix).containsExactly("A.8.1");
+            assertThat(bareCode).isEmpty();
+            assertThat(descriptionSearch).containsExactly("A.5.15");
+            assertThat(keySearch).containsExactly("A.8.13");
+        }
+
+        @Test
+        @DisplayName("Without a sort the codes follow the standard, so A.5.9 comes before A.5.10")
+        void noSortGiven_ordersCodesTheWayTheStandardDoes() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member opens the requirement list without a sort.
+            List<String> requirementCodes = requirementCodesAsMember(tenant, "?frameworkKey=" + ISO);
+
+            // Assert: the first eleven codes are in natural order.
+            assertThat(requirementCodes.subList(0, 11)).containsExactly("A.5.1", "A.5.2", "A.5.3", "A.5.4", "A.5.5",
+                    "A.5.6", "A.5.7", "A.5.8", "A.5.9", "A.5.10", "A.5.11");
+        }
+
+        @Test
+        @DisplayName("Sorting by code descending reverses the order of the standard")
+        void sortByCodeDescending_reversesTheOrderOfTheStandard() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member sorts the requirement list by code, descending.
+            List<String> requirementCodes = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&sortBy=code&sortDirection=desc");
+
+            // Assert: the list starts with the last codes and ends with the first ones.
+            assertThat(requirementCodes.subList(0, 3)).containsExactly("A.8.34", "A.8.33", "A.8.32");
+            assertThat(requirementCodes.subList(requirementCodes.size() - 11, requirementCodes.size()))
+                    .containsExactly("A.5.11", "A.5.10", "A.5.9", "A.5.8", "A.5.7", "A.5.6", "A.5.5", "A.5.4",
+                            "A.5.3", "A.5.2", "A.5.1");
+        }
+
+        @Test
+        @DisplayName("Sorting by title works in both directions, and an unknown sort field keeps the document order")
+        void sortByTitle_worksBothWaysAndAnUnknownSortKeepsDocumentOrder() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: a member sorts by title ascending, by title descending and by a field that does not exist.
+            List<String> titleAscending = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&sortBy=title");
+            List<String> titleDescending = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&sortBy=title&sortDirection=desc");
+            List<String> unknownSortField = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&sortBy=nonsense");
+
+            // Assert: each list starts with the expected requirement.
+            assertThat(titleAscending.getFirst()).isEqualTo("A.5.10");
+            assertThat(titleDescending.getFirst()).isEqualTo("A.7.6");
+            assertThat(unknownSortField.getFirst()).isEqualTo("A.5.1");
+        }
+
+        @Test
+        @DisplayName("Controls linked by another organization never show in this organization's list or readiness")
+        void controlsOfAnotherOrganization_areNotShownInTheStatementOfApplicability() throws Exception {
+            // Arrange: another organization links a passing control to the backup requirement.
+            Tenant ourOrganization = newTenant();
+            Tenant otherOrganization = newTenant();
+            String theirControl = aControl(otherOrganization, "Theirs", "PASS");
+            updateControlWithLinks(otherOrganization, theirControl, aControlUpdateWithLinks("Theirs",
+                    versionOf(theirControl), idOfSeededRequirement("A.8.13")));
+
+            // Act: a member of our organization opens the backup requirement.
+            String backupRequirement = requirementListAsMember(ourOrganization,
+                    "?frameworkKey=" + ISO + "&search=A.8.13");
+
+            // Assert: our organization sees no control, a requirement not implemented and no implemented count, while theirs counts one.
+            assertThat(JsonPath.<List<Object>>read(backupRequirement, "$.data[0].controls")).isEmpty();
+            assertThat(JsonPath.<String>read(backupRequirement, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
+            assertThat(isoReadinessOf(ourOrganization, "implementedCount")).isEqualTo("0");
+            assertThat(isoReadinessOf(otherOrganization, "implementedCount")).isEqualTo("1");
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that requirement search is partial and ignores case, treats percent and
-     * underscore literally, and that an unknown framework key yields nothing.
-     *
-     * Bigger picture:
-     * A user typing a wildcard character must not match the whole list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_searchIsPartialCaseIgnoredAndLiteralForWildcards() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Deciding whether a requirement applies to the organization")
+    class DecideApplicability {
 
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=BACKUP")).containsExactly("A.8.13");
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=a.8.1")).hasSize(11).contains("A.8.1", "A.8.19");
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=%25")).isEmpty();
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=_")).isEmpty();
-        assertThat(listCodes(tenant, "?frameworkKey=unknown")).isEmpty();
+        @Test
+        @DisplayName("Excluding a requirement without a justification, or with a blank one, is refused with KAZ_VAL_067 and nothing is written")
+        void exclusionWithoutJustification_isRefusedAndWritesNothing() throws Exception {
+            // Arrange: a new organization and the physical security requirement A.7.1.
+            Tenant tenant = newTenant();
+            String premisesRequirement = idOfSeededRequirement("A.7.1");
+
+            // Act: the admin excludes it once with no justification and once with a blank one.
+            MvcResult withoutJustification = decideApplicability(tenant, premisesRequirement,
+                    "{\"applicable\":false}");
+            MvcResult withBlankJustification = decideApplicability(tenant, premisesRequirement,
+                    "{\"applicable\":false,\"justification\":\"   \"}");
+
+            // Assert: both are refused as 422 with KAZ_VAL_067 and the organization holds no decision.
+            assertThat(withoutJustification.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(withoutJustification, "$.error.code")).isEqualTo("KAZ_VAL_067");
+            assertThat(read(withBlankJustification, "$.error.code")).isEqualTo("KAZ_VAL_067");
+            assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("A decision that does not say whether the requirement applies is refused with GEN_VAL_001")
+        void decisionWithoutApplicable_isRefusedWithAValidationError() throws Exception {
+            // Arrange: a new organization and a seeded requirement.
+            Tenant tenant = newTenant();
+            String premisesRequirement = idOfSeededRequirement("A.7.1");
+
+            // Act: the admin sends a decision that holds only a justification.
+            MvcResult undecided = decideApplicability(tenant, premisesRequirement, "{\"justification\":\"x\"}");
+
+            // Assert: the answer is 422 with GEN_VAL_001.
+            assertThat(undecided.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(undecided, "$.error.code")).isEqualTo("GEN_VAL_001");
+        }
+
+        @Test
+        @DisplayName("A decision about a requirement that does not exist is answered with 404 and KAZ_NOT_024")
+        void unknownRequirement_isNotFound() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin decides about a requirement id that no framework holds.
+            MvcResult decisionOnUnknown = decideApplicability(tenant, UUID.randomUUID().toString(),
+                    "{\"applicable\":true}");
+
+            // Assert: the answer is 404 with KAZ_NOT_024.
+            assertThat(decisionOnUnknown.getResponse().getStatus()).isEqualTo(404);
+            assertThat(read(decisionOnUnknown, "$.error.code")).isEqualTo("KAZ_NOT_024");
+        }
+
+        @Test
+        @DisplayName("A decision with a missing or null applicable is refused with GEN_VAL_001 naming the field, and is never read as an exclusion")
+        void missingOrNullApplicable_isRefusedNamingTheFieldAndWritesNothing() throws Exception {
+            // Arrange: a new organization and the physical security requirement A.7.1.
+            Tenant tenant = newTenant();
+            String premisesRequirement = idOfSeededRequirement("A.7.1");
+
+            // Act: the admin sends a decision without the applicable field and one where it is null.
+            MvcResult missingField = decideApplicability(tenant, premisesRequirement, "{\"justification\":\"x\"}");
+            MvcResult explicitNull = decideApplicability(tenant, premisesRequirement,
+                    "{\"applicable\":null,\"justification\":\"x\"}");
+
+            // Assert: both are 422 with GEN_VAL_001 naming applicable, and no decision is stored.
+            assertThat(missingField.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(missingField, "$.error.code")).isEqualTo("GEN_VAL_001");
+            assertThat(read(missingField, "$.error.errorValues.applicable"))
+                    .isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
+            assertThat(explicitNull.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(explicitNull, "$.error.code")).isEqualTo("GEN_VAL_001");
+            assertThat(read(explicitNull, "$.error.errorValues.applicable"))
+                    .isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("An exclusion is stored with its trimmed justification and the person who decided")
+        void exclusionWithJustification_isStoredTrimmedWithTheAdminWhoDecided() throws Exception {
+            // Arrange: a new organization and the physical security requirement A.7.1.
+            Tenant tenant = newTenant();
+            String premisesRequirement = idOfSeededRequirement("A.7.1");
+
+            // Act: the admin excludes it and gives a justification with spaces around it.
+            ResultActions exclusion = mockMvc.perform(in(tenant,
+                    put(REQUIREMENTS + "/" + premisesRequirement + "/applicability"), jwtOf(tenant.admin().getUser()),
+                    "{\"applicable\":false,\"justification\":\"  No premises; everyone works remotely.  \"}"));
+
+            // Assert: the requirement is not applicable, the justification is trimmed and the admin is named.
+            exclusion.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.code").value("A.7.1"))
+                    .andExpect(jsonPath("$.data.applicable").value(false))
+                    .andExpect(jsonPath("$.data.justification").value("No premises; everyone works remotely."))
+                    .andExpect(jsonPath("$.data.status").value("NOT_APPLICABLE"))
+                    .andExpect(jsonPath("$.data.applicabilityUpdatedById")
+                            .value(tenant.admin().getUser().getId().toString()))
+                    .andExpect(jsonPath("$.data.applicabilityUpdatedAt").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("An excluded requirement leaves the applicable list and the readiness counts of its organization")
+        void exclusion_movesTheRequirementOutOfTheApplicableListAndReadiness() throws Exception {
+            // Arrange: the admin of a new organization excludes the physical security requirement A.7.1.
+            Tenant tenant = newTenant();
+            decideApplicability(tenant, idOfSeededRequirement("A.7.1"),
+                    "{\"applicable\":false,\"justification\":\"No premises; everyone works remotely.\"}");
+
+            // Act: a member lists the excluded and the applicable requirements and reads the readiness.
+            List<String> excludedCodes = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&applicable=false");
+            List<String> applicableCodes = requirementCodesAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&applicable=true");
+            String notApplicableCount = isoReadinessOf(tenant, "notApplicableCount");
+            String applicableCount = isoReadinessOf(tenant, "applicableCount");
+
+            // Assert: one requirement is excluded and 92 stay applicable.
+            assertThat(excludedCodes).containsExactly("A.7.1");
+            assertThat(applicableCodes).hasSize(92).doesNotContain("A.7.1");
+            assertThat(notApplicableCount).isEqualTo("1");
+            assertThat(applicableCount).isEqualTo("92");
+        }
+
+        @Test
+        @DisplayName("Including a requirement again drops its justification and keeps one row that names both deciders")
+        void inclusionAfterExclusion_dropsTheJustificationAndKeepsOneRowWithBothDeciders() throws Exception {
+            // Arrange: the admin excludes the physical security requirement A.7.1.
+            Tenant tenant = newTenant();
+            String premisesRequirement = idOfSeededRequirement("A.7.1");
+            decideApplicability(tenant, premisesRequirement,
+                    "{\"applicable\":false,\"justification\":\"No premises; everyone works remotely.\"}");
+
+            // Act: the owner includes the requirement again.
+            ResultActions inclusion = mockMvc.perform(in(tenant,
+                    put(REQUIREMENTS + "/" + premisesRequirement + "/applicability"), jwtOf(tenant.owner().getUser()),
+                    "{\"applicable\":true}"));
+
+            // Assert: the requirement is applicable and not implemented without a justification, the owner is the last decider, and one row names the admin as creator and the owner as updater.
+            inclusion.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.applicable").value(true))
+                    .andExpect(jsonPath("$.data.justification").doesNotExist())
+                    .andExpect(jsonPath("$.data.status").value("NOT_IMPLEMENTED"))
+                    .andExpect(jsonPath("$.data.applicabilityUpdatedById")
+                            .value(tenant.owner().getUser().getId().toString()));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
+                            + "AND applicable AND created_by_id = ? AND updated_by_id = ?",
+                    tenant.organization().getId(), tenant.admin().getUser().getId(),
+                    tenant.owner().getUser().getId())).isEqualTo(1);
+            assertThat(requirementCodesAsMember(tenant, "?frameworkKey=" + ISO + "&applicable=false")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An included requirement may carry a justification, which is stored and returned stripped of surrounding spaces")
+        void inclusionWithJustification_isStoredAndReturnedStripped() throws Exception {
+            // Arrange: a new organization and the backup requirement A.8.13.
+            Tenant tenant = newTenant();
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+
+            // Act: the admin includes the requirement and states why, with spaces around the reason.
+            MvcResult inclusion = decideApplicability(tenant, backupRequirement,
+                    "{\"applicable\":true,\"justification\":\"  Customer data must be recoverable.  \"}");
+
+            // Assert: the answer, the requirement list and the database all hold the stripped reason.
+            assertThat(inclusion.getResponse().getStatus()).isEqualTo(200);
+            assertThat(read(inclusion, "$.data.applicable")).isEqualTo("true");
+            assertThat(read(inclusion, "$.data.justification")).isEqualTo("Customer data must be recoverable.");
+            assertThat(JsonPath.<List<String>>read(requirementListAsMember(tenant, "?key=" + ISO + "/A.8.13"),
+                    "$.data[*].justification")).containsExactly("Customer data must be recoverable.");
+            assertThat(jdbcTemplate.queryForObject("SELECT justification FROM kazan.compliance_applicabilities "
+                            + "WHERE organization_id = ? AND requirement_id = ?::uuid", String.class,
+                    tenant.organization().getId(), backupRequirement)).isEqualTo("Customer data must be recoverable.");
+        }
+
+        @Test
+        @DisplayName("Including a requirement again without a reason clears the reason stored before")
+        void inclusionWithoutJustification_clearsTheStoredJustification() throws Exception {
+            // Arrange: the admin includes the backup requirement A.8.13 with a reason.
+            Tenant tenant = newTenant();
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            decideApplicability(tenant, backupRequirement,
+                    "{\"applicable\":true,\"justification\":\"Customer data must be recoverable.\"}");
+
+            // Act: the admin includes the requirement again without a reason.
+            MvcResult inclusionWithoutReason = decideApplicability(tenant, backupRequirement,
+                    "{\"applicable\":true}");
+
+            // Assert: the answer carries no justification and the database holds none.
+            assertThat(inclusionWithoutReason.getResponse().getStatus()).isEqualTo(200);
+            jsonPath("$.data.justification").doesNotExist().match(inclusionWithoutReason);
+            assertThat(jdbcTemplate.queryForObject("SELECT justification FROM kazan.compliance_applicabilities "
+                            + "WHERE organization_id = ? AND requirement_id = ?::uuid", String.class,
+                    tenant.organization().getId(), backupRequirement)).isNull();
+        }
+
+        @Test
+        @DisplayName("Excluding a requirement without a reason is still refused after it was included, and the row stays applicable")
+        void exclusionWithoutJustification_afterAnInclusion_isRefusedAndTheRowStaysApplicable() throws Exception {
+            // Arrange: the admin has included the backup requirement A.8.13 without a reason.
+            Tenant tenant = newTenant();
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            decideApplicability(tenant, backupRequirement, "{\"applicable\":true}");
+
+            // Act: the admin excludes the requirement without a reason.
+            MvcResult exclusionWithoutReason = decideApplicability(tenant, backupRequirement,
+                    "{\"applicable\":false}");
+
+            // Assert: the answer is 422 with KAZ_VAL_067 and the one stored row is still applicable without a reason.
+            assertThat(exclusionWithoutReason.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(exclusionWithoutReason, "$.error.code")).isEqualTo("KAZ_VAL_067");
+            assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
+                    + "AND applicable AND justification IS NULL", tenant.organization().getId())).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A decision of one organization never shows in the list or the readiness of another organization")
+        void decisionOfAnotherOrganization_isNeverShown() throws Exception {
+            // Arrange: two organizations and the physical security requirement A.7.2.
+            Tenant ourOrganization = newTenant();
+            Tenant otherOrganization = newTenant();
+            String entryRequirement = idOfSeededRequirement("A.7.2");
+
+            // Act: the other organization excludes the requirement.
+            MvcResult exclusion = decideApplicability(otherOrganization, entryRequirement,
+                    "{\"applicable\":false,\"justification\":\"Not ours\"}");
+
+            // Assert: only the other organization sees the exclusion.
+            assertThat(exclusion.getResponse().getStatus()).isEqualTo(200);
+            assertThat(requirementCodesAsMember(ourOrganization, "?frameworkKey=" + ISO + "&applicable=false"))
+                    .isEmpty();
+            assertThat(isoReadinessOf(ourOrganization, "notApplicableCount")).isEqualTo("0");
+            assertThat(requirementCodesAsMember(otherOrganization, "?frameworkKey=" + ISO + "&applicable=false"))
+                    .containsExactly("A.7.2");
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the requirement key filter is exact and ignores case, and that search
-     * also matches the key and the description.
-     *
-     * Bigger picture:
-     * Clients look requirements up by key; users search by words of the description.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_keyIsExactCaseIgnoredAndSearchMatchesKeyAndDescription() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Storing an applicability decision in the database")
+    class StoreApplicability {
 
-        assertThat(listCodes(tenant, "?key=iso27001:2022/a.8.13")).containsExactly("A.8.13");
-        assertThat(listCodes(tenant, "?key=" + ISO + "/A.8.1")).containsExactly("A.8.1");
-        assertThat(listCodes(tenant, "?key=A.8.13")).isEmpty();
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&search=LEAST")).containsExactly("A.5.15");
-        assertThat(listCodes(tenant, "?search=27001:2022/A.8.13")).containsExactly("A.8.13");
+        @Test
+        @DisplayName("The database itself refuses an exclusion with a blank or missing justification, also for writes that bypass the service")
+        void exclusionWithBlankOrMissingJustification_isRefusedByTheDatabase() {
+            // Arrange: a new organization and the physical security requirement A.7.3.
+            Tenant tenant = newTenant();
+            String accessRequirement = idOfSeededRequirement("A.7.3");
+
+            // Act: an exclusion is inserted straight into the table with a blank and with no justification.
+            Throwable blankJustificationFailure = catchThrowable(() -> jdbcTemplate.update(
+                    "INSERT INTO kazan.compliance_applicabilities "
+                            + "(organization_id, requirement_id, applicable, justification) "
+                            + "VALUES (?, ?::uuid, false, '  ')",
+                    tenant.organization().getId(), accessRequirement));
+            Throwable missingJustificationFailure = catchThrowable(() -> jdbcTemplate.update(
+                    "INSERT INTO kazan.compliance_applicabilities "
+                            + "(organization_id, requirement_id, applicable) VALUES (?, ?::uuid, false)",
+                    tenant.organization().getId(), accessRequirement));
+
+            // Assert: both inserts break the justification check.
+            assertThat(blankJustificationFailure).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("compliance_applicabilities_justification_ck");
+            assertThat(missingJustificationFailure).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("compliance_applicabilities_justification_ck");
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that without a sort the codes come in natural order, A.5.9 before A.5.10.
-     *
-     * Bigger picture:
-     * The list has no stored position; the natural order of the code must match the standard.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_noSortBy_ordersCodesNaturally() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Creating a control")
+    class CreateControl {
 
-        List<String> codes = listCodes(tenant, "?frameworkKey=" + ISO);
+        @Test
+        @DisplayName("A new control answers version 0 and an empty list of requirement ids")
+        void controlWithoutLinks_answersVersionZeroAndNoRequirementIds() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
 
-        assertThat(codes.subList(0, 11)).containsExactly("A.5.1", "A.5.2", "A.5.3", "A.5.4", "A.5.5", "A.5.6",
-                "A.5.7", "A.5.8", "A.5.9", "A.5.10", "A.5.11");
+            // Act: the admin creates a control without linking any requirement.
+            ResultActions creation = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()),
+                    "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5}"));
+
+            // Assert: the control is created with version 0 and an empty requirement id list.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.version").value(0))
+                    .andExpect(jsonPath("$.data.requirementIds").isArray())
+                    .andExpect(jsonPath("$.data.requirementIds").isEmpty());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that sorting by code descending reverses the natural order.
-     *
-     * Bigger picture:
-     * The natural collation applies in both directions.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_sortByCodeDescending_reversesTheNaturalOrder() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Updating a control together with its requirement links")
+    class UpdateControlLinks {
 
-        List<String> codes = listCodes(tenant, "?frameworkKey=" + ISO + "&sortBy=code&sortDirection=desc");
+        @Test
+        @DisplayName("A requirement id sent twice is linked once, and the update answers the control with its new version")
+        void duplicateRequirementIds_areLinkedOnce() throws Exception {
+            // Arrange: a passing control, the backup requirement A.8.13 and the policy requirement A.5.1.
+            Tenant tenant = newTenant();
+            String passingControl = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            String policyRequirement = idOfSeededRequirement("A.5.1");
 
-        assertThat(codes.subList(0, 3)).containsExactly("A.8.34", "A.8.33", "A.8.32");
-        assertThat(codes.subList(codes.size() - 11, codes.size())).containsExactly("A.5.11", "A.5.10", "A.5.9",
-                "A.5.8", "A.5.7", "A.5.6", "A.5.5", "A.5.4", "A.5.3", "A.5.2", "A.5.1");
+            // Act: the admin links the control twice to A.8.13 and once to A.5.1.
+            ResultActions update = mockMvc.perform(in(tenant, put(CONTROLS + "/" + passingControl),
+                    jwtOf(tenant.admin().getUser()), aControlUpdateWithLinks("Backups", versionOf(passingControl),
+                            backupRequirement, backupRequirement, policyRequirement)));
+
+            // Assert: the control keeps its outcome, its version moves to 1, and it holds two links.
+            update.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(passingControl))
+                    .andExpect(jsonPath("$.data.outcome").value("PASS"))
+                    .andExpect(jsonPath("$.data.version").value(1));
+            assertThat(linkCount(passingControl)).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A requirement linked to a passing control is implemented and lists that control")
+        void passingControl_makesTheRequirementImplemented() throws Exception {
+            // Arrange: a passing control linked to the backup requirement A.8.13.
+            Tenant tenant = newTenant();
+            String passingControl = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, passingControl, aControlUpdateWithLinks("Backups",
+                    versionOf(passingControl), idOfSeededRequirement("A.8.13")));
+
+            // Act: a member opens the backup requirement.
+            String backupRequirement = requirementListAsMember(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
+
+            // Assert: the requirement is implemented and shows the control with its outcome and name.
+            assertThat(JsonPath.<String>read(backupRequirement, "$.data[0].status")).isEqualTo("IMPLEMENTED");
+            assertThat(JsonPath.<List<String>>read(backupRequirement, "$.data[0].controls[*].id"))
+                    .containsExactly(passingControl);
+            assertThat(JsonPath.<String>read(backupRequirement, "$.data[0].controls[0].outcome")).isEqualTo("PASS");
+            assertThat(JsonPath.<String>read(backupRequirement, "$.data[0].controls[0].name")).isEqualTo("Backups");
+        }
+
+        @Test
+        @DisplayName("A failing control linked next to a passing one makes the requirement not implemented and lowers the readiness")
+        void failingControlAddedToARequirement_makesItNotImplementedAndLowersReadiness() throws Exception {
+            // Arrange: a passing control linked to A.8.13 and A.5.1, and a failing control not yet linked.
+            Tenant tenant = newTenant();
+            String passingControl = aControl(tenant, "Backups", "PASS");
+            String failingControl = aControl(tenant, "Restore drill", "FAIL");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            updateControlWithLinks(tenant, passingControl, aControlUpdateWithLinks("Backups",
+                    versionOf(passingControl), backupRequirement, idOfSeededRequirement("A.5.1")));
+
+            // Act: the admin links the failing control to A.8.13 too.
+            MvcResult linking = updateControlWithLinks(tenant, failingControl,
+                    aControlUpdateWithLinks("Restore drill", versionOf(failingControl), backupRequirement));
+
+            // Assert: A.8.13 lists both controls and is not implemented, and only A.5.1 still counts as implemented.
+            assertThat(linking.getResponse().getStatus()).isEqualTo(200);
+            String backupRequirementList = requirementListAsMember(tenant,
+                    "?frameworkKey=" + ISO + "&search=A.8.13");
+            assertThat(JsonPath.<String>read(backupRequirementList, "$.data[0].status"))
+                    .isEqualTo("NOT_IMPLEMENTED");
+            assertThat(JsonPath.<List<String>>read(backupRequirementList, "$.data[0].controls[*].id"))
+                    .containsExactly(passingControl, failingControl);
+            assertThat(isoReadinessOf(tenant, "implementedCount")).isEqualTo("1");
+            assertThat(isoReadinessOf(tenant, "partiallyImplementedCount")).isEqualTo("0");
+            assertThat(isoReadinessOf(tenant, "notImplementedCount")).isEqualTo("92");
+            assertThat(isoReadinessOf(tenant, "readinessPercentage")).isEqualTo("1");
+        }
+
+        @Test
+        @DisplayName("One update links requirements of two frameworks to the same control")
+        void requirementsOfTwoFrameworks_areLinkedByOneUpdate() throws Exception {
+            // Arrange: a control, an ISO requirement and a requirement of a second framework.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("T-" + uniqueSuffix());
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+
+            // Act: the admin links both requirements in one update.
+            MvcResult linking = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), backupRequirement, otherRequirement));
+
+            // Assert: the update passes and the control holds both links.
+            assertThat(linking.getResponse().getStatus()).isEqualTo(200);
+            assertThat(linkCount(control)).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A list without the other framework's requirement removes that link, because the list is the full set")
+        void listWithoutTheOtherFrameworkRequirement_removesThatLink() throws Exception {
+            // Arrange: a control linked to an ISO requirement and to a requirement of a second framework.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("T-" + uniqueSuffix());
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), backupRequirement, otherRequirement));
+
+            // Act: the admin sends only the ISO requirement.
+            MvcResult linking = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), backupRequirement));
+
+            // Assert: only the ISO link remains.
+            assertThat(linking.getResponse().getStatus()).isEqualTo(200);
+            assertThat(linkCount(control)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                    + "AND requirement_id = ?::uuid", control, backupRequirement)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A list of only the other framework's requirement swaps the ISO link for it")
+        void listOfOnlyTheOtherFrameworkRequirement_swapsTheIsoLinkForIt() throws Exception {
+            // Arrange: a control linked to an ISO requirement.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("T-" + uniqueSuffix());
+            String control = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), idOfSeededRequirement("A.8.13")));
+
+            // Act: the admin sends only the second framework's requirement.
+            MvcResult linking = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), otherRequirement));
+
+            // Assert: the control holds exactly the second framework's link.
+            assertThat(linking.getResponse().getStatus()).isEqualTo(200);
+            assertThat(linkCount(control)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                    + "AND requirement_id = ?::uuid", control, otherRequirement)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An empty requirement list unlinks every requirement of the control")
+        void emptyRequirementList_unlinksEveryRequirement() throws Exception {
+            // Arrange: a control linked to a requirement.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), idOfSeededRequirement("A.8.13")));
+
+            // Act: the admin sends an empty list.
+            MvcResult unlinking = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control)));
+
+            // Assert: no link remains.
+            assertThat(unlinking.getResponse().getStatus()).isEqualTo(200);
+            assertThat(linkCount(control)).isZero();
+        }
+
+        @Test
+        @DisplayName("The update answers the requirement ids of every framework sorted by their text, with the new version")
+        void requirementsOfTwoFrameworks_areAnsweredSortedWithTheNewVersion() throws Exception {
+            // Arrange: a control that has no link yet, an ISO requirement and a second framework's requirement.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("D-" + uniqueSuffix());
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            String control = aControl(tenant, "Backups", "PASS");
+            List<String> sortedRequirementIds = new ArrayList<>(List.of(backupRequirement, otherRequirement));
+            sortedRequirementIds.sort(null);
+
+            // Act: the admin links both requirements, sent in the opposite order.
+            ResultActions update = mockMvc.perform(in(tenant, put(CONTROLS + "/" + control),
+                    jwtOf(tenant.admin().getUser()),
+                    aControlUpdateWithLinks("Backups", 0, otherRequirement, backupRequirement)));
+
+            // Assert: the version is 1 and both ids come back sorted.
+            update.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.requirementIds.length()").value(2))
+                    .andExpect(jsonPath("$.data.requirementIds[0]").value(sortedRequirementIds.get(0)))
+                    .andExpect(jsonPath("$.data.requirementIds[1]").value(sortedRequirementIds.get(1)));
+        }
+
+        @Test
+        @DisplayName("An owner adding a requirement keeps the existing link and adds the new one")
+        void ownerAddingARequirement_keepsTheExistingLinkAndAddsTheNewOne() throws Exception {
+            // Arrange: a control linked to the backup requirement A.8.13 and the logging requirement A.8.15 to add.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            String loggingRequirement = idOfSeededRequirement("A.8.15");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), backupRequirement));
+
+            // Act: the owner sends both requirements.
+            ResultActions update = mockMvc.perform(in(tenant, put(CONTROLS + "/" + control),
+                    jwtOf(tenant.owner().getUser()), aControlUpdateWithLinks("Backups", versionOf(control),
+                            backupRequirement, loggingRequirement)));
+
+            // Assert: the update passes and the control holds both links.
+            update.andExpect(status().isOk());
+            assertThat(linkCount(control)).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A list that leaves a requirement out removes its link, because the request is the full new set and not a change")
+        void listThatLeavesARequirementOut_removesItsLink() throws Exception {
+            // Arrange: a control linked to the backup requirement A.8.13 and the logging requirement A.8.15.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String loggingRequirement = idOfSeededRequirement("A.8.15");
+            updateControlWithLinks(tenant, control, aControlUpdateWithLinks("Backups", versionOf(control),
+                    idOfSeededRequirement("A.8.13"), loggingRequirement));
+
+            // Act: the admin sends only the logging requirement.
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), loggingRequirement));
+
+            // Assert: only the logging link remains.
+            assertThat(linkCount(control)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                    + "AND requirement_id = ?::uuid", control, loggingRequirement)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An update based on an older version is refused with 409 KAZ_STA_031 and the stored version, and changes no link")
+        void staleVersion_isRefusedWithTheStoredVersionAndChangesNoLink() throws Exception {
+            // Arrange: another admin has already linked A.8.13 on version 0, so the control is at version 1.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            updateControlWithLinks(tenant, control, aControlUpdateWithLinks("Backups", 0, backupRequirement));
+
+            // Act: this admin still sends an update based on version 0.
+            MvcResult staleUpdate = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", 0, idOfSeededRequirement("A.8.15")));
+
+            // Assert: the answer is 409 with KAZ_STA_031 and version 1, and the link of the other admin is untouched.
+            assertThat(versionOf(control)).isEqualTo(1);
+            assertThat(staleUpdate.getResponse().getStatus()).isEqualTo(409);
+            assertThat(JsonPath.<String>read(staleUpdate.getResponse().getContentAsString(), "$.error.code"))
+                    .isEqualTo("KAZ_STA_031");
+            assertThat(JsonPath.<Integer>read(staleUpdate.getResponse().getContentAsString(),
+                    "$.error.errorValues.version")).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                    + "AND requirement_id = ?::uuid", control, backupRequirement)).isEqualTo(1);
+            assertThat(linkCount(control)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An update based on the stored version that changes only the links passes and raises the version by one, which the control detail shows")
+        void currentVersion_isAcceptedAndRaisesTheVersionByOne() throws Exception {
+            // Arrange: a control at version 1 after its first link.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String loggingRequirement = idOfSeededRequirement("A.8.15");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", 0, idOfSeededRequirement("A.8.13")));
+
+            // Act: the admin sends an update based on version 1 that links only the logging requirement.
+            MvcResult currentUpdate = updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", 1, loggingRequirement));
+
+            // Assert: the update passes, the stored version is 2, and a member reads it from the control detail, since list rows carry no version.
+            assertThat(currentUpdate.getResponse().getStatus()).isEqualTo(200);
+            assertThat(versionOf(control)).isEqualTo(2);
+            mockMvc.perform(in(tenant, get(CONTROLS + "/" + control), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.version").value(2))
+                    .andExpect(jsonPath("$.data.requirementIds[0]").value(loggingRequirement));
+        }
+
+        @Test
+        @DisplayName("Requirement ids that do not exist are refused with 422 KAZ_VAL_068 naming them, and nothing is linked or renamed")
+        void unknownRequirementIds_areRefusedNamingThemAndChangeNothing() throws Exception {
+            // Arrange: a control, a valid ISO requirement, a second framework's requirement and two ids no framework holds.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("T-" + uniqueSuffix());
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            String unknownId = UUID.randomUUID().toString();
+            String secondUnknownId = UUID.randomUUID().toString();
+
+            // Act: the admin renames the control and links the valid requirements next to the unknown ids.
+            MvcResult refusedUpdate = updateControlWithLinks(tenant, control, aControlUpdateWithLinks("Renamed",
+                    versionOf(control), backupRequirement, unknownId, otherRequirement, secondUnknownId));
+
+            // Assert: the answer is 422 with KAZ_VAL_068 listing both unknown ids, and the control is unchanged.
+            assertThat(refusedUpdate.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(refusedUpdate, "$.error.code")).isEqualTo("KAZ_VAL_068");
+            assertThat(JsonPath.<List<String>>read(refusedUpdate.getResponse().getContentAsString(),
+                    "$.error.errorValues.requirementIds")).containsExactly(unknownId, secondUnknownId);
+            assertThat(linkCount(control)).isZero();
+            assertThat(count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND name = 'Backups'",
+                    control)).isEqualTo(1);
+            assertThat(versionOf(control)).isZero();
+        }
+
+        @Test
+        @DisplayName("A control of another organization cannot be linked and reads as missing with 404 KAZ_NOT_020")
+        void controlOfAnotherOrganization_isNotFoundAndStaysUnlinked() throws Exception {
+            // Arrange: a control that belongs to another organization.
+            Tenant ourOrganization = newTenant();
+            Tenant otherOrganization = newTenant();
+            String theirControl = aControl(otherOrganization, "Theirs", "PASS");
+
+            // Act: the admin of our organization links a requirement to their control.
+            MvcResult foreignUpdate = updateControlWithLinks(ourOrganization, theirControl, aControlUpdateWithLinks(
+                    "Theirs", versionOf(theirControl), idOfSeededRequirement("A.8.13")));
+
+            // Assert: the answer is 404 with KAZ_NOT_020 and their control stays unlinked.
+            assertThat(foreignUpdate.getResponse().getStatus()).isEqualTo(404);
+            assertThat(read(foreignUpdate, "$.error.code")).isEqualTo("KAZ_NOT_020");
+            assertThat(linkCount(theirControl)).isZero();
+        }
+
+        @Test
+        @DisplayName("A missing requirement list, a null list and a null id are refused, so a client that forgets the list cannot unlink everything by accident")
+        void missingOrNullRequirementList_isRefusedAndChangesNothing() throws Exception {
+            // Arrange: a control with its stored version.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+
+            // Act: the admin sends an update without the list, with a null list and with a null id inside the list.
+            MvcResult missingList = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
+                    + "\"expected\":\"expected\",\"weight\":5,\"version\":" + versionOf(control) + "}");
+            MvcResult nullList = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
+                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":null,\"version\":"
+                    + versionOf(control) + "}");
+            MvcResult nullId = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
+                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[null],\"version\":"
+                    + versionOf(control) + "}");
+
+            // Assert: all three are 422, the missing list names its field, and the control is unchanged.
+            assertThat(missingList.getResponse().getStatus()).isEqualTo(422);
+            assertThat(read(missingList, "$.error.code")).isEqualTo("GEN_VAL_001");
+            assertThat(JsonPath.<String>read(missingList.getResponse().getContentAsString(),
+                    "$.error.errorValues.requirementIds")).isNotBlank();
+            assertThat(nullList.getResponse().getStatus()).isEqualTo(422);
+            assertThat(nullId.getResponse().getStatus()).isEqualTo(422);
+            assertThat(linkCount(control)).isZero();
+            assertThat(count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND name = 'Backups'",
+                    control)).isEqualTo(1);
+            assertThat(versionOf(control)).isZero();
+        }
+
+        @Test
+        @DisplayName("The former link endpoint under the control is gone: it answers 404 and links nothing, so an old client fails loudly")
+        void formerLinkEndpoint_isGoneAndAnswersNotFound() throws Exception {
+            // Arrange: a control and the backup requirement A.8.13.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+
+            // Act: the admin calls the old path that set the links on their own.
+            ResultActions formerEndpointCall = mockMvc.perform(in(tenant,
+                    put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
+                    "{\"frameworkKey\":\"" + ISO + "\",\"requirementIds\":[\"" + backupRequirement
+                            + "\"],\"version\":0}"));
+
+            // Assert: the path answers 404 and no link is written.
+            formerEndpointCall.andExpect(status().isNotFound());
+            assertThat(linkCount(control)).isZero();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that sorting by title works both ways and an unknown sort field falls back to document order.
-     *
-     * Bigger picture:
-     * Only the offered fields sort; anything else must keep the list predictable.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void listRequirements_sortByTitleIsAppliedAndAnUnknownSortFallsBackToDocumentOrder() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Reading the detail and the list of controls")
+    class ReadControls {
 
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&sortBy=title").getFirst()).isEqualTo("A.5.10");
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&sortBy=title&sortDirection=desc").getFirst())
-                .isEqualTo("A.7.6");
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&sortBy=nonsense").getFirst()).isEqualTo("A.5.1");
+        @Test
+        @DisplayName("A member reads the control detail with the same requirement ids and version the update answered")
+        void controlDetail_answersTheVersionAndTheSortedRequirementIds() throws Exception {
+            // Arrange: a control linked to a requirement of each of two frameworks.
+            Tenant tenant = newTenant();
+            String otherRequirement = aSecondFrameworkWithOneRequirement("D-" + uniqueSuffix());
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            String control = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", 0, otherRequirement, backupRequirement));
+            List<String> sortedRequirementIds = new ArrayList<>(List.of(backupRequirement, otherRequirement));
+            sortedRequirementIds.sort(null);
+
+            // Act: a member opens the control.
+            ResultActions detail = mockMvc.perform(in(tenant, get(CONTROLS + "/" + control),
+                    jwtOf(tenant.member().getUser()), null));
+
+            // Assert: the detail holds the version and both ids, sorted.
+            detail.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(control))
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.requirementIds[0]").value(sortedRequirementIds.get(0)))
+                    .andExpect(jsonPath("$.data.requirementIds[1]").value(sortedRequirementIds.get(1)));
+        }
+
+        @Test
+        @DisplayName("A row of the control list carries neither the version nor the requirement ids, so the register stays light")
+        void controlListRow_carriesNeitherVersionNorRequirementIds() throws Exception {
+            // Arrange: a new organization with one linked control.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", 0, idOfSeededRequirement("A.8.13")));
+
+            // Act: a member opens the control list.
+            ResultActions controlList = mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()),
+                    null));
+
+            // Assert: the row of the control has no version and no requirement ids.
+            controlList.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].id").value(control))
+                    .andExpect(jsonPath("$.data[0].version").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].requirementIds").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("A control of another organization reads as missing with 404 KAZ_NOT_020")
+        void controlOfAnotherOrganization_isNotFound() throws Exception {
+            // Arrange: a control of one organization and another organization.
+            Tenant tenant = newTenant();
+            Tenant otherOrganization = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+
+            // Act: the admin of the other organization opens the control.
+            ResultActions foreignDetail = mockMvc.perform(in(otherOrganization, get(CONTROLS + "/" + control),
+                    jwtOf(otherOrganization.admin().getUser()), null));
+
+            // Assert: the answer is 404 with KAZ_NOT_020.
+            foreignDetail.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
+        }
+
+        @Test
+        @DisplayName("A control id that no organization holds reads as missing with 404")
+        void unknownControl_isNotFound() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin opens a control id that does not exist.
+            ResultActions unknownDetail = mockMvc.perform(in(tenant, get(CONTROLS + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()), null));
+
+            // Assert: the answer is 404.
+            unknownDetail.andExpect(status().isNotFound());
+        }
     }
 
-    // -------------------------------------------------------------------------
-    // Applicability
-    // -------------------------------------------------------------------------
+    @Nested
+    @DisplayName("Deleting a control")
+    class DeleteControl {
 
-    /**
-     * Purpose:
-     * Checks that excluding a requirement with a missing or blank justification is
-     * refused with 422 and KAZ_VAL_067, and nothing is written.
-     *
-     * Bigger picture:
-     * ISO/IEC 27001 asks for a justification of every exclusion.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_notApplicableWithoutJustification_is422AndWritesNothing() throws Exception {
-        Tenant tenant = newTenant();
-        String id = requirementId("A.7.1");
+        @Test
+        @DisplayName("A deleted control takes its links with it, so it no longer counts for any requirement")
+        void deletedControl_takesItsLinksWithIt() throws Exception {
+            // Arrange: a control linked to the backup requirement A.8.13.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), idOfSeededRequirement("A.8.13")));
 
-        MvcResult missing = setApplicability(tenant, id, "{\"applicable\":false}");
-        MvcResult blank = setApplicability(tenant, id, "{\"applicable\":false,\"justification\":\"   \"}");
+            // Act: the admin deletes the control.
+            ResultActions deletion = mockMvc.perform(in(tenant, delete(CONTROLS + "/" + control),
+                    jwtOf(tenant.admin().getUser()), null));
 
-        assertThat(missing.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(missing, "$.error.code")).isEqualTo("KAZ_VAL_067");
-        assertThat(read(blank, "$.error.code")).isEqualTo("KAZ_VAL_067");
-        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ?",
-                tenant.organization().getId())).isZero();
+            // Assert: the deletion passes and no link is left.
+            deletion.andExpect(status().isOk());
+            assertThat(linkCount(control)).isZero();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a body without applicable is refused with GEN_VAL_001 and an unknown requirement with KAZ_NOT_024.
-     *
-     * Bigger picture:
-     * A decision must state applicability and name a seeded requirement.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_missingApplicable_is422AndUnknownRequirementIs404() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Storing a control link in the database")
+    class StoreControlLink {
 
-        MvcResult missing = setApplicability(tenant, requirementId("A.7.1"), "{\"justification\":\"x\"}");
-        MvcResult unknown = setApplicability(tenant, UUID.randomUUID().toString(), "{\"applicable\":true}");
+        @Test
+        @DisplayName("The database refuses the same control and requirement pair twice, so each link is unique")
+        void samePairTwice_isRefusedByThePrimaryKey() throws Exception {
+            // Arrange: a control already linked to the backup requirement A.8.13.
+            Tenant tenant = newTenant();
+            String control = aControl(tenant, "Backups", "PASS");
+            String backupRequirement = idOfSeededRequirement("A.8.13");
+            updateControlWithLinks(tenant, control,
+                    aControlUpdateWithLinks("Backups", versionOf(control), backupRequirement));
 
-        assertThat(missing.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(missing, "$.error.code")).isEqualTo("GEN_VAL_001");
-        assertThat(unknown.getResponse().getStatus()).isEqualTo(404);
-        assertThat(read(unknown, "$.error.code")).isEqualTo("KAZ_NOT_024");
-    }
+            // Act: the same pair is inserted straight into the table.
+            Throwable duplicateLinkFailure = catchThrowable(() -> jdbcTemplate.update(
+                    "INSERT INTO kazan.compliance_control_requirements (control_id, requirement_id) "
+                            + "VALUES (?::uuid, ?::uuid)", control, backupRequirement));
 
-    /**
-     * Purpose:
-     * Checks that an applicability write without applicable, or with a null one, is refused with 422
-     * GEN_VAL_001 naming the applicable field, and that no decision is written.
-     *
-     * Bigger picture:
-     * applicable is a primitive boolean, so Jackson refuses a missing or null value and
-     * {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler} names the field. A
-     * missing decision must never be read as false, which would exclude the requirement from the
-     * Statement of Applicability without anyone deciding so.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_missingOrNullApplicable_is422NamingTheFieldAndWritesNothing() throws Exception {
-        Tenant tenant = newTenant();
-        String id = requirementId("A.7.1");
-
-        MvcResult missing = setApplicability(tenant, id, "{\"justification\":\"x\"}");
-        MvcResult explicitNull = setApplicability(tenant, id, "{\"applicable\":null,\"justification\":\"x\"}");
-
-        assertThat(missing.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(missing, "$.error.code")).isEqualTo("GEN_VAL_001");
-        assertThat(read(missing, "$.error.errorValues.applicable")).isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
-        assertThat(explicitNull.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(explicitNull, "$.error.code")).isEqualTo("GEN_VAL_001");
-        assertThat(read(explicitNull, "$.error.errorValues.applicable")).isEqualTo(ExceptionConstant.MSG_REQUIRED_VALUE);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ?",
-                tenant.organization().getId())).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that excluding and then including a requirement keeps one row, strips the
-     * justification, updates the lists and readiness, and records creator and last updater.
-     *
-     * Bigger picture:
-     * The SoA must show who decided last, and readiness must follow every decision.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_excludeThenInclude_keepsTheRowAndRecordsWhoDecided() throws Exception {
-        Tenant tenant = newTenant();
-        String id = requirementId("A.7.1");
-
-        // 1. Exclude the requirement as the admin
-        mockMvc.perform(in(tenant, put(REQUIREMENTS + "/" + id + "/applicability"), jwtOf(tenant.admin().getUser()),
-                        "{\"applicable\":false,\"justification\":\"  No premises; everyone works remotely.  \"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.code").value("A.7.1"))
-                .andExpect(jsonPath("$.data.applicable").value(false))
-                .andExpect(jsonPath("$.data.justification").value("No premises; everyone works remotely."))
-                .andExpect(jsonPath("$.data.status").value("NOT_APPLICABLE"))
-                .andExpect(jsonPath("$.data.applicabilityUpdatedById").value(tenant.admin().getUser().getId().toString()))
-                .andExpect(jsonPath("$.data.applicabilityUpdatedAt").isNotEmpty());
-
-        // 2. Check the lists and the readiness
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&applicable=false")).containsExactly("A.7.1");
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&applicable=true")).hasSize(92).doesNotContain("A.7.1");
-        assertThat(isoReadiness(tenant, "notApplicableCount")).isEqualTo("1");
-        assertThat(isoReadiness(tenant, "applicableCount")).isEqualTo("92");
-
-        // 3. Include it again as the owner
-        mockMvc.perform(in(tenant, put(REQUIREMENTS + "/" + id + "/applicability"), jwtOf(tenant.owner().getUser()),
-                        "{\"applicable\":true}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.applicable").value(true))
-                .andExpect(jsonPath("$.data.justification").doesNotExist())
-                .andExpect(jsonPath("$.data.status").value("NOT_IMPLEMENTED"))
-                .andExpect(jsonPath("$.data.applicabilityUpdatedById").value(tenant.owner().getUser().getId().toString()));
-
-        // 4. Check that one row records both deciders
-        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
-                        + "AND applicable AND created_by_id = ? AND updated_by_id = ?",
-                tenant.organization().getId(), tenant.admin().getUser().getId(), tenant.owner().getUser().getId()))
-                .isEqualTo(1);
-        assertThat(listCodes(tenant, "?frameworkKey=" + ISO + "&applicable=false")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Checks that an applicable requirement saved with a justification keeps and returns it,
-     * that saving it again without one clears it, and that excluding it without one is
-     * still refused with KAZ_VAL_067.
-     *
-     * Bigger picture:
-     * ISO/IEC 27001 6.1.3 d asks for the reason a control is included as well as the reason
-     * one is excluded, so the one justification is optional when applicable and required
-     * when not applicable.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_applicableJustificationIsOptional_keptThenClearedWhileExclusionStillNeedsOne()
-            throws Exception {
-        Tenant tenant = newTenant();
-        String id = requirementId("A.8.13");
-        String justificationSql = "SELECT justification FROM kazan.compliance_applicabilities "
-                + "WHERE organization_id = ? AND requirement_id = ?::uuid";
-
-        // 1. Include with a reason: the stripped text is stored and returned
-        MvcResult included = setApplicability(tenant, id,
-                "{\"applicable\":true,\"justification\":\"  Customer data must be recoverable.  \"}");
-        assertThat(included.getResponse().getStatus()).isEqualTo(200);
-        assertThat(read(included, "$.data.applicable")).isEqualTo("true");
-        assertThat(read(included, "$.data.justification")).isEqualTo("Customer data must be recoverable.");
-        assertThat(JsonPath.<List<String>>read(listJson(tenant, "?key=" + ISO + "/A.8.13"), "$.data[*].justification"))
-                .containsExactly("Customer data must be recoverable.");
-        assertThat(jdbcTemplate.queryForObject(justificationSql, String.class, tenant.organization().getId(), id))
-                .isEqualTo("Customer data must be recoverable.");
-
-        // 2. Include again without a reason: the stored text is cleared
-        MvcResult cleared = setApplicability(tenant, id, "{\"applicable\":true}");
-        assertThat(cleared.getResponse().getStatus()).isEqualTo(200);
-        jsonPath("$.data.justification").doesNotExist().match(cleared);
-        assertThat(jdbcTemplate.queryForObject(justificationSql, String.class, tenant.organization().getId(), id))
-                .isNull();
-
-        // 3. Exclude without a reason: refused, and the row stays applicable
-        MvcResult refused = setApplicability(tenant, id, "{\"applicable\":false}");
-        assertThat(refused.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(refused, "$.error.code")).isEqualTo("KAZ_VAL_067");
-        assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
-                + "AND applicable AND justification IS NULL", tenant.organization().getId())).isEqualTo(1);
-    }
-
-    /**
-     * Purpose:
-     * Checks that one organization's applicability decision never shows in another organization's list or readiness.
-     *
-     * Bigger picture:
-     * Tenant isolation over global seed data: decisions are per organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setRequirementApplicability_ofAnotherOrganization_isNeverRead() throws Exception {
-        Tenant a = newTenant();
-        Tenant b = newTenant();
-        String id = requirementId("A.7.2");
-
-        assertThat(setApplicability(b, id, "{\"applicable\":false,\"justification\":\"Not ours\"}")
-                .getResponse().getStatus()).isEqualTo(200);
-
-        assertThat(listCodes(a, "?frameworkKey=" + ISO + "&applicable=false")).isEmpty();
-        assertThat(isoReadiness(a, "notApplicableCount")).isEqualTo("0");
-        assertThat(listCodes(b, "?frameworkKey=" + ISO + "&applicable=false")).containsExactly("A.7.2");
-    }
-
-    /**
-     * Purpose:
-     * Checks that the database refuses an exclusion with a blank or null justification.
-     *
-     * Bigger picture:
-     * The justification rule holds in the schema too, for writes that bypass the service.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void insertApplicability_blankOrNullJustification_violatesTheCheck() {
-        Tenant tenant = newTenant();
-
-        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_applicabilities "
-                        + "(organization_id, requirement_id, applicable, justification) VALUES (?, ?::uuid, false, '  ')",
-                tenant.organization().getId(), requirementId("A.7.3")))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("compliance_applicabilities_justification_ck");
-        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_applicabilities "
-                        + "(organization_id, requirement_id, applicable) VALUES (?, ?::uuid, false)",
-                tenant.organization().getId(), requirementId("A.7.3")))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("compliance_applicabilities_justification_ck");
-    }
-
-    // -------------------------------------------------------------------------
-    // Links
-    // -------------------------------------------------------------------------
-
-    /**
-     * Purpose:
-     * Checks that a control update links its requirement ids once each, duplicates
-     * collapsed, and that requirement status and readiness follow the outcomes of the
-     * linked controls.
-     *
-     * Bigger picture:
-     * Linked control outcomes are what move a requirement to implemented.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void updateControl_linksDerivesStatusAndReadinessAndCollapsesDuplicates() throws Exception {
-        Tenant tenant = newTenant();
-        String passing = createControl(tenant, "Backups", "PASS");
-        String failing = createControl(tenant, "Restore drill", "FAIL");
-        String backup = requirementId("A.8.13");
-        String policies = requirementId("A.5.1");
-
-        // 1. Link the passing control twice to A.8.13 and once to A.5.1
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + passing), jwtOf(tenant.admin().getUser()),
-                        linksBody("Backups", versionOf(passing), backup, backup, policies)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(passing))
-                .andExpect(jsonPath("$.data.outcome").value("PASS"))
-                .andExpect(jsonPath("$.data.version").value(1));
-        assertThat(linkCount(passing)).isEqualTo(2);
-
-        // 2. Check that A.8.13 is implemented by the passing control
-        String json = listJson(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("IMPLEMENTED");
-        assertThat(JsonPath.<List<String>>read(json, "$.data[0].controls[*].id")).containsExactly(passing);
-        assertThat(JsonPath.<String>read(json, "$.data[0].controls[0].outcome")).isEqualTo("PASS");
-        assertThat(JsonPath.<String>read(json, "$.data[0].controls[0].name")).isEqualTo("Backups");
-
-        // 3. Link the failing control and check that status and readiness drop
-        assertThat(link(tenant, failing, linksBody("Restore drill", versionOf(failing), backup)).getResponse()
-                .getStatus()).isEqualTo(200);
-
-        json = listJson(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
-        assertThat(JsonPath.<List<String>>read(json, "$.data[0].controls[*].id")).containsExactly(passing, failing);
-        assertThat(isoReadiness(tenant, "implementedCount")).isEqualTo("1");
-        assertThat(isoReadiness(tenant, "partiallyImplementedCount")).isEqualTo("0");
-        assertThat(isoReadiness(tenant, "notImplementedCount")).isEqualTo("92");
-        assertThat(isoReadiness(tenant, "readinessPercentage")).isEqualTo("1");
-    }
-
-    /**
-     * Purpose:
-     * Checks that the requirement ids replace the links of every framework at once: one
-     * update links requirements of two frameworks, the next drops one of each framework's
-     * links, and an empty list unlinks all.
-     *
-     * Bigger picture:
-     * The list is the control's full set over every framework, so a link missing from it
-     * goes, whatever its framework.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void updateControl_replacesTheLinksOfEveryFrameworkAndEmptyUnlinksAll() throws Exception {
-        Tenant tenant = newTenant();
-        String otherRequirement = insertOtherFramework("T-" + uniqueSuffix());
-        String control = createControl(tenant, "Backups", "PASS");
-        String backup = requirementId("A.8.13");
-
-        // 1. One update links a requirement of each framework
-        assertThat(link(tenant, control, linksBody("Backups", versionOf(control), backup, otherRequirement))
-                .getResponse().getStatus()).isEqualTo(200);
-        assertThat(linkCount(control)).isEqualTo(2);
-
-        // 2. A list without the other framework's requirement removes that link too
-        assertThat(link(tenant, control, linksBody("Backups", versionOf(control), backup)).getResponse().getStatus())
-                .isEqualTo(200);
-        assertThat(linkCount(control)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
-                + "AND requirement_id = ?::uuid", control, backup)).isEqualTo(1);
-
-        // 3. A list of only the other framework's requirement swaps the ISO link for it
-        assertThat(link(tenant, control, linksBody("Backups", versionOf(control), otherRequirement)).getResponse()
-                .getStatus()).isEqualTo(200);
-        assertThat(linkCount(control)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
-                + "AND requirement_id = ?::uuid", control, otherRequirement)).isEqualTo(1);
-
-        // 4. An empty list unlinks all
-        assertThat(link(tenant, control, linksBody("Backups", versionOf(control))).getResponse().getStatus())
-                .isEqualTo(200);
-        assertThat(linkCount(control)).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that create, update and get answer the control's version and its requirement
-     * IDs of every framework, sorted, and that the list rows carry neither.
-     *
-     * Bigger picture:
-     * An edit screen loads the detail and sends its version and requirement IDs back with
-     * the update, so the detail must hold the full set; the register list stays without
-     * links. A member may read the detail, a control of another organization reads as missing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void controlDetail_createUpdateAndGetAnswerVersionAndSortedRequirementIds_listRowsCarryNeither()
-            throws Exception {
-        Tenant tenant = newTenant();
-        String otherRequirement = insertOtherFramework("D-" + uniqueSuffix());
-        String backup = requirementId("A.8.13");
-
-        // 1. Create answers version 0 and an empty id list
-        MvcResult created = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.version").value(0))
-                .andExpect(jsonPath("$.data.requirementIds").isArray())
-                .andExpect(jsonPath("$.data.requirementIds").isEmpty())
-                .andReturn();
-        String control = read(created, "$.data.id");
-
-        // 2. Update answers the new version and both links, sorted by their text
-        List<String> sorted = new ArrayList<>(List.of(backup, otherRequirement));
-        sorted.sort(null);
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control), jwtOf(tenant.admin().getUser()),
-                        linksBody("Backups", 0, otherRequirement, backup)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.version").value(1))
-                .andExpect(jsonPath("$.data.requirementIds.length()").value(2))
-                .andExpect(jsonPath("$.data.requirementIds[0]").value(sorted.get(0)))
-                .andExpect(jsonPath("$.data.requirementIds[1]").value(sorted.get(1)));
-
-        // 3. A member's get answers the same set and version
-        mockMvc.perform(in(tenant, get(CONTROLS + "/" + control), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(control))
-                .andExpect(jsonPath("$.data.version").value(1))
-                .andExpect(jsonPath("$.data.requirementIds[0]").value(sorted.get(0)))
-                .andExpect(jsonPath("$.data.requirementIds[1]").value(sorted.get(1)));
-
-        // 4. The list row of the same control has no version and no requirement ids
-        mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].id").value(control))
-                .andExpect(jsonPath("$.data[0].version").doesNotExist())
-                .andExpect(jsonPath("$.data[0].requirementIds").doesNotExist());
-
-        // 5. Another organization's get answers 404, an unknown id too
-        Tenant other = newTenant();
-        mockMvc.perform(in(other, get(CONTROLS + "/" + control), jwtOf(other.admin().getUser()), null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
-        mockMvc.perform(in(tenant, get(CONTROLS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isNotFound());
-    }
-
-    /**
-     * Purpose:
-     * Checks that an update adds and removes links, also when the owner sends it.
-     *
-     * Bigger picture:
-     * The request is the full new set of the control's links, not a delta.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void updateControl_replaceAddsAndRemovesLinks() throws Exception {
-        Tenant tenant = newTenant();
-        String control = createControl(tenant, "Backups", "PASS");
-        String backup = requirementId("A.8.13");
-        String logging = requirementId("A.8.15");
-        link(tenant, control, linksBody("Backups", versionOf(control), backup));
-
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control), jwtOf(tenant.owner().getUser()),
-                linksBody("Backups", versionOf(control), backup, logging))).andExpect(status().isOk());
-        assertThat(linkCount(control)).isEqualTo(2);
-
-        link(tenant, control, linksBody("Backups", versionOf(control), logging));
-
-        assertThat(linkCount(control)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
-                + "AND requirement_id = ?::uuid", control, logging)).isEqualTo(1);
-    }
-
-    /**
-     * Purpose:
-     * Checks that an update based on an older version answers 409 KAZ_STA_031 with the
-     * stored version and changes no link, and that an update based on the stored version
-     * answers 200 and bumps the control's version by one, which the control list then shows.
-     *
-     * Bigger picture:
-     * Two admins who opened the same control must not silently replace each other's links;
-     * the links belong to the control, so changing them counts as a change of the control.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void updateControl_staleVersionKeepsTheLinksIs409_currentVersionIs200AndBumpsIt() throws Exception {
-        Tenant tenant = newTenant();
-        String control = createControl(tenant, "Backups", "PASS");
-        String backup = requirementId("A.8.13");
-        String logging = requirementId("A.8.15");
-
-        // 1. The other admin links A.8.13 first, based on version 0
-        assertThat(link(tenant, control, linksBody("Backups", 0, backup)).getResponse().getStatus()).isEqualTo(200);
-        assertThat(versionOf(control)).isEqualTo(1);
-
-        // 2. An update still based on version 0 is refused with the stored version and changes nothing
-        MvcResult stale = link(tenant, control, linksBody("Backups", 0, logging));
-        assertThat(stale.getResponse().getStatus()).isEqualTo(409);
-        assertThat(JsonPath.<String>read(stale.getResponse().getContentAsString(), "$.error.code"))
-                .isEqualTo("KAZ_STA_031");
-        assertThat(JsonPath.<Integer>read(stale.getResponse().getContentAsString(), "$.error.errorValues.version"))
-                .isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
-                + "AND requirement_id = ?::uuid", control, backup)).isEqualTo(1);
-        assertThat(linkCount(control)).isEqualTo(1);
-
-        // 3. An update based on the stored version that changes only the links passes and bumps it
-        assertThat(link(tenant, control, linksBody("Backups", 1, logging)).getResponse().getStatus()).isEqualTo(200);
-        assertThat(versionOf(control)).isEqualTo(2);
-        // The bumped version is read from the control's detail, since list rows carry no version.
-        mockMvc.perform(in(tenant, get(CONTROLS + "/" + control), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.version").value(2))
-                .andExpect(jsonPath("$.data.requirementIds[0]").value(logging));
-    }
-
-    /**
-     * Purpose:
-     * Checks that unknown requirement ids, another organization's control, a missing id
-     * list and a null id are refused, and that nothing is linked or changed.
-     *
-     * Bigger picture:
-     * Links name real requirements and stay within one organization; the list is required,
-     * so a client that forgets it cannot unlink everything by accident.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void updateControl_refusesUnknownIdsForeignControlsAndAMissingOrNullList() throws Exception {
-        Tenant tenant = newTenant();
-        Tenant other = newTenant();
-        String otherRequirement = insertOtherFramework("T-" + uniqueSuffix());
-        String control = createControl(tenant, "Backups", "PASS");
-        String foreignControl = createControl(other, "Theirs", "PASS");
-        String backup = requirementId("A.8.13");
-        String unknownId = UUID.randomUUID().toString();
-        String secondUnknownId = UUID.randomUUID().toString();
-
-        MvcResult unknown = link(tenant, control, linksBody("Renamed", versionOf(control), backup, unknownId,
-                otherRequirement, secondUnknownId));
-        MvcResult foreign = link(tenant, foreignControl, linksBody("Theirs", versionOf(foreignControl), backup));
-        MvcResult missingIds = link(tenant, control, "{\"name\":\"Renamed\",\"expected\":\"expected\","
-                + "\"weight\":5,\"version\":" + versionOf(control) + "}");
-        MvcResult nullIds = link(tenant, control, "{\"name\":\"Renamed\",\"expected\":\"expected\","
-                + "\"weight\":5,\"requirementIds\":null,\"version\":" + versionOf(control) + "}");
-        MvcResult nullElement = link(tenant, control, "{\"name\":\"Renamed\",\"expected\":\"expected\","
-                + "\"weight\":5,\"requirementIds\":[null],\"version\":" + versionOf(control) + "}");
-
-        assertThat(unknown.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(unknown, "$.error.code")).isEqualTo("KAZ_VAL_068");
-        assertThat(JsonPath.<List<String>>read(unknown.getResponse().getContentAsString(),
-                "$.error.errorValues.requirementIds")).containsExactly(unknownId, secondUnknownId);
-        assertThat(foreign.getResponse().getStatus()).isEqualTo(404);
-        assertThat(read(foreign, "$.error.code")).isEqualTo("KAZ_NOT_020");
-        assertThat(missingIds.getResponse().getStatus()).isEqualTo(422);
-        assertThat(read(missingIds, "$.error.code")).isEqualTo("GEN_VAL_001");
-        assertThat(JsonPath.<String>read(missingIds.getResponse().getContentAsString(),
-                "$.error.errorValues.requirementIds")).isNotBlank();
-        assertThat(nullIds.getResponse().getStatus()).isEqualTo(422);
-        assertThat(nullElement.getResponse().getStatus()).isEqualTo(422);
-        assertThat(linkCount(control)).isZero();
-        assertThat(linkCount(foreignControl)).isZero();
-        assertThat(count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND name = 'Backups'",
-                control)).isEqualTo(1);
-        assertThat(versionOf(control)).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the former link endpoint PUT /kazan/compliance/controls/{controlId}/requirements
-     * answers 404 and links nothing.
-     *
-     * Bigger picture:
-     * Links travel only in the control update now, so a client still calling the old path
-     * must fail loudly instead of having its links written a second way.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void setControlRequirementsPath_isGoneAndAnswers404() throws Exception {
-        Tenant tenant = newTenant();
-        String control = createControl(tenant, "Backups", "PASS");
-
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"" + ISO + "\",\"requirementIds\":[\"" + requirementId("A.8.13")
-                                + "\"],\"version\":0}"))
-                .andExpect(status().isNotFound());
-
-        assertThat(linkCount(control)).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that deleting a control deletes its links.
-     *
-     * Bigger picture:
-     * A deleted control must not keep counting for any requirement.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void deleteControl_removesItsLinks() throws Exception {
-        Tenant tenant = newTenant();
-        String control = createControl(tenant, "Backups", "PASS");
-        link(tenant, control, linksBody("Backups", versionOf(control), requirementId("A.8.13")));
-        assertThat(linkCount(control)).isEqualTo(1);
-
-        mockMvc.perform(in(tenant, delete(CONTROLS + "/" + control), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-
-        assertThat(linkCount(control)).isZero();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the database refuses the same control and requirement pair twice.
-     *
-     * Bigger picture:
-     * The primary key of the join table keeps each link unique.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void insertLink_samePairTwice_violatesThePrimaryKey() throws Exception {
-        Tenant tenant = newTenant();
-        String control = createControl(tenant, "Backups", "PASS");
-        String backup = requirementId("A.8.13");
-        link(tenant, control, linksBody("Backups", versionOf(control), backup));
-
-        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_control_requirements "
-                        + "(control_id, requirement_id) VALUES (?::uuid, ?::uuid)", control, backup))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("compliance_control_requirements_pk");
-    }
-
-    /**
-     * Purpose:
-     * Checks that another organization's links never show in the requirement list or the readiness.
-     *
-     * Bigger picture:
-     * Tenant isolation: links belong to the organization of the control.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception when the request cannot be performed or its body read
-     */
-    @Test
-    void linksOfAnotherOrganization_neverAppearInTheSoaOrReadiness() throws Exception {
-        Tenant a = newTenant();
-        Tenant b = newTenant();
-        String theirs = createControl(b, "Theirs", "PASS");
-        link(b, theirs, linksBody("Theirs", versionOf(theirs), requirementId("A.8.13")));
-
-        String json = listJson(a, "?frameworkKey=" + ISO + "&search=A.8.13");
-
-        assertThat(JsonPath.<List<Object>>read(json, "$.data[0].controls")).isEmpty();
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
-        assertThat(isoReadiness(a, "implementedCount")).isEqualTo("0");
-        assertThat(isoReadiness(b, "implementedCount")).isEqualTo("1");
+            // Assert: the insert breaks the primary key.
+            assertThat(duplicateLinkFailure).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("compliance_control_requirements_pk");
+        }
     }
 }

@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -56,7 +58,7 @@ class ComplianceControlQueryServiceImplUnitTest {
     @Mock
     private ComplianceControlRepository controlRepository;
 
-    // Receives the validator's log lines; nothing is asserted on it.
+    // Receives the validator's and the service's log lines; nothing is asserted on it.
     @Mock
     private LoggingService loggingService;
 
@@ -87,110 +89,89 @@ class ComplianceControlQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceControlQueryServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class),
-                new ComplianceControlValidator(controlRepository, loggingService), sortResolver);
+                new ComplianceControlValidator(controlRepository, loggingService), sortResolver, loggingService);
         control = ComplianceControl.builder().id(controlId).organizationId(organizationId).number(7).key("KCTL-7")
                 .name("Backups").expected("Restores are tested").weight(10).version(3).build();
         // Lenient because the detail of an already loaded control never reads the repository.
         lenient().when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.of(control));
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail carries the version and the IDs of links of several frameworks,
-     * sorted by their text form.
-     *
-     * Bigger picture:
-     * The text order is the order PostgreSQL gives UUIDs; Java's signed UUID order would put
-     * the ff... ID first, so this case catches a switch to it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getControl_linksOfSeveralFrameworks_answersTheVersionAndTheIdsSortedByText() {
-        UUID high = UUID.fromString("ff000000-0000-4000-8000-000000000001");
-        UUID low = UUID.fromString("0a000000-0000-4000-8000-000000000002");
-        UUID middle = UUID.fromString("80000000-0000-4000-8000-000000000003");
-        control.getRequirements().add(ComplianceRequirement.builder().id(high).frameworkId(UUID.randomUUID()).build());
-        control.getRequirements().add(ComplianceRequirement.builder().id(low).frameworkId(UUID.randomUUID()).build());
-        control.getRequirements().add(ComplianceRequirement.builder().id(middle).frameworkId(UUID.randomUUID())
-                .build());
+    @Nested
+    @DisplayName("Reading one control with its version and linked requirements")
+    class GetControl {
 
-        ComplianceControlDetailResponse response = service.getControl(organizationId, controlId);
+        @Test
+        @DisplayName("Links of several frameworks are answered with the version and the IDs sorted by their text form, the order PostgreSQL gives UUIDs")
+        void linksOfSeveralFrameworks_areAnsweredWithTheVersionAndIdsSortedByText() {
+            // Arrange
+            // The control is linked to three requirements; Java's signed UUID order would put the ff ID first.
+            UUID highId = UUID.fromString("ff000000-0000-4000-8000-000000000001");
+            UUID lowId = UUID.fromString("0a000000-0000-4000-8000-000000000002");
+            UUID middleId = UUID.fromString("80000000-0000-4000-8000-000000000003");
+            control.getRequirements().add(ComplianceRequirement.builder().id(highId).frameworkId(UUID.randomUUID()).build());
+            control.getRequirements().add(ComplianceRequirement.builder().id(lowId).frameworkId(UUID.randomUUID()).build());
+            control.getRequirements().add(ComplianceRequirement.builder().id(middleId).frameworkId(UUID.randomUUID())
+                    .build());
 
-        assertThat(response.version()).isEqualTo(3L);
-        assertThat(response.key()).isEqualTo("KCTL-7");
-        assertThat(response.requirementIds()).containsExactly(low, middle, high);
+            // Act: the edit screen loads the control.
+            ComplianceControlDetailResponse controlDetail = service.getControl(organizationId, controlId);
+
+            // Assert: the version and key are carried, and the IDs are sorted by text.
+            assertThat(controlDetail.version()).isEqualTo(3L);
+            assertThat(controlDetail.key()).isEqualTo("KCTL-7");
+            assertThat(controlDetail.requirementIds()).containsExactly(lowId, middleId, highId);
+        }
+
+        @Test
+        @DisplayName("A control without links is answered with an empty list, because the update refuses a missing list")
+        void controlWithoutLinks_isAnsweredWithAnEmptyList() {
+            // Arrange
+            // The control has no links (see setUp).
+
+            // Act: the edit screen loads the control.
+            ComplianceControlDetailResponse controlDetail = service.getControl(organizationId, controlId);
+
+            // Assert: the requirement list is empty, not missing.
+            assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+        }
+
+        @Test
+        @DisplayName("A control built without its link set is still answered with an empty list, never null")
+        void controlWithoutALinkSet_isAnsweredWithAnEmptyList() {
+            // Arrange
+            // The control has no link set at all.
+            control.setRequirements(null);
+
+            // Act: the edit screen loads the control.
+            ComplianceControlDetailResponse controlDetail = service.getControl(organizationId, controlId);
+
+            // Assert: the requirement list is empty, not null.
+            assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a control without links answers an empty list.
-     *
-     * Bigger picture:
-     * A client sends the list back as is, and the update refuses a missing list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getControl_noLinks_answersAnEmptyList() {
-        ComplianceControlDetailResponse response = service.getControl(organizationId, controlId);
+    @Nested
+    @DisplayName("Shaping the detail of a control a write already holds")
+    class ToDetailResponse {
 
-        assertThat(response.requirementIds()).isNotNull().isEmpty();
-    }
+        @Test
+        @DisplayName("A loaded control is answered with its IDs sorted by text, matching a fresh read, without a second read")
+        void loadedControl_isAnsweredWithIdsSortedByTextWithoutReadingAgain() {
+            // Arrange
+            // The control a write holds is linked to two requirements, the ff ID added first.
+            UUID highId = UUID.fromString("ff000000-0000-4000-8000-000000000004");
+            UUID lowId = UUID.fromString("0b000000-0000-4000-8000-000000000005");
+            control.getRequirements().add(ComplianceRequirement.builder().id(highId).frameworkId(UUID.randomUUID()).build());
+            control.getRequirements().add(ComplianceRequirement.builder().id(lowId).frameworkId(UUID.randomUUID()).build());
 
-    /**
-     * Purpose:
-     * Checks that a control whose link set is missing answers an empty list, never null.
-     *
-     * Bigger picture:
-     * The answer must stay a list even for a control built without its set.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getControl_missingLinkSet_answersAnEmptyList() {
-        control.setRequirements(null);
+            // Act: a control write answers with the control it saved.
+            ComplianceControlDetailResponse controlDetail = service.toDetailResponse(control);
 
-        ComplianceControlDetailResponse response = service.getControl(organizationId, controlId);
-
-        assertThat(response.requirementIds()).isNotNull().isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the detail of a control a write already holds is shaped from that control,
-     * with the IDs sorted by text, without a second read.
-     *
-     * Bigger picture:
-     * Every control write answers through this method, so its answer must match
-     * {@link ComplianceControlQueryServiceImpl#getControl} for the same control.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_loadedControl_answersTheIdsSortedByTextWithoutReading() {
-        UUID high = UUID.fromString("ff000000-0000-4000-8000-000000000004");
-        UUID low = UUID.fromString("0b000000-0000-4000-8000-000000000005");
-        control.getRequirements().add(ComplianceRequirement.builder().id(high).frameworkId(UUID.randomUUID()).build());
-        control.getRequirements().add(ComplianceRequirement.builder().id(low).frameworkId(UUID.randomUUID()).build());
-
-        ComplianceControlDetailResponse response = service.toDetailResponse(control);
-
-        assertThat(response.id()).isEqualTo(controlId);
-        assertThat(response.version()).isEqualTo(3L);
-        assertThat(response.requirementIds()).containsExactly(low, high);
-        verifyNoInteractions(controlRepository);
+            // Assert: the control's identity and version are carried, the IDs are sorted, and no repository was read.
+            assertThat(controlDetail.id()).isEqualTo(controlId);
+            assertThat(controlDetail.version()).isEqualTo(3L);
+            assertThat(controlDetail.requirementIds()).containsExactly(lowId, highId);
+            verifyNoInteractions(controlRepository);
+        }
     }
 }

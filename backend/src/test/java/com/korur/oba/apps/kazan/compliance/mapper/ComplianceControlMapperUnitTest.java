@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,87 +63,75 @@ class ComplianceControlMapperUnitTest {
                 .outcome(ComplianceControlOutcome.PASS).status(ComplianceControlStatus.DONE).version(4).build();
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail copies the control's fields and version and the requirement IDs
-     * exactly in the order the service passed them.
-     *
-     * Bigger picture:
-     * The service sorts the IDs; the mapper only copies them, so the order a client sees is
-     * the one the service chose.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_copiesTheFieldsTheVersionAndTheGivenIdsInOrder() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        List<UUID> requirementIds = new ArrayList<>();
-        requirementIds.add(first);
-        requirementIds.add(second);
+    @Nested
+    @DisplayName("Mapping a control to the detail the edit screen loads")
+    class ToDetailResponse {
 
-        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control, requirementIds);
+        @Test
+        @DisplayName("The detail carries the control's fields and version and the requirement IDs in the order the service chose")
+        void control_carriesFieldsVersionAndRequirementIdsInOrder() {
+            // Arrange
+            // The service sorted two requirement IDs.
+            UUID firstRequirementId = UUID.randomUUID();
+            UUID secondRequirementId = UUID.randomUUID();
+            List<UUID> requirementIds = new ArrayList<>();
+            requirementIds.add(firstRequirementId);
+            requirementIds.add(secondRequirementId);
 
-        assertThat(response.id()).isEqualTo(control.getId());
-        assertThat(response.version()).isEqualTo(4L);
-        assertThat(response.key()).isEqualTo("KCTL-7");
-        assertThat(response.number()).isEqualTo(7);
-        assertThat(response.name()).isEqualTo("Backups");
-        assertThat(response.expected()).isEqualTo("Restores are tested");
-        assertThat(response.weight()).isEqualTo(10);
-        assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
-        assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
-        assertThat(response.requirementIds()).containsExactly(first, second);
+            // Act: the edit screen loads the control.
+            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, requirementIds);
+
+            // Assert: every field and the version are copied, and the IDs keep the service's order.
+            assertThat(controlDetail.id()).isEqualTo(control.getId());
+            assertThat(controlDetail.version()).isEqualTo(4L);
+            assertThat(controlDetail.key()).isEqualTo("KCTL-7");
+            assertThat(controlDetail.number()).isEqualTo(7);
+            assertThat(controlDetail.name()).isEqualTo("Backups");
+            assertThat(controlDetail.expected()).isEqualTo("Restores are tested");
+            assertThat(controlDetail.weight()).isEqualTo(10);
+            assertThat(controlDetail.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+            assertThat(controlDetail.status()).isEqualTo(ComplianceControlStatus.DONE);
+            assertThat(controlDetail.requirementIds()).containsExactly(firstRequirementId, secondRequirementId);
+        }
+
+        @Test
+        @DisplayName("A control without requirements is shown with an empty list, because the update refuses a missing list")
+        void controlWithoutRequirements_isShownWithAnEmptyList() {
+            // Arrange
+            // The control has no requirement IDs.
+            List<UUID> noRequirementIds = new ArrayList<>();
+
+            // Act: the edit screen loads the control.
+            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, noRequirementIds);
+
+            // Assert: the requirement list is empty, not missing.
+            assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that an empty ID list stays an empty list in the detail.
-     *
-     * Bigger picture:
-     * A client sends the list back as is, and the update refuses a missing list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_emptyIds_answersAnEmptyList() {
-        ComplianceControlDetailResponse response = controlMapper.toDetailResponse(control, new ArrayList<>());
+    @Nested
+    @DisplayName("Mapping controls to the rows of the register")
+    class ToListResponses {
 
-        assertThat(response.requirementIds()).isNotNull().isEmpty();
-    }
+        @Test
+        @DisplayName("The rows keep the order of the controls the query chose and carry their fields")
+        void controls_keepTheQueryOrderAndCarryTheirFields() {
+            // Arrange
+            // The query returned two controls in this order.
+            ComplianceControl accessControl = ComplianceControl.builder().id(UUID.randomUUID()).number(8).key("KCTL-8")
+                    .name("Access").expected("MFA").weight(5).build();
+            List<ComplianceControl> controls = new ArrayList<>();
+            controls.add(control);
+            controls.add(accessControl);
 
-    /**
-     * Purpose:
-     * Checks that the list rows keep the order of the controls and copy their fields.
-     *
-     * Bigger picture:
-     * The register shows the order the query chose; the row type has no version and no
-     * requirement IDs, so mapping it needs no link lookup.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toListResponses_keepTheOrderAndCopyTheFields() {
-        ComplianceControl second = ComplianceControl.builder().id(UUID.randomUUID()).number(8).key("KCTL-8")
-                .name("Access").expected("MFA").weight(5).build();
-        List<ComplianceControl> controls = new ArrayList<>();
-        controls.add(control);
-        controls.add(second);
+            // Act: the register is loaded.
+            List<ComplianceControlListResponse> rows = controlMapper.toListResponses(controls);
 
-        List<ComplianceControlListResponse> rows = controlMapper.toListResponses(controls);
-
-        assertThat(rows).hasSize(2);
-        assertThat(rows.get(0).key()).isEqualTo("KCTL-7");
-        assertThat(rows.get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
-        assertThat(rows.get(1).key()).isEqualTo("KCTL-8");
+            // Assert: two rows in the same order, with their fields.
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(0).key()).isEqualTo("KCTL-7");
+            assertThat(rows.get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+            assertThat(rows.get(1).key()).isEqualTo("KCTL-8");
+        }
     }
 }

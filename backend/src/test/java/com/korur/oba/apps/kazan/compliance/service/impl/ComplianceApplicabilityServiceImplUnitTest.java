@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -116,104 +118,76 @@ class ComplianceApplicabilityServiceImplUnitTest {
         requirement = ComplianceRequirement.builder().id(requirementId).build();
     }
 
-    /**
-     * Purpose:
-     * Checks that a save writes the decision with the stripped justification through the one
-     * upsert and returns the recomputed requirement row.
-     *
-     * Bigger picture:
-     * One statement inserts the first decision or updates the existing one, so two saves
-     * at once cannot collide; surrounding spaces never reach the record.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void save_upsertsTheStrippedTextAndReturnsTheRow() {
-        ComplianceRequirementDetailResponse row = mock(ComplianceRequirementDetailResponse.class);
-        when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
-        when(applicabilityRepository.upsert(organizationId, requirementId, false, "No premises", userId)).thenReturn(1);
-        when(requirementQueryService.toDetail(organizationId, requirement)).thenReturn(row);
+    @Nested
+    @DisplayName("Recording whether a requirement applies to the organization")
+    class SetApplicability {
 
-        ComplianceRequirementDetailResponse response = service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityUpdateRequest(false, "  No premises  "));
+        @Test
+        @DisplayName("A decision is saved in one upsert with its justification stripped of surrounding spaces, and the recomputed requirement is returned")
+        void decisionWithPaddedJustification_isSavedStrippedAndTheRequirementIsReturned() {
+            // Arrange
+            // The requirement exists and its recomputed detail row is ready to return.
+            ComplianceRequirementDetailResponse recomputedRow = mock(ComplianceRequirementDetailResponse.class);
+            when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
+            when(applicabilityRepository.upsert(organizationId, requirementId, false, "No premises", userId)).thenReturn(1);
+            when(requirementQueryService.toDetail(organizationId, requirement)).thenReturn(recomputedRow);
 
-        assertThat(response).isSameAs(row);
-        verify(applicabilityRepository).upsert(organizationId, requirementId, false, "No premises", userId);
-        verifyNoMoreInteractions(applicabilityRepository);
-    }
+            // Act: the admin marks the requirement not applicable, with spaces around the justification.
+            ComplianceRequirementDetailResponse updatedRequirement = service.setApplicability(user, organizationId,
+                    requirementId, new ComplianceApplicabilityUpdateRequest(false, "  No premises  "));
 
-    /**
-     * Purpose:
-     * Checks that an applicable save with a blank justification upserts null, so the stored
-     * reason for inclusion is cleared.
-     *
-     * Bigger picture:
-     * Changing a decision keeps one row per requirement; a blank reason is no reason.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void applicableWithBlankJustification_upsertsNull() {
-        when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
-        when(applicabilityRepository.upsert(organizationId, requirementId, true, null, userId)).thenReturn(1);
+            // Assert: the stripped text was written in the single upsert and the recomputed row came back.
+            assertThat(updatedRequirement).isSameAs(recomputedRow);
+            verify(applicabilityRepository).upsert(organizationId, requirementId, false, "No premises", userId);
+            verifyNoMoreInteractions(applicabilityRepository);
+        }
 
-        service.setApplicability(user, organizationId, requirementId, new ComplianceApplicabilityUpdateRequest(true, "   "));
+        @Test
+        @DisplayName("An applicable requirement with a blank justification clears the stored reason for inclusion")
+        void applicableWithBlankJustification_clearsTheStoredReason() {
+            // Arrange
+            // The requirement exists.
+            when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
+            when(applicabilityRepository.upsert(organizationId, requirementId, true, null, userId)).thenReturn(1);
 
-        verify(applicabilityRepository).upsert(organizationId, requirementId, true, null, userId);
-        verifyNoMoreInteractions(applicabilityRepository);
-    }
+            // Act: the admin marks the requirement applicable with a blank justification.
+            service.setApplicability(user, organizationId, requirementId,
+                    new ComplianceApplicabilityUpdateRequest(true, "   "));
 
-    /**
-     * Purpose:
-     * Checks that setting a requirement as not applicable without a justification fails
-     * with KAZ_VAL_067 and writes nothing.
-     *
-     * Bigger picture:
-     * ISO/IEC 27001 asks for a justification of every exclusion in the Statement of Applicability.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void notApplicableWithoutJustification_throwsAndWritesNothing() {
-        when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
+            // Assert: a null reason was written, in one upsert and nothing else.
+            verify(applicabilityRepository).upsert(organizationId, requirementId, true, null, userId);
+            verifyNoMoreInteractions(applicabilityRepository);
+        }
 
-        assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityUpdateRequest(false, null)))
-                .isInstanceOf(ValidationException.class)
-                .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_JUSTIFICATION_REQUIRED.getCode());
+        @Test
+        @DisplayName("A requirement cannot be marked not applicable without a justification, and nothing is written")
+        void notApplicableWithoutJustification_isRejectedAndNothingIsWritten() {
+            // Arrange
+            // The requirement exists.
+            when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
 
-        verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
-    }
+            // Act: the admin marks the requirement not applicable with no justification.
+            // Assert: the request is refused with the justification-required error, and no row was written.
+            assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
+                    new ComplianceApplicabilityUpdateRequest(false, null)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_JUSTIFICATION_REQUIRED.getCode());
+            verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
+        }
 
-    /**
-     * Purpose:
-     * Checks that an unknown requirement fails with not found and writes nothing.
-     *
-     * Bigger picture:
-     * No applicability row may exist for a requirement that the seed data does not hold.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void unknownRequirement_throwsNotFoundAndWritesNothing() {
-        when(requirementRepository.findById(requirementId)).thenReturn(Optional.empty());
+        @Test
+        @DisplayName("A requirement the seed data does not hold is reported as not found, and nothing is written")
+        void unknownRequirement_isReportedNotFoundAndNothingIsWritten() {
+            // Arrange
+            // No requirement exists under the id.
+            when(requirementRepository.findById(requirementId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityUpdateRequest(true, null)))
-                .isInstanceOf(NotFoundException.class);
-
-        verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
+            // Act: the admin records a decision for the unknown requirement.
+            // Assert: the request is refused as not found, and no row was written.
+            assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
+                    new ComplianceApplicabilityUpdateRequest(true, null)))
+                    .isInstanceOf(NotFoundException.class);
+            verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
+        }
     }
 }
