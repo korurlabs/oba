@@ -14,6 +14,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/lessons"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/pack"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/propose"
+	"github.com/korurlabs/oba-cli/cmd/apps/kaya/repository"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/seed"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/sender"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/signingkey"
@@ -29,11 +30,12 @@ func NewCmd() *cobra.Command {
 		Short: "Kaya: the agent config of Claude Code, delivered as signed releases",
 		Long: "Kaya keeps the agent config of the organization's repositories (rules, skills, hooks and " +
 			"settings of Claude Code) and delivers it to each checkout as a signed release. 'oba kaya seed' " +
-			"imports it, 'oba kaya pack required' makes every repository compose a pack, 'oba kaya install' " +
+			"imports it, 'oba kaya repository add' connects a repository that has no agent config yet, " +
+			"'oba kaya pack required' makes every repository compose a pack, 'oba kaya install' " +
 			"sets a machine up, 'oba kaya launch' and the hooks put the release in place for every session, " +
 			"and 'oba kaya propose' sends a change of it for review. 'oba kaya agent-run' is what an agent's " +
 			"session works a run with.\n\n" +
-			"seed, pack and signing-keys act as you, in the current organization, with the sign-in of " +
+			"seed, pack, repository and signing-keys act as you, in the current organization, with the sign-in of " +
 			"'oba login'. " +
 			"The commands that run in sessions and in the background (sync, refresh, launch, watch, hook, " +
 			"sender, lessons, propose, agent-run) send the machine token instead: " + machine.EnvToken + ", else the one " +
@@ -52,6 +54,7 @@ func NewCmd() *cobra.Command {
 		install.NewCmd(),
 		seed.NewCmd(),
 		pack.NewCmd(),
+		repository.NewCmd(),
 		propose.NewCmd(),
 		lessons.NewCmd(),
 		guardrail.NewCmd(),
