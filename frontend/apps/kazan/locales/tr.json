@@ -1920,13 +1920,16 @@
         "cia": "G · B · E",
         "criticality": "Kritiklik",
         "status": "Durum",
-        "actions": "İşlemler"
+        "actions": "İşlemler",
+        "source": "Kaynak"
       },
       "filter": {
         "search": "Varlık ara",
         "categoryAll": "Tüm kategoriler",
         "statusAll": "Tüm durumlar",
-        "clear": "Filtreleri temizle"
+        "clear": "Filtreleri temizle",
+        "sourceAll": "Tüm kaynaklar",
+        "discoveryStatusAll": "Tüm inceleme durumları"
       },
       "fields": {
         "name": "Ad",
@@ -1988,6 +1991,94 @@
         "deleted": "Varlık silindi",
         "saveError": "Varlık kaydedilemedi.",
         "deleteError": "Varlık silinemedi."
+      },
+      "sources": {
+        "MANUAL": "Elle",
+        "AZURE": "Azure",
+        "GITHUB": "GitHub"
+      },
+      "discoveryStatuses": {
+        "NEW": "Yeni",
+        "IN_SCOPE": "Kapsamda",
+        "LINKED": "Bağlı",
+        "IGNORED": "Yok sayıldı"
+      },
+      "review": {
+        "selected": "{count, plural, one {# bulgu seçildi} other {# bulgu seçildi}}",
+        "selectHint": "İncelemek için bulguları seçin.",
+        "keepHint": "Her varlığın kendi değerini korumak için boş bırakın.",
+        "actions": {
+          "NEW": "Yeniye geri al",
+          "IN_SCOPE": "Kapsama al…",
+          "LINKED": "Bağla…",
+          "IGNORED": "Yok say…"
+        },
+        "titles": {
+          "NEW": "{count, plural, one {# bulgu} other {# bulgu}} yeniye geri alınsın mı?",
+          "IN_SCOPE": "{count, plural, one {# bulguyu} other {# bulguyu}} kapsama al",
+          "LINKED": "{count, plural, one {# bulguyu} other {# bulguyu}} bir varlığa bağla",
+          "IGNORED": "{count, plural, one {# bulguyu} other {# bulguyu}} yok say"
+        },
+        "descriptions": {
+          "NEW": "İnceleme geri alınır: bağlantı ve gerekçe silinir. Daha önce verilen anahtar korunur.",
+          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip rolü ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "LINKED": "Her bulgu anahtarlı, etkin bir varlığın parçası olur. Senkronize olmaya devam eder ama anahtar almaz ve risk taşımaz.",
+          "IGNORED": "Her bulgu ISMS kapsamı dışında kalır. Sonraki inceleyen bilsin diye gerekçeyi yazın."
+        },
+        "submit": {
+          "NEW": "Yeniye geri al",
+          "IN_SCOPE": "Kapsama al",
+          "LINKED": "Bağla",
+          "IGNORED": "Yok say"
+        },
+        "fields": {
+          "partOf": "Parçası olduğu varlık",
+          "reason": "Gerekçe",
+          "reasonHint": "Örneğin: geliştirme ortamı, ISMS kapsamı dışında."
+        },
+        "errors": {
+          "levelRequired": "Bir seviye seçin.",
+          "parentRequired": "Bu bulguların parçası olduğu varlığı seçin.",
+          "reasonRequired": "Bu bulguların neden yok sayıldığını yazın.",
+          "stale": "Seçilen bir bulgu başka biri tarafından değiştirildi. En son sürümler yüklendi; yeniden inceleyin.",
+          "hasRisks": "Seçilen bir varlığa bağlı riskler var. Önce onları başka bir varlığa taşıyın.",
+          "notDiscovered": "Seçilen bir varlık artık bu kuruluşun bir bulgusu değil. Liste yeniden yükleniyor.",
+          "parentNotFound": "Bağlanacak varlık artık yok. Liste yeniden yükleniyor.",
+          "incomplete": "Kapsamdaki bir varlık için sahip rolü, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "parentInvalid": "Kendisi başka bir varlığın parçası olmayan, anahtarlı ve etkin bir varlığa bağlayın.",
+          "notAllowed": "Bulguları yalnızca kuruluş yöneticileri inceleyebilir.",
+          "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
+        },
+        "toast": {
+          "reviewed": "{count, plural, one {# bulgu incelendi} other {# bulgu incelendi}}",
+          "error": "Bulgular incelenemedi."
+        }
+      },
+      "discovery": {
+        "title": "Keşif kaynakları",
+        "lastRun": "Son senkronizasyon {date}",
+        "neverRun": "Henüz senkronize edilmedi",
+        "running": "Senkronize ediliyor",
+        "lastError": "Son senkronizasyon başarısız: {code}",
+        "lastErrorHint": "Bu kaynağın bağlantısını kontrol edip yeniden senkronize edin.",
+        "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}",
+        "missingCount": "{count, plural, one {# görülmedi} other {# görülmedi}}",
+        "loadError": "Senkronizasyon durumu yüklenemedi.",
+        "retry": "Yeniden dene",
+        "syncNow": "Şimdi senkronize et",
+        "syncing": "Senkronize ediliyor...",
+        "toast": {
+          "synced": "Senkronizasyon tamamlandı",
+          "syncedWithErrors": "Senkronizasyon tamamlandı, ancak bir kaynak başarısız oldu. Hatasına bakın.",
+          "syncError": "Senkronize edilemedi."
+        },
+        "errors": {
+          "running": "Her kaynağın senkronizasyonu zaten çalışıyor. Birkaç dakika sonra yeniden deneyin.",
+          "cooldown": "Her kaynak birkaç dakika önce senkronize edildi. Birkaç dakika sonra yeniden deneyin.",
+          "cooldownSeconds": "Her kaynak birkaç dakika önce senkronize edildi. {seconds, plural, one {# saniye} other {# saniye}} sonra yeniden deneyin.",
+          "cooldownMinutes": "Her kaynak birkaç dakika önce senkronize edildi. {minutes, plural, one {# dakika} other {# dakika}} sonra yeniden deneyin.",
+          "notAllowed": "Yalnızca kuruluş yöneticileri senkronize edebilir."
+        }
       }
     },
     "risks": {

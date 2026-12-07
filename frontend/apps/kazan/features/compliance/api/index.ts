@@ -9,6 +9,8 @@ import type {
   AssetListParams,
   AssetCreateRequest,
   AssetUpdateRequest,
+  AssetReviewRequest,
+  DiscoverySourceResponse,
   EvidenceDetailResponse,
   EvidenceListResponse,
   EvidenceListParams,
@@ -179,6 +181,41 @@ export async function updateAsset(assetId: string, data: AssetUpdateRequest) {
 
 export async function deleteAsset(assetId: string): Promise<void> {
   await api.delete(API_ROUTES.compliance.assetDetail(assetId));
+}
+
+// ── Discovery ───────────────────────────────────────────────────────
+
+/**
+ * Reviews discovered assets, all or nothing; answers the reviewed rows with
+ * their new versions. 409 `KAZ_STA_032` when an item's version is not the
+ * stored one; nothing is written then.
+ */
+export async function reviewAssets(data: AssetReviewRequest) {
+  const res = await api.put<ApiResponse<AssetListResponse[]>>(
+    API_ROUTES.compliance.assetReview,
+    data
+  );
+  return res.data;
+}
+
+/** The sync state of each discovery source set up for the organization. */
+export async function listDiscoverySources() {
+  const res = await api.get<ApiResponse<DiscoverySourceResponse[]>>(
+    API_ROUTES.compliance.discoverySources
+  );
+  return res.data;
+}
+
+/**
+ * Syncs every discovery source now and answers their states. 409
+ * `KAZ_STA_029` when every source is already running; 429 `GEN_API_004`
+ * with `Retry-After` when every source ran a few minutes ago.
+ */
+export async function syncDiscovery() {
+  const res = await api.post<ApiResponse<DiscoverySourceResponse[]>>(
+    API_ROUTES.compliance.discoverySync
+  );
+  return res.data;
 }
 
 // ── Risks ───────────────────────────────────────────────────────────

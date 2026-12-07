@@ -55,6 +55,24 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
         ),
       },
       {
+        id: "source",
+        accessorKey: "source",
+        header: t("columns.source"),
+        size: 140,
+        cell: ({ row }) => (
+          <span className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-sm">
+              {t(`sources.${row.original.source}`)}
+            </span>
+            {row.original.discoveryStatus && (
+              <span className="kazan-grid-chip self-start">
+                {t(`discoveryStatuses.${row.original.discoveryStatus}`)}
+              </span>
+            )}
+          </span>
+        ),
+      },
+      {
         id: "ownerRole",
         accessorKey: "ownerRole",
         header: t("columns.owner"),

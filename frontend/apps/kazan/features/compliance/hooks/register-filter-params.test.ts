@@ -45,6 +45,15 @@ describe("toAssetListParams", () => {
     });
   });
 
+  test("sends the source and the review state, which narrow the list to finds", () => {
+    expect(
+      toAssetListParams(loadAssetFilterParams("?source=AZURE&discoveryStatus=NEW"))
+    ).toMatchObject({ source: "AZURE", discoveryStatus: "NEW" });
+    expect(
+      toAssetListParams(loadAssetFilterParams("?source=AWS&discoveryStatus=OLD"))
+    ).not.toContainKeys(["source", "discoveryStatus"]);
+  });
+
   test("an unknown filter or sort value falls back to the default", () => {
     expect(
       toAssetListParams(

@@ -73,6 +73,41 @@ export const ASSET_ERROR_CODES = {
   invalid: "GEN_VAL_001",
 } as const;
 
+/** Refusals of a discovery review that the client names in its own words. */
+export const ASSET_REVIEW_ERROR_CODES = {
+  /** An asset changed after the list was read (409); nothing was written. */
+  stale: "KAZ_STA_032",
+  /** Risks link to an asset being linked, ignored or set back to new (409). */
+  hasRisks: "KAZ_STA_028",
+  /** An asset is not a discovered asset of the organization (404). */
+  notDiscovered: "KAZ_NOT_029",
+  /** The parent is gone, or belongs to another organization (404). */
+  parentNotFound: "KAZ_NOT_027",
+  /** In scope without an owner role or all three levels (422). */
+  incomplete: "KAZ_VAL_077",
+  /** The parent is not keyed, active and unlinked, or is one of the assets (422). */
+  parentInvalid: "KAZ_VAL_078",
+  /** Ignored without a reason (422). */
+  reasonRequired: "KAZ_VAL_079",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+/** Refusals of a manual discovery sync that the client names in its own words. */
+export const DISCOVERY_SYNC_ERROR_CODES = {
+  /** Every source is already running (409). */
+  running: "KAZ_STA_029",
+  /**
+   * Every source finished a run a few minutes ago (429). Only the
+   * `Retry-After` header says how long to wait; the body has no values.
+   */
+  cooldown: "GEN_API_004",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+} as const;
+
 /** Refusals of a risk write that the client names in its own words. */
 export const RISK_ERROR_CODES = {
   /** The risk is gone, or belongs to another organization (404). */
@@ -789,6 +824,125 @@ export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
 export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
 export type AssetDetailResponse = z.infer<typeof assetDetailResponseSchema>;
+
+// ══ Discovery ══════════════════════════════════════════════════════
+
+// ── Limits (mirror the review request on the server) ─────────────────
+
+/** The server reviews 1 to 200 assets at once. */
+export const ASSET_REVIEW_MAX = 200;
+export const ASSET_REVIEW_NOTE_MAX_LENGTH = 1000;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/**
+ * One asset of a review with the version of the row it was selected from,
+ * so an asset someone changed in between refuses the whole review.
+ */
+export const assetReviewItemSchema = z.object({
+  assetId: z.string(),
+  version: registerVersionSchema,
+});
+
+/**
+ * Body of the bulk review. In scope takes the owner role and levels for
+ * every selected asset (null keeps an asset's own); linked takes the parent;
+ * ignored takes the reason; new undoes a review.
+ */
+export const assetReviewRequestSchema = z.object({
+  assets: z.array(assetReviewItemSchema).min(1).max(ASSET_REVIEW_MAX),
+  discoveryStatus: AssetDiscoveryStatusSchema,
+  ownerRole: z.string().max(ASSET_OWNER_ROLE_MAX_LENGTH).nullable(),
+  confidentiality: CiaLevelSchema.nullable(),
+  integrity: CiaLevelSchema.nullable(),
+  availability: CiaLevelSchema.nullable(),
+  partOfAssetId: z.string().nullable(),
+  reviewNote: z.string().max(ASSET_REVIEW_NOTE_MAX_LENGTH).nullable(),
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/** A level of the review form; empty keeps the level each asset already has. */
+const reviewLevelFieldSchema = z.union([CiaLevelSchema, z.literal("")]);
+
+/**
+ * The review form with translated messages; `t` is the `compliance`
+ * translator. `levelsRequired` is true when a selected asset lacks an owner
+ * role or a level, since the server refuses to take such an asset into scope.
+ */
+export const createAssetReviewFormSchema = (
+  t: (key: string) => string,
+  options: { levelsRequired: boolean }
+) =>
+  z
+    .object({
+      discoveryStatus: AssetDiscoveryStatusSchema,
+      ownerRole: z.string().trim().max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      confidentiality: reviewLevelFieldSchema,
+      integrity: reviewLevelFieldSchema,
+      availability: reviewLevelFieldSchema,
+      partOfAssetId: z.string(),
+      reviewNote: z.string().trim().max(ASSET_REVIEW_NOTE_MAX_LENGTH, t("assets.errors.tooLong")),
+    })
+    .superRefine((values, ctx) => {
+      if (values.discoveryStatus === AssetDiscoveryStatus.IN_SCOPE && options.levelsRequired) {
+        if (values.ownerRole.length === 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["ownerRole"],
+            message: t("assets.errors.ownerRoleRequired"),
+          });
+        }
+        for (const field of ["confidentiality", "integrity", "availability"] as const) {
+          if (values[field] === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: [field],
+              message: t("assets.review.errors.levelRequired"),
+            });
+          }
+        }
+      }
+      if (values.discoveryStatus === AssetDiscoveryStatus.LINKED && values.partOfAssetId === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["partOfAssetId"],
+          message: t("assets.review.errors.parentRequired"),
+        });
+      }
+      if (values.discoveryStatus === AssetDiscoveryStatus.IGNORED && values.reviewNote === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["reviewNote"],
+          message: t("assets.review.errors.reasonRequired"),
+        });
+      }
+    });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+/**
+ * The sync state of one discovery source (Azure or GitHub). `lastSucceededAt`
+ * is the start of the last complete read; a find not seen since then counts
+ * as missing. `lastError` is an error code, null after a success.
+ */
+export const discoverySourceResponseSchema = z.object({
+  source: AssetSourceSchema,
+  lastRunAt: instantSchema.nullable(),
+  lastSucceededAt: instantSchema.nullable(),
+  lastError: z.string().nullable(),
+  running: z.boolean(),
+  newCount: z.number().int(),
+  missingCount: z.number().int(),
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type AssetReviewItem = z.infer<typeof assetReviewItemSchema>;
+export type AssetReviewRequest = z.infer<typeof assetReviewRequestSchema>;
+export type AssetReviewFormInput = z.input<ReturnType<typeof createAssetReviewFormSchema>>;
+export type AssetReviewFormValues = z.output<ReturnType<typeof createAssetReviewFormSchema>>;
+export type DiscoverySourceResponse = z.infer<typeof discoverySourceResponseSchema>;
 
 // ══ Risks ══════════════════════════════════════════════════════════
 

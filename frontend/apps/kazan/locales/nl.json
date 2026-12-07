@@ -1920,13 +1920,16 @@
         "cia": "V · I · B",
         "criticality": "Kriticiteit",
         "status": "Status",
-        "actions": "Acties"
+        "actions": "Acties",
+        "source": "Bron"
       },
       "filter": {
         "search": "Assets zoeken",
         "categoryAll": "Alle categorieën",
         "statusAll": "Alle statussen",
-        "clear": "Filters wissen"
+        "clear": "Filters wissen",
+        "sourceAll": "Alle bronnen",
+        "discoveryStatusAll": "Alle beoordelingen"
       },
       "fields": {
         "name": "Naam",
@@ -1988,6 +1991,94 @@
         "deleted": "Asset verwijderd",
         "saveError": "De asset kon niet worden opgeslagen.",
         "deleteError": "De asset kon niet worden verwijderd."
+      },
+      "sources": {
+        "MANUAL": "Handmatig",
+        "AZURE": "Azure",
+        "GITHUB": "GitHub"
+      },
+      "discoveryStatuses": {
+        "NEW": "Nieuw",
+        "IN_SCOPE": "In scope",
+        "LINKED": "Gekoppeld",
+        "IGNORED": "Genegeerd"
+      },
+      "review": {
+        "selected": "{count, plural, one {# vondst geselecteerd} other {# vondsten geselecteerd}}",
+        "selectHint": "Selecteer vondsten om ze te beoordelen.",
+        "keepHint": "Laat leeg om de eigen waarde van elk asset te houden.",
+        "actions": {
+          "NEW": "Terug naar nieuw",
+          "IN_SCOPE": "In scope…",
+          "LINKED": "Koppelen aan…",
+          "IGNORED": "Negeren…"
+        },
+        "titles": {
+          "NEW": "{count, plural, one {# vondst} other {# vondsten}} terugzetten naar nieuw?",
+          "IN_SCOPE": "{count, plural, one {# vondst} other {# vondsten}} in scope nemen",
+          "LINKED": "{count, plural, one {# vondst} other {# vondsten}} koppelen aan een asset",
+          "IGNORED": "{count, plural, one {# vondst} other {# vondsten}} negeren"
+        },
+        "descriptions": {
+          "NEW": "De beoordeling wordt ongedaan gemaakt: de koppeling en de reden worden gewist. Een al uitgegeven sleutel blijft.",
+          "IN_SCOPE": "Elke vondst komt in de inventaris met de volgende sleutel. Ze heeft een eigenaarsrol en vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "LINKED": "Elke vondst wordt deel van een actief asset met sleutel. Ze blijft synchroniseren, maar krijgt geen sleutel en geen risico's.",
+          "IGNORED": "Elke vondst blijft buiten de ISMS-scope. Geef de reden, zodat de volgende beoordelaar die kent."
+        },
+        "submit": {
+          "NEW": "Terug naar nieuw",
+          "IN_SCOPE": "In scope nemen",
+          "LINKED": "Koppelen",
+          "IGNORED": "Negeren"
+        },
+        "fields": {
+          "partOf": "Deel van",
+          "reason": "Reden",
+          "reasonHint": "Bijvoorbeeld: ontwikkelomgeving, buiten de ISMS-scope."
+        },
+        "errors": {
+          "levelRequired": "Kies een niveau.",
+          "parentRequired": "Kies het asset waar deze vondsten deel van zijn.",
+          "reasonRequired": "Geef aan waarom deze vondsten worden genegeerd.",
+          "stale": "Een geselecteerde vondst is door iemand anders gewijzigd. De nieuwste versies zijn geladen; beoordeel opnieuw.",
+          "hasRisks": "Er zijn risico's gekoppeld aan een geselecteerd asset. Verplaats ze eerst naar een ander asset.",
+          "notDiscovered": "Een geselecteerd asset is geen vondst van deze organisatie meer. De lijst wordt opnieuw geladen.",
+          "parentNotFound": "Het asset om aan te koppelen bestaat niet meer. De lijst wordt opnieuw geladen.",
+          "incomplete": "Een asset in scope heeft een eigenaarsrol, vertrouwelijkheid, integriteit en beschikbaarheid nodig.",
+          "parentInvalid": "Koppel aan een actief asset met sleutel dat zelf geen deel van een ander asset is.",
+          "notAllowed": "Alleen organisatiebeheerders kunnen vondsten beoordelen.",
+          "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw."
+        },
+        "toast": {
+          "reviewed": "{count, plural, one {# vondst beoordeeld} other {# vondsten beoordeeld}}",
+          "error": "Kon de vondsten niet beoordelen."
+        }
+      },
+      "discovery": {
+        "title": "Ontdekkingsbronnen",
+        "lastRun": "Laatst gesynchroniseerd {date}",
+        "neverRun": "Nog niet gesynchroniseerd",
+        "running": "Synchroniseert",
+        "lastError": "Laatste synchronisatie mislukt: {code}",
+        "lastErrorHint": "Controleer de verbinding van deze bron en synchroniseer opnieuw.",
+        "newCount": "{count, plural, one {# nieuwe vondst} other {# nieuwe vondsten}}",
+        "missingCount": "{count, plural, one {# niet gezien} other {# niet gezien}}",
+        "loadError": "Kon de synchronisatiestatus niet laden.",
+        "retry": "Opnieuw proberen",
+        "syncNow": "Nu synchroniseren",
+        "syncing": "Synchroniseren...",
+        "toast": {
+          "synced": "Synchronisatie klaar",
+          "syncedWithErrors": "Synchronisatie klaar, maar een bron is mislukt. Bekijk de fout.",
+          "syncError": "Kon niet synchroniseren."
+        },
+        "errors": {
+          "running": "Er loopt al een synchronisatie van elke bron. Probeer het over een paar minuten opnieuw.",
+          "cooldown": "Elke bron is een paar minuten geleden gesynchroniseerd. Probeer het over een paar minuten opnieuw.",
+          "cooldownSeconds": "Elke bron is een paar minuten geleden gesynchroniseerd. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
+          "cooldownMinutes": "Elke bron is een paar minuten geleden gesynchroniseerd. Probeer het over {minutes, plural, one {# minuut} other {# minuten}} opnieuw.",
+          "notAllowed": "Alleen organisatiebeheerders kunnen synchroniseren."
+        }
       }
     },
     "risks": {

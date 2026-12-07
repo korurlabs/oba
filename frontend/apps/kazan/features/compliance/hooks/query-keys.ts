@@ -84,3 +84,12 @@ export const EVIDENCE_KEYS = {
   list: (params: EvidenceListParams) => [...EVIDENCE_KEYS.all, "list", params] as const,
   detail: (evidenceId: string) => [...EVIDENCE_KEYS.all, "detail", evidenceId] as const,
 };
+
+/**
+ * The sync state of the discovery sources. A sync or a review changes the
+ * counts of new and missing finds, so both refresh it with the assets.
+ */
+export const DISCOVERY_KEYS = {
+  all: ["compliance-discovery"] as const,
+  sources: () => [...DISCOVERY_KEYS.all, "sources"] as const,
+};

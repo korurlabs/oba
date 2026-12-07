@@ -170,4 +170,28 @@ describe("register API", () => {
     ]);
     for (const call of calls) expect(call.body).toHaveProperty("version", 0);
   });
+
+  test("reviews finds in bulk with each version, and reads and syncs the discovery sources", async () => {
+    const review = {
+      assets: [
+        { assetId: "a-1", version: 3 },
+        { assetId: "a-2", version: 0 },
+      ],
+      discoveryStatus: "IGNORED" as const,
+      ownerRole: null,
+      confidentiality: null,
+      integrity: null,
+      availability: null,
+      partOfAssetId: null,
+      reviewNote: "dev sandbox",
+    };
+    await api.reviewAssets(review);
+    await api.listDiscoverySources();
+    await api.syncDiscovery();
+    expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
+      ["PUT", "/kazan/compliance/assets/review", review],
+      ["GET", "/kazan/compliance/discovery/sources", undefined],
+      ["POST", "/kazan/compliance/discovery/sync", undefined],
+    ]);
+  });
 });

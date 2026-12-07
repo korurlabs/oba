@@ -9,9 +9,11 @@ import { z } from "zod";
 import type { Values } from "nuqs";
 import {
   ASSET_CATEGORIES,
+  ASSET_DISCOVERY_STATUSES,
   ASSET_PAGE_SIZE_DEFAULT,
   ASSET_PAGE_SIZE_MAX,
   ASSET_SORT_BY,
+  ASSET_SOURCES,
   ASSET_STATUSES,
   EVIDENCE_SORT_BY,
   EVIDENCE_TYPES,
@@ -22,6 +24,8 @@ import {
   RISK_TREATMENTS,
   SortDirectionSchema,
   type AssetCategory,
+  type AssetDiscoveryStatus,
+  type AssetSource,
   type AssetListParams,
   type AssetSortBy,
   type AssetStatus,
@@ -61,7 +65,8 @@ const sortDirection = (fallback: SortDirection) =>
 
 /**
  * The asset list is the one register the server pages: `page` is 1-based and
- * `amount` holds the rows per page.
+ * `amount` holds the rows per page. `source` and `discoveryStatus` narrow it
+ * to discovered finds, which is where they are reviewed.
  */
 export const assetFilterParams = {
   page: parseAsInteger.withOptions({ scroll: true }).withDefault(1),
@@ -69,6 +74,8 @@ export const assetFilterParams = {
   search: parseAsString,
   category: parseAsStringEnum<AssetCategory>([...ASSET_CATEGORIES]),
   status: parseAsStringEnum<AssetStatus>([...ASSET_STATUSES]),
+  source: parseAsStringEnum<AssetSource>([...ASSET_SOURCES]),
+  discoveryStatus: parseAsStringEnum<AssetDiscoveryStatus>([...ASSET_DISCOVERY_STATUSES]),
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
   selected: parseAsId,
@@ -129,6 +136,8 @@ export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   if (search) params.search = search;
   if (filters.category) params.category = filters.category;
   if (filters.status) params.status = filters.status;
+  if (filters.source) params.source = filters.source;
+  if (filters.discoveryStatus) params.discoveryStatus = filters.discoveryStatus;
   return params;
 }
 

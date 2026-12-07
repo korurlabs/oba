@@ -87,7 +87,7 @@ function cellMarkup(id: string, asset: AssetListResponse, canManage = false): st
   return renderToStaticMarkup(wrap(<Cell />));
 }
 
-const IDS = ["key", "name", "category", "ownerRole", "cia", "criticality", "status"];
+const IDS = ["key", "name", "category", "source", "ownerRole", "cia", "criticality", "status"];
 
 describe("useAssetColumns", () => {
   test("a member gets no edit or delete controls; an admin gets the actions column", () => {
@@ -111,5 +111,15 @@ describe("useAssetColumns", () => {
     const html = cellMarkup("status", makeAsset({ status: "RETIRED", retirementReason: "Moved" }));
     expect(html).toContain(assets.statuses.RETIRED);
     expect(html).toContain("border-dashed");
+  });
+
+  test("names the source, with the review state of a find", () => {
+    expect(cellMarkup("source", makeAsset())).toContain(assets.sources.MANUAL);
+    const find = cellMarkup(
+      "source",
+      makeAsset({ source: "GITHUB", discoveryStatus: "NEW", key: null, number: null })
+    );
+    expect(find).toContain(assets.sources.GITHUB);
+    expect(find).toContain(assets.discoveryStatuses.NEW);
   });
 });

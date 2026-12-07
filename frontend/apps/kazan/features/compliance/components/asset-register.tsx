@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ArrowLeft, Info, Plus } from "lucide-react";
-import type { SortingState } from "@tanstack/react-table";
+import type { RowSelectionState, SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
@@ -19,19 +19,28 @@ import { useAssetColumns } from "../hooks/use-asset-columns";
 import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
 import { toAssetListParams } from "../hooks/register-filter-params";
 import { assetLabel } from "../lib/asset-inventory";
+import { isDiscoveredAsset } from "../lib/asset-review";
 import { assetErrorKey } from "../lib/register-errors";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import {
   ASSET_CATEGORIES,
+  ASSET_DISCOVERY_STATUSES,
   ASSET_PAGE_SIZE_OPTIONS,
+  ASSET_SOURCES,
   ASSET_STATUSES,
   AssetCategorySchema,
+  AssetDiscoveryStatus,
+  AssetDiscoveryStatusSchema,
+  AssetSource,
+  AssetSourceSchema,
   AssetSortBySchema,
   AssetStatusSchema,
   type AssetListResponse,
 } from "../schemas";
 import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetDialog } from "./asset-dialog";
+import { AssetReviewDialog } from "./asset-review-dialog";
+import { DiscoverySyncBar } from "./discovery-sync-bar";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
 
@@ -41,7 +50,9 @@ import { RegisterLoadError } from "./register-load-error";
  * derived from them. Search, category and status filters, the sort and the
  * page live in the URL and run on the server. A row opens the asset's panel
  * with the risks on it, read by id, so a link opens it whatever page is
- * shown. Members read; organization admins add, edit and delete.
+ * shown. Narrowed to discovered finds, the rows can be selected and reviewed
+ * in bulk; the sync state of the discovery sources sits above the table.
+ * Members read; organization admins add, edit, delete, review and sync.
  */
 export function AssetRegister() {
   const t = useTranslations("compliance.assets");
@@ -51,7 +62,9 @@ export function AssetRegister() {
 
   const [filters, setFilters] = useAssetFilterParams();
   const params = useMemo(() => toAssetListParams(filters), [filters]);
-  const isNarrowed = Boolean(params.search || params.category || params.status);
+  const isNarrowed = Boolean(
+    params.search || params.category || params.status || params.source || params.discoveryStatus
+  );
   const query = useAssets(params);
   const assets = useMemo((): AssetListResponse[] => query.data?.data ?? [], [query.data?.data]);
   const totalPages = query.data?.pagination?.totalPages ?? 0;
@@ -112,6 +125,26 @@ export function AssetRegister() {
   };
   const columns = useAssetColumns({ canManage, onEdit: handleEdit, onDelete: handleDelete });
 
+  // Rows are selectable only while the list holds discovered finds alone,
+  // since a manual asset has nothing to review. The selection belongs to
+  // the rows on screen, so another page, filter or sort starts it afresh.
+  const isReviewable =
+    canManage &&
+    (params.discoveryStatus !== undefined ||
+      (params.source !== undefined && params.source !== AssetSource.MANUAL));
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const paramsKey = JSON.stringify(params);
+  useEffect(() => {
+    setRowSelection({});
+  }, [paramsKey]);
+  // Built from the rows as last fetched, so a review refused as stale is
+  // sent again with the versions the refetch brought.
+  const selectedFinds = useMemo(
+    () => assets.filter((asset) => rowSelection[asset.id] && isDiscoveredAsset(asset)),
+    [assets, rowSelection]
+  );
+  const [reviewStatus, setReviewStatus] = useState<AssetDiscoveryStatus | null>(null);
+
   const sorting = useMemo(
     (): SortingState => [{ id: filters.sortBy, desc: filters.sortDirection === "desc" }],
     [filters.sortBy, filters.sortDirection]
@@ -141,13 +174,32 @@ export function AssetRegister() {
     (): SelectOption[] => ASSET_STATUSES.map((value) => ({ value, label: t(`statuses.${value}`) })),
     [t]
   );
+  const sourceOptions = useMemo(
+    (): SelectOption[] => ASSET_SOURCES.map((value) => ({ value, label: t(`sources.${value}`) })),
+    [t]
+  );
+  const discoveryStatusOptions = useMemo(
+    (): SelectOption[] =>
+      ASSET_DISCOVERY_STATUSES.map((value) => ({
+        value,
+        label: t(`discoveryStatuses.${value}`),
+      })),
+    [t]
+  );
 
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const handleClearFilters = () => {
     setSearchResetSignal((current) => current + 1);
-    void setFilters({ search: null, category: null, status: null, page: 1 });
+    void setFilters({
+      search: null,
+      category: null,
+      status: null,
+      source: null,
+      discoveryStatus: null,
+      page: 1,
+    });
   };
 
   const pagination: SenseyTablePaginationConfig = {
@@ -226,7 +278,56 @@ export function AssetRegister() {
             clearable
           />
         </div>
+        <div className="w-full sm:w-40">
+          <SelectFieldStandalone
+            value={filters.source ?? ""}
+            onValueChange={(value) => {
+              const parsed = AssetSourceSchema.safeParse(value);
+              void setFilters({ source: parsed.success ? parsed.data : null, page: 1 });
+            }}
+            options={sourceOptions}
+            placeholder={t("filter.sourceAll")}
+            clearable
+          />
+        </div>
+        <div className="w-full sm:w-44">
+          <SelectFieldStandalone
+            value={filters.discoveryStatus ?? ""}
+            onValueChange={(value) => {
+              const parsed = AssetDiscoveryStatusSchema.safeParse(value);
+              void setFilters({ discoveryStatus: parsed.success ? parsed.data : null, page: 1 });
+            }}
+            options={discoveryStatusOptions}
+            placeholder={t("filter.discoveryStatusAll")}
+            clearable
+          />
+        </div>
       </div>
+
+      <DiscoverySyncBar canManage={canManage} />
+
+      {isReviewable && (
+        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+          <span className="text-muted-foreground text-sm">
+            {selectedFinds.length > 0
+              ? t("review.selected", { count: selectedFinds.length })
+              : t("review.selectHint")}
+          </span>
+          {ASSET_DISCOVERY_STATUSES.filter((status) => status !== params.discoveryStatus).map(
+            (status) => (
+              <Button
+                key={status}
+                size="sm"
+                variant="outline"
+                disabled={selectedFinds.length === 0}
+                onClick={() => setReviewStatus(status)}
+              >
+                {t(`review.actions.${status}`)}
+              </Button>
+            )
+          )}
+        </div>
+      )}
 
       {!canManage && (
         <InlineAlert
@@ -249,6 +350,9 @@ export function AssetRegister() {
           emptyMessage={emptyMessage}
           onRowClick={(asset) => void setFilters({ selected: asset.id })}
           rowClassName="cursor-pointer"
+          enableSelection={isReviewable}
+          rowSelection={rowSelection}
+          onRowSelectionChange={setRowSelection}
           virtualized={false}
           enableColumnResizing={false}
           getRowId={(row) => row.id}
@@ -267,6 +371,15 @@ export function AssetRegister() {
 
       {canManage && (
         <>
+          <AssetReviewDialog
+            assets={selectedFinds}
+            status={reviewStatus ?? AssetDiscoveryStatus.IN_SCOPE}
+            open={reviewStatus !== null}
+            onOpenChange={(open) => {
+              if (!open) setReviewStatus(null);
+            }}
+            onReviewed={() => setRowSelection({})}
+          />
           <AssetDialog
             asset={editing}
             retire={isRetiring}

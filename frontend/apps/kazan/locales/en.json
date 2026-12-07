@@ -1920,13 +1920,16 @@
         "cia": "C · I · A",
         "criticality": "Criticality",
         "status": "Status",
-        "actions": "Actions"
+        "actions": "Actions",
+        "source": "Source"
       },
       "filter": {
         "search": "Search assets",
         "categoryAll": "All categories",
         "statusAll": "All statuses",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "sourceAll": "All sources",
+        "discoveryStatusAll": "All review states"
       },
       "fields": {
         "name": "Name",
@@ -1988,6 +1991,94 @@
         "deleted": "Asset deleted",
         "saveError": "Could not save the asset.",
         "deleteError": "Could not delete the asset."
+      },
+      "sources": {
+        "MANUAL": "Manual",
+        "AZURE": "Azure",
+        "GITHUB": "GitHub"
+      },
+      "discoveryStatuses": {
+        "NEW": "New",
+        "IN_SCOPE": "In scope",
+        "LINKED": "Linked",
+        "IGNORED": "Ignored"
+      },
+      "review": {
+        "selected": "{count, plural, one {# find selected} other {# finds selected}}",
+        "selectHint": "Select finds to review them.",
+        "keepHint": "Leave empty to keep each asset's own value.",
+        "actions": {
+          "NEW": "Back to new",
+          "IN_SCOPE": "In scope…",
+          "LINKED": "Link to…",
+          "IGNORED": "Ignore…"
+        },
+        "titles": {
+          "NEW": "Set {count, plural, one {# find} other {# finds}} back to new?",
+          "IN_SCOPE": "Take {count, plural, one {# find} other {# finds}} into scope",
+          "LINKED": "Link {count, plural, one {# find} other {# finds}} to an asset",
+          "IGNORED": "Ignore {count, plural, one {# find} other {# finds}}"
+        },
+        "descriptions": {
+          "NEW": "The review is undone: the part-of link and the reason are cleared. A key already handed out is kept.",
+          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner role and confidentiality, integrity and availability.",
+          "LINKED": "Each find becomes part of a keyed, active asset of the inventory. It keeps syncing but gets no key and takes no risks.",
+          "IGNORED": "Each find stays outside the ISMS scope. Say why, so the next reviewer knows."
+        },
+        "submit": {
+          "NEW": "Back to new",
+          "IN_SCOPE": "Take into scope",
+          "LINKED": "Link",
+          "IGNORED": "Ignore"
+        },
+        "fields": {
+          "partOf": "Part of",
+          "reason": "Reason",
+          "reasonHint": "For example: dev sandbox, outside the ISMS scope."
+        },
+        "errors": {
+          "levelRequired": "Choose a level.",
+          "parentRequired": "Choose the asset these finds are part of.",
+          "reasonRequired": "Say why these finds are ignored.",
+          "stale": "A selected find was changed by someone else. The latest versions are loaded; review again.",
+          "hasRisks": "Risks link to a selected asset. Move them to another asset first.",
+          "notDiscovered": "A selected asset is no longer a find of this organization. The list is reloaded.",
+          "parentNotFound": "The asset to link to no longer exists. The list is reloaded.",
+          "incomplete": "An asset in scope needs an owner role, confidentiality, integrity and availability.",
+          "parentInvalid": "Link to a keyed, active asset that is not itself part of another asset.",
+          "notAllowed": "Only organization admins can review finds.",
+          "invalid": "Some fields are not valid. Check them and try again."
+        },
+        "toast": {
+          "reviewed": "{count, plural, one {# find reviewed} other {# finds reviewed}}",
+          "error": "Could not review the finds."
+        }
+      },
+      "discovery": {
+        "title": "Discovery sources",
+        "lastRun": "Last synced {date}",
+        "neverRun": "Not synced yet",
+        "running": "Syncing",
+        "lastError": "Last sync failed: {code}",
+        "lastErrorHint": "Check the connection of this source and sync again.",
+        "newCount": "{count, plural, one {# new find} other {# new finds}}",
+        "missingCount": "{count, plural, one {# not seen} other {# not seen}}",
+        "loadError": "Could not load the sync state.",
+        "retry": "Try again",
+        "syncNow": "Sync now",
+        "syncing": "Syncing...",
+        "toast": {
+          "synced": "Sync finished",
+          "syncedWithErrors": "Sync finished, but a source failed. Check its error.",
+          "syncError": "Could not sync."
+        },
+        "errors": {
+          "running": "A sync of every source is already running. Try again in a few minutes.",
+          "cooldown": "Every source synced a few minutes ago. Try again in a few minutes.",
+          "cooldownSeconds": "Every source synced a few minutes ago. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+          "cooldownMinutes": "Every source synced a few minutes ago. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+          "notAllowed": "Only organization admins can sync."
+        }
       }
     },
     "risks": {
