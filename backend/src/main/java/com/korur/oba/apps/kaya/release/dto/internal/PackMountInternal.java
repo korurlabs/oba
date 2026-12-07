@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.release.helper;
+package com.korur.oba.apps.kaya.release.dto.internal;
 
 // 1. Framework-level
 
@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.release.helper;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.release.helper.Composer;
 
 /**
  * One pack a repository composes, as {@link Composer} reads it: at the repository root, or mounted
@@ -17,7 +18,7 @@ import java.util.UUID;
  * @param rootPath the mount folder, relative to the repository root; null for a pack composed at
  *                 the root
  */
-public record PackMount(UUID packId, String rootPath) {
+public record PackMountInternal(UUID packId, String rootPath) {
 
     /**
      * A pack composed at the repository root.
@@ -25,8 +26,8 @@ public record PackMount(UUID packId, String rootPath) {
      * @param packId the pack
      * @return the mount without a folder
      */
-    public static PackMount atRoot(UUID packId) {
-        return new PackMount(packId, null);
+    public static PackMountInternal atRoot(UUID packId) {
+        return new PackMountInternal(packId, null);
     }
 
     /**

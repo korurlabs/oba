@@ -1,4 +1,4 @@
-package com.korur.oba.apps.otak.outreach.helper;
+package com.korur.oba.apps.otak.outreach.dto.internal;
 
 // 1. Framework-level
 
@@ -9,6 +9,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.notification.dto.AttachmentEmail;
+import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
 
 /**
  * The HTML body of an outgoing mail and the pictures it shows inline, built by
@@ -22,7 +23,7 @@ import com.korur.oba.connect.notification.dto.AttachmentEmail;
  * @param inlineImages the signature pictures, each with a content id; empty without a signature
  *                     or without pictures
  */
-public record RenderedMailBody(
+public record RenderedMailBodyInternal(
         String html,
         List<AttachmentEmail> inlineImages
 ) {

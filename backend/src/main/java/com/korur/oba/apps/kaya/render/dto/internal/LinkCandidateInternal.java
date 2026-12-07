@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.render.helper;
+package com.korur.oba.apps.kaya.render.dto.internal;
 
 // 1. Framework-level
 
@@ -16,7 +16,7 @@ package com.korur.oba.apps.kaya.render.helper;
  * @param targetPath the repository-relative target; a directory ends with a slash
  * @param line       the 1-based line of the link in the source
  */
-public record LinkCandidate(
+public record LinkCandidateInternal(
         String sourcePath,
         String targetPath,
         int line

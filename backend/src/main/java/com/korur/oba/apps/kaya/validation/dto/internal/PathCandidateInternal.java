@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.validation.helper;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
 
 /**
  * One delivered path of a repository's composition as {@link CompositionRules} reads it: only
@@ -20,7 +21,7 @@ import java.util.UUID;
  * @param alwaysOn      whether Claude Code loads it at every session start
  * @param ownerId       the pack or project that gives the path
  */
-public record PathCandidate(
+public record PathCandidateInternal(
         String path,
         boolean symlink,
         String symlinkTarget,

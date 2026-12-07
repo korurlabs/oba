@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.render.helper;
+package com.korur.oba.apps.kaya.render.dto.internal;
 
 // 1. Framework-level
 
@@ -19,7 +19,7 @@ import java.util.Map;
  * @param values  its top-level keys; empty when absent or invalid
  * @param error   why the block cannot be read; null when it can
  */
-public record Frontmatter(boolean present, Map<String, Object> values, String error) {
+public record FrontmatterInternal(boolean present, Map<String, Object> values, String error) {
 
     /** Whether the block has the key, even with an empty value. */
     public boolean has(String key) {

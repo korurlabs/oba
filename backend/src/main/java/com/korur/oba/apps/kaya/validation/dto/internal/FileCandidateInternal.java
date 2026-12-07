@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -17,14 +17,14 @@ package com.korur.oba.apps.kaya.validation.helper;
  * @param symlink       whether the file is a symlink rather than a file with content
  * @param symlinkTarget the relative target of a symlink; null otherwise
  * @param content       the bytes of a file; null for a symlink
- * @param frontmatter   the {@link FrontmatterFacts} of a SKILL.md; {@link FrontmatterFacts#NONE} for
+ * @param frontmatter   the {@link FrontmatterFactsInternal} of a SKILL.md; {@link FrontmatterFactsInternal#NONE} for
  *                      every other file
  */
-public record FileCandidate(
+public record FileCandidateInternal(
         String path,
         boolean symlink,
         String symlinkTarget,
         byte[] content,
-        FrontmatterFacts frontmatter
+        FrontmatterFactsInternal frontmatter
 ) {
 }

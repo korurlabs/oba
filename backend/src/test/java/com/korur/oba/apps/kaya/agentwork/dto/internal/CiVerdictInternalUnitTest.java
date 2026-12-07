@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.agentwork.helper;
+package com.korur.oba.apps.kaya.agentwork.dto.internal;
 
 // 1. Framework-level
 
@@ -25,7 +25,7 @@ import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class CiVerdictUnitTest {
+class CiVerdictInternalUnitTest {
 
     private static final Instant PUSHED_AT = Instant.parse("2026-11-30T10:00:00Z");
     private static final Duration WAIT = Duration.ofMinutes(30);
@@ -42,7 +42,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_everyRunPassed_isGreen() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
                 workflowRun(HEAD_SHA, "completed", "skipped"), workflowRun(HEAD_SHA, "completed", "neutral")),
                 pullRequest, PUSHED_AT, SOON, WAIT);
 
@@ -56,7 +56,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_oneRunFailedWhileAnotherRuns_isRedAtOnce() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "in_progress", null),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "in_progress", null),
                 workflowRun(HEAD_SHA, "completed", "failure")), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.RED, verdict.state());
@@ -70,7 +70,7 @@ class CiVerdictUnitTest {
     @Test
     void of_timedOutCancelledOrNeedingAPerson_isRed() {
         for (String conclusion : List.of("timed_out", "cancelled", "action_required", "startup_failure", "stale")) {
-            CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", conclusion)), pullRequest,
+            CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", conclusion)), pullRequest,
                     PUSHED_AT, SOON, WAIT);
 
             assertEquals(AgentPullRequestCiState.RED, verdict.state(), conclusion + " fails CI");
@@ -83,7 +83,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_runStillGoing_isPending() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
                 workflowRun(HEAD_SHA, "queued", null)), pullRequest, PUSHED_AT, LATER, WAIT);
 
         assertEquals(AgentPullRequestCiState.PENDING, verdict.state());
@@ -94,7 +94,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_noRunWithinTheWait_isPending() {
-        CiVerdict verdict = CiVerdict.of(List.of(), pullRequest, PUSHED_AT, SOON, WAIT);
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.PENDING, verdict.state());
     }
@@ -105,7 +105,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_noRunAfterTheWait_isNone() {
-        CiVerdict verdict = CiVerdict.of(List.of(), pullRequest, PUSHED_AT, LATER, WAIT);
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(), pullRequest, PUSHED_AT, LATER, WAIT);
 
         assertEquals(AgentPullRequestCiState.NONE, verdict.state());
     }
@@ -115,7 +115,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_failedRunOnAnotherCommit_isLeftOut() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(OTHER_SHA, "completed", "failure"),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(OTHER_SHA, "completed", "failure"),
                 workflowRun(HEAD_SHA, "completed", "success")), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.GREEN, verdict.state());
@@ -127,7 +127,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_forkRunOnTheSameCommitAndBranchName_isLeftOut() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", FORK, HEAD_BRANCH),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", FORK, HEAD_BRANCH),
                 workflowRun(HEAD_SHA, "completed", "success")), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.GREEN, verdict.state());
@@ -139,7 +139,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_onlyForkRunsAfterTheWait_isNone() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "action_required", FORK,
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "action_required", FORK,
                 HEAD_BRANCH)), pullRequest, PUSHED_AT, LATER, WAIT);
 
         assertEquals(AgentPullRequestCiState.NONE, verdict.state());
@@ -151,7 +151,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_runOnAnotherBranchWithTheSameCommit_isLeftOut() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", REPOSITORY,
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", REPOSITORY,
                 "feat/other"), workflowRun(HEAD_SHA, "completed", "success")), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.GREEN, verdict.state());
@@ -163,7 +163,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_runWithoutHeadRepository_isLeftOut() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", null, HEAD_BRANCH),
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "failure", null, HEAD_BRANCH),
                 workflowRun(HEAD_SHA, "completed", "success")), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.GREEN, verdict.state());
@@ -175,7 +175,7 @@ class CiVerdictUnitTest {
      */
     @Test
     void of_ownRunWithTheRepositoryNameInAnotherCase_counts() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "failure",
+        CiVerdictInternal verdict = CiVerdictInternal.of(List.of(workflowRun(HEAD_SHA, "completed", "failure",
                 REPOSITORY.toUpperCase(Locale.ROOT), HEAD_BRANCH)), pullRequest, PUSHED_AT, SOON, WAIT);
 
         assertEquals(AgentPullRequestCiState.RED, verdict.state());

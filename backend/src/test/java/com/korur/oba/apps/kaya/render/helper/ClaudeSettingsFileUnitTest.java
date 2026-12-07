@@ -17,6 +17,7 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,18 +35,18 @@ class ClaudeSettingsFileUnitTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ClaudeSettingsFile settingsFile = new ClaudeSettingsFile(objectMapper);
 
-    private static GuardrailSource permission(String name, PermissionGuardType guardType, GuardrailDecision decision,
+    private static GuardrailSourceInternal permission(String name, PermissionGuardType guardType, GuardrailDecision decision,
                                               String... patterns) {
-        return new GuardrailSource(GuardrailSource.pathOf(name), GuardrailType.PERMISSION, guardType, decision,
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf(name), GuardrailType.PERMISSION, guardType, decision,
                 List.of(patterns), null, null, null);
     }
 
-    private static GuardrailSource hook(String name, GuardrailHookEvent event, String matcher, String script) {
-        return new GuardrailSource(GuardrailSource.pathOf(name), GuardrailType.HOOK, null, null, List.of(), event, matcher,
+    private static GuardrailSourceInternal hook(String name, GuardrailHookEvent event, String matcher, String script) {
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf(name), GuardrailType.HOOK, null, null, List.of(), event, matcher,
                 script);
     }
 
-    private JsonNode render(String source, GuardrailSource... guardrails) {
+    private JsonNode render(String source, GuardrailSourceInternal... guardrails) {
         byte[] bytes = null;
         if (source != null) {
             bytes = source.getBytes(StandardCharsets.UTF_8);
@@ -156,7 +157,7 @@ class ClaudeSettingsFileUnitTest {
 
     @Test
     void render_sameInputTwice_givesTheSameBytes() {
-        GuardrailSource guardrail = permission("env", PermissionGuardType.FILE, GuardrailDecision.DENY, "./.env");
+        GuardrailSourceInternal guardrail = permission("env", PermissionGuardType.FILE, GuardrailDecision.DENY, "./.env");
 
         assertArrayEquals(settingsFile.render(null, List.of(guardrail)), settingsFile.render(null, List.of(guardrail)));
         assertTrue(new String(settingsFile.render(null, List.of(guardrail)), StandardCharsets.UTF_8).endsWith("\n"));
@@ -164,7 +165,7 @@ class ClaudeSettingsFileUnitTest {
 
     @Test
     void render_sourceThatIsNotAnObject_throwsIllegalState() {
-        GuardrailSource guardrail = permission("git", PermissionGuardType.COMMAND, GuardrailDecision.DENY, "git push");
+        GuardrailSourceInternal guardrail = permission("git", PermissionGuardType.COMMAND, GuardrailDecision.DENY, "git push");
 
         assertThrows(IllegalStateException.class, () -> render("[1]", guardrail));
     }

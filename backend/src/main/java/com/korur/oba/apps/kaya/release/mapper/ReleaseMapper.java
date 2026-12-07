@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveOverrideResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
@@ -26,7 +27,6 @@ import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.enums.ItemLock;
 import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
-import com.korur.oba.apps.kaya.release.helper.ComposedFile;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
@@ -89,9 +89,9 @@ public interface ReleaseMapper {
     // files. The field stays on the entry for releases stored before, whose CLI still merges it.
     @Mapping(target = "target", source = "symlinkTarget")
     @Mapping(target = "deny", ignore = true)
-    ReleaseEntry toEntry(ComposedFile file);
+    ReleaseEntry toEntry(ComposedFileInternal file);
 
-    List<ReleaseEntry> toEntries(List<ComposedFile> files);
+    List<ReleaseEntry> toEntries(List<ComposedFileInternal> files);
 
     @Mapping(target = "organization", source = "organization")
     @Mapping(target = "remoteUrl", source = "remoteUrl")

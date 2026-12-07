@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.settings.helper;
+package com.korur.oba.apps.kaya.settings.dto.internal;
 
 // 1. Framework-level
 
@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode;
  * @param permissions the permissions object as written; null when absent
  * @param hooksNode   the hooks object as written; null when absent
  */
-public record SettingsDocument(
+public record SettingsDocumentInternal(
         JsonNode permissions,
         JsonNode hooksNode
 ) {

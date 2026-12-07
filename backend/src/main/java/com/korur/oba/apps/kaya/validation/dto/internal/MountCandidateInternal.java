@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.validation.helper;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
 
 /**
  * A pack mounted in a folder of a repository as {@link CompositionRules} reads it, for the
@@ -17,5 +18,5 @@ import java.util.UUID;
  * @param name     its name, the prefix of its namespace
  * @param rootPath the mount folder, relative to the repository root
  */
-public record MountCandidate(UUID packId, String name, String rootPath) {
+public record MountCandidateInternal(UUID packId, String name, String rootPath) {
 }

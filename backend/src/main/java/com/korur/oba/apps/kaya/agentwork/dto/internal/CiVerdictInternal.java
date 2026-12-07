@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.agentwork.helper;
+package com.korur.oba.apps.kaya.agentwork.dto.internal;
 
 // 1. Framework-level
 
@@ -36,7 +36,7 @@ import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
  * @param state      the verdict
  * @param failedRuns the finished runs that did not pass, empty unless the verdict is RED
  */
-public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPayload> failedRuns) {
+public record CiVerdictInternal(AgentPullRequestCiState state, List<GithubWorkflowRunPayload> failedRuns) {
 
     /**
      * Reads the verdict of one head.
@@ -49,7 +49,7 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
      * @param ciWait      how long after the push a head without any run still waits for one
      * @return the verdict
      */
-    public static CiVerdict of(List<GithubWorkflowRunPayload> runs, AgentPullRequest pullRequest, Instant pushedAt,
+    public static CiVerdictInternal of(List<GithubWorkflowRunPayload> runs, AgentPullRequest pullRequest, Instant pushedAt,
                                Instant now, Duration ciWait) {
         List<GithubWorkflowRunPayload> failed = new ArrayList<>();
         // The number of runs that are the pull request's own runs on its head commit.
@@ -75,17 +75,17 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
         // One failed run decides the verdict even while other runs still go: nothing they do can make this
         // head pass, so waiting for them would only delay the verdict.
         if (!failed.isEmpty()) {
-            return new CiVerdict(AgentPullRequestCiState.RED, List.copyOf(failed));
+            return new CiVerdictInternal(AgentPullRequestCiState.RED, List.copyOf(failed));
         }
         // No run of its own on the head yet. Shortly after the push, CI may simply not have started, so the
         // head waits; once the wait is over, the repository is taken to run no CI on it, and NONE lets the
         // ticket go to review instead of waiting forever.
         if (onHead == 0) {
             boolean waitOver = !now.isBefore(pushedAt.plus(ciWait));
-            return new CiVerdict(waitOver ? AgentPullRequestCiState.NONE : AgentPullRequestCiState.PENDING, List.of());
+            return new CiVerdictInternal(waitOver ? AgentPullRequestCiState.NONE : AgentPullRequestCiState.PENDING, List.of());
         }
         // Runs exist and none failed: green once every one has finished, pending while one still goes.
-        return new CiVerdict(allPassed ? AgentPullRequestCiState.GREEN : AgentPullRequestCiState.PENDING, List.of());
+        return new CiVerdictInternal(allPassed ? AgentPullRequestCiState.GREEN : AgentPullRequestCiState.PENDING, List.of());
     }
 
     private static boolean isOwnRunOnHead(GithubWorkflowRunPayload run, AgentPullRequest pullRequest) {

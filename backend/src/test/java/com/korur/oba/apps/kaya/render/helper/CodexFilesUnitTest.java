@@ -17,6 +17,7 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,17 +37,17 @@ class CodexFilesUnitTest {
 
     private final CodexFiles codexFiles = new CodexFiles(new ObjectMapper());
 
-    private static GuardrailSource permission(String path, PermissionGuardType guardType, GuardrailDecision decision,
+    private static GuardrailSourceInternal permission(String path, PermissionGuardType guardType, GuardrailDecision decision,
                                               String... patterns) {
-        return new GuardrailSource(path, GuardrailType.PERMISSION, guardType, decision, List.of(patterns), null, null, null);
+        return new GuardrailSourceInternal(path, GuardrailType.PERMISSION, guardType, decision, List.of(patterns), null, null, null);
     }
 
-    private static GuardrailSource command(GuardrailDecision decision, String... patterns) {
+    private static GuardrailSourceInternal command(GuardrailDecision decision, String... patterns) {
         return permission(GIT, PermissionGuardType.COMMAND, decision, patterns);
     }
 
-    private static GuardrailSource hook(String name, GuardrailHookEvent event, String matcher, String script) {
-        return new GuardrailSource(".agents/rules/guardrails/" + name + ".md", GuardrailType.HOOK, null, null, List.of(),
+    private static GuardrailSourceInternal hook(String name, GuardrailHookEvent event, String matcher, String script) {
+        return new GuardrailSourceInternal(".agents/rules/guardrails/" + name + ".md", GuardrailType.HOOK, null, null, List.of(),
                 event, matcher, script);
     }
 
@@ -164,7 +165,7 @@ class CodexFilesUnitTest {
 
     @Test
     void render_hookWhoseMatcherIsOnlySkill_isSkippedAndGivesNoFileWhenAlone() {
-        GuardrailSource skill = hook("skill", GuardrailHookEvent.PRE_TOOL_USE, "Skill", "skill.sh");
+        GuardrailSourceInternal skill = hook("skill", GuardrailHookEvent.PRE_TOOL_USE, "Skill", "skill.sh");
 
         assertTrue(codexFiles.render(List.of(skill)).isEmpty());
         assertTrue(codexFiles.entries(skill, null).isEmpty());
@@ -173,7 +174,7 @@ class CodexFilesUnitTest {
 
     @Test
     void entries_hookOnASessionEventWithAClaudeOnlyMatcher_stillMaps() {
-        GuardrailSource start = hook("start", GuardrailHookEvent.SESSION_START, "Skill", "start.sh");
+        GuardrailSourceInternal start = hook("start", GuardrailHookEvent.SESSION_START, "Skill", "start.sh");
 
         assertEquals(List.of(run("start.sh")), codexFiles.entries(start, null));
         assertNull(codexFiles.notMappedReason(start, null));
@@ -181,7 +182,7 @@ class CodexFilesUnitTest {
 
     @Test
     void entries_equalTheLinesOfTheRulesFile() {
-        GuardrailSource deny = command(GuardrailDecision.DENY, "git reset --hard");
+        GuardrailSourceInternal deny = command(GuardrailDecision.DENY, "git reset --hard");
 
         List<String> entries = codexFiles.entries(deny, "git reset --hard");
 
@@ -191,7 +192,7 @@ class CodexFilesUnitTest {
 
     @Test
     void render_sameInputTwice_givesTheSameBytes() {
-        List<GuardrailSource> guardrails = List.of(command(GuardrailDecision.DENY, "rm *"),
+        List<GuardrailSourceInternal> guardrails = List.of(command(GuardrailDecision.DENY, "rm *"),
                 hook("stop", GuardrailHookEvent.STOP, null, "x.sh"));
 
         Map<String, byte[]> first = codexFiles.render(guardrails);

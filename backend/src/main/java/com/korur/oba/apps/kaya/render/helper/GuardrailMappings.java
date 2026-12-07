@@ -16,6 +16,7 @@ import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailProvider
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 /**
@@ -40,7 +41,7 @@ public class GuardrailMappings {
      * @return one {@link GuardrailPatternMapping} per pattern in written order; one row for a HOOK, whose
      *         pattern is its matcher, or * when it runs for every tool
      */
-    public List<GuardrailPatternMapping> of(GuardrailSource guardrail) {
+    public List<GuardrailPatternMapping> of(GuardrailSourceInternal guardrail) {
         if (guardrail.type() == GuardrailType.HOOK) {
             String pattern = guardrail.matcher();
             if (pattern == null) {
@@ -66,7 +67,7 @@ public class GuardrailMappings {
      *         and {@link AgentProvider#CODEX} when {@link CodexFiles#entries} spells it, in that order; empty for
      *         a PERMISSION, whose patterns each provider spells on its own
      */
-    public List<AgentProvider> providersOf(GuardrailSource guardrail) {
+    public List<AgentProvider> providersOf(GuardrailSourceInternal guardrail) {
         List<AgentProvider> providers = new ArrayList<>();
         if (guardrail.type() != GuardrailType.HOOK) {
             return providers;
@@ -80,13 +81,13 @@ public class GuardrailMappings {
         return providers;
     }
 
-    private GuardrailPatternMapping row(GuardrailSource guardrail, String pattern) {
+    private GuardrailPatternMapping row(GuardrailSourceInternal guardrail, String pattern) {
         GuardrailProviderSpelling claudeCode = new GuardrailProviderSpelling(claudeSettingsFile.entries(guardrail, pattern),
                 RenderConstant.SETTINGS_FILE, ClaudeSettingsFile.section(guardrail), null);
         return new GuardrailPatternMapping(pattern, claudeCode, codexSpelling(guardrail, pattern));
     }
 
-    private GuardrailProviderSpelling codexSpelling(GuardrailSource guardrail, String pattern) {
+    private GuardrailProviderSpelling codexSpelling(GuardrailSourceInternal guardrail, String pattern) {
         String reason = codexFiles.notMappedReason(guardrail, pattern);
         // A pattern Codex does not enforce has no file or section; the reason says why.
         if (reason != null) {

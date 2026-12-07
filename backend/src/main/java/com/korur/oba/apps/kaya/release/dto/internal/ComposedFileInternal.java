@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.release.helper;
+package com.korur.oba.apps.kaya.release.dto.internal;
 
 // 1. Framework-level
 
@@ -9,10 +9,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.validation.helper.PathCandidate;
+import com.korur.oba.apps.kaya.validation.dto.internal.PathCandidateInternal;
 
 /**
- * One path of a repository's {@link Composition}, with the pack and the version that
+ * One path of a repository's {@link CompositionInternal}, with the pack and the version that
  * give it.
  *
  * @param path          path relative to the repository root
@@ -27,7 +27,7 @@ import com.korur.oba.apps.kaya.validation.helper.PathCandidate;
  * @param narrowedBy    the mounted pack whose override narrowed this inherited rule's paths, so its
  *                      sha256 and size are those of the narrowed copy; null when not narrowed
  */
-public record ComposedFile(
+public record ComposedFileInternal(
         String path,
         FileMode mode,
         String sha256,
@@ -52,9 +52,9 @@ public record ComposedFile(
     /**
      * The path as the composition rules of validation read it.
      *
-     * @return the {@link PathCandidate} of this path
+     * @return the {@link PathCandidateInternal} of this path
      */
-    public PathCandidate toCandidate() {
-        return new PathCandidate(path, symlink(), symlinkTarget, size, alwaysOn, ownerId);
+    public PathCandidateInternal toCandidate() {
+        return new PathCandidateInternal(path, symlink(), symlinkTarget, size, alwaysOn, ownerId);
     }
 }

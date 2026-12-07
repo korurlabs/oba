@@ -26,6 +26,9 @@ import com.korur.oba.apps.kaya.reference.dto.embedded.ReferenceIndex;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.SkillPartFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
+import com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.role.dto.embedded.RoleIndex;
 import com.korur.oba.apps.kaya.rule.dto.embedded.RuleIndex;
@@ -50,7 +53,7 @@ public final class IndexExtractor {
     }
 
     /** The index of an AGENTS.md, which has no typed column besides its placement. */
-    public static Function<UUID, AgentsFileIndex> agentsFile(DeliveryPath delivery) {
+    public static Function<UUID, AgentsFileIndex> agentsFile(DeliveryPathInternal delivery) {
         return blobId -> new AgentsFileIndex(delivery.placement(), blobId);
     }
 
@@ -58,10 +61,10 @@ public final class IndexExtractor {
      * The index of a rule: its description, its paths and the convention docs its body links to, so
      * the rule's convention relation always matches its Markdown.
      */
-    public static Function<UUID, RuleIndex> rule(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, RuleIndex> rule(DeliveryPathInternal delivery, SourceFile file) {
         String path = delivery.path();
         String text = IndexFields.text(path, file.content());
-        Frontmatter frontmatter = IndexFields.frontmatter(path, text);
+        FrontmatterInternal frontmatter = IndexFields.frontmatter(path, text);
         String description = IndexFields.optionalText(path, frontmatter, RenderConstant.FRONTMATTER_DESCRIPTION,
                 RenderConstant.DESCRIPTION_MAX);
         List<String> paths = IndexFields.textList(path, frontmatter, RenderConstant.FRONTMATTER_PATHS);
@@ -84,14 +87,14 @@ public final class IndexExtractor {
      * of {@link GuardrailConstant#MATCHER_PATTERN} and a script below .agents/hooks/ of
      * {@link GuardrailConstant#SCRIPT_PATTERN}.
      */
-    public static Function<UUID, GuardrailIndex> guardrail(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, GuardrailIndex> guardrail(DeliveryPathInternal delivery, SourceFile file) {
         String path = delivery.path();
         String name = guardrailName(delivery);
         if (!name.matches(GuardrailConstant.NAME_PATTERN)) {
             throw RenderRefusals.invalidFile(path, RenderConstant.GUARDRAIL_NAME_REASON);
         }
         String text = IndexFields.text(path, file.content());
-        Frontmatter frontmatter = IndexFields.frontmatter(path, text);
+        FrontmatterInternal frontmatter = IndexFields.frontmatter(path, text);
         GuardrailType type = guardrailValue(path, RenderConstant.FRONTMATTER_TYPE, GuardrailType.class,
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_TYPE, RenderConstant.NAME_MAX));
         requireGuardrailKeys(path, frontmatter, type);
@@ -123,13 +126,13 @@ public final class IndexExtractor {
      * @param delivery a {@link com.korur.oba.apps.kaya.render.enums.FileKind#GUARDRAIL} path
      * @return the name
      */
-    public static String guardrailName(DeliveryPath delivery) {
+    public static String guardrailName(DeliveryPathInternal delivery) {
         String relativePath = delivery.relativePath();
         return relativePath.substring(0, relativePath.length() - RenderConstant.MARKDOWN_SUFFIX.length());
     }
 
     // Refuses a key the type does not take, naming the keys it does take.
-    private static void requireGuardrailKeys(String path, Frontmatter frontmatter, GuardrailType type) {
+    private static void requireGuardrailKeys(String path, FrontmatterInternal frontmatter, GuardrailType type) {
         List<String> allowed = RenderConstant.GUARDRAIL_PERMISSION_KEYS;
         if (type == GuardrailType.HOOK) {
             allowed = RenderConstant.GUARDRAIL_HOOK_KEYS;
@@ -144,7 +147,7 @@ public final class IndexExtractor {
         }
     }
 
-    private static Function<UUID, GuardrailIndex> permissionGuardrail(String path, Frontmatter frontmatter, String name,
+    private static Function<UUID, GuardrailIndex> permissionGuardrail(String path, FrontmatterInternal frontmatter, String name,
                                                                       GuardrailCategory category, String description) {
         PermissionGuardType guardType = guardrailValue(path, RenderConstant.FRONTMATTER_GUARD_TYPE, PermissionGuardType.class,
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_GUARD_TYPE, RenderConstant.NAME_MAX));
@@ -156,7 +159,7 @@ public final class IndexExtractor {
                 decision, patterns, null, null, null);
     }
 
-    private static Function<UUID, GuardrailIndex> hookGuardrail(String path, Frontmatter frontmatter, String name,
+    private static Function<UUID, GuardrailIndex> hookGuardrail(String path, FrontmatterInternal frontmatter, String name,
                                                                 GuardrailCategory category, String description) {
         GuardrailHookEvent event = guardrailValue(path, RenderConstant.FRONTMATTER_EVENT, GuardrailHookEvent.class,
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_EVENT, RenderConstant.NAME_MAX));
@@ -250,7 +253,7 @@ public final class IndexExtractor {
      */
     public static List<String> conventionPaths(String path, String text) {
         return LinkExtractor.extract(path, text).stream()
-                .map(LinkCandidate::targetPath)
+                .map(LinkCandidateInternal::targetPath)
                 .filter(target -> target.startsWith(RenderConstant.CONVENTIONS_FOLDER))
                 .filter(target -> target.length() <= RenderConstant.RELATIVE_PATH_MAX)
                 .distinct()
@@ -258,31 +261,31 @@ public final class IndexExtractor {
     }
 
     /** The index of a delivered convention doc. */
-    public static Function<UUID, ConventionIndex> convention(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, ConventionIndex> convention(DeliveryPathInternal delivery, SourceFile file) {
         String title = title(delivery.path(), file.content());
         return blobId -> new ConventionIndex(delivery.relativePath(), blobId, title, file.overridesPath());
     }
 
     /** The index of a role. */
-    public static Function<UUID, RoleIndex> role(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, RoleIndex> role(DeliveryPathInternal delivery, SourceFile file) {
         String title = title(delivery.path(), file.content());
         return blobId -> new RoleIndex(delivery.relativePath(), blobId, title);
     }
 
     /** The index of a delivered workflow. */
-    public static Function<UUID, WorkflowIndex> workflow(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, WorkflowIndex> workflow(DeliveryPathInternal delivery, SourceFile file) {
         String title = title(delivery.path(), file.content());
         return blobId -> new WorkflowIndex(delivery.relativePath(), blobId, title);
     }
 
     /** The index of a template. */
-    public static Function<UUID, TemplateIndex> template(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, TemplateIndex> template(DeliveryPathInternal delivery, SourceFile file) {
         String title = title(delivery.path(), file.content());
         return blobId -> new TemplateIndex(delivery.relativePath(), blobId, title);
     }
 
     /** The index of a hook script; only the executable bit is indexed. */
-    public static Function<UUID, HookIndex> hook(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, HookIndex> hook(DeliveryPathInternal delivery, SourceFile file) {
         boolean executable = file.mode() == FileMode.EXECUTABLE;
         return blobId -> new HookIndex(delivery.relativePath(), blobId, executable);
     }
@@ -291,9 +294,9 @@ public final class IndexExtractor {
      * The index of a subagent. The name is required and maxTurns must be 1 or more, as the table
      * requires; the uniqueness of the name across the version is the caller's check.
      */
-    public static Function<UUID, SubagentIndex> subagent(DeliveryPath delivery, SourceFile file) {
+    public static Function<UUID, SubagentIndex> subagent(DeliveryPathInternal delivery, SourceFile file) {
         String path = delivery.path();
-        Frontmatter frontmatter = IndexFields.frontmatter(path, IndexFields.text(path, file.content()));
+        FrontmatterInternal frontmatter = IndexFields.frontmatter(path, IndexFields.text(path, file.content()));
         String name = IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_NAME, RenderConstant.NAME_MAX);
         String description = IndexFields.optionalText(path, frontmatter, RenderConstant.FRONTMATTER_DESCRIPTION,
                 RenderConstant.DESCRIPTION_MAX);

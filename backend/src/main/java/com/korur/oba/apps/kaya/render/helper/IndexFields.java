@@ -16,9 +16,10 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 
 /**
- * Reads the typed index columns of a Markdown kind from its text and {@link Frontmatter}. Each reader
+ * Reads the typed index columns of a Markdown kind from its text and {@link FrontmatterInternal}. Each reader
  * refuses a value the column cannot hold with {@link RenderRefusals#invalidFile}, so a file whose
  * index cannot be stored is never stored at all. The file itself stays untouched: these values are an
  * index, never rendered back.
@@ -60,8 +61,8 @@ public final class IndexFields {
      * @param text the file text
      * @return the frontmatter, not present when the text has none
      */
-    public static Frontmatter frontmatter(String path, String text) {
-        Frontmatter frontmatter = FrontmatterParser.parse(text);
+    public static FrontmatterInternal frontmatter(String path, String text) {
+        FrontmatterInternal frontmatter = FrontmatterParser.parse(text);
         if (frontmatter.error() != null) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.FRONTMATTER_INVALID_REASON, frontmatter.error()));
         }
@@ -77,7 +78,7 @@ public final class IndexFields {
      * @param maxLength   the column length
      * @return the text; null when the key is absent or empty
      */
-    public static String optionalText(String path, Frontmatter frontmatter, String key, int maxLength) {
+    public static String optionalText(String path, FrontmatterInternal frontmatter, String key, int maxLength) {
         Object value = frontmatter.values().get(key);
         if (value == null) {
             return null;
@@ -97,7 +98,7 @@ public final class IndexFields {
      * @param maxLength   the column length
      * @return the text, never blank
      */
-    public static String requiredText(String path, Frontmatter frontmatter, String key, int maxLength) {
+    public static String requiredText(String path, FrontmatterInternal frontmatter, String key, int maxLength) {
         String value = optionalText(path, frontmatter, key, maxLength);
         if (value == null || value.isBlank()) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.FIELD_REQUIRED_REASON, key));
@@ -113,7 +114,7 @@ public final class IndexFields {
      * @param key         the key
      * @return the items; null when the key is absent or empty
      */
-    public static List<String> textList(String path, Frontmatter frontmatter, String key) {
+    public static List<String> textList(String path, FrontmatterInternal frontmatter, String key) {
         Object value = frontmatter.values().get(key);
         if (value == null) {
             return null;
@@ -144,7 +145,7 @@ public final class IndexFields {
      * @param key         the key
      * @return the tool names, trimmed; null when the key is absent or empty
      */
-    public static List<String> toolList(String path, Frontmatter frontmatter, String key) {
+    public static List<String> toolList(String path, FrontmatterInternal frontmatter, String key) {
         List<String> items = textList(path, frontmatter, key);
         if (items == null) {
             return null;
@@ -168,7 +169,7 @@ public final class IndexFields {
      * @param key         the key
      * @return the number; null when the key is absent or empty
      */
-    public static Integer optionalInteger(String path, Frontmatter frontmatter, String key) {
+    public static Integer optionalInteger(String path, FrontmatterInternal frontmatter, String key) {
         Object value = frontmatter.values().get(key);
         if (value == null) {
             return null;
@@ -188,7 +189,7 @@ public final class IndexFields {
      * @param text        the file text
      * @return the title; null when there is none
      */
-    public static String title(String path, Frontmatter frontmatter, String text) {
+    public static String title(String path, FrontmatterInternal frontmatter, String text) {
         String title = optionalText(path, frontmatter, RenderConstant.FRONTMATTER_TITLE, RenderConstant.TITLE_MAX);
         if (title != null) {
             return title;
@@ -220,7 +221,7 @@ public final class IndexFields {
      * @param frontmatter its frontmatter, already read without error
      * @return the text after the line that closes the block; the whole text when it has no block
      */
-    public static String body(String text, Frontmatter frontmatter) {
+    public static String body(String text, FrontmatterInternal frontmatter) {
         if (!frontmatter.present()) {
             return text;
         }

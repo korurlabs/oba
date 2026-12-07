@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -14,21 +14,21 @@ package com.korur.oba.apps.kaya.validation.helper;
  * @param path the repository-relative path it ends at; null when it leaves the repository or loops
  * @param loop whether it passes more links than a chain may have, which a file system reports as a loop
  */
-public record SymlinkResolution(
+public record SymlinkResolutionInternal(
         String path,
         boolean loop
 ) {
 
-    public static SymlinkResolution of(String path) {
-        return new SymlinkResolution(path, false);
+    public static SymlinkResolutionInternal of(String path) {
+        return new SymlinkResolutionInternal(path, false);
     }
 
-    public static SymlinkResolution outsideRepository() {
-        return new SymlinkResolution(null, false);
+    public static SymlinkResolutionInternal outsideRepository() {
+        return new SymlinkResolutionInternal(null, false);
     }
 
-    public static SymlinkResolution looping() {
-        return new SymlinkResolution(null, true);
+    public static SymlinkResolutionInternal looping() {
+        return new SymlinkResolutionInternal(null, true);
     }
 
     /** Whether it leaves the repository; a loop is reported as one, not as this. */

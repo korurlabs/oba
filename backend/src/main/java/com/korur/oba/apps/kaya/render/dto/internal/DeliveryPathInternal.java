@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.render.helper;
+package com.korur.oba.apps.kaya.render.dto.internal;
 
 // 1. Framework-level
 
@@ -13,6 +13,8 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
+import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
+import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
 
 /**
  * Where a delivered path belongs, as {@link DeliveryPaths#classify} reads it.
@@ -26,7 +28,7 @@ import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
  * @param providerShortcut the name of a {@link FileKind#PROVIDER_SHORTCUT}; null otherwise
  * @param placement        the placement of an {@link FileKind#AGENTS_FILE}; null otherwise
  */
-public record DeliveryPath(
+public record DeliveryPathInternal(
         String path,
         FileKind kind,
         String relativePath,

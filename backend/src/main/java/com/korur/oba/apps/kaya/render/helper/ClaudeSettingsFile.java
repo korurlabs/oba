@@ -23,12 +23,13 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.ClaudeCodePathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 import com.korur.oba.apps.kaya.settings.constant.SettingsConstant;
 
 /**
  * Writes the guardrails into the .claude/settings.json a release delivers. A pack's settings source holds
  * the keys Kaya does not generate (env, attribution, statusLine and the like); the permissions.allow, ask
- * and deny lists and the hooks come from the {@link GuardrailSource}s, spelled per pattern by
+ * and deny lists and the hooks come from the {@link GuardrailSourceInternal}s, spelled per pattern by
  * {@link #entries}, so the Guardrails page ({@link GuardrailMappings}) shows exactly what this writes.
  *
  * The source keys stay as written and in their order; the generated lists follow, allow, ask and deny, each
@@ -54,7 +55,7 @@ public class ClaudeSettingsFile {
      *         holds neither a source nor a guardrail
      * @throws IllegalStateException when the source is not a JSON object, which its parse refuses
      */
-    public byte[] render(byte[] source, List<GuardrailSource> guardrails) {
+    public byte[] render(byte[] source, List<GuardrailSourceInternal> guardrails) {
         // Without a guardrail there is nothing to generate, so the source is delivered byte for byte.
         if (guardrails.isEmpty()) {
             return source;
@@ -73,7 +74,7 @@ public class ClaudeSettingsFile {
      * @return the permission entries of the pattern (FILE gives Read, then Edit), or for a HOOK the one
      *         command Claude Code runs
      */
-    public List<String> entries(GuardrailSource guardrail, String pattern) {
+    public List<String> entries(GuardrailSourceInternal guardrail, String pattern) {
         if (guardrail.type() == GuardrailType.HOOK) {
             return List.of(hookCommand(guardrail.script()));
         }
@@ -93,7 +94,7 @@ public class ClaudeSettingsFile {
      * @param guardrail the guardrail
      * @return permissions.allow, permissions.ask or permissions.deny for a PERMISSION, hooks.Event for a HOOK
      */
-    public static String section(GuardrailSource guardrail) {
+    public static String section(GuardrailSourceInternal guardrail) {
         if (guardrail.type() == GuardrailType.HOOK) {
             return SettingsConstant.SETTINGS_HOOKS + ClaudeCodePathConstant.SETTINGS_KEY_SEPARATOR
                     + guardrail.event().getEventName();
@@ -133,7 +134,7 @@ public class ClaudeSettingsFile {
 
     // Adds permissions.allow, ask and deny, each holding the source's own entries and then every PERMISSION
     // pattern of that decision, once.
-    private void addPermissions(ObjectNode root, List<GuardrailSource> guardrails) {
+    private void addPermissions(ObjectNode root, List<GuardrailSourceInternal> guardrails) {
         JsonNode existing = root.get(SettingsConstant.SETTINGS_PERMISSIONS);
         ObjectNode permissions = null;
         // Fill the lists in a fixed order, so the file reads the same from one release to the next.
@@ -144,7 +145,7 @@ public class ClaudeSettingsFile {
                 addTexts(existing.get(decision.getSettingsKey()), entries);
             }
             // Spell each pattern of every guardrail with this decision, in guardrail order.
-            for (GuardrailSource guardrail : guardrails) {
+            for (GuardrailSourceInternal guardrail : guardrails) {
                 // A HOOK or a PERMISSION of another decision belongs to another list.
                 if (guardrail.type() != GuardrailType.PERMISSION || guardrail.decision() != decision) {
                     continue;
@@ -180,12 +181,12 @@ public class ClaudeSettingsFile {
     }
 
     // Adds one hooks group per HOOK guardrail under its event, events in enum order.
-    private static void addHooks(ObjectNode root, List<GuardrailSource> guardrails) {
+    private static void addHooks(ObjectNode root, List<GuardrailSourceInternal> guardrails) {
         ObjectNode hooks = null;
         // Walk the events in a fixed order, so the file reads the same from one release to the next.
         for (GuardrailHookEvent event : GuardrailHookEvent.values()) {
             // Add each HOOK guardrail of this event in guardrail order.
-            for (GuardrailSource guardrail : guardrails) {
+            for (GuardrailSourceInternal guardrail : guardrails) {
                 // A PERMISSION, or a HOOK of another event, has no group here.
                 if (guardrail.type() != GuardrailType.HOOK || guardrail.event() != event) {
                     continue;

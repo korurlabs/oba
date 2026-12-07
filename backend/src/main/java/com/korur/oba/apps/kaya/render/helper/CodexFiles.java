@@ -24,13 +24,14 @@ import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.ClaudeCodePathConstant;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 
 /**
  * Writes the guardrails in the files OpenAI Codex reads, so that what Claude Code refuses through
  * .claude/settings.json ({@link ClaudeSettingsFile}) Codex refuses too, as far as Codex can express it.
  * Codex reads neither the settings nor the guardrails, so the release composition
  * ({@link com.korur.oba.apps.kaya.release.helper.Composer}) calls {@link #render} once with every
- * {@link GuardrailSource}, and the Guardrails page ({@link GuardrailMappings}) shows the same spelling per
+ * {@link GuardrailSourceInternal}, and the Guardrails page ({@link GuardrailMappings}) shows the same spelling per
  * pattern through {@link #entries} and {@link #notMappedReason}.
  *
  * .codex/hooks.json gets one group per HOOK guardrail whose matcher keeps a tool Codex has, with the matcher
@@ -57,7 +58,7 @@ public class CodexFiles {
      * @return the bytes of each file by its path: {@link CodexPathConstant#HOOKS_FILE} when a HOOK maps to
      *         Codex, {@link CodexPathConstant#RULES_FILE} when a PERMISSION exists; empty when neither does
      */
-    public Map<String, byte[]> render(List<GuardrailSource> guardrails) {
+    public Map<String, byte[]> render(List<GuardrailSourceInternal> guardrails) {
         Map<String, byte[]> files = new LinkedHashMap<>();
         byte[] hooks = hooksFile(guardrails);
         // Deliver hooks.json only when a hook maps: an empty file would ask the user to review nothing and
@@ -82,7 +83,7 @@ public class CodexFiles {
      * @return the prefix_rule line of a mapped pattern, or for a mapped HOOK the command Codex runs; empty
      *         when {@link #notMappedReason} gives a reason
      */
-    public List<String> entries(GuardrailSource guardrail, String pattern) {
+    public List<String> entries(GuardrailSourceInternal guardrail, String pattern) {
         return spell(guardrail, pattern).entries();
     }
 
@@ -93,7 +94,7 @@ public class CodexFiles {
      * @param pattern   one of its patterns; ignored for a HOOK
      * @return the reason, one of the NOT_MAPPED texts of {@link CodexPathConstant}; null when Codex enforces it
      */
-    public String notMappedReason(GuardrailSource guardrail, String pattern) {
+    public String notMappedReason(GuardrailSourceInternal guardrail, String pattern) {
         return spell(guardrail, pattern).reason();
     }
 
@@ -103,7 +104,7 @@ public class CodexFiles {
      * @param guardrail the guardrail
      * @return {@link CodexPathConstant#HOOKS_FILE} for a HOOK, {@link CodexPathConstant#RULES_FILE} for a PERMISSION
      */
-    public static String file(GuardrailSource guardrail) {
+    public static String file(GuardrailSourceInternal guardrail) {
         if (guardrail.type() == GuardrailType.HOOK) {
             return CodexPathConstant.HOOKS_FILE;
         }
@@ -116,14 +117,14 @@ public class CodexFiles {
      * @param guardrail the guardrail
      * @return hooks.Event for a HOOK; null for a PERMISSION, as the rules file has no sections
      */
-    public static String section(GuardrailSource guardrail) {
+    public static String section(GuardrailSourceInternal guardrail) {
         if (guardrail.type() != GuardrailType.HOOK) {
             return null;
         }
         return CodexPathConstant.HOOKS_KEY_HOOKS + ClaudeCodePathConstant.SETTINGS_KEY_SEPARATOR + guardrail.event().getEventName();
     }
 
-    private Spelling spell(GuardrailSource guardrail, String pattern) {
+    private Spelling spell(GuardrailSourceInternal guardrail, String pattern) {
         if (guardrail.type() == GuardrailType.HOOK) {
             return hookSpelling(guardrail);
         }
@@ -148,7 +149,7 @@ public class CodexFiles {
      * would never run. A matcher naming one Codex tool among others is written unchanged: Codex ignores the
      * names it lacks.
      */
-    private static Spelling hookSpelling(GuardrailSource guardrail) {
+    private static Spelling hookSpelling(GuardrailSourceInternal guardrail) {
         String command = CodexPathConstant.PROJECT_DIR_FROM_GIT + RenderConstant.PATH_SEPARATOR + RenderConstant.HOOKS_FOLDER
                 + guardrail.script();
         if (guardrail.matcher() == null || !CodexPathConstant.HOOK_TOOL_EVENTS.contains(guardrail.event())) {
@@ -212,14 +213,14 @@ public class CodexFiles {
      *
      * @return the file bytes; null when no HOOK maps
      */
-    private byte[] hooksFile(List<GuardrailSource> guardrails) {
+    private byte[] hooksFile(List<GuardrailSourceInternal> guardrails) {
         ObjectNode events = objectMapper.createObjectNode();
         boolean written = false;
         // Walk the events in a fixed order, so the file reads the same from one release to the next.
         for (GuardrailHookEvent event : GuardrailHookEvent.values()) {
             ArrayNode groups = null;
             // Add each HOOK guardrail of this event in guardrail order.
-            for (GuardrailSource guardrail : guardrails) {
+            for (GuardrailSourceInternal guardrail : guardrails) {
                 // A PERMISSION, or a HOOK of another event, has no group here.
                 if (guardrail.type() != GuardrailType.HOOK || guardrail.event() != event) {
                     continue;
@@ -259,10 +260,10 @@ public class CodexFiles {
      *
      * @return the file bytes, starting with {@link CodexPathConstant#RULES_HEADER}; null when no PERMISSION exists
      */
-    private byte[] rulesFile(List<GuardrailSource> guardrails) {
+    private byte[] rulesFile(List<GuardrailSourceInternal> guardrails) {
         StringBuilder lines = new StringBuilder();
         // Write each PERMISSION guardrail in turn, so the file reads in the order of the guardrails' paths.
-        for (GuardrailSource guardrail : guardrails) {
+        for (GuardrailSourceInternal guardrail : guardrails) {
             // A HOOK goes to hooks.json, not to the rules file.
             if (guardrail.type() != GuardrailType.PERMISSION) {
                 continue;

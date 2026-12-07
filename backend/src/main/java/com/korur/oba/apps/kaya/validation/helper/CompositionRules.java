@@ -18,6 +18,12 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.CompositionCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.HookRegistrationInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.PathCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 
 /**
@@ -41,19 +47,19 @@ public class CompositionRules {
      * @param composition the composition
      * @return its violations, each naming the repository; empty when it keeps every rule
      */
-    public List<Violation> validate(CompositionCandidate composition) {
+    public List<Violation> validate(CompositionCandidateInternal composition) {
         List<Violation> violations = new ArrayList<>(composition.conflicts());
         violations.addAll(composition.mountViolations());
         violations.addAll(namespaceViolations(composition));
-        for (Violation violation : caseViolations(composition.files().stream().map(PathCandidate::path).toList())) {
+        for (Violation violation : caseViolations(composition.files().stream().map(PathCandidateInternal::path).toList())) {
             violations.add(Violation.ofRepository(composition.repositoryId(), violation.path(), violation.rule(),
                     violation.message()));
         }
-        Map<String, PathCandidate> byPath = composition.byPath();
+        Map<String, PathCandidateInternal> byPath = composition.byPath();
         Map<String, String> links = composition.files().stream()
                 .filter(file -> file.symlink() && file.symlinkTarget() != null)
-                .collect(Collectors.toMap(PathCandidate::path, PathCandidate::symlinkTarget));
-        for (PathCandidate file : composition.files()) {
+                .collect(Collectors.toMap(PathCandidateInternal::path, PathCandidateInternal::symlinkTarget));
+        for (PathCandidateInternal file : composition.files()) {
             for (Violation violation : symlinkViolations(file.path(), file.symlink(), file.symlinkTarget(), links,
                     resolved -> isDelivered(resolved, byPath), resolved -> isDeliveredFile(resolved, byPath))) {
                 violations.add(Violation.ofRepository(composition.repositoryId(), violation.path(), violation.rule(),
@@ -63,7 +69,7 @@ public class CompositionRules {
 
         // Both providers run a HOOK guardrail's script directly, so a script the release does not deliver, or
         // delivers without the executable bit, fails on every matching call.
-        for (HookRegistration hook : composition.hookGuardrails()) {
+        for (HookRegistrationInternal hook : composition.hookGuardrails()) {
             // A script delivered as an executable file runs; only a missing or plain one is reported.
             if (!hook.scriptExecutable()) {
                 violations.add(Violation.ofRepository(composition.repositoryId(), hook.guardrailPath(),
@@ -85,12 +91,12 @@ public class CompositionRules {
      * @param files the version's files
      * @return their violations, by path; empty when its links keep the rules
      */
-    public List<Violation> validateLinks(List<FileCandidate> files) {
+    public List<Violation> validateLinks(List<FileCandidateInternal> files) {
         Map<String, String> links = files.stream()
                 .filter(file -> file.symlink() && file.symlinkTarget() != null)
-                .collect(Collectors.toMap(FileCandidate::path, FileCandidate::symlinkTarget, (first, second) -> first));
-        List<Violation> violations = new ArrayList<>(caseViolations(files.stream().map(FileCandidate::path).toList()));
-        for (FileCandidate file : files) {
+                .collect(Collectors.toMap(FileCandidateInternal::path, FileCandidateInternal::symlinkTarget, (first, second) -> first));
+        List<Violation> violations = new ArrayList<>(caseViolations(files.stream().map(FileCandidateInternal::path).toList()));
+        for (FileCandidateInternal file : files) {
             boolean refusedAlone = file.symlink()
                     && (!FileRules.isValidTarget(file.symlinkTarget())
                     || PathRules.resolveSymlink(file.path(), file.symlinkTarget()).isEmpty());
@@ -125,7 +131,7 @@ public class CompositionRules {
         if (!symlink || target == null) {
             return violations;
         }
-        SymlinkResolution resolution = PathRules.resolveSymlink(path, target, links);
+        SymlinkResolutionInternal resolution = PathRules.resolveSymlink(path, target, links);
         if (resolution.outside()) {
             violations.add(Violation.ofPath(path, ViolationRule.SYMLINK_OUTSIDE_REPOSITORY,
                     ValidationConstant.SYMLINK_OUTSIDE_REPOSITORY_MESSAGE));
@@ -153,12 +159,12 @@ public class CompositionRules {
      * release derives it and names the pack of its source as owner, which is a mounted pack when only
      * mounted packs deliver that source.
      */
-    private static List<Violation> namespaceViolations(CompositionCandidate composition) {
-        Map<UUID, MountCandidate> mounts = composition.mounts().stream()
-                .collect(Collectors.toMap(MountCandidate::packId, Function.identity()));
+    private static List<Violation> namespaceViolations(CompositionCandidateInternal composition) {
+        Map<UUID, MountCandidateInternal> mounts = composition.mounts().stream()
+                .collect(Collectors.toMap(MountCandidateInternal::packId, Function.identity()));
         List<Violation> violations = new ArrayList<>();
-        for (PathCandidate file : composition.files()) {
-            MountCandidate mount = mounts.get(file.ownerId());
+        for (PathCandidateInternal file : composition.files()) {
+            MountCandidateInternal mount = mounts.get(file.ownerId());
             if (mount == null) {
                 continue;
             }
@@ -197,7 +203,7 @@ public class CompositionRules {
     }
 
     /** A resolved path is never a link itself, so a delivered file or a file below it is enough. */
-    private static boolean isDelivered(String path, Map<String, PathCandidate> byPath) {
+    private static boolean isDelivered(String path, Map<String, PathCandidateInternal> byPath) {
         if (byPath.containsKey(path)) {
             return true;
         }
@@ -205,8 +211,8 @@ public class CompositionRules {
         return byPath.keySet().stream().anyMatch(delivered -> delivered.startsWith(directory));
     }
 
-    private static boolean isDeliveredFile(String path, Map<String, PathCandidate> byPath) {
-        PathCandidate file = byPath.get(path);
+    private static boolean isDeliveredFile(String path, Map<String, PathCandidateInternal> byPath) {
+        PathCandidateInternal file = byPath.get(path);
         return file != null && !file.symlink();
     }
 

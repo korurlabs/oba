@@ -24,9 +24,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.helper.ComposedFile;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
@@ -183,7 +183,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, get("/kaya/settings/" + UUID.randomUUID()), member, null))
                 .andExpect(status().isNotFound());
-        Composition composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+        CompositionInternal composition = releaseQueryService.previewComposition(tenant.organization().getId(),
                 repository.getId(), Map.of());
         String settings = new String(composition.contents()
                 .get(composition.byPath().get(".claude/settings.json").sha256()), StandardCharsets.UTF_8);
@@ -405,9 +405,9 @@ class RepositoryPackIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(org, guardrails)))
                 .andExpect(status().isOk());
 
-        Composition composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+        CompositionInternal composition = releaseQueryService.previewComposition(tenant.organization().getId(),
                 repository.getId(), Map.of());
-        ComposedFile settingsFile = composition.byPath().get(".claude/settings.json");
+        ComposedFileInternal settingsFile = composition.byPath().get(".claude/settings.json");
         String settings = new String(composition.contents().get(settingsFile.sha256()), StandardCharsets.UTF_8);
         assertEquals(org, settingsFile.ownerId());
         assertEquals("opus", JsonPath.read(settings, "$.model"));
@@ -415,7 +415,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         assertEquals(List.of("Bash(git push)"), JsonPath.read(settings, "$.permissions.deny"));
         assertEquals("Bash", JsonPath.read(settings, "$.hooks.PreToolUse[0].matcher"));
         for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
-            ComposedFile codex = composition.byPath().get(path);
+            ComposedFileInternal codex = composition.byPath().get(path);
             assertEquals(FileMode.FILE, codex.mode(), path);
             assertEquals(org, codex.ownerId(), path);
         }

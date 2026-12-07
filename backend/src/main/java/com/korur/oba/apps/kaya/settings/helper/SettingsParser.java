@@ -16,9 +16,10 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.settings.constant.SettingsConstant;
+import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
 
 /**
- * Parses a .claude/settings.json into a {@link SettingsDocument}. Unknown keys are kept out of the result
+ * Parses a .claude/settings.json into a {@link SettingsDocumentInternal}. Unknown keys are kept out of the result
  * but are not errors, because Claude Code adds settings over time and a valid file must stay valid.
  */
 @Component
@@ -39,7 +40,7 @@ public class SettingsParser {
      * @param content the file content
      * @return the settings, or empty when the content is not a JSON object
      */
-    public Optional<SettingsDocument> parse(byte[] content) {
+    public Optional<SettingsDocumentInternal> parse(byte[] content) {
         JsonNode root;
         try {
             root = objectMapper.readTree(content);
@@ -51,7 +52,7 @@ public class SettingsParser {
         if (root == null || !root.isObject()) {
             return Optional.empty();
         }
-        return Optional.of(new SettingsDocument(root.get(SettingsConstant.SETTINGS_PERMISSIONS),
+        return Optional.of(new SettingsDocumentInternal(root.get(SettingsConstant.SETTINGS_PERMISSIONS),
                 root.get(SettingsConstant.SETTINGS_HOOKS)));
     }
 
@@ -65,7 +66,7 @@ public class SettingsParser {
      * @param document the parsed source
      * @return the generated keys it holds, such as hooks or permissions.deny; empty when it holds none
      */
-    public static List<String> generatedKeys(SettingsDocument document) {
+    public static List<String> generatedKeys(SettingsDocumentInternal document) {
         List<String> keys = new ArrayList<>();
         if (document.hooksNode() != null) {
             keys.add(SettingsConstant.SETTINGS_HOOKS);

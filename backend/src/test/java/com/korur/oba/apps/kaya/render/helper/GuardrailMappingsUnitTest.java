@@ -18,6 +18,7 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,18 +38,18 @@ class GuardrailMappingsUnitTest {
     private final GuardrailMappings guardrailMappings = new GuardrailMappings(new ClaudeSettingsFile(objectMapper),
             new CodexFiles(objectMapper));
 
-    private static GuardrailSource hook(GuardrailHookEvent event, String matcher) {
-        return new GuardrailSource(GuardrailSource.pathOf("check"), GuardrailType.HOOK, null, null, List.of(), event, matcher,
+    private static GuardrailSourceInternal hook(GuardrailHookEvent event, String matcher) {
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf("check"), GuardrailType.HOOK, null, null, List.of(), event, matcher,
                 SCRIPT);
     }
 
-    private static GuardrailSource permission() {
-        return new GuardrailSource(GuardrailSource.pathOf("protect-secrets"), GuardrailType.PERMISSION,
+    private static GuardrailSourceInternal permission() {
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf("protect-secrets"), GuardrailType.PERMISSION,
                 PermissionGuardType.COMMAND, GuardrailDecision.DENY, List.of("kagi secrets delete"), null, null, null);
     }
 
     // The providers must say the same as the HOOK's one mapping row: Codex runs it only when its cell has entries.
-    private void assertAgreesWithMappings(GuardrailSource guardrail, List<AgentProvider> providers) {
+    private void assertAgreesWithMappings(GuardrailSourceInternal guardrail, List<AgentProvider> providers) {
         GuardrailPatternMapping row = guardrailMappings.of(guardrail).getFirst();
         assertEquals(!row.codex().entries().isEmpty(), providers.contains(AgentProvider.CODEX));
         assertEquals(!row.claudeCode().entries().isEmpty(), providers.contains(AgentProvider.CLAUDE_CODE));
@@ -63,7 +64,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_preToolUseSkill_givesClaudeCodeOnly() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Skill");
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Skill");
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -73,7 +74,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_preToolUseReadOrWebFetch_givesClaudeCodeOnly() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Read|WebFetch");
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Read|WebFetch");
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -83,7 +84,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_preToolUseBashOrSkill_givesBoth() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash|Skill");
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash|Skill");
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -93,7 +94,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_preToolUseStar_givesBoth() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "*");
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, "*");
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -103,7 +104,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_preToolUseWithoutMatcher_givesBoth() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, null);
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.PRE_TOOL_USE, null);
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -113,7 +114,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void providersOf_sessionStartWithSkillMatcher_givesBoth() {
-        GuardrailSource guardrail = hook(GuardrailHookEvent.SESSION_START, "Skill");
+        GuardrailSourceInternal guardrail = hook(GuardrailHookEvent.SESSION_START, "Skill");
 
         List<AgentProvider> providers = guardrailMappings.providersOf(guardrail);
 
@@ -121,8 +122,8 @@ class GuardrailMappingsUnitTest {
         assertAgreesWithMappings(guardrail, providers);
     }
 
-    private static GuardrailSource filePermission(GuardrailDecision decision, String... patterns) {
-        return new GuardrailSource(GuardrailSource.pathOf("files"), GuardrailType.PERMISSION, PermissionGuardType.FILE,
+    private static GuardrailSourceInternal filePermission(GuardrailDecision decision, String... patterns) {
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf("files"), GuardrailType.PERMISSION, PermissionGuardType.FILE,
                 decision, List.of(patterns), null, null, null);
     }
 
@@ -154,7 +155,7 @@ class GuardrailMappingsUnitTest {
 
     @Test
     void of_allowCommand_isNotMappedToCodex() {
-        GuardrailSource guardrail = new GuardrailSource(GuardrailSource.pathOf("build"), GuardrailType.PERMISSION,
+        GuardrailSourceInternal guardrail = new GuardrailSourceInternal(GuardrailSourceInternal.pathOf("build"), GuardrailType.PERMISSION,
                 PermissionGuardType.COMMAND, GuardrailDecision.ALLOW, List.of("mvn test"), null, null, null);
 
         GuardrailPatternMapping row = guardrailMappings.of(guardrail).getFirst();
@@ -188,11 +189,11 @@ class GuardrailMappingsUnitTest {
     @Test
     void of_entries_equalWhatTheReleaseWrites() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        GuardrailSource commands = new GuardrailSource(GuardrailSource.pathOf("git"), GuardrailType.PERMISSION,
+        GuardrailSourceInternal commands = new GuardrailSourceInternal(GuardrailSourceInternal.pathOf("git"), GuardrailType.PERMISSION,
                 PermissionGuardType.COMMAND, GuardrailDecision.DENY, List.of("git push", "rm -rf /"), null, null, null);
-        GuardrailSource files = filePermission(GuardrailDecision.ASK, "./.env");
-        GuardrailSource bash = hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash");
-        List<GuardrailSource> release = List.of(bash, commands, files);
+        GuardrailSourceInternal files = filePermission(GuardrailDecision.ASK, "./.env");
+        GuardrailSourceInternal bash = hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash");
+        List<GuardrailSourceInternal> release = List.of(bash, commands, files);
 
         JsonNode settings = mapper.readTree(new ClaudeSettingsFile(mapper).render(null, release));
         String rules = new String(new CodexFiles(mapper).render(release).get(CodexPathConstant.RULES_FILE), StandardCharsets.UTF_8);

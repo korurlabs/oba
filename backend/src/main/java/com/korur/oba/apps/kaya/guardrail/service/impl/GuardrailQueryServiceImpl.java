@@ -36,8 +36,8 @@ import com.korur.oba.apps.kaya.guardrail.mapper.GuardrailMapper;
 import com.korur.oba.apps.kaya.guardrail.repository.GuardrailRepository;
 import com.korur.oba.apps.kaya.guardrail.service.GuardrailQueryService;
 import com.korur.oba.apps.kaya.guardrail.specification.GuardrailSpecification;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 import com.korur.oba.apps.kaya.render.helper.GuardrailMappings;
-import com.korur.oba.apps.kaya.render.helper.GuardrailSource;
 
 /**
  * The {@link GuardrailQueryService} implementation.
@@ -123,8 +123,8 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
 
     // The stored guardrail in the shape the release renderers read, so the list and the detail ask them
     // about the same fields a release composes.
-    private static GuardrailSource sourceOf(Guardrail guardrail) {
-        return new GuardrailSource(GuardrailSource.pathOf(guardrail.getName()), guardrail.getType(),
+    private static GuardrailSourceInternal sourceOf(Guardrail guardrail) {
+        return new GuardrailSourceInternal(GuardrailSourceInternal.pathOf(guardrail.getName()), guardrail.getType(),
                 guardrail.getGuardType(), guardrail.getDecision(), List.copyOf(guardrail.getPatterns()), guardrail.getEvent(),
                 guardrail.getMatcher(), guardrail.getScript());
     }

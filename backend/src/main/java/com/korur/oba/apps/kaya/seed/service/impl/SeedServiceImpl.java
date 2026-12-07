@@ -40,8 +40,8 @@ import com.korur.oba.apps.kaya.pack.dto.request.PackCreateRequest;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackService;
-import com.korur.oba.apps.kaya.release.helper.Composition;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
@@ -78,7 +78,7 @@ import com.korur.oba.apps.kaya.seed.repository.SeedRunRepository;
 import com.korur.oba.apps.kaya.seed.service.SeedService;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
-import com.korur.oba.apps.kaya.validation.helper.FileCandidate;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
 import com.korur.oba.apps.kaya.validation.helper.MountPaths;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
@@ -158,12 +158,12 @@ public class SeedServiceImpl implements SeedService {
         // of this run after lockRepositories read the pack rows. The lock is re-entrant, so this
         // takes only the ones still missing, in repository id order.
         reached.forEach(releaseService::lockReleases);
-        List<Composition> compositions = new ArrayList<>();
+        List<CompositionInternal> compositions = new ArrayList<>();
         List<Violation> violations = new ArrayList<>();
         works.forEach(work -> violations.addAll(work.unattributed));
         violations.addAll(lockViolations(organizationId, works));
         for (UUID repositoryId : reached) {
-            Composition composition = releaseQueryService.previewComposition(organizationId, repositoryId, Map.of());
+            CompositionInternal composition = releaseQueryService.previewComposition(organizationId, repositoryId, Map.of());
             violations.addAll(validationQueryService.validateComposition(composition.toCandidate()));
             compositions.add(composition);
         }
@@ -172,7 +172,7 @@ public class SeedServiceImpl implements SeedService {
         }
 
         List<SeedReleaseReport> releases = new ArrayList<>();
-        for (Composition composition : compositions) {
+        for (CompositionInternal composition : compositions) {
             causeOf(composition, works)
                     .flatMap(version -> releaseService.releaseRepository(organizationId, composition.repositoryId(), version.getId()))
                     .ifPresent(release -> releases.add(seedMapper.toReleaseReport(release)));
@@ -625,8 +625,8 @@ public class SeedServiceImpl implements SeedService {
     private void writePacks(UUID organizationId, List<SetWork> works, List<RepositoryWork> repositories) {
         Map<String, SetWork> byName = byName(works);
         for (RepositoryWork repository : repositories) {
-            List<PackMount> mounts = repository.request.packs().stream()
-                    .map(pack -> new PackMount(packIdOf(organizationId, pack.name(), byName), pack.rootPath()))
+            List<PackMountInternal> mounts = repository.request.packs().stream()
+                    .map(pack -> new PackMountInternal(packIdOf(organizationId, pack.name(), byName), pack.rootPath()))
                     .toList();
             repository.changed = repositoryPackService.writePacks(organizationId, repository.repositoryId, mounts);
             if (repository.changed) {
@@ -727,7 +727,7 @@ public class SeedServiceImpl implements SeedService {
      * The version a repository's release names: the first version of its composition this run
      * created, else the first version it composes.
      */
-    private static Optional<Version> causeOf(Composition composition, List<SetWork> works) {
+    private static Optional<Version> causeOf(CompositionInternal composition, List<SetWork> works) {
         Set<UUID> created = works.stream()
                 .map(work -> work.version)
                 .filter(Objects::nonNull)
@@ -804,7 +804,7 @@ public class SeedServiceImpl implements SeedService {
                     link ? null : content);
         }
 
-        FileCandidate candidate() {
+        FileCandidateInternal candidate() {
             return FileCandidates.of(path, mode, symlinkTarget, content);
         }
 

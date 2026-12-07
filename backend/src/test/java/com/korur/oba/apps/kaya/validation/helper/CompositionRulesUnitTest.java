@@ -12,6 +12,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.helper.FileCandidates;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.CompositionCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.HookRegistrationInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.PathCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,34 +29,34 @@ class CompositionRulesUnitTest {
 
     private final CompositionRules rules = new CompositionRules();
 
-    private static PathCandidate file(String path, int size, boolean alwaysOn) {
-        return new PathCandidate(path, false, null, size, alwaysOn, SET);
+    private static PathCandidateInternal file(String path, int size, boolean alwaysOn) {
+        return new PathCandidateInternal(path, false, null, size, alwaysOn, SET);
     }
 
-    private static PathCandidate link(String path, String target) {
-        return new PathCandidate(path, true, target, null, false, SET);
+    private static PathCandidateInternal link(String path, String target) {
+        return new PathCandidateInternal(path, true, target, null, false, SET);
     }
 
-    private List<ViolationRule> rulesOf(List<PathCandidate> files) {
+    private List<ViolationRule> rulesOf(List<PathCandidateInternal> files) {
         return rules.validate(composition(files, List.of())).stream().map(Violation::rule).toList();
     }
 
-    private static CompositionCandidate composition(List<PathCandidate> files, List<HookRegistration> hooks) {
-        return new CompositionCandidate(REPOSITORY, files, List.of(), hooks, List.of(), List.of());
+    private static CompositionCandidateInternal composition(List<PathCandidateInternal> files, List<HookRegistrationInternal> hooks) {
+        return new CompositionCandidateInternal(REPOSITORY, files, List.of(), hooks, List.of(), List.of());
     }
 
     @Test
     void validate_hookScriptDeliveredAsExecutable_isFine() {
-        List<HookRegistration> hooks = List.of(new HookRegistration(".agents/rules/guardrails/attribution.md",
+        List<HookRegistrationInternal> hooks = List.of(new HookRegistrationInternal(".agents/rules/guardrails/attribution.md",
                 ".agents/hooks/pre-bash-attribution.sh", true));
         assertEquals(List.of(), rules.validate(composition(List.of(), hooks)));
     }
 
     @Test
     void validate_hookScriptNotDelivered_isHookScriptMissing() {
-        List<HookRegistration> hooks = List.of(
-                new HookRegistration(".agents/rules/guardrails/attribution.md", ".agents/hooks/pre-bash-attribution.sh", false),
-                new HookRegistration(".agents/rules/guardrails/skill-log.md", ".agents/hooks/skill-log.sh", true));
+        List<HookRegistrationInternal> hooks = List.of(
+                new HookRegistrationInternal(".agents/rules/guardrails/attribution.md", ".agents/hooks/pre-bash-attribution.sh", false),
+                new HookRegistrationInternal(".agents/rules/guardrails/skill-log.md", ".agents/hooks/skill-log.sh", true));
 
         List<Violation> violations = rules.validate(composition(List.of(), hooks));
 
@@ -63,27 +68,27 @@ class CompositionRulesUnitTest {
 
     @Test
     void validate_symlinkToADeliveredDirectory_isFine() {
-        List<PathCandidate> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
+        List<PathCandidateInternal> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
                 link(".claude/skills/kazan", "../../.agents/skills/kazan"));
         assertEquals(List.of(), rulesOf(files));
     }
 
     @Test
     void validate_providerShortcutsToDeliveredDirectories_areFine() {
-        List<PathCandidate> files = List.of(file(".agents/rules/core.md", 10, true), file(".agents/templates/HANDOFF.md", 10, false),
+        List<PathCandidateInternal> files = List.of(file(".agents/rules/core.md", 10, true), file(".agents/templates/HANDOFF.md", 10, false),
                 link(".claude/rules", "../.agents/rules"), link(".claude/templates", "../.agents/templates"));
         assertEquals(List.of(), rulesOf(files));
     }
 
     @Test
     void validate_providerShortcutToADirectoryWithoutFiles_isDangling() {
-        List<PathCandidate> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/templates", "../.agents/templates"));
+        List<PathCandidateInternal> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/templates", "../.agents/templates"));
         assertEquals(List.of(ViolationRule.SYMLINK_DANGLING), rulesOf(files));
     }
 
     @Test
     void validate_linkToADirectoryKayaDoesNotDeliver_isRefused() {
-        List<PathCandidate> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/rules", "../.git"),
+        List<PathCandidateInternal> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/rules", "../.git"),
                 link(".claude/templates", "../.agents"));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.SYMLINK_TARGET_NOT_ALLOWED),
                 rulesOf(files));
@@ -96,52 +101,52 @@ class CompositionRulesUnitTest {
 
     @Test
     void validate_symlinkToAnUndeliveredDeliveredPath_isDangling() {
-        List<PathCandidate> files = List.of(link(".claude/skills/kazan", "../../.agents/skills/kazan"));
+        List<PathCandidateInternal> files = List.of(link(".claude/skills/kazan", "../../.agents/skills/kazan"));
         assertEquals(List.of(ViolationRule.SYMLINK_DANGLING), rulesOf(files));
     }
 
     @Test
     void validate_symlinkLoop_isDangling() {
-        List<PathCandidate> files = List.of(link(".agents/rules/a.md", "b.md"), link(".agents/rules/b.md", "a.md"));
+        List<PathCandidateInternal> files = List.of(link(".agents/rules/a.md", "b.md"), link(".agents/rules/b.md", "a.md"));
         assertEquals(List.of(ViolationRule.SYMLINK_DANGLING, ViolationRule.SYMLINK_DANGLING),
                 rulesOf(files));
     }
 
     @Test
     void validate_alwaysOnFilesOverFortyThousandBytes_isFine() {
-        List<PathCandidate> files = List.of(file("AGENTS.md", 30000, true), file(".agents/rules/core.md", 20000, true));
+        List<PathCandidateInternal> files = List.of(file("AGENTS.md", 30000, true), file(".agents/rules/core.md", 20000, true));
         assertEquals(List.of(), rulesOf(files));
     }
 
     @Test
     void validate_agentsLinkToTheDeliveredAgentsFile_isFine() {
-        PathCandidate agentsLink = new PathCandidate("AGENTS.md", true, ".agents/AGENTS.md", null, true, SET);
-        List<PathCandidate> files = List.of(agentsLink, file(".agents/AGENTS.md", 1856, true));
+        PathCandidateInternal agentsLink = new PathCandidateInternal("AGENTS.md", true, ".agents/AGENTS.md", null, true, SET);
+        List<PathCandidateInternal> files = List.of(agentsLink, file(".agents/AGENTS.md", 1856, true));
         assertEquals(List.of(), rulesOf(files));
     }
 
     @Test
     void validate_ruleLinkToAFileThatIsNotAlwaysOn_isFine() {
-        PathCandidate ruleLink = new PathCandidate(".agents/rules/big.md", true, "../skills/big/notes.md", null, true, SET);
-        List<PathCandidate> files = List.of(ruleLink, file(".agents/skills/big/notes.md", 4000, false),
+        PathCandidateInternal ruleLink = new PathCandidateInternal(".agents/rules/big.md", true, "../skills/big/notes.md", null, true, SET);
+        List<PathCandidateInternal> files = List.of(ruleLink, file(".agents/skills/big/notes.md", 4000, false),
                 file(".agents/skills/big/SKILL.md", 10, false));
         assertEquals(List.of(), rulesOf(files));
     }
 
     @Test
     void validate_alwaysOnLinkToADirectory_isSymlinkContentRequired() {
-        PathCandidate ruleLink = new PathCandidate(".agents/rules/big", true, "../skills/big", null, true, SET);
-        List<PathCandidate> files = List.of(ruleLink, file(".agents/skills/big/SKILL.md", 10, false));
+        PathCandidateInternal ruleLink = new PathCandidateInternal(".agents/rules/big", true, "../skills/big", null, true, SET);
+        List<PathCandidateInternal> files = List.of(ruleLink, file(".agents/skills/big/SKILL.md", 10, false));
         assertEquals(List.of(ViolationRule.SYMLINK_CONTENT_REQUIRED), rulesOf(files));
     }
 
     @Test
     void validate_fileBelowALinkOutOfTheAllowList_isRefused() {
-        List<PathCandidate> hooks = List.of(link(".agents/skills/x", "../../.git/hooks"),
+        List<PathCandidateInternal> hooks = List.of(link(".agents/skills/x", "../../.git/hooks"),
                 file(".agents/skills/x/pre-commit", 10, false));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.PATH_THROUGH_SYMLINK),
                 rulesOf(hooks));
-        List<PathCandidate> workflows = List.of(link(".agents/skills/x", "../../.github/workflows"),
+        List<PathCandidateInternal> workflows = List.of(link(".agents/skills/x", "../../.github/workflows"),
                 file(".agents/skills/x/deploy.yml", 10, false));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.PATH_THROUGH_SYMLINK),
                 rulesOf(workflows));
@@ -150,15 +155,15 @@ class CompositionRulesUnitTest {
     @Test
     void validate_fileBelowALinkInsideTheAllowList_isStillRefused() {
         UUID otherSet = UUID.randomUUID();
-        PathCandidate fromOtherSet = new PathCandidate(".claude/skills/kazan/run.js", false, null, 10, false, otherSet);
-        List<PathCandidate> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
+        PathCandidateInternal fromOtherSet = new PathCandidateInternal(".claude/skills/kazan/run.js", false, null, 10, false, otherSet);
+        List<PathCandidateInternal> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
                 link(".claude/skills/kazan", "../../.agents/skills/kazan"), fromOtherSet);
         assertEquals(List.of(ViolationRule.PATH_THROUGH_SYMLINK), rulesOf(files));
     }
 
     @Test
     void validate_chainThatLeavesTheRepository_isRefused() {
-        List<PathCandidate> files = List.of(file(".agents/skills/s/SKILL.md", 10, false),
+        List<PathCandidateInternal> files = List.of(file(".agents/skills/s/SKILL.md", 10, false),
                 link(".agents/skills/s/d/a", "../../.."), link(".agents/skills/s/d/b", "a/../../../.."));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.SYMLINK_OUTSIDE_REPOSITORY),
                 rulesOf(files));
@@ -166,20 +171,20 @@ class CompositionRulesUnitTest {
 
     @Test
     void validate_linkToALinkToADeliveredDirectory_isFine() {
-        List<PathCandidate> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
+        List<PathCandidateInternal> files = List.of(file(".agents/skills/kazan/SKILL.md", 10, false),
                 link(".agents/skills/alias", "kazan"), link(".claude/skills/kazan", "../../.agents/skills/alias"));
         assertEquals(List.of(), rulesOf(files));
     }
 
-    private static FileCandidate candidate(String path) {
+    private static FileCandidateInternal candidate(String path) {
         return FileCandidates.of(path, FileMode.FILE, null, "x".getBytes(StandardCharsets.UTF_8));
     }
 
-    private static FileCandidate candidateLink(String path, String target) {
+    private static FileCandidateInternal candidateLink(String path, String target) {
         return FileCandidates.of(path, FileMode.SYMLINK, target, null);
     }
 
-    private List<ViolationRule> linkRulesOf(List<FileCandidate> files) {
+    private List<ViolationRule> linkRulesOf(List<FileCandidateInternal> files) {
         return rules.validateLinks(files).stream().map(Violation::rule).toList();
     }
 
@@ -196,7 +201,7 @@ class CompositionRulesUnitTest {
 
     @Test
     void validateLinks_chainThatLeavesTheRepository_isRefused() {
-        List<FileCandidate> files = List.of(candidateLink(".agents/skills/s/d/a", "../../.."),
+        List<FileCandidateInternal> files = List.of(candidateLink(".agents/skills/s/d/a", "../../.."),
                 candidateLink(".agents/skills/s/d/b", "a/../../../.."));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.SYMLINK_OUTSIDE_REPOSITORY),
                 linkRulesOf(files));
@@ -204,7 +209,7 @@ class CompositionRulesUnitTest {
 
     @Test
     void validateLinks_loop_isDangling() {
-        List<FileCandidate> files = List.of(candidateLink(".agents/skills/x/a", "b"), candidateLink(".agents/skills/x/b", "a"));
+        List<FileCandidateInternal> files = List.of(candidateLink(".agents/skills/x/a", "b"), candidateLink(".agents/skills/x/b", "a"));
         assertEquals(List.of(ViolationRule.SYMLINK_DANGLING, ViolationRule.SYMLINK_DANGLING), linkRulesOf(files));
     }
 
@@ -223,10 +228,10 @@ class CompositionRulesUnitTest {
 
     @Test
     void validate_pathsFromTwoSetsThatDifferOnlyInCase_isPathCaseConflict() {
-        PathCandidate fromOtherSet = new PathCandidate(".agents/skills/x/pre-commit", false, null, 10, false, UUID.randomUUID());
-        List<PathCandidate> files = List.of(file(".agents/skills/s/SKILL.md", 10, false),
+        PathCandidateInternal fromOtherSet = new PathCandidateInternal(".agents/skills/x/pre-commit", false, null, 10, false, UUID.randomUUID());
+        List<PathCandidateInternal> files = List.of(file(".agents/skills/s/SKILL.md", 10, false),
                 link(".agents/skills/X", "s"), fromOtherSet);
-        CompositionCandidate composition = composition(files, List.of());
+        CompositionCandidateInternal composition = composition(files, List.of());
         List<Violation> violations = rules.validate(composition);
         assertEquals(List.of(ViolationRule.PATH_CASE_CONFLICT, ViolationRule.PATH_THROUGH_SYMLINK),
                 violations.stream().map(Violation::rule).toList());
@@ -245,11 +250,11 @@ class CompositionRulesUnitTest {
     @Test
     void validate_projectFiles_mustKeepTheNamespaceOfTheirMount() {
         UUID projectSet = UUID.randomUUID();
-        List<PathCandidate> files = List.of(file("AGENTS.md", 600, true),
-                new PathCandidate("projects/kagi/AGENTS.md", false, null, 500, false, projectSet),
-                new PathCandidate(".agents/rules/core-kagi.md", false, null, 10, false, projectSet));
-        CompositionCandidate composition = new CompositionCandidate(REPOSITORY, files, List.of(), List.of(),
-                List.of(new MountCandidate(projectSet, "kagi", "projects/kagi")), List.of());
+        List<PathCandidateInternal> files = List.of(file("AGENTS.md", 600, true),
+                new PathCandidateInternal("projects/kagi/AGENTS.md", false, null, 500, false, projectSet),
+                new PathCandidateInternal(".agents/rules/core-kagi.md", false, null, 10, false, projectSet));
+        CompositionCandidateInternal composition = new CompositionCandidateInternal(REPOSITORY, files, List.of(), List.of(),
+                List.of(new MountCandidateInternal(projectSet, "kagi", "projects/kagi")), List.of());
 
         List<Violation> violations = rules.validate(composition);
 
@@ -262,13 +267,13 @@ class CompositionRulesUnitTest {
     void validate_guardrailOfAFolderProject_isGuardrailScopeAndOfThePackIsFine() {
         UUID kagiSet = UUID.randomUUID();
         UUID guardrailsSet = UUID.randomUUID();
-        List<PathCandidate> files = List.of(
+        List<PathCandidateInternal> files = List.of(
                 file(".agents/rules/guardrails/protect-secrets.md", 100, true),
-                new PathCandidate(".agents/rules/guardrails/kagi-only.md", false, null, 100, true, kagiSet),
-                new PathCandidate(".agents/rules/guardrails/english.md", false, null, 100, true, guardrailsSet));
-        CompositionCandidate composition = new CompositionCandidate(REPOSITORY, files, List.of(), List.of(),
-                List.of(new MountCandidate(kagiSet, "kagi", "projects/kagi"),
-                        new MountCandidate(guardrailsSet, "guardrails", "projects/guardrails")),
+                new PathCandidateInternal(".agents/rules/guardrails/kagi-only.md", false, null, 100, true, kagiSet),
+                new PathCandidateInternal(".agents/rules/guardrails/english.md", false, null, 100, true, guardrailsSet));
+        CompositionCandidateInternal composition = new CompositionCandidateInternal(REPOSITORY, files, List.of(), List.of(),
+                List.of(new MountCandidateInternal(kagiSet, "kagi", "projects/kagi"),
+                        new MountCandidateInternal(guardrailsSet, "guardrails", "projects/guardrails")),
                 List.of());
 
         List<Violation> violations = rules.validate(composition);

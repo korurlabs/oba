@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -7,6 +7,7 @@ package com.korur.oba.apps.kaya.validation.helper;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
 
 /**
  * One HOOK guardrail a composition delivers and the script it runs, as the caller composed it, so
@@ -16,5 +17,5 @@ package com.korur.oba.apps.kaya.validation.helper;
  * @param scriptPath       the script's path, such as .agents/hooks/pre-bash-attribution.sh
  * @param scriptExecutable whether the composition delivers the script as an EXECUTABLE file
  */
-public record HookRegistration(String guardrailPath, String scriptPath, boolean scriptExecutable) {
+public record HookRegistrationInternal(String guardrailPath, String scriptPath, boolean scriptExecutable) {
 }

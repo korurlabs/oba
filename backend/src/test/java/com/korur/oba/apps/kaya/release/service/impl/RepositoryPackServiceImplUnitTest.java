@@ -27,16 +27,16 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackService;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackItemRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackEntryResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
-import com.korur.oba.apps.kaya.release.helper.ComposedFile;
 import com.korur.oba.apps.kaya.release.helper.Composer;
-import com.korur.oba.apps.kaya.release.helper.Composition;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
@@ -118,7 +118,7 @@ class RepositoryPackServiceImplUnitTest {
         lenient().when(packQueryService.getEntitiesByIds(eq(organizationId), any())).thenReturn(List.of(low, high));
         // Without required packs the composed order is the listed order.
         lenient().when(repositoryPackQueryService.getComposedPacks(eq(organizationId), any())).thenAnswer(invocation -> {
-            List<PackMount> mounts = invocation.getArgument(1);
+            List<PackMountInternal> mounts = invocation.getArgument(1);
             return mounts.stream().map(mount -> entry(mount.packId().equals(low.getId()) ? low : high, mount.rootPath())).toList();
         });
     }
@@ -139,12 +139,12 @@ class RepositoryPackServiceImplUnitTest {
         return new RepositoryPackUpdateRequest(Arrays.stream(packIds).map(id -> new RepositoryPackItemRequest(id, null)).toList());
     }
 
-    private static List<PackMount> atRoot(UUID... packIds) {
-        return Arrays.stream(packIds).map(PackMount::atRoot).toList();
+    private static List<PackMountInternal> atRoot(UUID... packIds) {
+        return Arrays.stream(packIds).map(PackMountInternal::atRoot).toList();
     }
 
-    private Composition composition(List<Version> versions) {
-        return new Composition(repositoryId, List.of(), List.of(), versions, null, List.of(), List.of(), List.of(), Map.of());
+    private CompositionInternal composition(List<Version> versions) {
+        return new CompositionInternal(repositoryId, List.of(), List.of(), versions, null, List.of(), List.of(), List.of(), Map.of());
     }
 
     @Test
@@ -162,7 +162,7 @@ class RepositoryPackServiceImplUnitTest {
     void replacePacks_newOrder_locksTouchedPacksInIdOrderThenSavesAndReleasesWithTheFirstComposedVersion() {
         storedOrder(high);
         UUID rootVersionId = UUID.randomUUID();
-        Composition after = composition(List.of(Version.builder().id(rootVersionId).build()));
+        CompositionInternal after = composition(List.of(Version.builder().id(rootVersionId).build()));
         when(composer.compose(organizationId, repositoryId, atRoot(high.getId(), low.getId()), Map.of())).thenReturn(after);
         when(validationQueryService.validateComposition(after.toCandidate())).thenReturn(List.of());
         Release release = Release.builder().id(UUID.randomUUID()).build();
@@ -232,8 +232,8 @@ class RepositoryPackServiceImplUnitTest {
         verify(composer, never()).compose(any(), any(), anyList(), any());
     }
 
-    private Composition withFile(UUID forRepository, String path) {
-        return new Composition(forRepository, List.of(new ComposedFile(path, FileMode.FILE, "sha", 10, null, true, low.getId(),
+    private CompositionInternal withFile(UUID forRepository, String path) {
+        return new CompositionInternal(forRepository, List.of(new ComposedFileInternal(path, FileMode.FILE, "sha", 10, null, true, low.getId(),
                 low.getCurrentVersionId(), null, null)), List.of(), List.of(), null, List.of(), List.of(), List.of(), Map.of());
     }
 
@@ -254,8 +254,8 @@ class RepositoryPackServiceImplUnitTest {
         UUID other = UUID.randomUUID();
         when(packQueryService.getLiveEntityById(organizationId, low.getId())).thenReturn(low);
         when(releaseQueryService.getActiveRepositoryIds(organizationId)).thenReturn(List.of(repositoryId, other));
-        Composition before = composition(List.of());
-        Composition after = withFile(repositoryId, ".agents/rules/guardrails/english.md");
+        CompositionInternal before = composition(List.of());
+        CompositionInternal after = withFile(repositoryId, ".agents/rules/guardrails/english.md");
         when(composer.compose(organizationId, repositoryId, Map.of())).thenReturn(before, after);
         when(composer.compose(organizationId, other, Map.of())).thenReturn(composition(List.of()), composition(List.of()));
         when(validationQueryService.validateComposition(after.toCandidate())).thenReturn(List.of());

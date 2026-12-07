@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
@@ -52,7 +53,7 @@ class DeliveryPathsUnitTest {
     @Test
     void classify_providerShortcutAsSymlink_isTheProviderShortcut() {
         for (ProviderShortcutName name : ProviderShortcutName.values()) {
-            DeliveryPath delivery = DeliveryPaths.classify(DeliveryPaths.providerShortcutPath(name), null, true).orElseThrow();
+            DeliveryPathInternal delivery = DeliveryPaths.classify(DeliveryPaths.providerShortcutPath(name), null, true).orElseThrow();
             assertEquals(FileKind.PROVIDER_SHORTCUT, delivery.kind(), name.name());
             assertEquals(name, delivery.providerShortcut());
             assertNull(delivery.entityKind(null), name.name());
@@ -61,7 +62,7 @@ class DeliveryPathsUnitTest {
 
     @Test
     void classify_agentsFileAsFile_isTheRootAgentsFile() {
-        DeliveryPath delivery = DeliveryPaths.classify("AGENTS.md", null, false).orElseThrow();
+        DeliveryPathInternal delivery = DeliveryPaths.classify("AGENTS.md", null, false).orElseThrow();
 
         assertEquals(FileKind.AGENTS_FILE, delivery.kind());
         assertEquals(AgentsFilePlacement.ROOT, delivery.placement());

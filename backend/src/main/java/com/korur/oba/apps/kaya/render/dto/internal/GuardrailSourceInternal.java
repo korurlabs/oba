@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.render.helper;
+package com.korur.oba.apps.kaya.render.dto.internal;
 
 // 1. Framework-level
 
@@ -13,6 +13,9 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
+import com.korur.oba.apps.kaya.render.helper.CodexFiles;
+import com.korur.oba.apps.kaya.render.helper.GuardrailMappings;
 
 /**
  * One guardrail as the release renderers read it: {@link ClaudeSettingsFile} spells it into
@@ -29,7 +32,7 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
  * @param matcher   the tools a HOOK runs for; null when it runs for every tool, and for a PERMISSION
  * @param script    the script below .agents/hooks/ a HOOK runs; null for a PERMISSION
  */
-public record GuardrailSource(
+public record GuardrailSourceInternal(
         String path,
         GuardrailType type,
         PermissionGuardType guardType,
@@ -50,10 +53,10 @@ public record GuardrailSource(
      * @return the guardrail
      * @throws IllegalStateException when a required value is missing or unknown
      */
-    public static GuardrailSource of(String path, Frontmatter frontmatter) {
+    public static GuardrailSourceInternal of(String path, FrontmatterInternal frontmatter) {
         GuardrailType type = value(path, GuardrailType.class, frontmatter.text(RenderConstant.FRONTMATTER_TYPE));
         if (type == GuardrailType.HOOK) {
-            return new GuardrailSource(path, type, null, null, List.of(),
+            return new GuardrailSourceInternal(path, type, null, null, List.of(),
                     value(path, GuardrailHookEvent.class, frontmatter.text(RenderConstant.FRONTMATTER_EVENT)),
                     matcherOf(frontmatter.text(RenderConstant.FRONTMATTER_MATCHER)),
                     required(path, frontmatter.text(RenderConstant.FRONTMATTER_SCRIPT)));
@@ -62,7 +65,7 @@ public record GuardrailSource(
         if (patterns == null) {
             throw new IllegalStateException(path);
         }
-        return new GuardrailSource(path, type,
+        return new GuardrailSourceInternal(path, type,
                 value(path, PermissionGuardType.class, frontmatter.text(RenderConstant.FRONTMATTER_GUARD_TYPE)),
                 value(path, GuardrailDecision.class, frontmatter.text(RenderConstant.FRONTMATTER_DECISION)),
                 List.copyOf(patterns), null, null, null);

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.validation.helper;
+package com.korur.oba.apps.kaya.validation.dto.internal;
 
 // 1. Framework-level
 
@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.validation.helper;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.validation.helper.FileRules;
 
 /**
  * What the skill rules of {@link FileRules} read from the frontmatter of a SKILL.md, read by the
@@ -18,7 +19,7 @@ import java.util.Set;
  * @param description the description as text; null when absent or not a scalar
  * @param whenToUse   the when_to_use text; null when absent or not a scalar
  */
-public record FrontmatterFacts(
+public record FrontmatterFactsInternal(
         String error,
         Set<String> keys,
         String description,
@@ -26,5 +27,5 @@ public record FrontmatterFacts(
 ) {
 
     /** A file without frontmatter, or one whose frontmatter the skill rules do not read. */
-    public static final FrontmatterFacts NONE = new FrontmatterFacts(null, Set.of(), null, null);
+    public static final FrontmatterFactsInternal NONE = new FrontmatterFactsInternal(null, Set.of(), null, null);
 }
