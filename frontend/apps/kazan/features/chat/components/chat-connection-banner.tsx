@@ -38,14 +38,18 @@ export function ChatConnectionBanner() {
     () => navigator.onLine,
     () => true,
   );
-  // The socket notices a lost network only when its heartbeat times out, so
-  // the browser's own offline state counts at once.
-  const unhealthy = status !== "connected" || !browserOnline;
+  // A connected socket wins over the browser's offline flag: browsers report
+  // offline while the network works (Chrome on macOS behind some VPNs), and a
+  // live session proves otherwise. A truly lost network ends the session at
+  // its heartbeat timeout; until then the flag only picks the banner's text.
+  const unhealthy = status !== "connected";
   const [delayPassed, setDelayPassed] = useState<boolean>(false);
 
   // The delay restarts with every healthy period, so each new outage waits
-  // again before the banner shows. Offline shows at once: the reader's
-  // messages wait until the connection is back, and they should know why.
+  // again before the banner shows. A refused or given-up session (`offline`)
+  // shows at once: the reader's messages wait until the connection is back,
+  // and they should know why. The browser's offline flag does not skip the
+  // delay, because it is often wrong and the attempt under way may succeed.
   useEffect(() => {
     if (!unhealthy) {
       setDelayPassed(false);
@@ -56,7 +60,7 @@ export function ChatConnectionBanner() {
   }, [unhealthy]);
 
   if (!unhealthy) return null;
-  if (status !== "offline" && browserOnline && !delayPassed) return null;
+  if (status !== "offline" && !delayPassed) return null;
 
   const refused = status === "offline" && errorCode === RTM_SEC_002;
   const text = refused
@@ -81,7 +85,7 @@ export function ChatConnectionBanner() {
         <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
       )}
       <span className="min-w-0 flex-1">{text}</span>
-      {!busy && browserOnline && (
+      {!busy && (
         <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={retry}>
           {t("retry")}
         </Button>
