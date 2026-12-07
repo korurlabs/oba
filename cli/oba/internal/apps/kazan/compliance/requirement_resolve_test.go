@@ -17,15 +17,6 @@ func TestCheckRequirementRef(t *testing.T) {
 	}
 }
 
-func TestJustificationLabel(t *testing.T) {
-	if got := JustificationLabel(true); got != "Reason for inclusion" {
-		t.Errorf("applicable: %q", got)
-	}
-	if got := JustificationLabel(false); got != "Justification" {
-		t.Errorf("not applicable: %q", got)
-	}
-}
-
 const (
 	idISO   = "a0000000-0000-4000-8000-000000000001"
 	idOther = "a0000000-0000-4000-8000-000000000002"

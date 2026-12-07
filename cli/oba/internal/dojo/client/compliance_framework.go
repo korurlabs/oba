@@ -105,10 +105,11 @@ type ComplianceFrameworkQuery struct {
 }
 
 // ComplianceRequirementQuery is the query of the requirement list; an empty field is not sent.
-// FrameworkKey matches exactly, case ignored; Search matches the code or the title in part; a nil
-// Applicable filters nothing.
+// FrameworkKey and Key (such as ISO27001:2022/A.8.13) match exactly, case ignored; Search matches
+// the key, code, title or description in part; a nil Applicable filters nothing.
 type ComplianceRequirementQuery struct {
 	FrameworkKey string
+	Key          string
 	Search       string
 	Applicable   *bool
 }
@@ -132,6 +133,9 @@ func (c *Client) ListComplianceRequirements(q ComplianceRequirementQuery) ([]Com
 	query := url.Values{}
 	if q.FrameworkKey != "" {
 		query.Set("frameworkKey", q.FrameworkKey)
+	}
+	if q.Key != "" {
+		query.Set("key", q.Key)
 	}
 	if q.Search != "" {
 		query.Set("search", q.Search)

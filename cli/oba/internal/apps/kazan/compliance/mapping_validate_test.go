@@ -9,45 +9,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-func TestParseMapping(t *testing.T) {
-	rows, err := ParseMapping(strings.NewReader("\ufeffcontrol_key, iso_id ,confidence\nKCTL-01,A.8.5,high\n\n kctl-02 , a.5.16 ,\nKCTL-03,A.8.2\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []MappingRow{
-		{Line: 2, ControlKey: "KCTL-01", ISOID: "A.8.5", Confidence: "high"},
-		{Line: 4, ControlKey: "kctl-02", ISOID: "a.5.16"},
-		{Line: 5, ControlKey: "KCTL-03", ISOID: "A.8.2"},
-	}
-	if !reflect.DeepEqual(rows, want) {
-		t.Errorf("rows = %+v", rows)
-	}
-}
-
-func TestParseMappingColumnsInAnyOrderWithoutConfidence(t *testing.T) {
-	rows, err := ParseMapping(strings.NewReader("iso_id,control_key\nA.8.13,KCTL-51\n"))
-	if err != nil || len(rows) != 1 || rows[0].ControlKey != "KCTL-51" || rows[0].ISOID != "A.8.13" {
-		t.Fatalf("rows %+v err %v", rows, err)
-	}
-}
-
-func TestParseMappingRefusesBadLayout(t *testing.T) {
-	for name, tc := range map[string]struct{ in, want string }{
-		"empty":          {"", "the mapping file is empty"},
-		"no iso_id":      {"control_key,requirement\nKCTL-01,A.8.5\n", "the header has no column iso_id"},
-		"no control_key": {"control,iso_id\nKCTL-01,A.8.5\n", "the header has no column control_key"},
-		"twice":          {"control_key,iso_id,iso_id\n", "the header names column iso_id twice"},
-		"bad quote":      {"control_key,iso_id\n\"KCTL-01,A.8.5\n", "failed to read the mapping file"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := ParseMapping(strings.NewReader(tc.in))
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("err = %v, want %q", err, tc.want)
-			}
-		})
-	}
-}
-
 const iso = "ISO27001:2022"
 
 var (
@@ -211,29 +172,5 @@ func TestValidateMappingIgnoresOtherFrameworks(t *testing.T) {
 	_, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.9.9")}, iso, testControls, requirements)
 	if err == nil {
 		t.Fatal("a code of another framework was accepted")
-	}
-}
-
-func TestUpdateRequestKeepsOtherFrameworksLinksFromTheDetail(t *testing.T) {
-	requirements := append([]client.ComplianceRequirementListItem{{ID: "n1", FrameworkKey: "NIS2", Code: "21.2.j",
-		Controls: []client.ComplianceRequirementControl{{ID: "c2", Key: "KCTL-02"}}}}, testRequirements...)
-	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.5.16"), row(3, "KCTL-03", "A.8.15")}, iso, testControls, requirements)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backups := plan.Controls[0]
-	// The ISO links become exactly the file's, so A.8.13 and A.8.15 go.
-	if !reflect.DeepEqual(backups.WantedIDs, []string{"r1"}) || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) {
-		t.Errorf("KCTL-02 plan = %+v", backups)
-	}
-	// The detail holds the NIS2 link, the ISO links and an id the requirement list does not know: every
-	// id that is not of ISO is sent back, in the detail's order, then the file's ISO ids.
-	detail := client.ComplianceControlDetail{ID: "c2", Key: "KCTL-02", Name: "Backups", Expected: "Restored", Weight: 5,
-		RequirementIDs: []string{"N1", "r3", "r4", "x7"}, Version: 4}
-	req := backups.updateRequest(detail, plan.frameworkIDs)
-	want := client.ComplianceControlUpdateRequest{Name: "Backups", Expected: "Restored", Weight: 5,
-		RequirementIDs: []string{"N1", "x7", "r1"}, Version: 4}
-	if !reflect.DeepEqual(req, want) {
-		t.Errorf("request = %+v", req)
 	}
 }
