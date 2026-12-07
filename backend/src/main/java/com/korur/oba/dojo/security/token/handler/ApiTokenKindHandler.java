@@ -50,9 +50,14 @@ public interface ApiTokenKindHandler {
      * them. The token is authenticated first, so an unknown or revoked one still answers
      * {@link #invalidTokenError()}. A path another kind reserves is refused with that kind's 401 before.
      *
-     * @return the refused paths with their error, or empty when the role and app grants alone decide
+     * Each element is one group of refused paths with its own error and error values, so a caller learns
+     * which area it was refused from. The first group with a pattern that matches the path decides. The
+     * error values reach both the 403 body and the refusal log line, so they are fixed constants, never
+     * request or user data.
+     *
+     * @return the groups of refused paths, empty when the role and app grants alone decide
      */
-    Optional<ApiTokenRefusedPaths> refusedPaths();
+    List<ApiTokenRefusedPaths> refusedPaths();
 
     /**
      * @return the handlers without RequiredUserAccess this kind may call, matched by method and path
