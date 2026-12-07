@@ -79,6 +79,7 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -95,6 +96,8 @@ class PullRequestShareQueryServiceImplUnitTest {
     private PullRequestShareRepository pullRequestShareRepository;
     @Mock
     private AppAccessValidator appAccessValidator;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
     @Mock
     private PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     @Mock
@@ -116,8 +119,8 @@ class PullRequestShareQueryServiceImplUnitTest {
     void setUp() {
         PullRequestShareMapperImpl mapper = new PullRequestShareMapperImpl();
         PullRequestShareValidator validator = new PullRequestShareValidator(pullRequestShareRepository,
-                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, chatChannelQueryService,
-                githubClient, new LoggingService());
+                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, appAccessQueryService,
+                chatChannelQueryService, githubClient, new LoggingService());
         PullRequestShareMapperHelper helper = new PullRequestShareMapperHelper(mapper, ticketQueryService,
                 new PullRequestShareSummaryRenderer(), chatChannelQueryService, validator);
         service = new PullRequestShareQueryServiceImpl(pullRequestShareRepository, validator, mapper, helper,

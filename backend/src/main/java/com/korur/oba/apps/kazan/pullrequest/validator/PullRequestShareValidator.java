@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -74,6 +76,7 @@ public class PullRequestShareValidator {
     private final PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
+    private final AppAccessQueryService appAccessQueryService;
     private final ChatChannelQueryService chatChannelQueryService;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
@@ -197,6 +200,35 @@ public class PullRequestShareValidator {
             throw reviewerRefused(refusedIds.getFirst());
         }
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, reviewerIds);
+    }
+
+    /**
+     * Keeps the candidates who may review the author's share by the rules of
+     * {@link #ensureReviewersEligible}, with the same two queries: not the
+     * author, and an ACTIVE owner, admin or member of the organization with an
+     * ACTIVE account who may open Kazan there. A share chosen by the server,
+     * such as the one {@link com.korur.oba.apps.kazan.pullrequest.listener.AgentPullRequestShareListener}
+     * makes for an agent's pull request, names only these, because one
+     * ineligible reviewer refuses the whole share.
+     *
+     * @param organizationId the share's organization
+     * @param author         the share's author
+     * @param candidateIds   the users who might review, in any order
+     * @return the eligible candidates, each once, in the order of candidateIds
+     */
+    public Set<UUID> findEligibleReviewerIds(UUID organizationId, User author, Collection<UUID> candidateIds) {
+        Set<UUID> candidates = new LinkedHashSet<>(candidateIds);
+        candidates.remove(author.getId());
+        if (candidates.isEmpty()) {
+            return Set.of();
+        }
+        candidates.retainAll(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                PullRequestShareConstant.REVIEWER_ROLES));
+        if (candidates.isEmpty()) {
+            return Set.of();
+        }
+        candidates.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, candidates));
+        return candidates;
     }
 
     /**

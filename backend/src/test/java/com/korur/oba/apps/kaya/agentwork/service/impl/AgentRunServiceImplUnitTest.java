@@ -124,6 +124,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -1324,6 +1325,7 @@ class AgentRunServiceImplUnitTest {
         private static final String BRANCH = AgentRunConstant.BRANCH_PREFIX + "kzn-7";
         private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
         private static final String AUTHOR_LOGIN = "kazan-agent";
+        private static final String[] FILE_SCOPE = {"backend/src/main/java", "frontend/apps/web"};
 
         private final UUID planId = UUID.randomUUID();
 
@@ -1333,7 +1335,8 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
                     .thenReturn(Optional.of(run));
             when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(
-                    AgentPlanVersion.builder().id(planId).repositoryFullName(PLAN_REPOSITORY).build()));
+                    AgentPlanVersion.builder().id(planId).repositoryFullName(PLAN_REPOSITORY).fileScope(FILE_SCOPE)
+                            .build()));
             return run;
         }
 
@@ -1368,7 +1371,8 @@ class AgentRunServiceImplUnitTest {
          * the ticket row, then stores the link and ends the run SUCCEEDED. The link holds the organization, the ticket,
          * the plan, the run, the repository as the GitHub installation spells it (korurlabs/Sandbox, not the URL's
          * korurlabs/sandbox), the number, GitHub's URL, the head branch and commit, the author and the state OPEN. The
-         * finish answers with the stored run and requests a fire for the agent.
+         * finish answers with the stored run, requests a fire for the agent and announces the link with the
+         * repository's GitHub ID and the plan's file scope, so the ticket app shares the pull request.
          */
         @Test
         void finish_buildRunWithPullRequestOfItsBranch_linksThePullRequestAsGithubSpellsTheRepository() {
@@ -1405,6 +1409,8 @@ class AgentRunServiceImplUnitTest {
             assertThat(linked.getAuthorLogin()).isEqualTo(AUTHOR_LOGIN);
             assertThat(linked.getState()).isEqualTo(AgentPullRequestState.OPEN);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
+                    ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
         }
 
         // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it

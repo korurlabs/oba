@@ -5,7 +5,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+// 2. Third-party
+import org.awaitility.Awaitility;
+
 // 3. Java SDK
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -39,7 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * token, and that link is what keeps the agent's owner from approving the agent's own work: after the
  * finish, the owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER,
  * and no approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
- * with 403 KAY_AGW_002, nothing is linked and the run stays RUNNING.
+ * with 403 KAY_AGW_002, nothing is linked and the run stays RUNNING. A linked pull request is shared in the
+ * organization's pull requests channel in the agent's name.
  *
  * GitHub is played by the GitHub client spies, as in the approval tests: the tenant's organization stands
  * for the one that owns the GitHub integration, and the repository, the pull request, its commits and its
@@ -143,6 +148,38 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         assertEquals(0L, count("SELECT count(*) FROM kazan.pull_request_approvals WHERE repository_full_name = ? "
                 + "AND pr_number = ?", APPROVAL_REPOSITORY, number));
         verify(githubApprovalsClient, never()).createApprovalCheckRun(anyString(), anyString(), anyString());
+    }
+
+    /**
+     * A BUILD run's linked pull request is shared in the organization's pull requests channel in the agent's name,
+     * after the finish commits and on another thread: the share has status IN_REVIEW, the ticket's key as its only
+     * note and no related ticket, since every member who may open Kazan reads the channel, and the agent writes no
+     * failure comment on the ticket. The agent is no member of the ticket's board, and the share needs none.
+     */
+    @Test
+    void finishRun_buildRunReportsItsPullRequest_sharesItInThePullRequestsChannelAsTheAgent() throws Exception {
+        mockMvc.perform(in(tenant, post("/kazan/chat/channels"), ownerJwt(tenant), "{\"name\":\"pull-requests"
+                        + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"PULL_REQUESTS\"}"))
+                .andExpect(status().is2xxSuccessful());
+        stubPullRequest(APPROVAL_REPOSITORY);
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
+                        "{\"pullRequestUrl\":\"" + url + "\"}"))
+                .andExpect(status().isOk());
+
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(1L, count(
+                "SELECT count(*) FROM kazan.pull_request_shares WHERE organization_id = ?::uuid AND number = ?",
+                tenant.id(), number)));
+        Map<String, Object> share = jdbcTemplate.queryForMap("SELECT s.author_id::text AS author_id, "
+                + "s.status::text AS status, s.note, (SELECT count(*) FROM kazan.pull_request_share_tickets t "
+                + "WHERE t.share_id = s.id) AS related_tickets FROM kazan.pull_request_shares s "
+                + "WHERE s.organization_id = ?::uuid AND s.number = ?", tenant.id(), number);
+        assertEquals(agentId, share.get("author_id"));
+        assertEquals("IN_REVIEW", share.get("status"));
+        assertEquals(jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                build.ticketId()), share.get("note"));
+        assertEquals(0L, share.get("related_tickets"));
+        assertEquals(0L, agentCommentsContaining(build.ticketId(), agentId, "could not be shared"));
     }
 
     /**

@@ -30,6 +30,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -702,16 +703,18 @@ public class AgentRunValidator {
     }
 
     /**
-     * Ensures the GitHub installation lists the repository, and returns its name as the installation spells it.
+     * Ensures the GitHub installation lists the repository, and returns it with its name as the installation
+     * spells it.
      * A repository the installation does not list is not one an organization Owner gave the installation.
      *
-     * @param installed  the installation's "owner/name" of the repository, empty when it does not list it
+     * @param installed  the installation's repository of that name, empty when it does not list it
      * @param run        the plan or build run
      * @param repository the repository the plan or the pull request URL names
-     * @return the installation's "owner/name"
+     * @return the installation's repository, with its "owner/name" and GitHub's ID of it
      * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_REPOSITORY_NOT_FOUND} naming the repository
      */
-    public String ensureRepositoryInstalled(Optional<String> installed, AgentRun run, String repository) {
+    public GithubRepositoryPayload ensureRepositoryInstalled(Optional<GithubRepositoryPayload> installed, AgentRun run,
+                                                             String repository) {
         if (installed.isPresent()) {
             return installed.get();
         }

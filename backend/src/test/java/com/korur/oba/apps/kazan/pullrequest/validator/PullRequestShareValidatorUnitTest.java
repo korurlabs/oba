@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -45,6 +46,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -56,6 +58,8 @@ class PullRequestShareValidatorUnitTest {
     private PullRequestShareRepository pullRequestShareRepository;
     @Mock
     private AppAccessValidator appAccessValidator;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
     @Mock
     private PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     @Mock
@@ -74,7 +78,8 @@ class PullRequestShareValidatorUnitTest {
     @BeforeEach
     void setUp() {
         validator = new PullRequestShareValidator(pullRequestShareRepository, pullRequestShareReviewerRepository,
-                organizationMemberQueryService, appAccessValidator, chatChannelQueryService, githubClient, new LoggingService());
+                organizationMemberQueryService, appAccessValidator, appAccessQueryService, chatChannelQueryService,
+                githubClient, new LoggingService());
     }
 
     private static void assertRefusal(Throwable thrown, Class<? extends Exception> type,
@@ -397,6 +402,41 @@ class PullRequestShareValidatorUnitTest {
             // Assert
             assertThat(PullRequestShareConstant.REVIEWER_ROLES).extracting(Enum::name)
                     .containsExactlyInAnyOrder("OWNER", "ADMIN", "MEMBER");
+        }
+    }
+
+    @Nested
+    class FindEligibleReviewerIds {
+
+        @Test
+        void mixedCandidates_keepsOnlyMembersWithKazanInTheirOrder() {
+            // Arrange
+            User guest = PullRequestMocks.user("Gus", "Guest");
+            User withoutKazan = PullRequestMocks.user("Nora", "Nokazan");
+            User second = PullRequestMocks.user("Grace", "Hopper");
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES))
+                    .thenReturn(Set.of(author.getId(), reviewer.getId(), withoutKazan.getId(), second.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    Set.of(second.getId(), reviewer.getId(), withoutKazan.getId())))
+                    .thenReturn(Set.of(reviewer.getId(), second.getId()));
+
+            // Act
+            Set<UUID> eligible = validator.findEligibleReviewerIds(organizationId, author, List.of(second.getId(),
+                    author.getId(), guest.getId(), reviewer.getId(), withoutKazan.getId(), second.getId()));
+
+            // Assert
+            assertThat(eligible).containsExactly(second.getId(), reviewer.getId());
+        }
+
+        @Test
+        void onlyTheAuthor_returnsEmptyWithoutLookup() {
+            // Act
+            Set<UUID> eligible = validator.findEligibleReviewerIds(organizationId, author, List.of(author.getId()));
+
+            // Assert
+            assertThat(eligible).isEmpty();
+            verifyNoInteractions(organizationMemberQueryService, appAccessQueryService);
         }
     }
 

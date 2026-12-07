@@ -65,6 +65,7 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -81,6 +82,8 @@ class PullRequestShareServiceImplUnitTest {
     private PullRequestShareRepository pullRequestShareRepository;
     @Mock
     private AppAccessValidator appAccessValidator;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
     @Mock
     private PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     @Mock
@@ -111,8 +114,8 @@ class PullRequestShareServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         PullRequestShareMapperImpl mapper = new PullRequestShareMapperImpl();
         PullRequestShareValidator validator = new PullRequestShareValidator(pullRequestShareRepository,
-                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, chatChannelQueryService,
-                githubClient, loggingService);
+                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, appAccessQueryService,
+                chatChannelQueryService, githubClient, loggingService);
         PullRequestShareMapperHelper helper = new PullRequestShareMapperHelper(mapper, ticketQueryService,
                 new PullRequestShareSummaryRenderer(), chatChannelQueryService, validator);
         service = new PullRequestShareServiceImpl(pullRequestShareRepository, validator, mapper, helper,

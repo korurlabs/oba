@@ -133,7 +133,7 @@ public final class PullRequestMocks {
     public static PullRequestShareResponse shareResponse(UUID shareId, User author,
                                                          List<PullRequestShareReviewerResponse> reviewers) {
         return new PullRequestShareResponse(shareId, author.getId(), author.getProfile().getFirstName(),
-                author.getProfile().getLastName(), REPOSITORY_FULL_NAME, 379, "Mobile menu",
+                author.getProfile().getLastName(), author.getKind(), REPOSITORY_FULL_NAME, 379, "Mobile menu",
                 "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/379", "ada-dev",
                 "feature/ACME-241-mobile-menu", "main", "ACME-241", null, PullRequestShareStatus.IN_REVIEW, null,
                 reviewers, List.of(), Instant.parse("2026-10-27T09:00:00Z"), null,

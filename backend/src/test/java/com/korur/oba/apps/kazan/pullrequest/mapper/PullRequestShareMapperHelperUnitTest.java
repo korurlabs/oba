@@ -50,6 +50,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @ExtendWith(MockitoExtension.class)
 class PullRequestShareMapperHelperUnitTest {
@@ -152,6 +153,21 @@ class PullRequestShareMapperHelperUnitTest {
         assertThat(response.reviewers()).hasSize(1);
         assertThat(response.reviewers().getFirst().approvedAt()).isNotNull();
         assertThat(response.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
+    }
+
+    @Test
+    void toResponse_authorIsAnAgent_answersTheAuthorsKind() {
+        // Arrange
+        User agent = PullRequestMocks.user("Build", "Agent");
+        agent.setKind(UserKind.AGENT);
+
+        // Act
+        PullRequestShareResponse byAgent = helper.toResponse(PullRequestMocks.share(agent, organizationId), null);
+        PullRequestShareResponse byPerson = helper.toResponse(PullRequestMocks.share(author, organizationId), null);
+
+        // Assert
+        assertThat(byAgent.authorKind()).isEqualTo(UserKind.AGENT);
+        assertThat(byPerson.authorKind()).isEqualTo(UserKind.HUMAN);
     }
 
     @Test
