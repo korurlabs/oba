@@ -21,6 +21,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRequirementApplicabilityAndLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
@@ -63,7 +64,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -93,68 +94,6 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
 
     // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
-
-    /**
-     * Purpose:
-     * Holds the organization's applicability rows and links of a set of requirements,
-     * each keyed by requirement ID.
-     *
-     * Bigger picture:
-     * Loaded once per list by {@link ComplianceRequirementQueryServiceImpl#load(UUID, Collection)}, so building the rows
-     * runs no query per requirement.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param applicabilities the organization's applicability row per requirement ID
-     * @param links           the organization's control links per requirement ID
-     */
-    private record State(Map<UUID, ComplianceApplicability> applicabilities,
-                         Map<UUID, List<ComplianceRequirementControlLinkProjection>> links) {
-
-        /**
-         * Purpose:
-         * Returns the organization's applicability row of one requirement.
-         *
-         * Bigger picture:
-         * A requirement without a row applies, which the caller ({@link #statusOf}) decides
-     * from null; no row means the organization never changed the default.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         * @param requirementId the requirement
-         * @return the row, or null when the organization never decided
-         */
-        ComplianceApplicability applicabilityOf(UUID requirementId) {
-            return applicabilities.get(requirementId);
-        }
-
-        /**
-         * Purpose:
-         * Returns the organization's control links of one requirement.
-         *
-         * Bigger picture:
-         * An unlinked requirement gets an empty list, so callers never check for null.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         * @param requirementId the requirement
-         * @return the links in control number order, empty when none
-         */
-        List<ComplianceRequirementControlLinkProjection> linksOf(UUID requirementId) {
-            List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(requirementId);
-            // No control of the organization covers this requirement yet (a gap). An empty list lets the status say so.
-            if (requirementLinks == null) {
-                return List.of();
-            }
-            return requirementLinks;
-        }
-    }
 
     /**
      * Purpose:
@@ -230,7 +169,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     @Override
     public List<ComplianceRequirementStatus> deriveStatuses(UUID organizationId,
                                                             Collection<ComplianceRequirement> requirements) {
-        State state = load(organizationId, requirements);
+        ComplianceRequirementApplicabilityAndLinksInternal state = load(organizationId, requirements);
         List<ComplianceRequirementStatus> statuses = new ArrayList<>();
         // Goal: framework readiness counts implemented requirements. We derive each status in the input order,
         // because the caller pairs status i with requirement i.
@@ -271,7 +210,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         if (requirements.isEmpty()) {
             return rows;
         }
-        State state = load(organizationId, requirements);
+        ComplianceRequirementApplicabilityAndLinksInternal state = load(organizationId, requirements);
 
         // 1. Read the frameworks of the requirements, ordered by key
         Set<UUID> frameworkIds = new HashSet<>();
@@ -388,7 +327,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @param state the loaded applicability rows
      * @return the members by ID, empty when no row names one
      */
-    private Map<UUID, User> loadDeciders(State state) {
+    private Map<UUID, User> loadDeciders(ComplianceRequirementApplicabilityAndLinksInternal state) {
         Map<UUID, User> deciders = new HashMap<>();
         Set<UUID> userIds = new HashSet<>();
         // Goal: each decided row shows who decided last. We collect the editor IDs once each, so one call reads all.
@@ -453,7 +392,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @param requirementId the requirement
      * @return the derived status
      */
-    private ComplianceRequirementStatus statusOf(State state, UUID requirementId) {
+    private ComplianceRequirementStatus statusOf(ComplianceRequirementApplicabilityAndLinksInternal state,
+                                                 UUID requirementId) {
         boolean applicable = isApplicable(state.applicabilityOf(requirementId));
 
         List<ComplianceControlOutcome> outcomes = new ArrayList<>();
@@ -483,12 +423,13 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @param requirements   the requirements
      * @return the state keyed by requirement ID, empty when there are no requirements
      */
-    private State load(UUID organizationId, Collection<ComplianceRequirement> requirements) {
+    private ComplianceRequirementApplicabilityAndLinksInternal load(UUID organizationId,
+                                                                    Collection<ComplianceRequirement> requirements) {
         Map<UUID, ComplianceApplicability> applicabilities = new HashMap<>();
         Map<UUID, List<ComplianceRequirementControlLinkProjection>> links = new HashMap<>();
         // An IN query with no IDs is pointless, so an empty input gets an empty state without touching the database.
         if (requirements.isEmpty()) {
-            return new State(applicabilities, links);
+            return new ComplianceRequirementApplicabilityAndLinksInternal(applicabilities, links);
         }
 
         List<UUID> ids = new ArrayList<>();
@@ -513,6 +454,6 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
             }
             requirementLinks.add(link);
         }
-        return new State(applicabilities, links);
+        return new ComplianceRequirementApplicabilityAndLinksInternal(applicabilities, links);
     }
 }
