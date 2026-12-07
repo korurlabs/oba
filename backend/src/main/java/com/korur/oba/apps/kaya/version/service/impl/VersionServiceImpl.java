@@ -164,6 +164,17 @@ public class VersionServiceImpl implements VersionService {
             return request.mode() == FileMode.SYMLINK;
         }
 
+        /** The file as a pack would store it, or the removal of its path, for the path rules. */
+        SourceFile source() {
+            if (request.removes()) {
+                return SourceFile.removal(request.path());
+            }
+            if (link()) {
+                return new SourceFile(request.path(), request.mode(), request.symlinkTarget(), null, null);
+            }
+            return new SourceFile(request.path(), request.mode(), null, content, null);
+        }
+
         DeliveredFile state() {
             if (request.removes()) {
                 return null;
@@ -418,6 +429,12 @@ public class VersionServiceImpl implements VersionService {
     public VersionResponse propose(UUID proposerId, UUID organizationId, UUID packId,
                                    Map<String, DeliveredFile> delivered, List<ProposalFileRequest> files, String reason) {
         List<ProposedFile> proposed = files.stream().map(VersionServiceImpl::toProposed).toList();
+        // A path no pack stores, such as a generated provider file or a provider shortcut, is refused for
+        // what it is before the staleness check: the owner never stores it, so that check would report the
+        // release's copy as a change someone else made, and a removal would read as no change at all.
+        for (ProposedFile file : proposed) {
+            DeliveryPaths.requireDeliverable(file.source(), null);
+        }
         Owner owner = lockOwner(organizationId, packId);
         requireNoneInReview(owner, VersionServiceLogConstant.PROPOSAL_IN_REVIEW, proposerId);
 
