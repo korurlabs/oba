@@ -47,7 +47,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceControlMapperHelperUnitTest {
@@ -220,71 +220,59 @@ class ComplianceControlMapperHelperUnitTest {
         }
     }
 
-    /**
-     * Purpose:
-     * Checks that an asset replace drops the unwanted asset, keeps the wanted one matched by ID, adds the new one and
-     * returns the linked assets with both counts.
-     *
-     * Bigger picture:
-     * The control asset endpoint answers with the linked assets and logs the counts, and a kept link must not be
-     * rewritten.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void replaceAssets_swapsTheAssetsAndCountsBoth() {
-        ComplianceAsset droppedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-        ComplianceAsset keptAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-        ComplianceAsset keptCopy = ComplianceAsset.builder().id(keptAsset.getId()).build();
-        ComplianceAsset addedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-        control.getAssets().add(droppedAsset);
-        control.getAssets().add(keptAsset);
-        when(assetValidator.ensureAssetsExist(organizationId, List.of(keptAsset.getId(), addedAsset.getId())))
-                .thenReturn(List.of(keptCopy, addedAsset));
+    @Nested
+    @DisplayName("Replacing the assets a control protects with the full requested set")
+    class ReplaceAssets {
 
-        ComplianceLinkReplacementInternal<ComplianceAsset> change = helper.replaceAssets(organizationId, control,
-                List.of(keptAsset.getId(), addedAsset.getId()));
+        @Test
+        @DisplayName("An unwanted asset is dropped, a wanted one is kept as linked, a new one is added, and both counts are reported")
+        void keptDroppedAndNewAssets_swapsTheAssetsAndCountsBoth() {
+            // Arrange
+            // The control protects an asset that is no longer wanted and one that stays.
+            ComplianceAsset droppedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            ComplianceAsset keptAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            control.getAssets().add(droppedAsset);
+            control.getAssets().add(keptAsset);
+            // The check reloads the kept asset as a separate instance with the same ID, and knows the new asset.
+            ComplianceAsset keptCopy = ComplianceAsset.builder().id(keptAsset.getId()).build();
+            ComplianceAsset addedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(keptAsset.getId(), addedAsset.getId())))
+                    .thenReturn(List.of(keptCopy, addedAsset));
 
-        assertThat(change.linked()).containsExactly(keptCopy, addedAsset);
-        assertThat(change.added()).isEqualTo(1);
-        assertThat(change.removed()).isEqualTo(1);
-        assertThat(control.getAssets()).containsExactlyInAnyOrder(keptAsset, addedAsset);
-    }
+            // Act: the client asks for the kept asset and the new one.
+            ComplianceLinkReplacementInternal<ComplianceAsset> assetChange = helper.replaceAssets(organizationId,
+                    control, List.of(keptAsset.getId(), addedAsset.getId()));
 
-    /**
-     * Purpose:
-     * Checks that a foreign asset ID reaches the caller as the validator's error and no link changes.
-     *
-     * Bigger picture:
-     * A control must never protect another organization's asset, and a refused replace must leave the links as they
-     * were.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-07
-     */
-    @Test
-    @DisplayName("A list with another organization's asset is refused with the check's error and changes no link")
-    void foreignAsset_isRefusedAndChangesNoLink() {
-        // Arrange
-        // The control protects one asset.
-        ComplianceAsset linked = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-        control.getAssets().add(linked);
-        // The check refuses the requested asset as foreign.
-        UUID foreign = UUID.randomUUID();
-        when(assetValidator.ensureAssetsExist(organizationId, List.of(foreign)))
-                .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
+            // Assert
+            // The answer lists the requested assets in request order.
+            assertThat(assetChange.linked()).containsExactly(keptCopy, addedAsset);
+            // One asset was added and one removed.
+            assertThat(assetChange.added()).isEqualTo(1);
+            assertThat(assetChange.removed()).isEqualTo(1);
+            // The kept link stays the originally linked instance, so its join row is not rewritten.
+            assertThat(control.getAssets()).containsExactlyInAnyOrder(keptAsset, addedAsset);
+        }
 
-        // Act and Assert: the save fails with the check's error.
-        assertThatThrownBy(() -> helper.replaceAssets(organizationId, control, List.of(foreign)))
-                .isInstanceOf(ValidationException.class);
+        @Test
+        @DisplayName("A list with another organization's asset is refused with the check's error and changes no link")
+        void foreignAsset_isRefusedAndChangesNoLink() {
+            // Arrange
+            // The control protects one asset.
+            ComplianceAsset linked = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            control.getAssets().add(linked);
+            // The check refuses the requested asset as foreign.
+            UUID foreign = UUID.randomUUID();
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(foreign)))
+                    .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
+                            Map.of()));
 
-        // Assert: the control still protects the asset it had.
-        assertThat(control.getAssets()).containsExactly(linked);
+            // Act and Assert: the save fails with the check's error.
+            assertThatThrownBy(() -> helper.replaceAssets(organizationId, control, List.of(foreign)))
+                    .isInstanceOf(ValidationException.class);
+
+            // Assert: the control still protects the asset it had.
+            assertThat(control.getAssets()).containsExactly(linked);
+        }
     }
 
     /**
