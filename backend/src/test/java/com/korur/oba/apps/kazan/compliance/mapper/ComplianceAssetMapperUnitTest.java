@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +65,7 @@ class ComplianceAssetMapperUnitTest {
      * @param lastName the last name of the user
      * @return the user with a random id
      */
-    private static User user(String firstName, String lastName) {
+    private static User anEditor(String firstName, String lastName) {
         User user = User.builder().id(UUID.randomUUID()).build();
         user.getProfile().setFirstName(firstName);
         user.getProfile().setLastName(lastName);
@@ -86,7 +88,7 @@ class ComplianceAssetMapperUnitTest {
      * @param description the description, possibly blank or null
      * @return the {@link ComplianceAssetCreateRequest}
      */
-    private static ComplianceAssetCreateRequest assetRequest(String name, String location, String description) {
+    private static ComplianceAssetCreateRequest anAssetCreateRequest(String name, String location, String description) {
         return new ComplianceAssetCreateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null);
@@ -110,8 +112,8 @@ class ComplianceAssetMapperUnitTest {
      * @param version the version the client read
      * @return the {@link ComplianceAssetUpdateRequest}
      */
-    private static ComplianceAssetUpdateRequest assetUpdateRequest(String name, String location, String description,
-                                                                   long version) {
+    private static ComplianceAssetUpdateRequest anAssetUpdateRequest(String name, String location,
+                                                                     String description, long version) {
         return new ComplianceAssetUpdateRequest(name, ComplianceAssetCategory.SOFTWARE, "  CTO  ", location,
                 ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.LOW, description,
                 ComplianceAssetStatus.ACTIVE, null, version);
@@ -132,7 +134,7 @@ class ComplianceAssetMapperUnitTest {
      * @param assetId the id of the linked asset
      * @return the mocked link row
      */
-    private static ComplianceRiskAssetLinkProjection riskLink(UUID riskId, UUID assetId) {
+    private static ComplianceRiskAssetLinkProjection aRiskAssetLink(UUID riskId, UUID assetId) {
         ComplianceRiskAssetLinkProjection link = mock(ComplianceRiskAssetLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
         when(link.getRiskKey()).thenReturn("KRSK-07");
@@ -158,7 +160,7 @@ class ComplianceAssetMapperUnitTest {
      * @param controlId the id of the linked control
      * @return the mocked link row
      */
-    private static ComplianceControlLinkProjection controlLink(UUID ownerId, UUID controlId) {
+    private static ComplianceControlLinkProjection aPassingControlLink(UUID ownerId, UUID controlId) {
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getOwnerId()).thenReturn(ownerId);
         when(link.getControlId()).thenReturn(controlId);
@@ -168,223 +170,193 @@ class ComplianceAssetMapperUnitTest {
         return link;
     }
 
-    /**
-     * Purpose:
-     * Checks that the texts of a request are copied exactly as sent, padding and blanks included.
-     *
-     * Bigger picture:
-     * The mapper only copies fields; stripping texts and storing a blank optional text as none is input
-     * normalisation the command service does after the mapping.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toEntity_paddedTextsAndBlankOptionals_copiesThemAsSent() {
-        ComplianceAsset asset = assetMapper.toEntity(assetRequest("  Oba backend  ", "   ", " "));
+    @Nested
+    @DisplayName("Turning a create request into a new asset")
+    class ToEntity {
 
-        assertThat(asset.getName()).isEqualTo("  Oba backend  ");
-        assertThat(asset.getLocation()).isEqualTo("   ");
-        assertThat(asset.getDescription()).isEqualTo(" ");
-        assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
-        assertThat(asset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
+        @Test
+        @DisplayName("The texts are copied exactly as sent, because stripping and clearing blanks is the service's job after the mapping")
+        void paddedTextsAndBlankOptionals_areCopiedAsSent() {
+            // Arrange: a request with a padded name and a blank location and description.
+            ComplianceAssetCreateRequest createRequest = anAssetCreateRequest("  Oba backend  ", "   ", " ");
+
+            // Act: the request is mapped to a new asset.
+            ComplianceAsset newAsset = assetMapper.toEntity(createRequest);
+
+            // Assert: every text, the category and the status are copied unchanged.
+            assertThat(newAsset.getName()).isEqualTo("  Oba backend  ");
+            assertThat(newAsset.getLocation()).isEqualTo("   ");
+            assertThat(newAsset.getDescription()).isEqualTo(" ");
+            assertThat(newAsset.getCategory()).isEqualTo(ComplianceAssetCategory.SOFTWARE);
+            assertThat(newAsset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
+        }
+
+        @Test
+        @DisplayName("The id, organization, number, key, editors and version stay unset, because only the service may choose them")
+        void fullRequest_leavesTheFieldsOfTheServiceUnset() {
+            // Arrange: a request with every text filled.
+            ComplianceAssetCreateRequest createRequest = anAssetCreateRequest("n", "Azure", "d");
+
+            // Act: the request is mapped to a new asset.
+            ComplianceAsset newAsset = assetMapper.toEntity(createRequest);
+
+            // Assert: none of the fields the service sets were filled from the request.
+            assertThat(newAsset.getId()).isNull();
+            assertThat(newAsset.getOrganizationId()).isNull();
+            assertThat(newAsset.getNumber()).isZero();
+            assertThat(newAsset.getKey()).isNull();
+            assertThat(newAsset.getCreatedById()).isNull();
+            assertThat(newAsset.getUpdatedById()).isNull();
+            assertThat(newAsset.getVersion()).isZero();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that id, organization, number, key and editors stay unset after mapping a request.
-     *
-     * Bigger picture:
-     * Only the service may set them, from the organization header, the key counter and the caller, so a request can
-     * never choose them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toEntity_fullRequest_leavesTheFieldsOfTheServiceUnset() {
-        ComplianceAsset asset = assetMapper.toEntity(assetRequest("n", "Azure", "d"));
+    @Nested
+    @DisplayName("Applying an edit to a stored asset")
+    class UpdateEntity {
 
-        assertThat(asset.getId()).isNull();
-        assertThat(asset.getOrganizationId()).isNull();
-        assertThat(asset.getNumber()).isZero();
-        assertThat(asset.getKey()).isNull();
-        assertThat(asset.getCreatedById()).isNull();
-        assertThat(asset.getUpdatedById()).isNull();
-        assertThat(asset.getVersion()).isZero();
+        @Test
+        @DisplayName("An optional text sent as null is cleared, while the key and the stored version are kept, so a client can neither rename the key nor reset the lock")
+        void nullOptional_isClearedAndTheKeyAndVersionAreKept() {
+            // Arrange: a stored asset at version 2 with a key and a location, and an edit read at version 9
+            // that sends no location.
+            ComplianceAsset storedAsset = ComplianceAsset.builder().key("KAST-03").name("old").location("Azure")
+                    .version(2).build();
+            ComplianceAssetUpdateRequest updateRequest = anAssetUpdateRequest("new", null, null, 9);
+
+            // Act: the edit is applied to the stored asset.
+            assetMapper.updateEntity(storedAsset, updateRequest);
+
+            // Assert: the name changes, the location is cleared, the key and the version stay.
+            assertThat(storedAsset.getName()).isEqualTo("new");
+            assertThat(storedAsset.getLocation()).isNull();
+            assertThat(storedAsset.getKey()).isEqualTo("KAST-03");
+            assertThat(storedAsset.getVersion()).isEqualTo(2);
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that an update clears an optional text sent as null and keeps the key and the stored version.
-     *
-     * Bigger picture:
-     * An update replaces the whole asset, but the key identifies it for good and must not change. The version in the
-     * request is only compared by the service; copying it would let a client reset the optimistic lock.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void updateEntity_nullOptional_clearsItAndKeepsTheKeyAndTheVersion() {
-        ComplianceAsset asset = ComplianceAsset.builder().key("KAST-03").name("old").location("Azure").version(2)
-                .build();
+    @Nested
+    @DisplayName("Building the detail of an asset")
+    class ToDetailResponse {
 
-        assetMapper.updateEntity(asset, assetUpdateRequest("new", null, null, 9));
+        @Test
+        @DisplayName("The detail shows the criticality, what threatens and what protects the asset, who edited it last and the version the next edit sends back")
+        void linkedAsset_carriesCriticalityRisksControlsEditorAndVersion() {
+            // Arrange: an asset edited by Ada, linked to one critical risk and one passing control.
+            UUID riskId = UUID.randomUUID();
+            UUID controlId = UUID.randomUUID();
+            User editor = anEditor("Ada", "Lovelace");
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
+                    .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
+                    .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
+                    .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
+                    .updatedById(editor.getId()).version(4).build();
+            ComplianceRiskSummaryResponse criticalRisk = assetMapper.toRiskSummary(aRiskAssetLink(riskId, asset.getId()),
+                    ComplianceRiskLevel.CRITICAL);
 
-        assertThat(asset.getName()).isEqualTo("new");
-        assertThat(asset.getLocation()).isNull();
-        assertThat(asset.getKey()).isEqualTo("KAST-03");
-        assertThat(asset.getVersion()).isEqualTo(2);
+            // Act: the detail of the asset is built.
+            ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor,
+                    ComplianceAssetLevel.HIGH, List.of(criticalRisk),
+                    List.of(aPassingControlLink(asset.getId(), controlId)));
+
+            // Assert: the criticality, the risk, the control, the editor and the version are all shown.
+            assertThat(assetDetail.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
+            assertThat(assetDetail.risks()).hasSize(1);
+            assertThat(assetDetail.risks().get(0).id()).isEqualTo(riskId);
+            assertThat(assetDetail.risks().get(0).key()).isEqualTo("KRSK-07");
+            assertThat(assetDetail.risks().get(0).level()).isEqualTo(ComplianceRiskLevel.CRITICAL);
+            assertThat(assetDetail.controls()).hasSize(1);
+            assertThat(assetDetail.controls().get(0).id()).isEqualTo(controlId);
+            assertThat(assetDetail.controls().get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+            assertThat(assetDetail.updatedById()).isEqualTo(editor.getId());
+            assertThat(assetDetail.updatedByFirstName()).isEqualTo("Ada");
+            assertThat(assetDetail.updatedByLastName()).isEqualTo("Lovelace");
+            assertThat(assetDetail.version()).isEqualTo(4);
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail response carries the given criticality, the linked risks with their level, the linked
-     * controls with their outcome, the editor's name and the version.
-     *
-     * Bigger picture:
-     * The asset detail shows what threatens the asset and what protects it in one response, and the client sends the
-     * version back with its next edit.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_links_carriesCriticalityRisksControlsEditorAndVersion() {
-        UUID riskId = UUID.randomUUID();
-        UUID controlId = UUID.randomUUID();
-        User editor = user("Ada", "Lovelace");
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
-                .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
-                .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
-                .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
-                .updatedById(editor.getId()).version(4).build();
+    @Nested
+    @DisplayName("Building a row of the asset register")
+    class ToListResponse {
 
-        ComplianceAssetDetailResponse response = assetMapper.toDetailResponse(asset, editor, ComplianceAssetLevel.HIGH,
-                List.of(assetMapper.toRiskSummary(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
-                List.of(controlLink(asset.getId(), controlId)));
+        @Test
+        @DisplayName("An asset whose editor is unknown, for example a removed user, is still listed with empty editor fields")
+        void assetWithoutEditor_isListedWithEmptyEditorFields() {
+            // Arrange: an asset with no known editor.
+            ComplianceAsset asset = ComplianceAsset.builder().confidentiality(ComplianceAssetLevel.LOW)
+                    .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
 
-        assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
-        assertThat(response.risks()).hasSize(1);
-        assertThat(response.risks().get(0).id()).isEqualTo(riskId);
-        assertThat(response.risks().get(0).key()).isEqualTo("KRSK-07");
-        assertThat(response.risks().get(0).level()).isEqualTo(ComplianceRiskLevel.CRITICAL);
-        assertThat(response.controls()).hasSize(1);
-        assertThat(response.controls().get(0).id()).isEqualTo(controlId);
-        assertThat(response.controls().get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
-        assertThat(response.updatedById()).isEqualTo(editor.getId());
-        assertThat(response.updatedByFirstName()).isEqualTo("Ada");
-        assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
-        assertThat(response.version()).isEqualTo(4);
+            // Act: the register row of the asset is built.
+            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, ComplianceAssetLevel.MEDIUM,
+                    List.of(), List.of());
+
+            // Assert: the criticality is shown and the editor fields are empty.
+            assertThat(assetRow.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
+            assertThat(assetRow.updatedById()).isNull();
+            assertThat(assetRow.updatedByFirstName()).isNull();
+            assertThat(assetRow.updatedByLastName()).isNull();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that an asset row without an editor answers null editor fields instead of failing.
-     *
-     * Bigger picture:
-     * The editor is unknown when the user was removed, and the asset must still be readable.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toListResponse_noEditor_leavesTheEditorFieldsNull() {
-        ComplianceAsset asset = ComplianceAsset.builder().confidentiality(ComplianceAssetLevel.LOW)
-                .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
+    @Nested
+    @DisplayName("Describing a risk that threatens an asset")
+    class ToRiskSummary {
 
-        ComplianceAssetListResponse response = assetMapper.toListResponse(asset, null, ComplianceAssetLevel.MEDIUM,
-                List.of(), List.of());
+        @Test
+        @DisplayName("The risk is shown with the level derived from its score, which the mapper only places")
+        void riskLink_carriesTheRiskAndItsLevel() {
+            // Arrange: a link to a risk.
+            UUID riskId = UUID.randomUUID();
+            ComplianceRiskAssetLinkProjection riskLink = aRiskAssetLink(riskId, UUID.randomUUID());
 
-        assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
-        assertThat(response.updatedById()).isNull();
-        assertThat(response.updatedByFirstName()).isNull();
-        assertThat(response.updatedByLastName()).isNull();
+            // Act: the risk is described with a medium level.
+            ComplianceRiskSummaryResponse threateningRisk = assetMapper.toRiskSummary(riskLink, ComplianceRiskLevel.MEDIUM);
+
+            // Assert: the risk and the given level are shown.
+            assertThat(threateningRisk.id()).isEqualTo(riskId);
+            assertThat(threateningRisk.title()).isEqualTo("Token leak");
+            assertThat(threateningRisk.level()).isEqualTo(ComplianceRiskLevel.MEDIUM);
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a risk link becomes a risk summary with the level passed in.
-     *
-     * Bigger picture:
-     * The level is derived from the risk score outside the mapper, so the mapper only places it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRiskSummary_link_carriesTheRiskAndItsLevel() {
-        UUID riskId = UUID.randomUUID();
+    @Nested
+    @DisplayName("Summarising an asset for a risk or a control")
+    class ToAssetSummary {
 
-        ComplianceRiskSummaryResponse risk = assetMapper.toRiskSummary(riskLink(riskId, UUID.randomUUID()),
-                ComplianceRiskLevel.MEDIUM);
+        @Test
+        @DisplayName("A risk lists the asset it threatens with the asset's criticality")
+        void assetOfARiskLink_carriesTheAssetAndItsCriticality() {
+            // Arrange: a link from a risk to an asset.
+            UUID assetId = UUID.randomUUID();
+            ComplianceRiskAssetLinkProjection riskLink = aRiskAssetLink(UUID.randomUUID(), assetId);
 
-        assertThat(risk.id()).isEqualTo(riskId);
-        assertThat(risk.title()).isEqualTo("Token leak");
-        assertThat(risk.level()).isEqualTo(ComplianceRiskLevel.MEDIUM);
-    }
+            // Act: the linked asset is summarised with a high criticality.
+            ComplianceAssetSummaryResponse assetSummary = assetMapper.toAssetSummary(riskLink,
+                    ComplianceAssetLevel.HIGH);
 
-    /**
-     * Purpose:
-     * Checks that an asset link becomes an asset summary with the criticality passed in.
-     *
-     * Bigger picture:
-     * Risks list the assets they threaten through these summaries.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toAssetSummary_ofALink_carriesTheAssetAndItsCriticality() {
-        UUID assetId = UUID.randomUUID();
+            // Assert: the asset and the given criticality are shown.
+            assertThat(assetSummary.id()).isEqualTo(assetId);
+            assertThat(assetSummary.key()).isEqualTo("KAST-03");
+            assertThat(assetSummary.name()).isEqualTo("Oba");
+            assertThat(assetSummary.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
+        }
 
-        ComplianceAssetSummaryResponse summary = assetMapper.toAssetSummary(riskLink(UUID.randomUUID(), assetId),
-                ComplianceAssetLevel.HIGH);
+        @Test
+        @DisplayName("A control lists the asset it protects with the asset's criticality")
+        void storedAsset_carriesItsCriticality() {
+            // Arrange: a stored laptop asset.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").name("Laptop")
+                    .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                    .availability(ComplianceAssetLevel.MEDIUM).build();
 
-        assertThat(summary.id()).isEqualTo(assetId);
-        assertThat(summary.key()).isEqualTo("KAST-03");
-        assertThat(summary.name()).isEqualTo("Oba");
-        assertThat(summary.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
-    }
+            // Act: the asset is summarised with a low criticality.
+            ComplianceAssetSummaryResponse assetSummary = assetMapper.toAssetSummary(asset, ComplianceAssetLevel.LOW);
 
-    /**
-     * Purpose:
-     * Checks that an asset entity becomes an asset summary with the criticality passed in.
-     *
-     * Bigger picture:
-     * Controls list the assets they protect through these summaries.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toAssetSummary_ofAnAsset_carriesItsCriticality() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").name("Laptop")
-                .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                .availability(ComplianceAssetLevel.MEDIUM).build();
-
-        ComplianceAssetSummaryResponse summary = assetMapper.toAssetSummary(asset, ComplianceAssetLevel.LOW);
-
-        assertThat(summary.id()).isEqualTo(asset.getId());
-        assertThat(summary.key()).isEqualTo("KAST-01");
-        assertThat(summary.name()).isEqualTo("Laptop");
-        assertThat(summary.criticality()).isEqualTo(ComplianceAssetLevel.LOW);
+            // Assert: the asset and the given criticality are shown.
+            assertThat(assetSummary.id()).isEqualTo(asset.getId());
+            assertThat(assetSummary.key()).isEqualTo("KAST-01");
+            assertThat(assetSummary.name()).isEqualTo("Laptop");
+            assertThat(assetSummary.criticality()).isEqualTo(ComplianceAssetLevel.LOW);
+        }
     }
 }

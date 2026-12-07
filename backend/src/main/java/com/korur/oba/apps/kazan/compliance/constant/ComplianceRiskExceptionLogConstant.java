@@ -2,17 +2,19 @@ package com.korur.oba.apps.kazan.compliance.constant;
 
 /**
  * Purpose:
- * Holds the log messages the risk validator writes before it refuses a risk lookup, its approval, its acceptance
- * or its links.
+ * Holds the log messages written before a risk lookup, its approval, its acceptance or its links is refused,
+ * and when a risk value cannot be handled.
  *
  * Bigger picture:
  * Each refusal is logged with the values it concerns, so a 404 or 422 on the risk register can be traced to the
- * request. Final with a private constructor, since it only holds constants.
+ * request. A risk score outside 1 to 25 cannot come from the two 1 to 5 scales, so it means a programming error;
+ * the message says so, so the cause is clear from the log alone. Final with a private constructor, since it only
+ * holds constants.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 public final class ComplianceRiskExceptionLogConstant {
 
@@ -53,4 +55,8 @@ public final class ComplianceRiskExceptionLogConstant {
     // Logged when a write names another version than the stored one, so the newer change is kept.
     public static final String VERSION_OUTDATED = "Refused a change of risk {} in organization {}: version {} "
             + "sent, {} stored";
+
+    // Logged when a risk score falls in no level, which likelihood times impact on 1 to 5 scales cannot produce.
+    public static final String COMPLIANCE_RISK_SCORE_OUT_OF_RANGE = "Risk score {} is outside 1 to 25: "
+            + "likelihood times impact on two 1 to 5 scales cannot produce it";
 }

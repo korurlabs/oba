@@ -125,7 +125,9 @@ public record ComplianceRequirementListResponse(
         ComplianceRequirementStatus status,
 
         // The organization's controls linked to the requirement, ordered by control number.
-        @Schema(description = "Controls of the organization linked to the requirement, by control number")
+        @Schema(description = "Controls of the organization linked to the requirement, by control number",
+                example = "[{\"id\": \"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\", \"key\": \"KCTL-51\", "
+                        + "\"name\": \"Immutable database backups\", \"outcome\": \"PASS\"}]")
         List<ComplianceRequirementControlResponse> controls
 ) {
 }

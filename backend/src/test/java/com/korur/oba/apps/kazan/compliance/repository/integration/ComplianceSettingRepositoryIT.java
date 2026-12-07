@@ -1,16 +1,16 @@
 package com.korur.oba.apps.kazan.compliance.repository.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
-// 2. Third-party
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,7 +38,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceSettingRepositoryIT extends ObaIntegrationTest {
 
@@ -112,116 +112,102 @@ class ComplianceSettingRepositoryIT extends ObaIntegrationTest {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
-    /**
-     * Purpose:
-     * Checks that each counter counts from 1 and that the first increment creates the row with the default prefixes.
-     *
-     * Bigger picture:
-     * The first create of an organization has no settings row yet, so the increment must create it rather than fail.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void keyCounters_firstAndSecondIncrement_countFromOneWithTheDefaultPrefixes() {
-        assertEquals(1, inTransaction(() -> settingRepository.incrementAndGetAssetKeyCounter(organizationId)));
-        assertEquals(2, inTransaction(() -> settingRepository.incrementAndGetAssetKeyCounter(organizationId)));
-        assertEquals(1, inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId)));
-        assertEquals(1, inTransaction(() -> settingRepository.incrementAndGetEvidenceKeyCounter(organizationId)));
+    @Nested
+    @DisplayName("Handing out the next risk, asset and evidence key number")
+    class KeyCounters {
 
-        assertEquals(Optional.of("KAST"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("KRSK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("KEVD"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
+        @Test
+        @DisplayName("Each counter counts from 1, and the first number creates the settings row with the default prefixes")
+        void firstAndSecondNumber_countFromOneWithTheDefaultPrefixes() {
+            // Arrange: the organization has no settings row yet.
+
+            // Act: two asset numbers, one risk number and one evidence number are taken.
+            int firstAssetNumber = inTransaction(() ->
+                    settingRepository.incrementAndGetAssetKeyCounter(organizationId));
+            int secondAssetNumber = inTransaction(() ->
+                    settingRepository.incrementAndGetAssetKeyCounter(organizationId));
+            int firstRiskNumber = inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+            int firstEvidenceNumber = inTransaction(() ->
+                    settingRepository.incrementAndGetEvidenceKeyCounter(organizationId));
+
+            // Assert: each register counts on its own from 1, and the new row carries the default prefixes.
+            assertEquals(1, firstAssetNumber);
+            assertEquals(2, secondAssetNumber);
+            assertEquals(1, firstRiskNumber);
+            assertEquals(1, firstEvidenceNumber);
+            assertEquals(Optional.of("KAST"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
+            assertEquals(Optional.of("KRSK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
+            assertEquals(Optional.of("KEVD"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
+        }
+
+        @Test
+        @DisplayName("Numbering risks, assets and evidence leaves the control counter alone, so control keys keep no gaps")
+        void riskAssetAndEvidenceNumbers_leaveTheControlCounterAlone() {
+            // Arrange: the organization has no settings row yet.
+
+            // Act: a risk, an asset and an evidence number are taken.
+            inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+            inTransaction(() -> settingRepository.incrementAndGetAssetKeyCounter(organizationId));
+            inTransaction(() -> settingRepository.incrementAndGetEvidenceKeyCounter(organizationId));
+
+            // Assert: the control counter is still 0.
+            assertEquals(0, jdbc.queryForObject("SELECT control_key_counter FROM kazan.compliance_settings "
+                    + "WHERE organization_id = ?", Integer.class, organizationId));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a changed prefix of each register is stored and read back.
-     *
-     * Bigger picture:
-     * An organization may choose its own prefixes for the keys of new risks, assets and evidence.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void keyPrefixes_updatedOnAnExistingRow_areReadBack() {
-        inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+    @Nested
+    @DisplayName("Choosing the prefixes of new risk, asset and evidence keys")
+    class KeyPrefixes {
 
-        assertEquals(1, inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "RISK")));
-        assertEquals(1, inTransaction(() -> settingRepository.updateAssetKeyPrefix(organizationId, "AST")));
-        assertEquals(1, inTransaction(() -> settingRepository.updateEvidenceKeyPrefix(organizationId, "EVD")));
+        @Test
+        @DisplayName("A changed prefix of each register is stored and read back")
+        void changedOnAnExistingRow_areReadBack() {
+            // Arrange: the organization's settings row exists.
+            inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
 
-        assertEquals(Optional.of("RISK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("AST"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
-        assertEquals(Optional.of("EVD"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
-    }
+            // Act: the admin changes all three prefixes.
+            int riskRowsChanged = inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "RISK"));
+            int assetRowsChanged = inTransaction(() -> settingRepository.updateAssetKeyPrefix(organizationId, "AST"));
+            int evidenceRowsChanged = inTransaction(() ->
+                    settingRepository.updateEvidenceKeyPrefix(organizationId, "EVD"));
 
-    /**
-     * Purpose:
-     * Checks that an organization without a settings row has no prefix and that a prefix update changes no row.
-     *
-     * Bigger picture:
-     * The caller then falls back to the default prefix instead of creating a row from an update.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void keyPrefixes_withoutASettingsRow_areEmpty() {
-        assertEquals(Optional.empty(), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
-        assertEquals(0, inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "RISK")));
-    }
+            // Assert: each update changed the one row, and the new prefixes are read back.
+            assertEquals(1, riskRowsChanged);
+            assertEquals(1, assetRowsChanged);
+            assertEquals(1, evidenceRowsChanged);
+            assertEquals(Optional.of("RISK"), settingRepository.findRiskKeyPrefixByOrganizationId(organizationId));
+            assertEquals(Optional.of("AST"), settingRepository.findAssetKeyPrefixByOrganizationId(organizationId));
+            assertEquals(Optional.of("EVD"), settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId));
+        }
 
-    /**
-     * Purpose:
-     * Checks that raising the risk, asset and evidence counters leaves the control counter at 0.
-     *
-     * Bigger picture:
-     * A shared counter would leave gaps in the control keys every time a risk, asset or evidence item is created.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void keyCounters_riskAssetAndEvidenceCreates_leaveTheControlCounterAlone() {
-        inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
-        inTransaction(() -> settingRepository.incrementAndGetAssetKeyCounter(organizationId));
-        inTransaction(() -> settingRepository.incrementAndGetEvidenceKeyCounter(organizationId));
+        @Test
+        @DisplayName("Without a settings row there is no prefix and an update creates no row, so the caller falls back to the default")
+        void withoutASettingsRow_areEmptyAndNotCreated() {
+            // Arrange: the organization has no settings row.
 
-        assertEquals(0, jdbc.queryForObject("SELECT control_key_counter FROM kazan.compliance_settings "
-                + "WHERE organization_id = ?", Integer.class, organizationId));
-    }
+            // Act: the prefix is read and an update is tried.
+            Optional<String> riskKeyPrefix = settingRepository.findRiskKeyPrefixByOrganizationId(organizationId);
+            int rowsChanged = inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "RISK"));
 
-    /**
-     * Purpose:
-     * Checks that a lower-case, too short or digit-first prefix is refused.
-     *
-     * Bigger picture:
-     * The database check keeps keys readable and unambiguous even if the request validation is bypassed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void keyPrefix_notMatchingThePattern_isRefusedByTheDatabase() {
-        inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+            // Assert: no prefix is found and no row was changed.
+            assertEquals(Optional.empty(), riskKeyPrefix);
+            assertEquals(0, rowsChanged);
+        }
 
-        assertThrows(DataIntegrityViolationException.class, () ->
-                inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "risk")));
-        assertThrows(DataIntegrityViolationException.class, () ->
-                inTransaction(() -> settingRepository.updateAssetKeyPrefix(organizationId, "B")));
-        assertThrows(DataIntegrityViolationException.class, () ->
-                inTransaction(() -> settingRepository.updateEvidenceKeyPrefix(organizationId, "1BW")));
+        @Test
+        @DisplayName("A lower-case, too short or digit-first prefix is refused by the database, even past the request validation")
+        void notMatchingThePattern_isRefusedByTheDatabase() {
+            // Arrange: the organization's settings row exists.
+            inTransaction(() -> settingRepository.incrementAndGetRiskKeyCounter(organizationId));
+
+            // Act and Assert: each malformed prefix is refused.
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    inTransaction(() -> settingRepository.updateRiskKeyPrefix(organizationId, "risk")));
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    inTransaction(() -> settingRepository.updateAssetKeyPrefix(organizationId, "B")));
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    inTransaction(() -> settingRepository.updateEvidenceKeyPrefix(organizationId, "1BW")));
+        }
     }
 }

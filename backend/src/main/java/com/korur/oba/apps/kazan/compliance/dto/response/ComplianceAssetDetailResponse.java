@@ -105,7 +105,8 @@ public record ComplianceAssetDetailResponse(
         ComplianceAssetLevel criticality,
 
         // The description in Markdown, or null.
-        @Schema(description = "Description, Markdown", nullable = true)
+        @Schema(description = "Description, Markdown", nullable = true,
+                example = "Runs every production workload; the platform team manages it.")
         String description,
 
         // ACTIVE or RETIRED.
@@ -113,19 +114,25 @@ public record ComplianceAssetDetailResponse(
         ComplianceAssetStatus status,
 
         // Why the asset was retired, or null while active.
-        @Schema(description = "Why the asset was retired; null when active", nullable = true)
+        @Schema(description = "Why the asset was retired; null when active", nullable = true,
+                example = "Replaced by the new cluster in North Europe")
         String retirementReason,
 
         // The risks that are scenarios on the asset.
-        @Schema(description = "Risks that are scenarios on the asset, by risk number")
+        @Schema(description = "Risks that are scenarios on the asset, by risk number",
+                example = "[{\"id\": \"4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a\", \"key\": \"KRSK-07\", \"title\": \"No "
+                        + "single source of truth for critical infrastructure\", \"level\": \"CRITICAL\"}]")
         List<ComplianceRiskSummaryResponse> risks,
 
         // The controls that protect the asset.
-        @Schema(description = "Controls that protect the asset, by control number")
+        @Schema(description = "Controls that protect the asset, by control number",
+                example = "[{\"id\": \"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\", \"key\": \"KCTL-51\", \"name\": "
+                        + "\"Immutable database backups\", \"outcome\": \"PASS\"}]")
         List<ComplianceRequirementControlResponse> controls,
 
         // The ID of the last editor, or null.
-        @Schema(description = "User id of the member who last saved it", nullable = true)
+        @Schema(description = "User id of the member who last saved it", nullable = true,
+                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
         UUID updatedById,
 
         // The first name of the last editor, or null.

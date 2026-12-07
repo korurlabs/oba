@@ -87,7 +87,8 @@ public record ComplianceRiskUpdateRequest(
         String category,
 
         // Summary, scenario and findings in Markdown; a blank one is stored as null.
-        @Schema(description = "Description, Markdown", nullable = true)
+        @Schema(description = "Description, Markdown", nullable = true,
+                example = "Infrastructure is not listed in one inventory, so a change can go unnoticed.")
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH, message = ComplianceRiskConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
@@ -120,7 +121,8 @@ public record ComplianceRiskUpdateRequest(
         ComplianceRiskTreatment treatment,
 
         // What is done and by whom, in Markdown; a blank one is stored as null.
-        @Schema(description = "Treatment plan, Markdown, with the treatment actions", nullable = true)
+        @Schema(description = "Treatment plan, Markdown, with the treatment actions", nullable = true,
+                example = "Describe every Azure resource in Terraform and review the drift report weekly.")
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH,
                 message = ComplianceRiskConstant.TREATMENT_PLAN_SIZE_MESSAGE)
         String treatmentPlan,
@@ -152,7 +154,8 @@ public record ComplianceRiskUpdateRequest(
         String approvedBy,
 
         // Why the risk is accepted; required for ACCEPTANCE, kept for the other treatments.
-        @Schema(description = "Acceptance justification; required when the treatment is ACCEPTANCE", nullable = true)
+        @Schema(description = "Acceptance justification; required when the treatment is ACCEPTANCE", nullable = true,
+                example = "The residual risk is low and a fix would cost more than the expected loss.")
         @Size(max = ComplianceRiskConstant.ACCEPTANCE_JUSTIFICATION_MAX_LENGTH,
                 message = ComplianceRiskConstant.ACCEPTANCE_JUSTIFICATION_SIZE_MESSAGE)
         String acceptanceJustification,

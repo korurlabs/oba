@@ -113,7 +113,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
     void setUp() {
         service = new ComplianceAssetQueryServiceImpl(assetRepository, riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
-                new ComplianceRiskLevelCalculator(), new ComplianceLinkGrouper(),
+                new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), assetValidator);
     }
 

@@ -89,7 +89,8 @@ public record ComplianceAssetUpdateRequest(
         ComplianceAssetLevel availability,
 
         // Optional detail in Markdown; a blank one is stored as null.
-        @Schema(description = "Description, Markdown", nullable = true)
+        @Schema(description = "Description, Markdown", nullable = true,
+                example = "Runs every production workload; the platform team manages it.")
         @Size(max = ComplianceAssetConstant.DESCRIPTION_MAX_LENGTH,
                 message = ComplianceAssetConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
@@ -99,7 +100,8 @@ public record ComplianceAssetUpdateRequest(
         ComplianceAssetStatus status,
 
         // Why the asset was retired; required when RETIRED, refused when ACTIVE.
-        @Schema(description = "Why the asset was retired; required when RETIRED, refused when ACTIVE", nullable = true)
+        @Schema(description = "Why the asset was retired; required when RETIRED, refused when ACTIVE", nullable = true,
+                example = "Replaced by the new cluster in North Europe")
         @Size(max = ComplianceAssetConstant.RETIREMENT_REASON_MAX_LENGTH,
                 message = ComplianceAssetConstant.RETIREMENT_REASON_SIZE_MESSAGE)
         String retirementReason,

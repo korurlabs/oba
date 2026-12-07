@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 public final class ComplianceApplicabilityServiceLogConstant {
 
@@ -31,6 +31,10 @@ public final class ComplianceApplicabilityServiceLogConstant {
      */
     private ComplianceApplicabilityServiceLogConstant() {
     }
+
+    // Logged when an admin starts to save an applicability decision, before any check.
+    public static final String APPLICABILITY_SETTING = "Setting requirement applicability: userId={}, "
+            + "requirementId={}, organizationId={}, applicable={}";
 
     // Logged after an organization's applicability decision on a requirement is saved.
     public static final String APPLICABILITY_SET = "Requirement applicability set: requirementId={}, "

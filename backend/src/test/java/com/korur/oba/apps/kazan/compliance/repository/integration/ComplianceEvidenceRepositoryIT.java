@@ -10,6 +10,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +55,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
 
@@ -93,7 +95,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @BeforeEach
     void insertOrganizations() {
@@ -116,7 +118,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @AfterEach
     void cleanUp() {
@@ -135,7 +137,7 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param action the work to run
      * @param <T> the type of the result
      * @return the result of the action
@@ -154,11 +156,11 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the evidence number, which also forms its key
      * @return the saved evidence
      */
-    private ComplianceEvidence saveEvidence(int number) {
+    private ComplianceEvidence aSavedFileEvidence(int number) {
         return evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
                 .number(number).key("KEVD-" + number).title("Evidence " + number).type(ComplianceEvidenceType.FILE)
                 .collectedAt(LocalDate.of(2026, 12, 1)).validUntil(LocalDate.of(2027, 12, 1)).build());
@@ -174,11 +176,11 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param runId the id of the backup run
      * @return the unsaved evidence
      */
-    private ComplianceEvidence backupRunEvidence(UUID runId) {
+    private ComplianceEvidence anUnsavedBackupRunEvidence(UUID runId) {
         return ComplianceEvidence.builder().organizationId(organizationId).number(1).key("KEVD-1").title("Backup")
                 .type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(runId)
                 .collectedAt(LocalDate.of(2026, 12, 1)).build();
@@ -194,16 +196,16 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param evidence the evidence to link
      * @param control the control the evidence supports
      */
-    private void linkControl(ComplianceEvidence evidence, ComplianceControl control) {
+    private void linkTheEvidenceToTheControl(ComplianceEvidence evidence, ComplianceControl control) {
         inTransaction(() -> {
-            ComplianceEvidence managed = evidenceRepository.findByIdAndOrganizationId(evidence.getId(),
+            ComplianceEvidence managedEvidence = evidenceRepository.findByIdAndOrganizationId(evidence.getId(),
                     organizationId).get();
-            managed.getControls().add(controlRepository.getReferenceById(control.getId()));
-            return evidenceRepository.saveAndFlush(managed);
+            managedEvidence.getControls().add(controlRepository.getReferenceById(control.getId()));
+            return evidenceRepository.saveAndFlush(managedEvidence);
         });
     }
 
@@ -219,11 +221,11 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param owner the organization that owns the chain
      * @return the id of the run
      */
-    private UUID insertRun(UUID owner) {
+    private UUID aBackupRunOwnedBy(UUID owner) {
         UUID connectionId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
@@ -263,11 +265,11 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param owner the organization that owns the share
      * @return the id of the share
      */
-    private UUID insertShare(UUID owner) {
+    private UUID aPullRequestShareOwnedBy(UUID owner) {
         UUID shareId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO kazan.pull_request_shares (id, organization_id, author_id, github_repository_id,
@@ -288,45 +290,14 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the control number, which also forms its key
      * @return the saved control
      */
-    private ComplianceControl saveControl(int number) {
+    private ComplianceControl aSavedDoneControl(int number) {
         return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
                 .number(number).key("KCTL-" + number).name("Control " + number).expected("expected").weight(5)
                 .status(ComplianceControlStatus.DONE).build());
-    }
-
-    /**
-     * Purpose:
-     * Checks that the type and the dates survive a save and a load, that a file has no source or collector, and that
-     * another organization cannot read it.
-     *
-     * Bigger picture:
-     * The type maps to a PostgreSQL enum type and the dates to DATE columns, so a mismatch shows only against the real
-     * schema.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_savedAndLoaded_roundTripsTypeAndDates() {
-        ComplianceEvidence saved = inTransaction(() -> saveEvidence(1));
-
-        Optional<ComplianceEvidence> loaded = evidenceRepository.findByIdAndOrganizationId(saved.getId(),
-                organizationId);
-
-        assertTrue(loaded.isPresent());
-        assertEquals("KEVD-1", loaded.get().getKey());
-        assertEquals(ComplianceEvidenceType.FILE, loaded.get().getType());
-        assertEquals(LocalDate.of(2026, 12, 1), loaded.get().getCollectedAt());
-        assertEquals(LocalDate.of(2027, 12, 1), loaded.get().getValidUntil());
-        assertNull(loaded.get().getTicketId());
-        assertNull(loaded.get().getCollectedById());
-        assertTrue(evidenceRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }
 
     /**
@@ -341,17 +312,17 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param control the control both items support
      * @return the deleted evidence
      */
-    private ComplianceEvidence saveLiveAndDeletedEvidence(ComplianceControl control) {
-        ComplianceEvidence deleted = inTransaction(() -> saveEvidence(1));
-        ComplianceEvidence live = inTransaction(() -> saveEvidence(2));
-        linkControl(deleted, control);
-        linkControl(live, control);
-        deleteEvidence(deleted);
-        return deleted;
+    private ComplianceEvidence aLiveAndADeletedEvidenceOfTheControl(ComplianceControl control) {
+        ComplianceEvidence deletedEvidence = inTransaction(() -> aSavedFileEvidence(1));
+        ComplianceEvidence liveEvidence = inTransaction(() -> aSavedFileEvidence(2));
+        linkTheEvidenceToTheControl(deletedEvidence, control);
+        linkTheEvidenceToTheControl(liveEvidence, control);
+        deleteTheEvidenceKeepingItsLinks(deletedEvidence);
+        return deletedEvidence;
     }
 
     /**
@@ -364,10 +335,10 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param evidence the evidence to delete
      */
-    private void deleteEvidence(ComplianceEvidence evidence) {
+    private void deleteTheEvidenceKeepingItsLinks(ComplianceEvidence evidence) {
         evidenceRepository.deleteByIdWithoutRelations(evidence.getId());
     }
 
@@ -381,386 +352,305 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param request the list filters
      * @return the keys of the listed evidence
      */
-    private List<String> listedEvidenceKeys(ComplianceEvidenceQueryRequest request) {
-        List<String> keys = new ArrayList<>();
+    private List<String> keysTheListShows(ComplianceEvidenceQueryRequest request) {
+        List<String> listedKeys = new ArrayList<>();
+        // Note the key of every item the list filter returns, in the order it returns them.
         for (ComplianceEvidence evidence : evidenceRepository.findAll(ComplianceEvidenceSpecification.filterBy(
                 organizationId, request))) {
-            keys.add(evidence.getKey());
+            listedKeys.add(evidence.getKey());
         }
-        return keys;
+        return listedKeys;
     }
 
-    /**
-     * Purpose:
-     * Checks that a deleted evidence item keeps its row, marked deleted, and its control links.
-     *
-     * Bigger picture:
-     * The audit trail keeps what a piece of evidence supported, and a restore stays possible.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_deleted_keepsItsRowAndControlLinks() {
-        ComplianceControl control = inTransaction(() -> saveControl(1));
+    @Nested
+    @DisplayName("Saving and loading evidence")
+    class SaveAndLoad {
 
-        ComplianceEvidence deleted = saveLiveAndDeletedEvidence(control);
+        @Test
+        @DisplayName("The type and the dates survive a save and a load, a file has no source or collector, and another organization cannot read it")
+        void fileEvidence_roundTripsTypeAndDates() {
+            // Arrange: a file evidence item collected on 1 December 2026 and valid for a year.
+            ComplianceEvidence storedEvidence = inTransaction(() -> aSavedFileEvidence(1));
 
-        assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_evidence WHERE id = ?",
-                Boolean.class, deleted.getId()));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
-                + "WHERE evidence_id = ?", Integer.class, deleted.getId()));
+            // Act: the organization loads it.
+            Optional<ComplianceEvidence> evidenceAsLoaded = evidenceRepository.findByIdAndOrganizationId(
+                    storedEvidence.getId(), organizationId);
+
+            // Assert: key, type and dates are read back, no source or collector is set, and another organization
+            // finds nothing.
+            assertTrue(evidenceAsLoaded.isPresent());
+            assertEquals("KEVD-1", evidenceAsLoaded.get().getKey());
+            assertEquals(ComplianceEvidenceType.FILE, evidenceAsLoaded.get().getType());
+            assertEquals(LocalDate.of(2026, 12, 1), evidenceAsLoaded.get().getCollectedAt());
+            assertEquals(LocalDate.of(2027, 12, 1), evidenceAsLoaded.get().getValidUntil());
+            assertNull(evidenceAsLoaded.get().getTicketId());
+            assertNull(evidenceAsLoaded.get().getCollectedById());
+            assertTrue(evidenceRepository.findByIdAndOrganizationId(storedEvidence.getId(), UUID.randomUUID())
+                    .isEmpty());
+        }
+
+        @Test
+        @DisplayName("Evidence of a backup run keeps the run's id, so the evidence detail can link to the run")
+        void backupRunEvidence_roundTripsTheRunId() {
+            // Arrange: a backup run of the organization.
+            UUID runId = aBackupRunOwnedBy(organizationId);
+
+            // Act: evidence pointing at the run is saved and loaded again.
+            ComplianceEvidence storedEvidence = inTransaction(() -> evidenceRepository.saveAndFlush(
+                    anUnsavedBackupRunEvidence(runId)));
+            ComplianceEvidence evidenceAsLoaded = evidenceRepository.findByIdAndOrganizationId(storedEvidence.getId(),
+                    organizationId).get();
+
+            // Assert: the loaded evidence names the run.
+            assertEquals(runId, evidenceAsLoaded.getBackupRunId());
+        }
+
+        @Test
+        @DisplayName("Evidence of a pull request share keeps the share's id, so the evidence detail can link to the pull request")
+        void pullRequestEvidence_roundTripsTheShareId() {
+            // Arrange: a pull request share of the organization.
+            UUID shareId = aPullRequestShareOwnedBy(organizationId);
+
+            // Act: evidence pointing at the share is saved and loaded again.
+            ComplianceEvidence storedEvidence = inTransaction(() -> evidenceRepository.saveAndFlush(
+                    ComplianceEvidence.builder().organizationId(organizationId).number(1).key("KEVD-1")
+                            .title("Pull request").type(ComplianceEvidenceType.PULL_REQUEST).pullRequestShareId(shareId)
+                            .collectedAt(LocalDate.of(2026, 12, 1)).build()));
+            ComplianceEvidence evidenceAsLoaded = evidenceRepository.findByIdAndOrganizationId(storedEvidence.getId(),
+                    organizationId).get();
+
+            // Assert: the loaded evidence names the share.
+            assertEquals(shareId, evidenceAsLoaded.getPullRequestShareId());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a deleted evidence item is not found by id and is left out of the control link query, while the live
-     * one is read.
-     *
-     * Bigger picture:
-     * The evidence detail and the control views read through these queries, and deleted evidence must not count for a
-     * control.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_deleted_isLeftOutOfTheLookupByIdAndTheControlLinks() {
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        ComplianceEvidence deleted = saveLiveAndDeletedEvidence(control);
-        UUID liveId = evidenceRepository.findAll(ComplianceEvidenceSpecification.filterBy(organizationId,
-                new ComplianceEvidenceQueryRequest())).get(0).getId();
+    @Nested
+    @DisplayName("Deleting evidence")
+    class SoftDelete {
 
-        List<ComplianceControlLinkProjection> links = evidenceRepository.findControlLinksByEvidenceIds(organizationId,
-                List.of(deleted.getId(), liveId));
+        @Test
+        @DisplayName("A deleted evidence item keeps its row, marked deleted, and its control links, for the audit trail and a restore")
+        void deletedEvidence_keepsItsRowAndControlLinks() {
+            // Arrange: a control of the organization.
+            ComplianceControl control = inTransaction(() -> aSavedDoneControl(1));
 
-        assertTrue(evidenceRepository.findByIdAndOrganizationId(deleted.getId(), organizationId).isEmpty());
-        assertEquals(1, links.size());
-        assertEquals(liveId, links.get(0).getOwnerId());
+            // Act: one of two evidence items of the control is deleted.
+            ComplianceEvidence deletedEvidence = aLiveAndADeletedEvidenceOfTheControl(control);
+
+            // Assert: the row is marked deleted and still has its control link.
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_evidence WHERE id = ?",
+                    Boolean.class, deletedEvidence.getId()));
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
+                    + "WHERE evidence_id = ?", Integer.class, deletedEvidence.getId()));
+        }
+
+        @Test
+        @DisplayName("A deleted evidence item is not found by id and does not count for its control, while the live one does")
+        void deletedEvidence_isLeftOutOfTheLookupByIdAndTheControlLinks() {
+            // Arrange: a control with a live and a deleted evidence item.
+            ComplianceControl control = inTransaction(() -> aSavedDoneControl(1));
+            ComplianceEvidence deletedEvidence = aLiveAndADeletedEvidenceOfTheControl(control);
+            UUID liveEvidenceId = evidenceRepository.findAll(ComplianceEvidenceSpecification.filterBy(organizationId,
+                    new ComplianceEvidenceQueryRequest())).get(0).getId();
+
+            // Act: the control links of both items are read.
+            List<ComplianceControlLinkProjection> controlLinks = evidenceRepository.findControlLinksByEvidenceIds(
+                    organizationId, List.of(deletedEvidence.getId(), liveEvidenceId));
+
+            // Assert: the deleted item is not found by id and only the live item's link is read.
+            assertTrue(evidenceRepository.findByIdAndOrganizationId(deletedEvidence.getId(), organizationId).isEmpty());
+            assertEquals(1, controlLinks.size());
+            assertEquals(liveEvidenceId, controlLinks.get(0).getOwnerId());
+        }
+
+        @Test
+        @DisplayName("The register, its key filter and the evidence of a control show only live evidence")
+        void deletedEvidence_isLeftOutOfTheListAndTheEvidenceOfAControl() {
+            // Arrange: a control with a live item KEVD-2 and a deleted item KEVD-1, and filters by key and by control.
+            ComplianceControl control = inTransaction(() -> aSavedDoneControl(1));
+            aLiveAndADeletedEvidenceOfTheControl(control);
+            ComplianceEvidenceQueryRequest byKey = new ComplianceEvidenceQueryRequest();
+            byKey.setKey("KEVD-1");
+            ComplianceEvidenceQueryRequest byControl = new ComplianceEvidenceQueryRequest();
+            byControl.setControlId(control.getId());
+
+            // Act and Assert: every list leaves the deleted item out.
+            assertEquals(List.of("KEVD-2"), keysTheListShows(new ComplianceEvidenceQueryRequest()));
+            assertTrue(keysTheListShows(byKey).isEmpty());
+            assertEquals(List.of("KEVD-2"), keysTheListShows(byControl));
+        }
+
+        @Test
+        @DisplayName("The number of a deleted item is never given to a new item, so a key quoted in an earlier audit keeps pointing at the same evidence")
+        void freedNumber_isNeverGivenAgain() {
+            // Arrange: evidence number 1 is deleted.
+            ComplianceEvidence deletedEvidence = inTransaction(() -> aSavedFileEvidence(1));
+            deleteTheEvidenceKeepingItsLinks(deletedEvidence);
+
+            // Act and Assert: number 1 is refused for a new item.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> aSavedFileEvidence(1)));
+
+            // Act: the next number is used instead.
+            ComplianceEvidence nextEvidence = inTransaction(() -> aSavedFileEvidence(2));
+
+            // Assert: the new item has number 2 and key KEVD-2.
+            assertEquals(2, nextEvidence.getNumber());
+            assertEquals("KEVD-2", evidenceRepository.findByIdAndOrganizationId(nextEvidence.getId(), organizationId)
+                    .get().getKey());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the list, its key filter and the evidence of a control leave the deleted item out.
-     *
-     * Bigger picture:
-     * The register and the control detail show only live evidence.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_deleted_isLeftOutOfTheListAndTheEvidenceOfAControl() {
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        saveLiveAndDeletedEvidence(control);
-        ComplianceEvidenceQueryRequest byKey = new ComplianceEvidenceQueryRequest();
-        byKey.setKey("KEVD-1");
-        ComplianceEvidenceQueryRequest byControl = new ComplianceEvidenceQueryRequest();
-        byControl.setControlId(control.getId());
+    @Nested
+    @DisplayName("Refusing evidence that breaks the rules of its source")
+    class SourceRules {
 
-        assertEquals(List.of("KEVD-2"), listedEvidenceKeys(new ComplianceEvidenceQueryRequest()));
-        assertTrue(listedEvidenceKeys(byKey).isEmpty());
-        assertEquals(List.of("KEVD-2"), listedEvidenceKeys(byControl));
+        @Test
+        @DisplayName("Evidence cannot point at another organization's backup run, even if the service check is missed")
+        void backupRunOfAnotherOrganization_isRefusedByTheDatabase() {
+            // Arrange: a backup run of the other organization.
+            UUID runId = aBackupRunOwnedBy(otherOrganizationId);
+
+            // Act and Assert: saving evidence that points at it is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    evidenceRepository.saveAndFlush(anUnsavedBackupRunEvidence(runId))));
+        }
+
+        @Test
+        @DisplayName("Evidence cannot point at another organization's pull request share, even when written past every application check")
+        void pullRequestShareOfAnotherOrganization_isRefusedByTheDatabase() {
+            // Arrange: a pull request share of the other organization.
+            UUID shareId = aPullRequestShareOwnedBy(otherOrganizationId);
+
+            // Act and Assert: inserting evidence that points at it in SQL is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                    INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
+                        collected_at)
+                    VALUES (?, 1, 'KEVD-1', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
+                    """, organizationId, shareId));
+        }
+
+        @Test
+        @DisplayName("A file never claims a source, so file evidence pointing at a backup run is refused")
+        void fileWithASource_isRefusedByTheDatabase() {
+            // Arrange: a backup run of the organization.
+            UUID runId = aBackupRunOwnedBy(organizationId);
+
+            // Act and Assert: saving file evidence that points at the run is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
+                            .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
+                            .backupRunId(runId)
+                            .collectedAt(LocalDate.of(2026, 12, 1)).build())));
+        }
+
+        @Test
+        @DisplayName("Evidence of a source type is worthless without its source, so ticket evidence without a ticket is refused")
+        void ticketEvidenceWithoutTicket_isRefusedByTheDatabase() {
+            // Act and Assert: saving ticket evidence without a ticket is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
+                            .number(1).key("KEVD-1").title("Ticket").type(ComplianceEvidenceType.TICKET)
+                            .collectedAt(LocalDate.of(2026, 12, 1)).build())));
+        }
+
+        @Test
+        @DisplayName("Evidence cannot expire before it was collected")
+        void validUntilBeforeCollectedAt_isRefusedByTheDatabase() {
+            // Act and Assert: saving evidence valid until the day before its collection is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
+                            .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
+                            .collectedAt(LocalDate.of(2026, 12, 1)).validUntil(LocalDate.of(2026, 11, 30)).build())));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the number of a deleted evidence item is refused for a new item and the next number works.
-     *
-     * Bigger picture:
-     * A key quoted in an earlier audit must always point at the same evidence.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_afterADelete_neverGetsTheFreedNumberOrKeyAgain() {
-        ComplianceEvidence deleted = inTransaction(() -> saveEvidence(1));
-        deleteEvidence(deleted);
+    @Nested
+    @DisplayName("Reading and removing the control links of evidence")
+    class ControlLinks {
 
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveEvidence(1)));
-        ComplianceEvidence next = inTransaction(() -> saveEvidence(2));
+        @Test
+        @DisplayName("A control link saved through the evidence is read with the control's id and key, and never by another organization")
+        void linkSavedThroughTheEvidence_carriesTheControl() {
+            // Arrange: an evidence item linked to control KCTL-1.
+            ComplianceEvidence evidence = inTransaction(() -> aSavedFileEvidence(1));
+            ComplianceControl control = inTransaction(() -> aSavedDoneControl(1));
+            linkTheEvidenceToTheControl(evidence, control);
 
-        assertEquals(2, next.getNumber());
-        assertEquals("KEVD-2", evidenceRepository.findByIdAndOrganizationId(next.getId(), organizationId).get()
-                .getKey());
+            // Act: the organization reads the control links of the evidence.
+            List<ComplianceControlLinkProjection> controlLinks = evidenceRepository.findControlLinksByEvidenceIds(
+                    organizationId, List.of(evidence.getId()));
+
+            // Assert: one link names the evidence, the control and its key; another organization reads none.
+            assertEquals(1, controlLinks.size());
+            assertEquals(evidence.getId(), controlLinks.get(0).getOwnerId());
+            assertEquals(control.getId(), controlLinks.get(0).getControlId());
+            assertEquals("KCTL-1", controlLinks.get(0).getControlKey());
+            assertTrue(evidenceRepository.findControlLinksByEvidenceIds(UUID.randomUUID(), List.of(evidence.getId()))
+                    .isEmpty());
+        }
+
+        @Test
+        @DisplayName("Evidence stops supporting a control that is deleted: the link goes, the evidence stays")
+        void deletedControl_losesItsEvidenceLinks() {
+            // Arrange: an evidence item linked to a control.
+            ComplianceEvidence evidence = inTransaction(() -> aSavedFileEvidence(1));
+            ComplianceControl control = inTransaction(() -> aSavedDoneControl(1));
+            linkTheEvidenceToTheControl(evidence, control);
+
+            // Act: the control row is deleted.
+            jdbc.update("DELETE FROM kazan.compliance_controls WHERE id = ?", control.getId());
+
+            // Assert: the evidence has no control link left.
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
+                    + "WHERE evidence_id = ?", Integer.class, evidence.getId()));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that evidence pointing at a backup run stores and loads the run's id.
-     *
-     * Bigger picture:
-     * A restore or backup run proves the backup control, and the evidence detail links to the run by this id.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_ofABackupRun_roundTripsTheRunId() {
-        UUID runId = insertRun(organizationId);
+    @Nested
+    @DisplayName("Deleting the records evidence points at")
+    class DeleteSources {
 
-        ComplianceEvidence saved = inTransaction(() -> evidenceRepository.saveAndFlush(backupRunEvidence(runId)));
+        @Test
+        @DisplayName("A backup source cannot be deleted while one of its runs is evidence, so the evidence never points at nothing")
+        void backupSourceWithARunThatIsEvidence_isRefusedByTheDatabase() {
+            // Arrange: evidence of a backup run, and the source of that run.
+            UUID runId = aBackupRunOwnedBy(organizationId);
+            inTransaction(() -> evidenceRepository.saveAndFlush(anUnsavedBackupRunEvidence(runId)));
+            UUID sourceId = jdbc.queryForObject("SELECT source_id FROM kazan.backup_runs WHERE id = ?", UUID.class,
+                    runId);
 
-        ComplianceEvidence loaded = evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-        assertEquals(runId, loaded.getBackupRunId());
-    }
+            // Act and Assert: deleting the source is refused.
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    jdbc.update("DELETE FROM kazan.backup_sources WHERE id = ?", sourceId));
+        }
 
-    /**
-     * Purpose:
-     * Checks that evidence pointing at a pull request share stores and loads the share's id.
-     *
-     * Bigger picture:
-     * A reviewed change proves the change management control, and the evidence detail links to the pull request by
-     * this id.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_ofAPullRequestShare_roundTripsTheShareId() {
-        UUID shareId = insertShare(organizationId);
+        @Test
+        @DisplayName("An organization that leaves takes its evidence and the runs and shares it points at with it, unblocked by its own evidence")
+        void organizationWithEvidenceOfItsSources_isDeletedWithEverything() {
+            // Arrange: evidence of a backup run and of a pull request share of the organization.
+            UUID runId = aBackupRunOwnedBy(organizationId);
+            UUID shareId = aPullRequestShareOwnedBy(organizationId);
+            inTransaction(() -> evidenceRepository.saveAndFlush(anUnsavedBackupRunEvidence(runId)));
+            jdbc.update("""
+                    INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
+                        collected_at)
+                    VALUES (?, 2, 'KEVD-2', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
+                    """, organizationId, shareId);
 
-        ComplianceEvidence saved = inTransaction(() -> evidenceRepository.saveAndFlush(ComplianceEvidence.builder()
-                .organizationId(organizationId).number(1).key("KEVD-1").title("Pull request")
-                .type(ComplianceEvidenceType.PULL_REQUEST).pullRequestShareId(shareId)
-                .collectedAt(LocalDate.of(2026, 12, 1)).build()));
+            // Act: the organization is deleted.
+            jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
 
-        ComplianceEvidence loaded = evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-        assertEquals(shareId, loaded.getPullRequestShareId());
-    }
-
-    /**
-     * Purpose:
-     * Checks that evidence cannot point at a backup run of another organization.
-     *
-     * Bigger picture:
-     * The composite foreign key keeps one tenant from citing another tenant's records, even if the service check is
-     * missed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_ofAnotherOrganizationsBackupRun_isRefusedByTheDatabase() {
-        UUID runId = insertRun(otherOrganizationId);
-
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                evidenceRepository.saveAndFlush(backupRunEvidence(runId))));
-    }
-
-    /**
-     * Purpose:
-     * Checks that evidence cannot point at a pull request share of another organization.
-     *
-     * Bigger picture:
-     * The composite foreign key keeps one tenant from citing another tenant's records; the row is written in SQL to
-     * bypass every application check.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_ofAnotherOrganizationsPullRequestShare_isRefusedByTheDatabase() {
-        UUID shareId = insertShare(otherOrganizationId);
-
-        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
-                INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
-                    collected_at)
-                VALUES (?, 1, 'KEVD-1', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
-                """, organizationId, shareId));
-    }
-
-    /**
-     * Purpose:
-     * Checks that file evidence pointing at a backup run is refused.
-     *
-     * Bigger picture:
-     * Each type carries exactly its own source, so a file never claims a run it does not hold.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_fileWithASource_isRefusedByTheDatabase() {
-        UUID runId = insertRun(organizationId);
-
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
-                        .backupRunId(runId)
-                        .collectedAt(LocalDate.of(2026, 12, 1)).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a backup source cannot be deleted while one of its runs is evidence.
-     *
-     * Bigger picture:
-     * Deleting the source would cascade to its runs and leave the evidence pointing at nothing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void backupSourceDelete_whileItsRunIsEvidence_isRefusedByTheDatabase() {
-        UUID runId = insertRun(organizationId);
-        inTransaction(() -> evidenceRepository.saveAndFlush(backupRunEvidence(runId)));
-        UUID sourceId = jdbc.queryForObject("SELECT source_id FROM kazan.backup_runs WHERE id = ?", UUID.class,
-                runId);
-
-        assertThrows(DataIntegrityViolationException.class, () ->
-                jdbc.update("DELETE FROM kazan.backup_sources WHERE id = ?", sourceId));
-    }
-
-    /**
-     * Purpose:
-     * Checks that deleting an organization removes its evidence and the runs and shares the evidence points at.
-     *
-     * Bigger picture:
-     * An organization that leaves takes its whole register with it, and its own evidence must not block that delete.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void organizationDelete_withEvidenceOfItsSources_deletesEverything() {
-        UUID runId = insertRun(organizationId);
-        UUID shareId = insertShare(organizationId);
-        inTransaction(() -> evidenceRepository.saveAndFlush(backupRunEvidence(runId)));
-        jdbc.update("""
-                INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, pull_request_id,
-                    collected_at)
-                VALUES (?, 2, 'KEVD-2', 'Pull request', 'PULL_REQUEST', ?, DATE '2026-12-01')
-                """, organizationId, shareId);
-
-        jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
-
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence WHERE organization_id = ?",
-                Integer.class, organizationId));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.backup_runs WHERE id = ?", Integer.class,
-                runId));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.pull_request_shares WHERE id = ?",
-                Integer.class, shareId));
-    }
-
-    /**
-     * Purpose:
-     * Checks that ticket evidence without a ticket is refused.
-     *
-     * Bigger picture:
-     * Evidence of a source type is worthless without the source it names.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_ticketTypeWithoutTicket_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("KEVD-1").title("Ticket").type(ComplianceEvidenceType.TICKET)
-                        .collectedAt(LocalDate.of(2026, 12, 1)).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a validity end before the collection date is refused.
-     *
-     * Bigger picture:
-     * Evidence cannot expire before it was collected.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void evidence_validUntilBeforeCollectedAt_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                evidenceRepository.saveAndFlush(ComplianceEvidence.builder().organizationId(organizationId)
-                        .number(1).key("KEVD-1").title("File").type(ComplianceEvidenceType.FILE)
-                        .collectedAt(LocalDate.of(2026, 12, 1)).validUntil(LocalDate.of(2026, 11, 30)).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a control link saved through the evidence is read with the control's id and key, and not by another
-     * organization.
-     *
-     * Bigger picture:
-     * The evidence detail lists the controls it supports, scoped to the organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void controlLinks_savedThroughTheCollection_carryTheControl() {
-        ComplianceEvidence evidence = inTransaction(() -> saveEvidence(1));
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        linkControl(evidence, control);
-
-        List<ComplianceControlLinkProjection> links = evidenceRepository.findControlLinksByEvidenceIds(
-                organizationId, List.of(evidence.getId()));
-
-        assertEquals(1, links.size());
-        assertEquals(evidence.getId(), links.get(0).getOwnerId());
-        assertEquals(control.getId(), links.get(0).getControlId());
-        assertEquals("KCTL-1", links.get(0).getControlKey());
-        assertTrue(evidenceRepository.findControlLinksByEvidenceIds(UUID.randomUUID(), List.of(evidence.getId()))
-                .isEmpty());
-    }
-
-    /**
-     * Purpose:
-     * Checks that deleting a control removes its evidence links.
-     *
-     * Bigger picture:
-     * Evidence must not keep supporting a control that no longer exists; the evidence itself stays.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void controlDelete_removesItsEvidenceLinks() {
-        ComplianceEvidence evidence = inTransaction(() -> saveEvidence(1));
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        linkControl(evidence, control);
-
-        jdbc.update("DELETE FROM kazan.compliance_controls WHERE id = ?", control.getId());
-
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
-                + "WHERE evidence_id = ?", Integer.class, evidence.getId()));
+            // Assert: its evidence, the run and the share are gone.
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence "
+                    + "WHERE organization_id = ?", Integer.class, organizationId));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.backup_runs WHERE id = ?", Integer.class,
+                    runId));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.pull_request_shares WHERE id = ?",
+                    Integer.class, shareId));
+        }
     }
 }

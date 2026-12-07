@@ -84,7 +84,8 @@ public record ComplianceEvidenceListResponse(
         String title,
 
         // What the evidence proves, in Markdown, or null.
-        @Schema(description = "What the evidence proves, Markdown", nullable = true)
+        @Schema(description = "What the evidence proves, Markdown", nullable = true,
+                example = "Pull request that ships the audit logs to a store outside the cluster.")
         String description,
 
         // Where the evidence comes from.
@@ -92,7 +93,8 @@ public record ComplianceEvidenceListResponse(
         ComplianceEvidenceType type,
 
         // The pull request share, set only for PULL_REQUEST.
-        @Schema(description = "Pull request share; set only for PULL_REQUEST", nullable = true)
+        @Schema(description = "Pull request share; set only for PULL_REQUEST", nullable = true,
+                example = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID pullRequestId,
 
         // The title of the pull request, set only for PULL_REQUEST.
@@ -111,7 +113,8 @@ public record ComplianceEvidenceListResponse(
         String pullRequestRepository,
 
         // The ticket, set only for TICKET.
-        @Schema(description = "Ticket; set only for TICKET", nullable = true)
+        @Schema(description = "Ticket; set only for TICKET", nullable = true,
+                example = "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f")
         UUID ticketId,
 
         // The key of the ticket, set only for TICKET.
@@ -124,7 +127,8 @@ public record ComplianceEvidenceListResponse(
         String ticketTitle,
 
         // The backup run, set only for BACKUP_RUN.
-        @Schema(description = "Backup run; set only for BACKUP_RUN", nullable = true)
+        @Schema(description = "Backup run; set only for BACKUP_RUN", nullable = true,
+                example = "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a")
         UUID backupRunId,
 
         // The name of the backup run at its provider, set only for BACKUP_RUN.
@@ -142,7 +146,8 @@ public record ComplianceEvidenceListResponse(
         LocalDate collectedAt,
 
         // The ID of the collector, or null.
-        @Schema(description = "User id of the member who collected it", nullable = true)
+        @Schema(description = "User id of the member who collected it", nullable = true,
+                example = "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e")
         UUID collectedById,
 
         // The first name of the collector, or null once that user is deleted.
@@ -159,11 +164,14 @@ public record ComplianceEvidenceListResponse(
         LocalDate validUntil,
 
         // The controls the evidence proves.
-        @Schema(description = "Controls the evidence proves, by control number")
+        @Schema(description = "Controls the evidence proves, by control number",
+                example = "[{\"id\": \"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\", \"key\": \"KCTL-51\", \"name\": "
+                        + "\"Immutable database backups\", \"outcome\": \"PASS\"}]")
         List<ComplianceRequirementControlResponse> controls,
 
         // The ID of the last editor, or null.
-        @Schema(description = "User id of the member who last saved it", nullable = true)
+        @Schema(description = "User id of the member who last saved it", nullable = true,
+                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
         UUID updatedById,
 
         // The first name of the last editor, or null once that user is deleted.

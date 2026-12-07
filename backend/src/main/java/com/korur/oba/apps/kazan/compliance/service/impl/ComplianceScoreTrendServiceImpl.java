@@ -125,12 +125,8 @@ public class ComplianceScoreTrendServiceImpl implements ComplianceScoreTrendServ
         // The last snapshot before the window holds the score when the window opens.
         Optional<ComplianceScoreSnapshot> scoreBeforeWindow = complianceScoreSnapshotRepository
                 .findFirstByOrganizationIdAndTakenAtBeforeOrderByTakenAtDesc(organizationId, windowStartInstant);
-        // Goal: the chart does not start empty when nothing changed on its first day. A snapshot from before the
-        // window becomes the first day's point, unless it has no score band: that one would draw as 0 and look
-        // critical, so the first day stays empty instead.
-        if (scoreBeforeWindow.isPresent() && hasScoreBand(scoreBeforeWindow.get())) {
-            pointsByDay.put(windowStart, toPoint(windowStart, scoreBeforeWindow.get()));
-        }
+        // The chart does not start empty when nothing changed on its first day: that score becomes the first point.
+        seedTheFirstDay(pointsByDay, windowStart, scoreBeforeWindow);
 
         // 4. Add the snapshots of the window
         List<ComplianceScoreSnapshot> snapshots = complianceScoreSnapshotRepository
@@ -155,6 +151,31 @@ public class ComplianceScoreTrendServiceImpl implements ComplianceScoreTrendServ
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, COMPLIANCE_SCORE_TREND_BUILT,
                 organizationId, windowStart, boundedDays, trend.size());
         return trend;
+    }
+
+    /**
+     * Purpose:
+     * Puts the score held when the window opens on the window's first day.
+     *
+     * Bigger picture:
+     * Without this point the chart of {@link #buildTrend} would start empty whenever
+     * nothing changed on its first day. A snapshot without a score band (see
+     * {@link #hasScoreBand}) would draw as 0 and look critical, so it seeds nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param pointsByDay       the points of the trend, one per business day
+     * @param windowStart       the first business day of the window
+     * @param scoreBeforeWindow the last snapshot taken before the window, if any
+     */
+    private static void seedTheFirstDay(TreeMap<LocalDate, ComplianceScoreTrendPoint> pointsByDay, LocalDate windowStart,
+            Optional<ComplianceScoreSnapshot> scoreBeforeWindow) {
+        // Seed only from a snapshot that exists and has a score band; otherwise the first day stays empty.
+        if (scoreBeforeWindow.isPresent() && hasScoreBand(scoreBeforeWindow.get())) {
+            pointsByDay.put(windowStart, toPoint(windowStart, scoreBeforeWindow.get()));
+        }
     }
 
     /**

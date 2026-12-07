@@ -16,6 +16,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceScoreConstant;
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceScoreCalculation;
+import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceScoreTrendPoint;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceScoreTrendQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceScoreResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceScoreTrendPointResponse;
@@ -125,20 +126,45 @@ public class ComplianceScoreQueryServiceImpl implements ComplianceScoreQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-25
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param query          the trend window; a missing length means the default
      * @return the trend points, oldest first; empty when never scored
      */
     @Override
     public List<ComplianceScoreTrendPointResponse> getTrend(UUID organizationId, ComplianceScoreTrendQueryRequest query) {
-        int days = ComplianceScoreConstant.DEFAULT_TREND_DAYS;
-        // A request that names a window length gets that length; without one the default above stays,
-        // so the chart always has a range to draw.
-        if (query.getDays() != null) {
-            days = query.getDays();
+        // A request without a window length gets the default, so the chart always has a range to draw.
+        int windowLength = chooseTheWindowLength(query.getDays());
+        // Build one point per business day that has a score, oldest first.
+        List<ComplianceScoreTrendPoint> scorePerDay = complianceScoreTrendService.buildTrend(organizationId,
+                windowLength);
+        // Turn the points into what the chart reads.
+        return complianceScoreMapper.toTrendPointResponses(scorePerDay);
+    }
+
+    /**
+     * Purpose:
+     * Picks the length of the trend window in days.
+     *
+     * Bigger picture:
+     * A request that names a length gets it, and {@link #getTrend} falls back to
+     * {@link ComplianceScoreConstant#DEFAULT_TREND_DAYS} otherwise; the trend service
+     * clamps the length to its allowed range.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requestedDays the length the request names, or null
+     * @return the window length in days
+     */
+    private static int chooseTheWindowLength(Integer requestedDays) {
+        // The client named a window length, so it gets that one.
+        if (requestedDays != null) {
+            return requestedDays;
         }
-        return complianceScoreMapper.toTrendPointResponses(complianceScoreTrendService.buildTrend(organizationId, days));
+        // No length was named, so the chart shows the default window.
+        return ComplianceScoreConstant.DEFAULT_TREND_DAYS;
     }
 
     /**

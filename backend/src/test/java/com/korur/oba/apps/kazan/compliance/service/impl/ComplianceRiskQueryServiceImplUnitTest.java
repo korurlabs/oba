@@ -130,7 +130,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
     void setUp() {
         service = new ComplianceRiskQueryServiceImpl(riskRepository, controlRepository,
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
-                new ComplianceRiskLevelCalculator(), new ComplianceAssetCriticalityCalculator(),
+                new ComplianceRiskLevelCalculator(loggingService), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
                 new SortResolver(new LoggingService()),
                 new ComplianceRiskValidator(riskRepository, requirementRepository, Clock.systemUTC(), loggingService));

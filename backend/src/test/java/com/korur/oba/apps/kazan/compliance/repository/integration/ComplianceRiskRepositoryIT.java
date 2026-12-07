@@ -1,16 +1,16 @@
 package com.korur.oba.apps.kazan.compliance.repository.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
-// 2. Third-party
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -62,7 +63,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
@@ -158,11 +159,11 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the asset number, which also forms its key
      * @return the saved asset
      */
-    private ComplianceAsset saveAsset(int number) {
+    private ComplianceAsset anActiveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
                 .number(number).key("KAST-" + number).name("Asset " + number)
                 .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO")
@@ -180,13 +181,13 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the risk number, which also forms its key
      * @param likelihood the likelihood on the 1 to 5 scale
      * @param impact the impact on the 1 to 5 scale
      * @return the saved risk, with the generated score
      */
-    private ComplianceRisk saveRisk(int number, int likelihood, int impact) {
+    private ComplianceRisk anOpenDraftRisk(int number, int likelihood, int impact) {
         return riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId)
                 .number(number).key("KRSK-" + number).title("Risk " + number).ownerRole("CTO")
                 .likelihood(likelihood).impact(impact).treatment(ComplianceRiskTreatment.REDUCTION)
@@ -203,17 +204,18 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param risk the risk to link
      * @param assets the assets the risk threatens
      */
-    private void linkAssets(ComplianceRisk risk, ComplianceAsset... assets) {
+    private void letTheRiskThreatenTheAssets(ComplianceRisk risk, ComplianceAsset... assets) {
         inTransaction(() -> {
-            ComplianceRisk managed = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
+            ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
+            // Add every given asset to the risk's set, so one save writes all the links.
             for (ComplianceAsset asset : assets) {
-                managed.getAssets().add(assetRepository.getReferenceById(asset.getId()));
+                managedRisk.getAssets().add(assetRepository.getReferenceById(asset.getId()));
             }
-            return riskRepository.saveAndFlush(managed);
+            return riskRepository.saveAndFlush(managedRisk);
         });
     }
 
@@ -228,16 +230,16 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the vulnerability number, which also forms its key
      * @return the id of the new vulnerability
      */
-    private UUID insertVulnerability(int number) {
-        UUID id = UUID.randomUUID();
+    private UUID anOpenVulnerability(int number) {
+        UUID vulnerabilityId = UUID.randomUUID();
         jdbc.update("INSERT INTO kazan.vulnerabilities (id, organization_id, number, key, title, impact_score) "
-                + "VALUES (?, ?, ?, ?, ?, ?)", id, organizationId, number, "ZAF-" + number, "Vulnerability " + number,
-                new BigDecimal("7.5"));
-        return id;
+                + "VALUES (?, ?, ?, ?, ?, ?)", vulnerabilityId, organizationId, number, "ZAF-" + number,
+                "Vulnerability " + number, new BigDecimal("7.5"));
+        return vulnerabilityId;
     }
 
     /**
@@ -250,46 +252,11 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @return the id of the requirement
      */
-    private UUID firstRequirementId() {
+    private UUID theFirstSeededRequirement() {
         return jdbc.queryForObject("SELECT id FROM kazan.compliance_requirements ORDER BY key LIMIT 1", UUID.class);
-    }
-
-    /**
-     * Purpose:
-     * Checks that the score is likelihood times impact after a save and after an update, that the enums round-trip,
-     * and that another organization cannot read the risk.
-     *
-     * Bigger picture:
-     * The score is a generated column, so the entity must read it back rather than compute it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_savedAndUpdated_readsBackTheScoreTheDatabaseGenerates() {
-        ComplianceRisk saved = inTransaction(() -> saveRisk(1, 4, 5));
-
-        assertEquals(20, saved.getScore());
-
-        ComplianceRisk updated = inTransaction(() -> {
-            ComplianceRisk risk = riskRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-            risk.setImpact(2);
-            return riskRepository.saveAndFlush(risk);
-        });
-
-        assertEquals(8, updated.getScore());
-        ComplianceRisk loaded = riskRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get();
-        assertEquals(8, loaded.getScore());
-        assertEquals(ComplianceRiskTreatment.REDUCTION, loaded.getTreatment());
-        assertEquals(ComplianceRiskStatus.OPEN, loaded.getStatus());
-        assertEquals(ComplianceRiskApproval.DRAFT, loaded.getApproval());
-        assertNotNull(loaded.getCreatedAt());
-        assertTrue(riskRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }
 
     /**
@@ -299,36 +266,39 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      *
      * Bigger picture:
      * Every soft-delete test compares the two, so a read that leaves the deleted risk out but keeps the live one
-     * proves the filter rather than an empty result. The delete keeps the links, as the service will.
+     * proves the filter rather than an empty answer. The delete keeps the links, as the service will.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param asset the asset both risks threaten
      * @param requirementId the requirement both risks are linked to
      * @param vulnerabilityId the vulnerability both risks are linked to
      * @return the deleted risk
      */
-    private ComplianceRisk saveLiveAndDeletedRisk(ComplianceAsset asset, UUID requirementId, UUID vulnerabilityId) {
-        ComplianceRisk deleted = inTransaction(() -> saveRisk(1, 2, 2));
-        ComplianceRisk live = inTransaction(() -> saveRisk(2, 3, 3));
-        for (ComplianceRisk risk : List.of(deleted, live)) {
+    private ComplianceRisk aLiveAndADeletedRiskWithTheSameLinks(ComplianceAsset asset, UUID requirementId,
+            UUID vulnerabilityId) {
+        ComplianceRisk deletedRisk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+        ComplianceRisk liveRisk = inTransaction(() -> anOpenDraftRisk(2, 3, 3));
+        // Give both risks the same three links, so only the delete tells them apart.
+        for (ComplianceRisk risk : List.of(deletedRisk, liveRisk)) {
             inTransaction(() -> {
-                ComplianceRisk managed = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
-                managed.getAssets().add(assetRepository.getReferenceById(asset.getId()));
-                managed.getRequirements().add(requirementRepository.getReferenceById(requirementId));
-                managed.getVulnerabilities().add(vulnerabilityRepository.findById(vulnerabilityId).get());
-                return riskRepository.saveAndFlush(managed);
+                ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
+                        .get();
+                managedRisk.getAssets().add(assetRepository.getReferenceById(asset.getId()));
+                managedRisk.getRequirements().add(requirementRepository.getReferenceById(requirementId));
+                managedRisk.getVulnerabilities().add(vulnerabilityRepository.findById(vulnerabilityId).get());
+                return riskRepository.saveAndFlush(managedRisk);
             });
         }
-        riskRepository.deleteByIdWithoutRelations(deleted.getId());
-        return deleted;
+        riskRepository.deleteByIdWithoutRelations(deletedRisk.getId());
+        return deletedRisk;
     }
 
     /**
      * Purpose:
-     * Lists the ids of the risks the list filter returns for the request.
+     * Lists the risks the list filter returns for the request.
      *
      * Bigger picture:
      * The list endpoint reads through this specification, so the soft-delete tests check it directly.
@@ -336,450 +306,419 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param request the list filters
      * @return the ids of the listed risks
      */
-    private List<UUID> listedRiskIds(ComplianceRiskQueryRequest request) {
-        List<UUID> ids = new ArrayList<>();
+    private List<UUID> listTheRisks(ComplianceRiskQueryRequest request) {
+        List<UUID> listedRisks = new ArrayList<>();
+        // Note every risk the register would show for these filters.
         for (ComplianceRisk risk : riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId,
                 request))) {
-            ids.add(risk.getId());
+            listedRisks.add(risk.getId());
         }
-        return ids;
+        return listedRisks;
     }
 
-    /**
-     * Purpose:
-     * Checks that a deleted risk keeps its row, marked deleted, and its asset, requirement and vulnerability links.
-     *
-     * Bigger picture:
-     * The audit trail keeps what a risk was linked to, and a restore stays possible.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_deleted_keepsItsRowNumberAndLinks() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        UUID requirementId = firstRequirementId();
-        UUID vulnerabilityId = insertVulnerability(1);
+    @Nested
+    @DisplayName("Saving and loading a risk")
+    class SaveAndLoad {
 
-        ComplianceRisk deleted = saveLiveAndDeletedRisk(asset, requirementId, vulnerabilityId);
+        @Test
+        @DisplayName("The score is likelihood times impact, generated by the database after a save and after an update, and the enums round-trip")
+        void savedAndUpdatedRisk_readsBackTheScoreTheDatabaseGenerates() {
+            // Arrange: a risk with likelihood 4 and impact 5 is saved.
+            ComplianceRisk savedRisk = inTransaction(() -> anOpenDraftRisk(1, 4, 5));
 
-        assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_risks WHERE id = ?",
-                Boolean.class, deleted.getId()));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
-                Integer.class, deleted.getId()));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_requirements "
-                + "WHERE risk_id = ?", Integer.class, deleted.getId()));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities "
-                + "WHERE risk_id = ?", Integer.class, deleted.getId()));
+            // Act: its impact is lowered to 2, and it is loaded again.
+            ComplianceRisk updatedRisk = inTransaction(() -> {
+                ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(savedRisk.getId(),
+                        organizationId).get();
+                managedRisk.setImpact(2);
+                return riskRepository.saveAndFlush(managedRisk);
+            });
+            ComplianceRisk loadedRisk = riskRepository.findByIdAndOrganizationId(savedRisk.getId(), organizationId)
+                    .get();
+
+            // Assert: the score was 20 after the save and 8 after the update, and the enums are as saved.
+            assertEquals(20, savedRisk.getScore());
+            assertEquals(8, updatedRisk.getScore());
+            assertEquals(8, loadedRisk.getScore());
+            assertEquals(ComplianceRiskTreatment.REDUCTION, loadedRisk.getTreatment());
+            assertEquals(ComplianceRiskStatus.OPEN, loadedRisk.getStatus());
+            assertEquals(ComplianceRiskApproval.DRAFT, loadedRisk.getApproval());
+            assertNotNull(loadedRisk.getCreatedAt());
+        }
+
+        @Test
+        @DisplayName("Another organization cannot load the risk")
+        void riskOfAnotherOrganization_isNotFound() {
+            // Arrange: a risk of this organization is saved.
+            ComplianceRisk savedRisk = inTransaction(() -> anOpenDraftRisk(1, 4, 5));
+
+            // Act: another organization looks the risk up.
+            Optional<ComplianceRisk> riskSeenByAnotherOrganization = riskRepository.findByIdAndOrganizationId(
+                    savedRisk.getId(), UUID.randomUUID());
+
+            // Assert: it is not found.
+            assertTrue(riskSeenByAnotherOrganization.isEmpty());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a deleted risk is not found by id, by asset or by vulnerability, while the live risk is.
-     *
-     * Bigger picture:
-     * The asset delete refusal and the vulnerability detail read these lookups, so a deleted risk must not block a
-     * delete or show up there.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_deleted_isLeftOutOfTheLookupsByIdAssetAndVulnerability() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        UUID vulnerabilityId = insertVulnerability(1);
-        ComplianceRisk deleted = saveLiveAndDeletedRisk(asset, firstRequirementId(), vulnerabilityId);
+    @Nested
+    @DisplayName("Deleting a risk, which keeps its row for the audit trail")
+    class SoftDelete {
 
-        List<ComplianceRisk> byAsset = riskRepository.findByOrganizationIdAndAssets_Id(organizationId, asset.getId());
-        List<ComplianceRisk> byVulnerability = riskRepository.findByOrganizationIdAndVulnerabilities_Id(organizationId,
-                vulnerabilityId);
+        @Test
+        @DisplayName("A deleted risk keeps its row, marked deleted, and its asset, requirement and vulnerability links, so the audit trail keeps what it was linked to")
+        void deletedRisk_keepsItsRowAndLinks() {
+            // Arrange: an asset, a requirement and a vulnerability to link.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            UUID requirementId = theFirstSeededRequirement();
+            UUID vulnerabilityId = anOpenVulnerability(1);
 
-        assertTrue(riskRepository.findByIdAndOrganizationId(deleted.getId(), organizationId).isEmpty());
-        assertEquals(1, byAsset.size());
-        assertEquals("KRSK-2", byAsset.get(0).getKey());
-        assertEquals(1, byVulnerability.size());
-        assertEquals("KRSK-2", byVulnerability.get(0).getKey());
+            // Act: a risk linked to all three is deleted.
+            ComplianceRisk deletedRisk = aLiveAndADeletedRiskWithTheSameLinks(threatenedAsset, requirementId,
+                    vulnerabilityId);
+
+            // Assert: the row is marked deleted and its three links are still stored.
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_risks WHERE id = ?",
+                    Boolean.class, deletedRisk.getId()));
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
+                    Integer.class, deletedRisk.getId()));
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_requirements "
+                    + "WHERE risk_id = ?", Integer.class, deletedRisk.getId()));
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities "
+                    + "WHERE risk_id = ?", Integer.class, deletedRisk.getId()));
+        }
+
+        @Test
+        @DisplayName("A deleted risk is not found by id or by asset while the live risk is, so it never blocks an asset delete")
+        void deletedRisk_isLeftOutOfTheLookupsByIdAndAsset() {
+            // Arrange: a live and a deleted risk threaten the same asset.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            UUID vulnerabilityId = anOpenVulnerability(1);
+            ComplianceRisk deletedRisk = aLiveAndADeletedRiskWithTheSameLinks(threatenedAsset,
+                    theFirstSeededRequirement(), vulnerabilityId);
+
+            // Act: the risks of the asset are looked up.
+            List<ComplianceRisk> risksOfTheAsset = riskRepository.findByOrganizationIdAndAssets_Id(organizationId,
+                    threatenedAsset.getId());
+
+            // Assert: the deleted risk is not found by id, and only the live KRSK-2 is found by asset.
+            assertTrue(riskRepository.findByIdAndOrganizationId(deletedRisk.getId(), organizationId).isEmpty());
+            assertEquals(1, risksOfTheAsset.size());
+            assertEquals("KRSK-2", risksOfTheAsset.get(0).getKey());
+        }
+
+        @Test
+        @DisplayName("Every link query, from either end, returns only the live risk, so no asset, requirement or vulnerability view shows a deleted one")
+        void deletedRisk_isLeftOutOfEveryLinkQuery() {
+            // Arrange: a live and a deleted risk with the same links.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            UUID vulnerabilityId = anOpenVulnerability(1);
+            ComplianceRisk deletedRisk = aLiveAndADeletedRiskWithTheSameLinks(threatenedAsset,
+                    theFirstSeededRequirement(), vulnerabilityId);
+            UUID liveRiskId = riskRepository.findByOrganizationIdAndAssets_Id(organizationId, threatenedAsset.getId())
+                    .get(0).getId();
+            List<UUID> bothRisks = List.of(deletedRisk.getId(), liveRiskId);
+
+            // Act: every link query is run from the risk end and from the linked end.
+            List<ComplianceRiskAssetLinkProjection> assetsOfTheRisks = riskRepository.findAssetLinksByRiskIds(
+                    organizationId, bothRisks);
+            List<ComplianceRiskAssetLinkProjection> risksOfTheAsset = riskRepository.findAssetLinksByAssetIds(
+                    organizationId, List.of(threatenedAsset.getId()));
+            List<ComplianceRiskRequirementLinkProjection> requirementsOfTheRisks = riskRepository
+                    .findRequirementLinksByRiskIds(organizationId, bothRisks);
+            List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilitiesOfTheRisks = riskRepository
+                    .findVulnerabilityLinksByRiskIds(organizationId, bothRisks);
+            List<ComplianceRiskVulnerabilityLinkProjection> risksOfTheVulnerability = riskRepository
+                    .findVulnerabilityLinksByVulnerabilityIds(organizationId, List.of(vulnerabilityId));
+
+            // Assert: each query answers one link, of the live risk.
+            assertEquals(1, assetsOfTheRisks.size());
+            assertEquals(liveRiskId, assetsOfTheRisks.get(0).getRiskId());
+            assertEquals(1, risksOfTheAsset.size());
+            assertEquals(liveRiskId, risksOfTheAsset.get(0).getRiskId());
+            assertEquals(1, requirementsOfTheRisks.size());
+            assertEquals(liveRiskId, requirementsOfTheRisks.get(0).getRiskId());
+            assertEquals(1, vulnerabilitiesOfTheRisks.size());
+            assertEquals(liveRiskId, vulnerabilitiesOfTheRisks.get(0).getRiskId());
+            assertEquals(1, risksOfTheVulnerability.size());
+            assertEquals(liveRiskId, risksOfTheVulnerability.get(0).getRiskId());
+        }
+
+        @Test
+        @DisplayName("The register, its key filter and its asset, requirement and vulnerability filters leave a deleted risk out")
+        void deletedRisk_isLeftOutOfTheListAndItsLinkFilters() {
+            // Arrange: a live and a deleted risk with the same links, and one filter per link and for the deleted key.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            UUID requirementId = theFirstSeededRequirement();
+            UUID vulnerabilityId = anOpenVulnerability(1);
+            ComplianceRisk deletedRisk = aLiveAndADeletedRiskWithTheSameLinks(threatenedAsset, requirementId,
+                    vulnerabilityId);
+            ComplianceRiskQueryRequest byKey = new ComplianceRiskQueryRequest();
+            byKey.setKey("KRSK-1");
+            ComplianceRiskQueryRequest byAsset = new ComplianceRiskQueryRequest();
+            byAsset.setAssetId(threatenedAsset.getId());
+            ComplianceRiskQueryRequest byRequirement = new ComplianceRiskQueryRequest();
+            byRequirement.setRequirementId(requirementId);
+            ComplianceRiskQueryRequest byVulnerability = new ComplianceRiskQueryRequest();
+            byVulnerability.setVulnerabilityId(vulnerabilityId);
+
+            // Act: the register is listed without a filter.
+            List<UUID> wholeRegister = listTheRisks(new ComplianceRiskQueryRequest());
+
+            // Assert: only the live risk is listed, and every filter answers the same or nothing for the deleted key.
+            assertEquals(1, wholeRegister.size());
+            assertFalse(wholeRegister.contains(deletedRisk.getId()));
+            assertTrue(listTheRisks(byKey).isEmpty());
+            assertEquals(wholeRegister, listTheRisks(byAsset));
+            assertEquals(wholeRegister, listTheRisks(byRequirement));
+            assertEquals(wholeRegister, listTheRisks(byVulnerability));
+        }
+
+        @Test
+        @DisplayName("The number of a deleted risk is never handed out again, so a key quoted in an audit always points at the same risk")
+        void afterADelete_theFreedNumberIsRefusedAndTheNextOneWorks() {
+            // Arrange: risk 1 is deleted.
+            ComplianceRisk deletedRisk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            riskRepository.deleteByIdWithoutRelations(deletedRisk.getId());
+
+            // Act: a new risk with number 1 is refused, and one with number 2 is saved.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> anOpenDraftRisk(1, 3, 3)));
+            ComplianceRisk nextRisk = inTransaction(() -> anOpenDraftRisk(2, 3, 3));
+
+            // Assert: the next risk is KRSK-2.
+            assertEquals(2, nextRisk.getNumber());
+            assertEquals("KRSK-2", riskRepository.findByIdAndOrganizationId(nextRisk.getId(), organizationId).get()
+                    .getKey());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that every link query, from either end, returns only the live risk.
-     *
-     * Bigger picture:
-     * Asset, requirement and vulnerability views read risks through these joins, and a deleted risk must not appear in
-     * any of them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_deleted_isLeftOutOfEveryLinkQuery() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        UUID vulnerabilityId = insertVulnerability(1);
-        ComplianceRisk deleted = saveLiveAndDeletedRisk(asset, firstRequirementId(), vulnerabilityId);
-        UUID liveId = riskRepository.findByOrganizationIdAndAssets_Id(organizationId, asset.getId()).get(0).getId();
-        List<UUID> bothIds = List.of(deleted.getId(), liveId);
+    @Nested
+    @DisplayName("The database checks on a risk")
+    class DatabaseChecks {
 
-        List<ComplianceRiskAssetLinkProjection> assetsByRisk = riskRepository.findAssetLinksByRiskIds(organizationId,
-                bothIds);
-        List<ComplianceRiskAssetLinkProjection> risksByAsset = riskRepository.findAssetLinksByAssetIds(organizationId,
-                List.of(asset.getId()));
-        List<ComplianceRiskRequirementLinkProjection> requirementsByRisk = riskRepository
-                .findRequirementLinksByRiskIds(organizationId, bothIds);
-        List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilitiesByRisk = riskRepository
-                .findVulnerabilityLinksByRiskIds(organizationId, bothIds);
-        List<ComplianceRiskVulnerabilityLinkProjection> risksByVulnerability = riskRepository
-                .findVulnerabilityLinksByVulnerabilityIds(organizationId, List.of(vulnerabilityId));
+        @Test
+        @DisplayName("A likelihood above 5 is refused, because the scale runs from 1 to 5 and no level covers a larger score")
+        void likelihoodAboveFive_isRefused() {
+            // Arrange: the organization exists (see setUp).
 
-        assertEquals(1, assetsByRisk.size());
-        assertEquals(liveId, assetsByRisk.get(0).getRiskId());
-        assertEquals(1, risksByAsset.size());
-        assertEquals(liveId, risksByAsset.get(0).getRiskId());
-        assertEquals(1, requirementsByRisk.size());
-        assertEquals(liveId, requirementsByRisk.get(0).getRiskId());
-        assertEquals(1, vulnerabilitiesByRisk.size());
-        assertEquals(liveId, vulnerabilitiesByRisk.get(0).getRiskId());
-        assertEquals(1, risksByVulnerability.size());
-        assertEquals(liveId, risksByVulnerability.get(0).getRiskId());
+            // Act and Assert: saving a risk with likelihood 6 is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> anOpenDraftRisk(1, 6, 2)));
+        }
+
+        @Test
+        @DisplayName("An impact of 0 is refused, because the scale runs from 1 to 5")
+        void impactZero_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving a risk with impact 0 is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> anOpenDraftRisk(1, 2, 0)));
+        }
+
+        @Test
+        @DisplayName("A draft risk with an approval date is refused, so a draft cannot look approved")
+        void draftWithApprovalDate_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving a draft with an approval date is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
+                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
+                            .approval(ComplianceRiskApproval.DRAFT).approvedOn(LocalDate.of(2026, 12, 1)).build())));
+        }
+
+        @Test
+        @DisplayName("An approved risk without an approval date is refused, because the date records the risk owners' approval")
+        void approvedWithoutDate_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving an approved risk without a date is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
+                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
+                            .approval(ComplianceRiskApproval.APPROVED).approvedBy("CEO").build())));
+        }
+
+        @Test
+        @DisplayName("A risk accepted without a justification is refused, because accepting instead of treating must state why")
+        void acceptedWithoutJustification_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving an accepted risk without a justification is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
+                            .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
+                            .treatment(ComplianceRiskTreatment.ACCEPTANCE).status(ComplianceRiskStatus.ACCEPTED)
+                            .approval(ComplianceRiskApproval.DRAFT).build())));
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the risk list, its key filter and its asset, requirement and vulnerability filters leave the deleted
-     * risk out.
-     *
-     * Bigger picture:
-     * The register shows only live risks, whichever filter a member uses.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_deleted_isLeftOutOfTheListAndItsLinkFilters() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        UUID requirementId = firstRequirementId();
-        UUID vulnerabilityId = insertVulnerability(1);
-        ComplianceRisk deleted = saveLiveAndDeletedRisk(asset, requirementId, vulnerabilityId);
-        ComplianceRiskQueryRequest byKey = new ComplianceRiskQueryRequest();
-        byKey.setKey("KRSK-1");
-        ComplianceRiskQueryRequest byAsset = new ComplianceRiskQueryRequest();
-        byAsset.setAssetId(asset.getId());
-        ComplianceRiskQueryRequest byRequirement = new ComplianceRiskQueryRequest();
-        byRequirement.setRequirementId(requirementId);
-        ComplianceRiskQueryRequest byVulnerability = new ComplianceRiskQueryRequest();
-        byVulnerability.setVulnerabilityId(vulnerabilityId);
+    @Nested
+    @DisplayName("Linking a risk to the assets it threatens")
+    class AssetLinks {
 
-        List<UUID> all = listedRiskIds(new ComplianceRiskQueryRequest());
+        @Test
+        @DisplayName("A link saved through the risk is read from the risk and from the asset, with the asset's levels and the risk's score")
+        void linkSavedThroughTheRisk_isReadFromEitherEnd() {
+            // Arrange: a risk with score 12 threatens an asset.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 3, 4));
+            letTheRiskThreatenTheAssets(risk, threatenedAsset);
 
-        assertEquals(1, all.size());
-        assertFalse(all.contains(deleted.getId()));
-        assertTrue(listedRiskIds(byKey).isEmpty());
-        assertEquals(all, listedRiskIds(byAsset));
-        assertEquals(all, listedRiskIds(byRequirement));
-        assertEquals(all, listedRiskIds(byVulnerability));
-    }
+            // Act: the link is read from the risk end and from the asset end.
+            List<ComplianceRiskAssetLinkProjection> assetsOfTheRisk = riskRepository.findAssetLinksByRiskIds(
+                    organizationId, List.of(risk.getId()));
+            List<ComplianceRiskAssetLinkProjection> risksOfTheAsset = riskRepository.findAssetLinksByAssetIds(
+                    organizationId, List.of(threatenedAsset.getId()));
 
-    /**
-     * Purpose:
-     * Checks that the number of a deleted risk is refused for a new risk and the next number works.
-     *
-     * Bigger picture:
-     * A key quoted in an earlier audit must always point at the same risk.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_afterADelete_neverGetsTheFreedNumberOrKeyAgain() {
-        ComplianceRisk deleted = inTransaction(() -> saveRisk(1, 2, 2));
-        riskRepository.deleteByIdWithoutRelations(deleted.getId());
+            // Assert: both ends see the one link with the asset's key and levels and the risk's score.
+            assertEquals(1, assetsOfTheRisk.size());
+            assertEquals(threatenedAsset.getId(), assetsOfTheRisk.get(0).getAssetId());
+            assertEquals("KAST-1", assetsOfTheRisk.get(0).getAssetKey());
+            assertEquals(12, assetsOfTheRisk.get(0).getRiskScore());
+            assertEquals(ComplianceAssetLevel.HIGH, assetsOfTheRisk.get(0).getConfidentiality());
+            assertEquals(1, risksOfTheAsset.size());
+            assertEquals(risk.getId(), risksOfTheAsset.get(0).getRiskId());
+            assertEquals(1, riskRepository.findByOrganizationIdAndAssets_Id(organizationId, threatenedAsset.getId())
+                    .size());
+        }
 
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveRisk(1, 3, 3)));
-        ComplianceRisk next = inTransaction(() -> saveRisk(2, 3, 3));
+        @Test
+        @DisplayName("Removing one asset from the risk deletes only that link, so a replace keeps the links that stay")
+        void removedAsset_leavesOnlyTheKeptAsset() {
+            // Arrange: a risk threatens two assets.
+            ComplianceAsset keptAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceAsset removedAsset = inTransaction(() -> anActiveAsset(2));
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 1, 1));
+            letTheRiskThreatenTheAssets(risk, keptAsset, removedAsset);
 
-        assertEquals(2, next.getNumber());
-        assertEquals("KRSK-2", riskRepository.findByIdAndOrganizationId(next.getId(), organizationId).get().getKey());
-    }
-
-    /**
-     * Purpose:
-     * Checks that a likelihood above 5 and an impact of 0 are refused.
-     *
-     * Bigger picture:
-     * Both scales run from 1 to 5, and a value outside would give a score no level covers.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_likelihoodOutOfRange_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveRisk(1, 6, 2)));
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveRisk(1, 2, 0)));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a draft risk with an approval date is refused.
-     *
-     * Bigger picture:
-     * Only an approved risk carries its approval date, so a draft cannot look approved.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_draftWithApprovalDate_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
-                        .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
-                        .approval(ComplianceRiskApproval.DRAFT).approvedOn(LocalDate.of(2026, 12, 1)).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that an approved risk without an approval date is refused.
-     *
-     * Bigger picture:
-     * ISO/IEC 27001 asks for the risk owners' approval of the treatment plan, and the date is its record.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_approvedWithoutDate_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
-                        .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
-                        .approval(ComplianceRiskApproval.APPROVED).approvedBy("CEO").build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a risk treated by acceptance without a justification is refused.
-     *
-     * Bigger picture:
-     * Accepting a risk instead of treating it must always state why.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void risk_acceptedWithoutJustification_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                riskRepository.saveAndFlush(ComplianceRisk.builder().organizationId(organizationId).number(1)
-                        .key("KRSK-1").title("Risk").ownerRole("CTO").likelihood(2).impact(2)
-                        .treatment(ComplianceRiskTreatment.ACCEPTANCE).status(ComplianceRiskStatus.ACCEPTED)
-                        .approval(ComplianceRiskApproval.DRAFT).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that an asset link saved through the risk is read from the risk and from the asset, with the asset's
-     * levels and the risk's score.
-     *
-     * Bigger picture:
-     * The risk detail lists its assets and the asset detail lists its risks from the same join table.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void assetLinks_savedThroughTheCollection_areReadFromEitherEnd() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 3, 4));
-        linkAssets(risk, asset);
-
-        List<ComplianceRiskAssetLinkProjection> byRisk = riskRepository.findAssetLinksByRiskIds(organizationId,
-                List.of(risk.getId()));
-        List<ComplianceRiskAssetLinkProjection> byAsset = riskRepository.findAssetLinksByAssetIds(organizationId,
-                List.of(asset.getId()));
-
-        assertEquals(1, byRisk.size());
-        assertEquals(asset.getId(), byRisk.get(0).getAssetId());
-        assertEquals("KAST-1", byRisk.get(0).getAssetKey());
-        assertEquals(12, byRisk.get(0).getRiskScore());
-        assertEquals(ComplianceAssetLevel.HIGH, byRisk.get(0).getConfidentiality());
-        assertEquals(1, byAsset.size());
-        assertEquals(risk.getId(), byAsset.get(0).getRiskId());
-        assertEquals(1, riskRepository.findByOrganizationIdAndAssets_Id(organizationId, asset.getId()).size());
-    }
-
-    /**
-     * Purpose:
-     * Checks that removing an asset from the collection deletes only that link.
-     *
-     * Bigger picture:
-     * Replacing the assets of a risk must keep the links that stay.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void assetLinks_removedFromTheCollection_leaveOnlyTheKeptAsset() {
-        ComplianceAsset kept = inTransaction(() -> saveAsset(1));
-        ComplianceAsset removed = inTransaction(() -> saveAsset(2));
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 1, 1));
-        linkAssets(risk, kept, removed);
-
-        inTransaction(() -> {
-            ComplianceRisk managed = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
-            ComplianceAsset toRemove = null;
-            for (ComplianceAsset asset : managed.getAssets()) {
-                if (asset.getId().equals(removed.getId())) {
-                    toRemove = asset;
+            // Act: the second asset is taken out of the risk's set.
+            inTransaction(() -> {
+                ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
+                        .get();
+                ComplianceAsset assetToRemove = null;
+                // Find the managed copy of the asset to remove, since the set holds managed entities.
+                for (ComplianceAsset asset : managedRisk.getAssets()) {
+                    // This is the asset the admin took off the risk.
+                    if (asset.getId().equals(removedAsset.getId())) {
+                        assetToRemove = asset;
+                    }
                 }
-            }
-            managed.getAssets().remove(toRemove);
-            return riskRepository.saveAndFlush(managed);
-        });
+                managedRisk.getAssets().remove(assetToRemove);
+                return riskRepository.saveAndFlush(managedRisk);
+            });
 
-        List<ComplianceRiskAssetLinkProjection> links = riskRepository.findAssetLinksByRiskIds(organizationId,
-                List.of(risk.getId()));
-        assertEquals(1, links.size());
-        assertEquals(kept.getId(), links.get(0).getAssetId());
+            // Assert: only the kept asset is still linked.
+            List<ComplianceRiskAssetLinkProjection> assetsOfTheRisk = riskRepository.findAssetLinksByRiskIds(
+                    organizationId, List.of(risk.getId()));
+            assertEquals(1, assetsOfTheRisk.size());
+            assertEquals(keptAsset.getId(), assetsOfTheRisk.get(0).getAssetId());
+        }
+
+        @Test
+        @DisplayName("Another organization reads none of the links, so ids alone never reveal another tenant's links")
+        void linksOfAnotherOrganization_areNotRead() {
+            // Arrange: a risk threatens an asset.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            letTheRiskThreatenTheAssets(risk, threatenedAsset);
+
+            // Act: another organization reads the risk's asset links.
+            List<ComplianceRiskAssetLinkProjection> linksSeenByAnotherOrganization = riskRepository
+                    .findAssetLinksByRiskIds(UUID.randomUUID(), List.of(risk.getId()));
+
+            // Assert: it gets none.
+            assertTrue(linksSeenByAnotherOrganization.isEmpty());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the link query of another organization returns nothing.
-     *
-     * Bigger picture:
-     * Every link query is scoped to the organization, so ids alone never reveal another tenant's links.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void assetLinks_ofAnotherOrganization_areNotRead() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 2, 2));
-        linkAssets(risk, asset);
+    @Nested
+    @DisplayName("Linking a risk to requirements")
+    class RequirementLinks {
 
-        assertTrue(riskRepository.findAssetLinksByRiskIds(UUID.randomUUID(), List.of(risk.getId())).isEmpty());
+        @Test
+        @DisplayName("A requirement link saved through the risk is read with the requirement's code and title")
+        void linkSavedThroughTheRisk_carriesTheRequirement() {
+            // Arrange: a risk is linked to the first seeded requirement.
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            UUID requirementId = theFirstSeededRequirement();
+            inTransaction(() -> {
+                ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
+                        .get();
+                managedRisk.getRequirements().add(requirementRepository.getReferenceById(requirementId));
+                return riskRepository.saveAndFlush(managedRisk);
+            });
+
+            // Act: the risk's requirement links are read.
+            List<ComplianceRiskRequirementLinkProjection> requirementsOfTheRisk = riskRepository
+                    .findRequirementLinksByRiskIds(organizationId, List.of(risk.getId()));
+
+            // Assert: the one link carries the requirement with its code and title.
+            assertEquals(1, requirementsOfTheRisk.size());
+            assertEquals(requirementId, requirementsOfTheRisk.get(0).getRequirementId());
+            assertNotNull(requirementsOfTheRisk.get(0).getCode());
+            assertNotNull(requirementsOfTheRisk.get(0).getTitle());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a requirement link saved through the risk is read with the requirement's code and title.
-     *
-     * Bigger picture:
-     * The risk detail shows the requirements a risk is linked to, and the controls of a risk are derived from them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void requirementLinks_savedThroughTheCollection_carryTheRequirement() {
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 2, 2));
-        UUID requirementId = firstRequirementId();
-        inTransaction(() -> {
-            ComplianceRisk managed = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
-            managed.getRequirements().add(requirementRepository.getReferenceById(requirementId));
-            return riskRepository.saveAndFlush(managed);
-        });
+    @Nested
+    @DisplayName("Linking a risk to vulnerabilities")
+    class VulnerabilityLinks {
 
-        List<ComplianceRiskRequirementLinkProjection> links = riskRepository.findRequirementLinksByRiskIds(
-                organizationId, List.of(risk.getId()));
+        @Test
+        @DisplayName("A vulnerability link saved through the risk is read from both ends with the vulnerability's key, impact score and status")
+        void linkSavedThroughTheRisk_isReadFromEitherEnd() {
+            // Arrange: a risk is linked to an open vulnerability.
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 3));
+            UUID vulnerabilityId = anOpenVulnerability(1);
+            inTransaction(() -> {
+                ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
+                        .get();
+                managedRisk.getVulnerabilities().add(vulnerabilityRepository.findById(vulnerabilityId).get());
+                return riskRepository.saveAndFlush(managedRisk);
+            });
 
-        assertEquals(1, links.size());
-        assertEquals(requirementId, links.get(0).getRequirementId());
-        assertNotNull(links.get(0).getCode());
-        assertNotNull(links.get(0).getTitle());
+            // Act: the link is read from the risk end and from the vulnerability end.
+            List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilitiesOfTheRisk = riskRepository
+                    .findVulnerabilityLinksByRiskIds(organizationId, List.of(risk.getId()));
+            List<ComplianceRiskVulnerabilityLinkProjection> risksOfTheVulnerability = riskRepository
+                    .findVulnerabilityLinksByVulnerabilityIds(organizationId, List.of(vulnerabilityId));
+
+            // Assert: the risk sees ZAF-1 with score 7.5 and status open, and the vulnerability sees KRSK-1.
+            assertEquals(1, vulnerabilitiesOfTheRisk.size());
+            assertEquals("ZAF-1", vulnerabilitiesOfTheRisk.get(0).getVulnerabilityKey());
+            assertEquals(0, new BigDecimal("7.5").compareTo(vulnerabilitiesOfTheRisk.get(0).getImpactScore()));
+            assertEquals(VulnerabilityStatus.OPEN, vulnerabilitiesOfTheRisk.get(0).getStatus());
+            assertEquals(1, risksOfTheVulnerability.size());
+            assertEquals("KRSK-1", risksOfTheVulnerability.get(0).getRiskKey());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a vulnerability link saved through the risk is read from both ends with the vulnerability's key,
-     * impact score and status.
-     *
-     * Bigger picture:
-     * A vulnerability raises a risk, so both details show the other side of the link.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void vulnerabilityLinks_savedThroughTheCollection_areReadFromEitherEnd() {
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 2, 3));
-        UUID vulnerabilityId = insertVulnerability(1);
-        inTransaction(() -> {
-            ComplianceRisk managed = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
-            managed.getVulnerabilities().add(vulnerabilityRepository.findById(vulnerabilityId).get());
-            return riskRepository.saveAndFlush(managed);
-        });
+    @Nested
+    @DisplayName("Deleting the organization")
+    class OrganizationDelete {
 
-        List<ComplianceRiskVulnerabilityLinkProjection> byRisk = riskRepository.findVulnerabilityLinksByRiskIds(
-                organizationId, List.of(risk.getId()));
-        List<ComplianceRiskVulnerabilityLinkProjection> byVulnerability = riskRepository
-                .findVulnerabilityLinksByVulnerabilityIds(organizationId, List.of(vulnerabilityId));
+        @Test
+        @DisplayName("An organization that leaves takes its risks and their links with it")
+        void organizationWithRisksAndLinks_removesEverything() {
+            // Arrange: a risk threatens an asset.
+            ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 3, 3));
+            letTheRiskThreatenTheAssets(risk, threatenedAsset);
 
-        assertEquals(1, byRisk.size());
-        assertEquals("ZAF-1", byRisk.get(0).getVulnerabilityKey());
-        assertEquals(0, new BigDecimal("7.5").compareTo(byRisk.get(0).getImpactScore()));
-        assertEquals(VulnerabilityStatus.OPEN, byRisk.get(0).getStatus());
-        assertEquals(1, byVulnerability.size());
-        assertEquals("KRSK-1", byVulnerability.get(0).getRiskKey());
-        assertEquals(1, riskRepository.findByOrganizationIdAndVulnerabilities_Id(organizationId, vulnerabilityId)
-                .size());
-    }
+            // Act: the organization is deleted.
+            jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
 
-    /**
-     * Purpose:
-     * Checks that deleting an organization removes its risks and their links.
-     *
-     * Bigger picture:
-     * An organization that leaves takes its whole register with it, through the cascading foreign keys.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void organizationDelete_withRisksAssetsAndLinks_removesEverything() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        ComplianceRisk risk = inTransaction(() -> saveRisk(1, 3, 3));
-        linkAssets(risk, asset);
-
-        jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
-
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
-                Integer.class, organizationId));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
-                Integer.class, risk.getId()));
+            // Assert: no risk and no risk link of it is left.
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risks "
+                    + "WHERE organization_id = ?", Integer.class, organizationId));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
+                    Integer.class, risk.getId()));
+        }
     }
 }

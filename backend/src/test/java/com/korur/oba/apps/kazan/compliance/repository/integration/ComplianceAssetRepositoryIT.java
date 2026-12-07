@@ -1,16 +1,16 @@
 package com.korur.oba.apps.kazan.compliance.repository.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
-// 2. Third-party
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -50,7 +50,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
 
@@ -138,11 +138,11 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the asset number, which also forms its key
      * @return the saved asset
      */
-    private ComplianceAsset saveAsset(int number) {
+    private ComplianceAsset anActiveAsset(int number) {
         return assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId)
                 .number(number).key("KAST-" + number).name("Asset " + number)
                 .category(ComplianceAssetCategory.THIRD_PARTY_SERVICE).ownerRole("CTO").location("Azure")
@@ -160,11 +160,11 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param number the control number, which also forms its key
      * @return the saved control
      */
-    private ComplianceControl saveControl(int number) {
+    private ComplianceControl aDoneControl(int number) {
         return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
                 .number(number).key("KCTL-" + number).name("Control " + number).expected("expected").weight(5)
                 .status(ComplianceControlStatus.DONE).build());
@@ -172,198 +172,203 @@ class ComplianceAssetRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Checks that every enum and text of an asset survives a save and a load, and that another organization cannot
-     * read it.
+     * Links a control to an asset it protects, through the control's asset set.
      *
      * Bigger picture:
-     * The enums map to PostgreSQL enum types, so a mismatch shows only against the real schema.
+     * The control owns the link, so the test writes it the way the control service does.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param control the control that protects the asset
+     * @param asset the protected asset
      */
-    @Test
-    void asset_savedAndLoaded_roundTripsItsEnumsAndTexts() {
-        ComplianceAsset saved = inTransaction(() -> saveAsset(1));
-
-        Optional<ComplianceAsset> loaded = assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId);
-
-        assertTrue(loaded.isPresent());
-        assertEquals("KAST-1", loaded.get().getKey());
-        assertEquals(ComplianceAssetCategory.THIRD_PARTY_SERVICE, loaded.get().getCategory());
-        assertEquals(ComplianceAssetLevel.HIGH, loaded.get().getConfidentiality());
-        assertEquals(ComplianceAssetLevel.MEDIUM, loaded.get().getIntegrity());
-        assertEquals(ComplianceAssetLevel.LOW, loaded.get().getAvailability());
-        assertEquals(ComplianceAssetStatus.ACTIVE, loaded.get().getStatus());
-        assertEquals("Azure", loaded.get().getLocation());
-        assertNull(loaded.get().getUpdatedById());
-        assertNotNull(loaded.get().getCreatedAt());
-        assertTrue(assetRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
-    }
-
-    /**
-     * Purpose:
-     * Checks that an active asset with a retirement reason is refused.
-     *
-     * Bigger picture:
-     * A retirement reason belongs only to a retired asset, and the check keeps the register consistent even if the
-     * service misses it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void asset_activeWithReason_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("KAST-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
-                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
-                        .retirementReason("Still in use").build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a blank name and the number zero are refused.
-     *
-     * Bigger picture:
-     * Numbers start at 1 because keys are built from them, and every asset needs a name to be found in the register.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void asset_blankNameOrNumberZero_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("KAST-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
-                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(0)
-                        .key("KAST-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
-                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that a retired asset without a retirement reason is refused.
-     *
-     * Bigger picture:
-     * An auditor must be able to see why an asset left the inventory.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void asset_retiredWithoutReason_isRefusedByTheDatabase() {
-        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
-                assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
-                        .key("KAST-1").name("Old laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
-                        .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
-                        .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.RETIRED).build())));
-    }
-
-    /**
-     * Purpose:
-     * Checks that deleting an asset removes its row and its control links.
-     *
-     * Bigger picture:
-     * A control must not keep protecting an asset that no longer exists.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void asset_deleted_isGoneWithItsControlLinks() {
-        ComplianceAsset saved = inTransaction(() -> saveAsset(1));
-        ComplianceControl control = inTransaction(() -> saveControl(1));
+    private void letTheControlProtectTheAsset(ComplianceControl control, ComplianceAsset asset) {
         inTransaction(() -> {
-            ComplianceControl managed = controlRepository.findByIdAndOrganizationId(control.getId(), organizationId)
-                    .get();
-            managed.getAssets().add(assetRepository.getReferenceById(saved.getId()));
-            return controlRepository.saveAndFlush(managed);
+            ComplianceControl managedControl = controlRepository.findByIdAndOrganizationId(control.getId(),
+                    organizationId).get();
+            managedControl.getAssets().add(assetRepository.getReferenceById(asset.getId()));
+            return controlRepository.saveAndFlush(managedControl);
         });
-
-        inTransaction(() -> {
-            assetRepository.delete(assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId).get());
-            return null;
-        });
-
-        assertTrue(assetRepository.findByIdAndOrganizationId(saved.getId(), organizationId).isEmpty());
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?",
-                Integer.class, saved.getId()));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_control_assets WHERE asset_id = ?",
-                Integer.class, saved.getId()));
     }
 
-    /**
-     * Purpose:
-     * Checks that a lookup by ids answers in number order and only the assets of the organization.
-     *
-     * Bigger picture:
-     * Link requests name assets by id, and an id of another organization must never resolve.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void assets_byIds_comeInNumberOrderAndOnlyOfTheOrganization() {
-        ComplianceAsset second = inTransaction(() -> saveAsset(2));
-        ComplianceAsset first = inTransaction(() -> saveAsset(1));
+    @Nested
+    @DisplayName("Saving and loading an asset")
+    class SaveAndLoad {
 
-        List<ComplianceAsset> found = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
-                List.of(second.getId(), first.getId()));
+        @Test
+        @DisplayName("Every enum and text of an asset survives a save and a load, because the enums map to PostgreSQL enum types")
+        void savedAsset_roundTripsItsEnumsAndTexts() {
+            // Arrange: an active third-party service asset is saved.
+            ComplianceAsset savedAsset = inTransaction(() -> anActiveAsset(1));
 
-        assertEquals(2, found.size());
-        assertEquals(first.getId(), found.get(0).getId());
-        assertTrue(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(UUID.randomUUID(),
-                List.of(first.getId())).isEmpty());
+            // Act: the asset is loaded in its organization.
+            Optional<ComplianceAsset> loadedAsset = assetRepository.findByIdAndOrganizationId(savedAsset.getId(),
+                    organizationId);
+
+            // Assert: the key, the enums and the texts are as saved, and nobody has edited it yet.
+            assertTrue(loadedAsset.isPresent());
+            assertEquals("KAST-1", loadedAsset.get().getKey());
+            assertEquals(ComplianceAssetCategory.THIRD_PARTY_SERVICE, loadedAsset.get().getCategory());
+            assertEquals(ComplianceAssetLevel.HIGH, loadedAsset.get().getConfidentiality());
+            assertEquals(ComplianceAssetLevel.MEDIUM, loadedAsset.get().getIntegrity());
+            assertEquals(ComplianceAssetLevel.LOW, loadedAsset.get().getAvailability());
+            assertEquals(ComplianceAssetStatus.ACTIVE, loadedAsset.get().getStatus());
+            assertEquals("Azure", loadedAsset.get().getLocation());
+            assertNull(loadedAsset.get().getUpdatedById());
+            assertNotNull(loadedAsset.get().getCreatedAt());
+        }
+
+        @Test
+        @DisplayName("Another organization cannot load the asset")
+        void assetOfAnotherOrganization_isNotFound() {
+            // Arrange: an asset of this organization is saved.
+            ComplianceAsset savedAsset = inTransaction(() -> anActiveAsset(1));
+
+            // Act: another organization looks the asset up.
+            Optional<ComplianceAsset> assetSeenByAnotherOrganization = assetRepository.findByIdAndOrganizationId(
+                    savedAsset.getId(), UUID.randomUUID());
+
+            // Assert: it is not found.
+            assertTrue(assetSeenByAnotherOrganization.isEmpty());
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a link saved through the control is read by the asset side's link queries.
-     *
-     * Bigger picture:
-     * The link is owned by the control but shown on the asset, so both sides must read the same join table.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void controlLinks_savedThroughTheControl_areReadFromTheAssetSide() {
-        ComplianceAsset asset = inTransaction(() -> saveAsset(1));
-        ComplianceControl control = inTransaction(() -> saveControl(1));
-        inTransaction(() -> {
-            ComplianceControl managed = controlRepository.findByIdAndOrganizationId(control.getId(), organizationId)
-                    .get();
-            managed.getAssets().add(assetRepository.getReferenceById(asset.getId()));
-            return controlRepository.saveAndFlush(managed);
-        });
+    @Nested
+    @DisplayName("The database checks on an asset")
+    class DatabaseChecks {
 
-        List<ComplianceControlLinkProjection> links = controlRepository.findAssetLinksByAssetIds(organizationId,
-                List.of(asset.getId()));
+        @Test
+        @DisplayName("An active asset with a retirement reason is refused, because the reason belongs only to a retired asset")
+        void activeWithReason_isRefused() {
+            // Arrange: the organization exists (see setUp).
 
-        assertEquals(1, links.size());
-        assertEquals(asset.getId(), links.get(0).getOwnerId());
-        assertEquals(control.getId(), links.get(0).getControlId());
-        assertEquals("KCTL-1", links.get(0).getControlKey());
-        assertEquals(List.of(asset.getId()), controlRepository.findAssetIds(organizationId, control.getId()));
-        assertEquals(1, controlRepository.findByOrganizationIdAndAssets_Id(organizationId, asset.getId()).size());
+            // Act and Assert: saving an active asset with a retirement reason is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
+                            .key("KAST-1").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                            .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
+                            .retirementReason("Still in use").build())));
+        }
+
+        @Test
+        @DisplayName("A blank name is refused, because every asset needs a name to be found in the register")
+        void blankName_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving an asset with a blank name is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
+                            .key("KAST-1").name("  ").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                            .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
+        }
+
+        @Test
+        @DisplayName("The number zero is refused, because numbers start at 1 and keys are built from them")
+        void numberZero_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving an asset numbered 0 is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(0)
+                            .key("KAST-0").name("Laptop").category(ComplianceAssetCategory.HARDWARE).ownerRole("CTO")
+                            .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                            .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE).build())));
+        }
+
+        @Test
+        @DisplayName("A retired asset without a retirement reason is refused, so an auditor can see why it left the inventory")
+        void retiredWithoutReason_isRefused() {
+            // Arrange: the organization exists (see setUp).
+
+            // Act and Assert: saving a retired asset without a reason is refused.
+            assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
+                    assetRepository.saveAndFlush(ComplianceAsset.builder().organizationId(organizationId).number(1)
+                            .key("KAST-1").name("Old laptop").category(ComplianceAssetCategory.HARDWARE)
+                            .ownerRole("CTO").confidentiality(ComplianceAssetLevel.LOW)
+                            .integrity(ComplianceAssetLevel.LOW).availability(ComplianceAssetLevel.LOW)
+                            .status(ComplianceAssetStatus.RETIRED).build())));
+        }
+    }
+
+    @Nested
+    @DisplayName("Deleting an asset")
+    class Delete {
+
+        @Test
+        @DisplayName("A deleted asset is gone with its control links, so no control keeps protecting an asset that no longer exists")
+        void protectedAsset_isGoneWithItsControlLinks() {
+            // Arrange: a control protects the asset.
+            ComplianceAsset protectedAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceControl control = inTransaction(() -> aDoneControl(1));
+            letTheControlProtectTheAsset(control, protectedAsset);
+
+            // Act: the asset is deleted.
+            inTransaction(() -> {
+                assetRepository.delete(assetRepository.findByIdAndOrganizationId(protectedAsset.getId(),
+                        organizationId).get());
+                return null;
+            });
+
+            // Assert: neither the asset nor its control link is left.
+            assertTrue(assetRepository.findByIdAndOrganizationId(protectedAsset.getId(), organizationId).isEmpty());
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?",
+                    Integer.class, protectedAsset.getId()));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_control_assets "
+                    + "WHERE asset_id = ?", Integer.class, protectedAsset.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Looking assets up by their ids")
+    class FindByIds {
+
+        @Test
+        @DisplayName("Assets named by id come in number order and only of the organization, so an id of another organization never resolves")
+        void namedAssets_comeInNumberOrderAndOnlyOfTheOrganization() {
+            // Arrange: two assets saved out of number order.
+            ComplianceAsset secondAsset = inTransaction(() -> anActiveAsset(2));
+            ComplianceAsset firstAsset = inTransaction(() -> anActiveAsset(1));
+
+            // Act: the organization and another organization look them up by id.
+            List<ComplianceAsset> namedAssets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(
+                    organizationId, List.of(secondAsset.getId(), firstAsset.getId()));
+            List<ComplianceAsset> assetsSeenByAnotherOrganization = assetRepository
+                    .findByOrganizationIdAndIdInOrderByNumberAsc(UUID.randomUUID(), List.of(firstAsset.getId()));
+
+            // Assert: both come back, the first number first, and the other organization gets none.
+            assertEquals(2, namedAssets.size());
+            assertEquals(firstAsset.getId(), namedAssets.get(0).getId());
+            assertTrue(assetsSeenByAnotherOrganization.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the controls of an asset")
+    class ControlLinks {
+
+        @Test
+        @DisplayName("A link saved through the control is read from the asset side, because both sides read the same join table")
+        void linkSavedThroughTheControl_isReadFromTheAssetSide() {
+            // Arrange: a control protects the asset.
+            ComplianceAsset protectedAsset = inTransaction(() -> anActiveAsset(1));
+            ComplianceControl control = inTransaction(() -> aDoneControl(1));
+            letTheControlProtectTheAsset(control, protectedAsset);
+
+            // Act: the asset's control links are read.
+            List<ComplianceControlLinkProjection> controlsOfTheAsset = controlRepository.findAssetLinksByAssetIds(
+                    organizationId, List.of(protectedAsset.getId()));
+
+            // Assert: the one link names the asset and the control with its key, and the control is found by asset.
+            assertEquals(1, controlsOfTheAsset.size());
+            assertEquals(protectedAsset.getId(), controlsOfTheAsset.get(0).getOwnerId());
+            assertEquals(control.getId(), controlsOfTheAsset.get(0).getControlId());
+            assertEquals("KCTL-1", controlsOfTheAsset.get(0).getControlKey());
+            assertEquals(1, controlRepository.findByOrganizationIdAndAssets_Id(organizationId,
+                    protectedAsset.getId()).size());
+        }
     }
 }

@@ -98,12 +98,13 @@ public record ComplianceControlDetailResponse(
         // The control's full link set over every framework, sorted, never null. Clients send it back unchanged on
         // update unless they edit links, because the update replaces the links with exactly this list.
         @Schema(description = "IDs of every requirement the control serves, of every framework, sorted; empty when "
-                + "none")
+                + "none", example = "[\"5c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f\", \"7e8f9a0b-1c2d-4e3f-9a4b-5c6d7e8f9a0b\"]")
         List<UUID> requirementIds,
 
         // The control's full asset set, sorted, never null. Clients send it back unchanged on update unless they
         // edit asset links, because the update replaces the asset links with exactly this list.
-        @Schema(description = "IDs of every asset the control protects, sorted; empty when none")
+        @Schema(description = "IDs of every asset the control protects, sorted; empty when none",
+                example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
         List<UUID> assetIds,
 
         // The optimistic locking counter the client sends back with its next write.
