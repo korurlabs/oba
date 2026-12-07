@@ -29,7 +29,6 @@ const versions = await import("@/features/versions/api");
 const releases = await import("@/features/releases/api");
 const links = await import("@/features/links/api");
 const skills = await import("@/features/skills/api");
-const settings = await import("@/features/allowlist/api");
 
 beforeEach(() => {
   calls.length = 0;
@@ -106,17 +105,12 @@ describe("content reads", () => {
     ]);
   });
 
-  test("skills and settings repeat versionId once per version", async () => {
+  test("skills repeat versionId once per version", async () => {
     await skills.listSkills({ versionId: ["v-1", "v-2"] });
-    await settings.listSettings({ versionId: ["v-1"] });
     expect(calls).toEqual([
       {
         url: "/kaya/skills",
         config: { params: { versionId: ["v-1", "v-2"] }, paramsSerializer: { indexes: null } },
-      },
-      {
-        url: "/kaya/settings",
-        config: { params: { versionId: ["v-1"] }, paramsSerializer: { indexes: null } },
       },
     ]);
   });

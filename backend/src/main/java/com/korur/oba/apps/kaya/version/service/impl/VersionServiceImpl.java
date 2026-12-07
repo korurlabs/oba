@@ -63,6 +63,7 @@ import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.constant.VersionConstant;
 import com.korur.oba.apps.kaya.version.constant.service.VersionServiceLogConstant;
 import com.korur.oba.apps.kaya.version.dto.embedded.DeliveredFile;
+import com.korur.oba.apps.kaya.version.dto.internal.MergeOutcomeInternal;
 import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
 import com.korur.oba.apps.kaya.version.dto.embedded.RebaseConflict;
 import com.korur.oba.apps.kaya.version.dto.request.DraftCreateRequest;
@@ -306,7 +307,7 @@ public class VersionServiceImpl implements VersionService {
         Map<String, FileState> baseStates = statesOf(byPath(versionQueryService.render(organizationId, base)));
         Map<String, FileState> draftStates = statesOf(draftFiles);
         Map<String, FileState> currentStates = statesOf(currentFiles);
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(baseStates, draftStates, currentStates);
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(baseStates, draftStates, currentStates);
 
         List<RebaseConflict> unresolved = outcome.conflicts().stream()
                 .filter(path -> !keepDraft.contains(path) && !takeCurrent.contains(path))

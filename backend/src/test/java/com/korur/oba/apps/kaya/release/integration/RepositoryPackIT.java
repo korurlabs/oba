@@ -24,6 +24,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
@@ -53,11 +55,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class RepositoryPackIT extends AbstractVersionIT {
 
-    private static final String SETTINGS_WITH_ASK = """
-            {"permissions":{"allow":["Bash(git status)"],"ask":["Bash(git push:*)"],"deny":["Read(./.env)"]},
-             "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}],
-                      "SessionStart":[{"hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}]}}
+    // Only keys Kaya does not generate: permissions.allow, ask and deny and hooks come from the guardrails.
+    private static final String SETTINGS_SOURCE = """
+            {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
+    private static final String COMMAND_GUARDRAIL = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\n"
+            + "decision: DENY\npatterns:\n  - git push\n---\nNever push.\n";
+    private static final String HOOK_GUARDRAIL = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
+            + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
     private static final String SKILL = "---\nname: kazan\ndescription: Use for Kazan tickets\npaths:\n  - \"**/*.java\"\n---\n# Kazan\n";
     private static final String LOCAL_RULE = "---\npaths: \"src/**\"\n---\nLocal rule\n";
 
@@ -87,7 +92,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 SourceFile.of("AGENTS.md", FileMode.FILE, bytes("# Agents\n")),
                 SourceFile.of(".agents/skills/kazan/SKILL.md", FileMode.FILE, bytes(SKILL)),
                 new SourceFile(".claude/skills/kazan", FileMode.SYMLINK, "../../.agents/skills/kazan", null, null),
-                SourceFile.of(".claude/settings.json", FileMode.FILE, bytes(SETTINGS_WITH_ASK)),
+                SourceFile.of(".claude/settings.json", FileMode.FILE, bytes(SETTINGS_SOURCE)),
                 SourceFile.of(".agents/hooks/dispatch.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
         return pack;
     }
@@ -144,15 +149,15 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].number").value(1));
         MvcResult detail = mockMvc.perform(in(tenant, get(base + "/releases/1"), member, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.fileCount").value(9))
+                .andExpect(jsonPath("$.data.fileCount").value(7))
                 .andExpect(jsonPath("$.data.files[0].path").value(".agents/hooks/dispatch.sh"))
                 .andExpect(jsonPath("$.data.files[0].mode").value("EXECUTABLE"))
                 .andExpect(jsonPath("$.data.files[1].path").value(".agents/rules/local.md"))
                 .andExpect(jsonPath("$.data.files[5].path").value(".claude/skills/kazan"))
                 .andExpect(jsonPath("$.data.files[5].mode").value("SYMLINK"))
                 .andExpect(jsonPath("$.data.files[5].target").value("../../.agents/skills/kazan"))
-                .andExpect(jsonPath("$.data.files[8].path").value("AGENTS.md"))
-                .andExpect(jsonPath("$.data.files[8].ownerId").value(pack.toString()))
+                .andExpect(jsonPath("$.data.files[6].path").value("AGENTS.md"))
+                .andExpect(jsonPath("$.data.files[6].ownerId").value(pack.toString()))
                 .andReturn();
         String signature = read(detail, "$.data.signature");
         String keyId = read(detail, "$.data.keyId");
@@ -173,15 +178,17 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].name").value("kazan"))
                 .andExpect(jsonPath("$.data[0].description").value("Use for Kazan tickets"));
+        // The settings reads are gone: the guardrails pages show what the settings carried.
         mockMvc.perform(in(tenant, get("/kaya/settings").param("versionId", packVersion.toString()), member, null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].allow[0]").value("Bash(git status)"))
-                .andExpect(jsonPath("$.data[0].ask[0]").value("Bash(git push:*)"))
-                .andExpect(jsonPath("$.data[0].deny[0]").value("Read(./.env)"))
-                .andExpect(jsonPath("$.data[0].hooks.length()").value(2))
-                .andExpect(jsonPath("$.data[0].hooks[0].event").value("PreToolUse"))
-                .andExpect(jsonPath("$.data[0].hooks[0].matcher").value("Bash"))
-                .andExpect(jsonPath("$.data[0].hooks[0].command").value(".agents/hooks/dispatch.sh"));
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, get("/kaya/settings/" + UUID.randomUUID()), member, null))
+                .andExpect(status().isNotFound());
+        CompositionInternal composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+                repository.getId(), Map.of());
+        String settings = new String(composition.contents()
+                .get(composition.byPath().get(".claude/settings.json").sha256()), StandardCharsets.UTF_8);
+        assertEquals("opus", JsonPath.read(settings, "$.model"));
+        assertEquals("acceptEdits", JsonPath.read(settings, "$.permissions.defaultMode"));
     }
 
     @Test
@@ -357,30 +364,68 @@ class RepositoryPackIT extends AbstractVersionIT {
     }
 
     @Test
-    void replacePacks_settingsWithoutTheDispatcherRegistered_answers422() throws Exception {
+    void replacePacks_hookGuardrailWhoseScriptIsNotDelivered_answers422() throws Exception {
         Repository repository = saveRepository(tenant.organization());
-        UUID pack = packWith("bad-settings", ".agents/hooks/dispatch.sh", "#!/bin/sh\n",
-                ".claude/settings.json", "{\"hooks\":{}}");
+        UUID pack = packWith("hook-only", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL);
 
         MvcResult result = refusedPut(repository, pack);
 
         assertEquals("KAY_CFG_001", read(result, "$.error.code"));
-        assertTrue(violations(result).contains("SETTINGS_DISPATCHER_MISSING@.claude/settings.json"), violations(result).toString());
+        assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md"), violations(result));
     }
 
     @Test
-    void replacePacks_dispatcherWithoutAnySettings_answers422UntilAPackDeliversThem() throws Exception {
+    void replacePacks_hookGuardrailWhoseScriptIsNotExecutable_answers422UntilAPackDeliversItExecutable() throws Exception {
         Repository repository = saveRepository(tenant.organization());
-        UUID hooks = packWith("hooks-only", ".agents/hooks/dispatch.sh", "#!/bin/sh\n", "AGENTS.md", "# Hooks\n");
+        UUID hook = packWith("hook", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL,
+                ".agents/hooks/pre-bash.sh", "#!/bin/sh\n");
 
-        MvcResult result = refusedPut(repository, hooks);
+        MvcResult result = refusedPut(repository, hook);
 
-        assertEquals("KAY_CFG_001", read(result, "$.error.code"));
-        assertEquals(List.of("DISPATCHER_SETTINGS_MISSING@.agents/hooks/dispatch.sh"), violations(result));
-        UUID settings = packWith("settings", ".claude/settings.json", SETTINGS);
-        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(hooks, settings)))
+        assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md"), violations(result));
+        UUID scripts = insertPack(tenant.organization(), "scripts");
+        renderService.parse(tenant.organization().getId(), approvedVersion(scripts, 1), List.of(
+                SourceFile.of(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
+        UUID guardrail = packWith("guardrail", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL);
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(guardrail, scripts)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.release.number").value(1));
+    }
+
+    @Test
+    void replacePacks_guardrailPack_releasesGeneratedSettingsAndCodexFilesOwnedBySettingsPack() throws Exception {
+        UUID org = orgPack();
+        UUID guardrails = insertPack(tenant.organization(), "guardrails-pack");
+        renderService.parse(tenant.organization().getId(), approvedVersion(guardrails, 1), List.of(
+                SourceFile.of(".agents/rules/guardrails/no-push.md", FileMode.FILE, bytes(COMMAND_GUARDRAIL)),
+                SourceFile.of(".agents/rules/guardrails/attribution.md", FileMode.FILE, bytes(HOOK_GUARDRAIL)),
+                SourceFile.of(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
+        Repository repository = saveRepository(tenant.organization());
+
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(org, guardrails)))
+                .andExpect(status().isOk());
+
+        CompositionInternal composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+                repository.getId(), Map.of());
+        ComposedFileInternal settingsFile = composition.byPath().get(".claude/settings.json");
+        String settings = new String(composition.contents().get(settingsFile.sha256()), StandardCharsets.UTF_8);
+        assertEquals(org, settingsFile.ownerId());
+        assertEquals("opus", JsonPath.read(settings, "$.model"));
+        assertEquals("acceptEdits", JsonPath.read(settings, "$.permissions.defaultMode"));
+        assertEquals(List.of("Bash(git push)"), JsonPath.read(settings, "$.permissions.deny"));
+        assertEquals("Bash", JsonPath.read(settings, "$.hooks.PreToolUse[0].matcher"));
+        for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
+            ComposedFileInternal codex = composition.byPath().get(path);
+            assertEquals(FileMode.FILE, codex.mode(), path);
+            assertEquals(org, codex.ownerId(), path);
+        }
+        String rules = new String(composition.contents().get(composition.byPath().get(".codex/rules/permissions.rules").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(rules.contains("git"), rules);
+        assertTrue(rules.contains("push"), rules);
+        String hooks = new String(composition.contents().get(composition.byPath().get(".codex/hooks.json").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(hooks.contains(".agents/hooks/pre-bash.sh"), hooks);
     }
 
     @Test
@@ -595,7 +640,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         // A guardrail lies in the rule namespace of a pack named guardrails, but its frontmatter
         // forbids paths, so the mount rule scope never applies to it.
         mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/guardrails/no-secrets.md",
-                        "---\ncategory: SECURITY\ndescription: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\n"
+                        "---\ntype: PERMISSION\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\n"
                                 + "Never read secret files.\n")))
                 .andExpect(status().isOk());
     }

@@ -30,13 +30,13 @@ import com.korur.oba.apps.otak.mail.service.MailService;
 import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.dto.internal.RenderedMailBodyInternal;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
-import com.korur.oba.apps.otak.outreach.helper.RenderedMailBody;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapper;
@@ -481,7 +481,7 @@ public class OutreachServiceImpl implements OutreachService {
             String signatureHtml = mail.getSignatureTemplateId() == null
                     ? null
                     : documentTemplateQueryService.getSignatureHtml(organizationId, mail.getSignatureTemplateId());
-            RenderedMailBody body = mailHtmlRenderer.render(mail.getBody(), signatureHtml);
+            RenderedMailBodyInternal body = mailHtmlRenderer.render(mail.getBody(), signatureHtml);
             List<AttachmentEmail> attachments = mailAttachments(outreach, mail, body.inlineImages());
             message = new com.korur.oba.connect.notification.dto.Mail(sender, List.of(sentTo), mail.getSubject(),
                     body.html(), attachments);

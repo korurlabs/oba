@@ -293,16 +293,16 @@ class ApprovalReleaseIT extends AbstractVersionIT {
     @Test
     void approve_ruleBrokenSinceTheSubmit_answers422AndKeepsEverythingUnreleased() throws Exception {
         UUID draft = inReview(rootA, owner, ".agents/rules/loud.md", "Always on and loud\n");
-        // A guardrail that denies a read reaches the composed pack after the submit, and repository A
-        // has no settings file to enforce it.
+        // A hook guardrail reaches the composed pack after the submit, and repository A delivers
+        // no script for it to run.
         insertFile(tenant.organization(), packV1, ".agents/rules/guardrails/no-secrets.md",
-                "---\ncategory: SECURITY\ndescription: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\n"
+                "---\ntype: HOOK\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nevent: PRE_TOOL_USE\nmatcher: Read\nscript: block-env.sh\n---\n"
                         + "Never read secret files.\n");
 
         review(admin, draft, "APPROVE", null)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
-                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'GUARDRAIL_SETTINGS_MISSING')]").exists());
+                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'HOOK_SCRIPT_MISSING')]").exists());
 
         assertEquals("IN_REVIEW", statusOf(draft));
         assertEquals(1, count(RELEASES, repoA.getId()));

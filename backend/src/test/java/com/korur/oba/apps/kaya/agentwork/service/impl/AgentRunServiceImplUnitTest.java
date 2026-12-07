@@ -56,6 +56,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
@@ -2385,7 +2386,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
             ownerFiresAndRunIsStored();
             when(fileScopeOverlap.findOverlap(any(AgentPlanVersion.class)))
-                    .thenReturn(Optional.of(new FileScopeOverlap.Overlap(otherTicketId, List.of(SHARED_PATH))));
+                    .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
                             UUID.randomUUID(), organizationId)));

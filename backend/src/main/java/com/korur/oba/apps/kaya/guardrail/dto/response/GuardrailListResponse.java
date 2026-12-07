@@ -11,10 +11,15 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
-import com.korur.oba.apps.kaya.guardrail.enums.GuardrailEnforcement;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
+import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 /**
- * A row of the guardrail list: a guardrail's index fields and size, without its content.
+ * A row of the guardrail list: a guardrail's index fields, the providers that run a HOOK, and its size,
+ * without its content.
  */
 @Schema(description = "A guardrail of a version with its index fields, without its content")
 public record GuardrailListResponse(
@@ -37,12 +42,34 @@ public record GuardrailListResponse(
                 example = "Agents never read or print secrets.")
         String description,
 
-        @Schema(description = "Permission rules the delivered settings deny; empty for an instruction only",
-                example = "[\"Read(./.env)\", \"Bash(cat .env:*)\"]")
-        List<String> deny,
+        @Schema(description = "PERMISSION for a decision on patterns, HOOK for a script run on an event",
+                example = "PERMISSION")
+        GuardrailType type,
 
-        @Schema(description = "BLOCK when the guardrail has deny rules, INSTRUCT otherwise", example = "BLOCK")
-        GuardrailEnforcement enforcement,
+        @Schema(description = "What the patterns of a PERMISSION guard; null for a HOOK", nullable = true,
+                example = "FILE")
+        PermissionGuardType guardType,
+
+        @Schema(description = "Decision of a PERMISSION; null for a HOOK", nullable = true, example = "DENY")
+        GuardrailDecision decision,
+
+        @Schema(description = "Provider-neutral patterns of a PERMISSION, as written; empty for a HOOK",
+                example = "[\"**/.env\", \"**/*.pem\"]")
+        List<String> patterns,
+
+        @Schema(description = "Event a HOOK runs on; null for a PERMISSION", nullable = true, example = "PRE_TOOL_USE")
+        GuardrailHookEvent event,
+
+        @Schema(description = "Tool names a HOOK runs for, joined by |; null for every tool and for a PERMISSION",
+                nullable = true, example = "Bash")
+        String matcher,
+
+        @Schema(description = "Script of a HOOK, relative to .agents/hooks/; null for a PERMISSION", nullable = true,
+                example = "pre-bash-attribution.sh")
+        String script,
+
+        @Schema(description = "Providers that run a HOOK; empty for a PERMISSION", example = "[\"CLAUDE_CODE\"]")
+        List<AgentProvider> providers,
 
         @Schema(description = "Byte length of the file", example = "512")
         Integer sizeBytes

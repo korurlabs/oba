@@ -84,7 +84,7 @@ class RenderQueryServiceProviderComparisonUnitTest {
                 assertNotNull(row.count(), row.comparison().source());
             }
         }
-        assertEquals(6, nullCounts);
+        assertEquals(4, nullCounts);
     }
 
     @Test
@@ -153,7 +153,7 @@ class RenderQueryServiceProviderComparisonUnitTest {
         for (FileRefusal refusal : refusals) {
             assertEquals("KAY_CFG_028", refusal.errorCode(), refusal.path());
         }
-        assertTrue(refusals.get(0).reason().contains("generates .codex/hooks.json from .claude/settings.json"), refusals.get(0).reason());
+        assertTrue(refusals.get(0).reason().contains("generates .codex/hooks.json from .agents/rules/guardrails/"), refusals.get(0).reason());
         assertTrue(refusals.get(2).reason().contains("adds the link .claude/rules"), refusals.get(2).reason());
     }
 
@@ -170,8 +170,8 @@ class RenderQueryServiceProviderComparisonUnitTest {
     private static List<SourceFile> everyKind() {
         List<SourceFile> tree = new ArrayList<>(RenderTrees.base());
         tree.add(SourceFile.of(".agents/workflows/ship.md", FileMode.FILE, utf8("# Ship\n")));
-        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ncategory: SECURITY\n"
-                + "description: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\nNever read secret files.\n")));
+        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ntype: PERMISSION\ncategory: SECURITY\n"
+                + "description: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\nNever read secret files.\n")));
         return tree;
     }
 

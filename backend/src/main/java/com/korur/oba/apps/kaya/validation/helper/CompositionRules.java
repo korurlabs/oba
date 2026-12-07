@@ -18,14 +18,20 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.CompositionCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.HookRegistrationInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.PathCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 
 /**
  * The rules a repository's whole composition must keep, which no single file can be checked for:
  * each path from one pack, no two paths that differ only in letter case, the symlink
  * rule (no path below a link, every link ending at a delivered path inside the repository and the
- * allow-list, an always-on link ending at a delivered regular file), a settings file that still
- * registers the hook dispatcher the repository delivers, a settings file for the dispatcher and for the deny rules of every guardrail, the namespaces of the mounted packs,
+ * allow-list, an always-on link ending at a delivered regular file), the script of every HOOK guardrail
+ * delivered as an executable file, the namespaces of the mounted packs,
  * no guardrail in a mounted pack, and the mount, override and mount rule violations the composer found. The part of the symlink rule a version can keep with its own links is also
  * checked on the version alone, so a pack that no repository uses yet is refused when it is
  * submitted.
@@ -41,19 +47,19 @@ public class CompositionRules {
      * @param composition the composition
      * @return its violations, each naming the repository; empty when it keeps every rule
      */
-    public List<Violation> validate(CompositionCandidate composition) {
+    public List<Violation> validate(CompositionCandidateInternal composition) {
         List<Violation> violations = new ArrayList<>(composition.conflicts());
         violations.addAll(composition.mountViolations());
         violations.addAll(namespaceViolations(composition));
-        for (Violation violation : caseViolations(composition.files().stream().map(PathCandidate::path).toList())) {
+        for (Violation violation : caseViolations(composition.files().stream().map(PathCandidateInternal::path).toList())) {
             violations.add(Violation.ofRepository(composition.repositoryId(), violation.path(), violation.rule(),
                     violation.message()));
         }
-        Map<String, PathCandidate> byPath = composition.byPath();
+        Map<String, PathCandidateInternal> byPath = composition.byPath();
         Map<String, String> links = composition.files().stream()
                 .filter(file -> file.symlink() && file.symlinkTarget() != null)
-                .collect(Collectors.toMap(PathCandidate::path, PathCandidate::symlinkTarget));
-        for (PathCandidate file : composition.files()) {
+                .collect(Collectors.toMap(PathCandidateInternal::path, PathCandidateInternal::symlinkTarget));
+        for (PathCandidateInternal file : composition.files()) {
             for (Violation violation : symlinkViolations(file.path(), file.symlink(), file.symlinkTarget(), links,
                     resolved -> isDelivered(resolved, byPath), resolved -> isDeliveredFile(resolved, byPath))) {
                 violations.add(Violation.ofRepository(composition.repositoryId(), violation.path(), violation.rule(),
@@ -61,27 +67,14 @@ public class CompositionRules {
             }
         }
 
-        if (byPath.containsKey(ValidationConstant.DISPATCHER_PATH) && composition.settingsHooks() != null) {
-            for (String event : ValidationConstant.DISPATCHER_EVENTS) {
-                if (!registers(composition.settingsHooks(), event)) {
-                    violations.add(Violation.ofRepository(composition.repositoryId(), ValidationConstant.SETTINGS_PATH,
-                            ViolationRule.SETTINGS_DISPATCHER_MISSING,
-                            String.format(ValidationConstant.SETTINGS_DISPATCHER_MISSING_MESSAGE, event)));
-                }
-            }
-        }
-        if (!byPath.containsKey(ValidationConstant.SETTINGS_PATH)) {
-            // Claude Code runs project hooks only from .claude/settings.json, so a dispatcher without
-            // one is delivered and never called: every hook it would run stops without a warning.
-            if (byPath.containsKey(ValidationConstant.DISPATCHER_PATH)) {
-                violations.add(Violation.ofRepository(composition.repositoryId(), ValidationConstant.DISPATCHER_PATH,
-                        ViolationRule.DISPATCHER_SETTINGS_MISSING, ValidationConstant.DISPATCHER_SETTINGS_MISSING_MESSAGE));
-            }
-            for (PathCandidate file : composition.files()) {
-                if (file.deny() != null && !file.deny().isEmpty()) {
-                    violations.add(Violation.ofRepository(composition.repositoryId(), file.path(),
-                            ViolationRule.GUARDRAIL_SETTINGS_MISSING, ValidationConstant.GUARDRAIL_SETTINGS_MISSING_MESSAGE));
-                }
+        // Both providers run a HOOK guardrail's script directly, so a script the release does not deliver, or
+        // delivers without the executable bit, fails on every matching call.
+        for (HookRegistrationInternal hook : composition.hookGuardrails()) {
+            // A script delivered as an executable file runs; only a missing or plain one is reported.
+            if (!hook.scriptExecutable()) {
+                violations.add(Violation.ofRepository(composition.repositoryId(), hook.guardrailPath(),
+                        ViolationRule.HOOK_SCRIPT_MISSING,
+                        String.format(ValidationConstant.HOOK_SCRIPT_MISSING_MESSAGE, hook.scriptPath())));
             }
         }
         return violations;
@@ -98,12 +91,12 @@ public class CompositionRules {
      * @param files the version's files
      * @return their violations, by path; empty when its links keep the rules
      */
-    public List<Violation> validateLinks(List<FileCandidate> files) {
+    public List<Violation> validateLinks(List<FileCandidateInternal> files) {
         Map<String, String> links = files.stream()
                 .filter(file -> file.symlink() && file.symlinkTarget() != null)
-                .collect(Collectors.toMap(FileCandidate::path, FileCandidate::symlinkTarget, (first, second) -> first));
-        List<Violation> violations = new ArrayList<>(caseViolations(files.stream().map(FileCandidate::path).toList()));
-        for (FileCandidate file : files) {
+                .collect(Collectors.toMap(FileCandidateInternal::path, FileCandidateInternal::symlinkTarget, (first, second) -> first));
+        List<Violation> violations = new ArrayList<>(caseViolations(files.stream().map(FileCandidateInternal::path).toList()));
+        for (FileCandidateInternal file : files) {
             boolean refusedAlone = file.symlink()
                     && (!FileRules.isValidTarget(file.symlinkTarget())
                     || PathRules.resolveSymlink(file.path(), file.symlinkTarget()).isEmpty());
@@ -138,7 +131,7 @@ public class CompositionRules {
         if (!symlink || target == null) {
             return violations;
         }
-        SymlinkResolution resolution = PathRules.resolveSymlink(path, target, links);
+        SymlinkResolutionInternal resolution = PathRules.resolveSymlink(path, target, links);
         if (resolution.outside()) {
             violations.add(Violation.ofPath(path, ViolationRule.SYMLINK_OUTSIDE_REPOSITORY,
                     ValidationConstant.SYMLINK_OUTSIDE_REPOSITORY_MESSAGE));
@@ -166,12 +159,12 @@ public class CompositionRules {
      * release derives it and names the pack of its source as owner, which is a mounted pack when only
      * mounted packs deliver that source.
      */
-    private static List<Violation> namespaceViolations(CompositionCandidate composition) {
-        Map<UUID, MountCandidate> mounts = composition.mounts().stream()
-                .collect(Collectors.toMap(MountCandidate::packId, Function.identity()));
+    private static List<Violation> namespaceViolations(CompositionCandidateInternal composition) {
+        Map<UUID, MountCandidateInternal> mounts = composition.mounts().stream()
+                .collect(Collectors.toMap(MountCandidateInternal::packId, Function.identity()));
         List<Violation> violations = new ArrayList<>();
-        for (PathCandidate file : composition.files()) {
-            MountCandidate mount = mounts.get(file.ownerId());
+        for (PathCandidateInternal file : composition.files()) {
+            MountCandidateInternal mount = mounts.get(file.ownerId());
             if (mount == null) {
                 continue;
             }
@@ -210,7 +203,7 @@ public class CompositionRules {
     }
 
     /** A resolved path is never a link itself, so a delivered file or a file below it is enough. */
-    private static boolean isDelivered(String path, Map<String, PathCandidate> byPath) {
+    private static boolean isDelivered(String path, Map<String, PathCandidateInternal> byPath) {
         if (byPath.containsKey(path)) {
             return true;
         }
@@ -218,15 +211,9 @@ public class CompositionRules {
         return byPath.keySet().stream().anyMatch(delivered -> delivered.startsWith(directory));
     }
 
-    private static boolean isDeliveredFile(String path, Map<String, PathCandidate> byPath) {
-        PathCandidate file = byPath.get(path);
+    private static boolean isDeliveredFile(String path, Map<String, PathCandidateInternal> byPath) {
+        PathCandidateInternal file = byPath.get(path);
         return file != null && !file.symlink();
-    }
-
-    /** Whether a hook of the event runs a command that names the hook dispatcher. */
-    private static boolean registers(List<HookRegistration> hooks, String event) {
-        return hooks.stream().anyMatch(hook -> hook.event().equals(event) && hook.command() != null
-                && hook.command().contains(ValidationConstant.DISPATCHER_PATH));
     }
 
     private static Violation danglingViolation(String path, String target) {

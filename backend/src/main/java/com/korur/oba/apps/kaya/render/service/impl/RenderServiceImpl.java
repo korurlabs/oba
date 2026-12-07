@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -47,8 +48,8 @@ import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SkillFolder;
 import com.korur.oba.apps.kaya.render.dto.embedded.SkillPartFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
-import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.FileCandidates;
 import com.korur.oba.apps.kaya.render.helper.IndexExtractor;
@@ -65,6 +66,7 @@ import com.korur.oba.apps.kaya.script.entity.Script;
 import com.korur.oba.apps.kaya.script.service.ScriptQueryService;
 import com.korur.oba.apps.kaya.script.service.ScriptService;
 import com.korur.oba.apps.kaya.settings.dto.embedded.SettingsIndex;
+import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.settings.service.SettingsService;
 import com.korur.oba.apps.kaya.skill.dto.embedded.SkillIndex;
@@ -84,7 +86,7 @@ import com.korur.oba.apps.kaya.toolparameter.entity.ToolParameter;
 import com.korur.oba.apps.kaya.toolparameter.service.ToolParameterQueryService;
 import com.korur.oba.apps.kaya.toolparameter.service.ToolParameterService;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
-import com.korur.oba.apps.kaya.validation.helper.FileCandidate;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.workflow.dto.embedded.WorkflowIndex;
 import com.korur.oba.apps.kaya.workflow.entity.Workflow;
@@ -199,7 +201,7 @@ public class RenderServiceImpl implements RenderService {
                            boolean imported, Map<String, RenderedFile> base) {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.PARSING_VERSION, files.size(), versionId,
                 organizationId);
-        Map<String, DeliveryPath> deliveries = new LinkedHashMap<>();
+        Map<String, DeliveryPathInternal> deliveries = new LinkedHashMap<>();
         for (SourceFile file : files) {
             if (file.isRemoval()) {
                 throw RenderRefusals.invalidFile(file.path(), RenderConstant.REMOVAL_IN_TREE_REASON);
@@ -216,7 +218,7 @@ public class RenderServiceImpl implements RenderService {
         Map<String, List<SourceFile>> skillFiles = new TreeMap<>();
         Set<String> skillLinks = new HashSet<>();
         for (SourceFile file : files) {
-            DeliveryPath delivery = deliveries.get(file.path());
+            DeliveryPathInternal delivery = deliveries.get(file.path());
             switch (delivery.kind()) {
                 case AGENTS_FILE -> tree.agentsFiles.add(new Pending<>(file.content(), IndexExtractor.agentsFile(delivery)));
                 case RULE -> tree.rules.add(new Pending<>(file.content(), IndexExtractor.rule(delivery, file)));
@@ -332,7 +334,7 @@ public class RenderServiceImpl implements RenderService {
     @Transactional
     public void parseOneChange(UUID organizationId, UUID versionId, SourceFile file,
                                List<RenderedFile> base) {
-        DeliveryPath delivery = DeliveryPaths.requireDeliverable(file, null);
+        DeliveryPathInternal delivery = DeliveryPaths.requireDeliverable(file, null);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.PARSING_FILE,
                 delivery.kind(), file.path(), versionId, organizationId);
         // A saved file is validated against the version and a skill re-parses its whole directory;
@@ -341,7 +343,7 @@ public class RenderServiceImpl implements RenderService {
                 ? List.of()
                 : renderQueryService.render(organizationId, versionId);
         if (!file.isRemoval()) {
-            List<FileCandidate> candidates = new ArrayList<>();
+            List<FileCandidateInternal> candidates = new ArrayList<>();
             for (RenderedFile rendered : current) {
                 if (!rendered.path().equals(file.path())) {
                     candidates.add(FileCandidates.of(rendered.path(), rendered.mode(), rendered.symlinkTarget(), null));
@@ -436,7 +438,7 @@ public class RenderServiceImpl implements RenderService {
     }
 
     // The link is rendered from its skill and never stored; a save only checks that the skill exists.
-    private static void requireSkillForLink(SourceFile file, DeliveryPath delivery, List<RenderedFile> current) {
+    private static void requireSkillForLink(SourceFile file, DeliveryPathInternal delivery, List<RenderedFile> current) {
         if (file.isRemoval()) {
             throw RenderRefusals.invalidFile(file.path(), RenderConstant.SKILL_LINK_DELETE_REASON);
         }
@@ -453,7 +455,7 @@ public class RenderServiceImpl implements RenderService {
      * parts keep their rows; a saved part another skill links is relinked there; a part no skill links
      * any more is deleted.
      */
-    private void replaceSkill(UUID organizationId, UUID versionId, DeliveryPath delivery, SourceFile file,
+    private void replaceSkill(UUID organizationId, UUID versionId, DeliveryPathInternal delivery, SourceFile file,
                               List<RenderedFile> current) {
         String name = delivery.skillName();
         String directory = DeliveryPaths.skillDirectory(name);
@@ -624,7 +626,7 @@ public class RenderServiceImpl implements RenderService {
      * Refuses the files when any breaks a rule. A file whose path the base also holds is checked as a
      * change of the base's file, so a size limit the base already broke refuses only growth.
      */
-    private void requireValid(UUID organizationId, UUID versionId, List<FileCandidate> linkCandidates, List<SourceFile> files,
+    private void requireValid(UUID organizationId, UUID versionId, List<FileCandidateInternal> linkCandidates, List<SourceFile> files,
                               boolean sizeLimitsAllowed, Map<String, RenderedFile> base) {
         List<Violation> violations = new ArrayList<>();
         for (SourceFile file : files) {
@@ -651,13 +653,23 @@ public class RenderServiceImpl implements RenderService {
         return byPath;
     }
 
-    private static FileCandidate candidateOf(SourceFile file) {
+    private static FileCandidateInternal candidateOf(SourceFile file) {
         return FileCandidates.of(file.path(), file.mode(), file.symlinkTarget(), file.content());
     }
 
+    /**
+     * Refuses a settings source that is not a JSON object, or that writes a key Kaya generates from the
+     * guardrails ({@link SettingsParser#generatedKeys}), since a release would replace it.
+     */
     private byte[] requireSettings(SourceFile file) {
-        if (settingsParser.parse(file.content()).isEmpty()) {
+        Optional<SettingsDocumentInternal> document = settingsParser.parse(file.content());
+        if (document.isEmpty()) {
             throw RenderRefusals.invalidFile(file.path(), RenderConstant.SETTINGS_NOT_OBJECT_REASON);
+        }
+        List<String> generatedKeys = SettingsParser.generatedKeys(document.get());
+        if (!generatedKeys.isEmpty()) {
+            throw RenderRefusals.invalidFile(file.path(),
+                    String.format(RenderConstant.SETTINGS_GENERATED_KEY_REASON, generatedKeys.getFirst()));
         }
         return file.content();
     }

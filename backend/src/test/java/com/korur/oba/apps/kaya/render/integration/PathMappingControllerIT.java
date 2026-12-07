@@ -51,7 +51,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RULES_ROW + ".count", contains(2)))
-                .andExpect(jsonPath("$.data[?(@.kind == 'GUARDRAIL')].count", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.kind == 'GUARDRAIL')].count", contains(1, 1)))
                 .andExpect(jsonPath("$.data[?(@.kind == 'REFERENCED')].count", contains(5)))
                 .andExpect(jsonPath("$.data[?(@.kind == 'HOOK')].count", contains(2)));
     }
@@ -60,7 +60,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     void getProviderComparison_partOfAFile_hasNoCountExceptTheOpenaiFileThatIsAFileOfItsOwn() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue(), nullValue(), nullValue())))
+                .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue())))
                 .andExpect(jsonPath("$.data[?(@.kind == 'SKILL_EXTRA')].count", contains(nullValue(), nullValue(), nullValue(), equalTo(1))));
     }
 
@@ -134,8 +134,8 @@ class PathMappingControllerIT extends AbstractVersionIT {
     private static List<SourceFile> everyKind() {
         List<SourceFile> tree = new ArrayList<>(RenderTrees.base());
         tree.add(SourceFile.of(".agents/workflows/ship.md", FileMode.FILE, utf8("# Ship\n")));
-        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ncategory: SECURITY\n"
-                + "description: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\nNever read secret files.\n")));
+        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ntype: PERMISSION\ncategory: SECURITY\n"
+                + "description: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\nNever read secret files.\n")));
         return tree;
     }
 

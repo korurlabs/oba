@@ -27,6 +27,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
@@ -34,11 +37,12 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
+import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.HookRegistrationInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
-import com.korur.oba.apps.kaya.validation.helper.MountCandidate;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
@@ -83,7 +87,7 @@ class ComposerUnitTest {
     @BeforeEach
     void setUp() {
         composer = new Composer(repositoryPackRepository, repositoryQueryService, packQueryService,
-                versionQueryService, new SettingsParser(new ObjectMapper()), new CodexFiles(new ObjectMapper()));
+                versionQueryService, new ClaudeSettingsFile(new ObjectMapper()), new CodexFiles(new ObjectMapper()));
         when(repositoryQueryService.getEntityById(ORGANIZATION, REPOSITORY))
                 .thenReturn(Repository.builder().id(REPOSITORY).organizationId(ORGANIZATION).name("village").build());
         when(packQueryService.getEntitiesByIds(eq(ORGANIZATION), anyCollection())).thenReturn(packs);
@@ -135,16 +139,16 @@ class ComposerUnitTest {
         return new RenderedFile(path, FileMode.SYMLINK, target, null, null, null, null);
     }
 
-    private static List<PackMount> atRoot(Pack... roots) {
-        return Arrays.stream(roots).map(root -> PackMount.atRoot(root.getId())).toList();
+    private static List<PackMountInternal> atRoot(Pack... roots) {
+        return Arrays.stream(roots).map(root -> PackMountInternal.atRoot(root.getId())).toList();
     }
 
-    private Composition compose(Map<UUID, UUID> replaced) {
-        return composer.compose(ORGANIZATION, REPOSITORY, packs.stream().map(listed -> PackMount.atRoot(listed.getId())).toList(),
+    private CompositionInternal compose(Map<UUID, UUID> replaced) {
+        return composer.compose(ORGANIZATION, REPOSITORY, packs.stream().map(listed -> PackMountInternal.atRoot(listed.getId())).toList(),
                 replaced);
     }
 
-    private Composition compose(List<PackMount> mounts) {
+    private CompositionInternal compose(List<PackMountInternal> mounts) {
         return composer.compose(ORGANIZATION, REPOSITORY, mounts, Map.of());
     }
 
@@ -169,7 +173,7 @@ class ComposerUnitTest {
                 RepositoryPack.builder().repositoryId(REPOSITORY).packId(pack.getId()).position(1).build(),
                 RepositoryPack.builder().repositoryId(REPOSITORY).packId(kagi.getId()).position(2).rootPath(KAGI).build()));
 
-        Composition composition = composer.compose(ORGANIZATION, REPOSITORY, Map.of());
+        CompositionInternal composition = composer.compose(ORGANIZATION, REPOSITORY, Map.of());
 
         assertEquals(List.of(pack.getCurrentVersionId(), second.getCurrentVersionId(), kagi.getCurrentVersionId()),
                 composition.versions().stream().map(Version::getId).toList());
@@ -185,9 +189,9 @@ class ComposerUnitTest {
     void compose_replacedVersion_composesItInsteadOfTheCurrentOne() {
         Version preview = version(List.of(file(".agents/roles/new.md", "# New\n", null)));
 
-        Composition composition = compose(Map.of(pack.getId(), preview.getId()));
+        CompositionInternal composition = compose(Map.of(pack.getId(), preview.getId()));
 
-        assertEquals(List.of(".agents/roles/new.md"), composition.files().stream().map(ComposedFile::path).toList());
+        assertEquals(List.of(".agents/roles/new.md"), composition.files().stream().map(ComposedFileInternal::path).toList());
         assertEquals(preview.getId(), composition.byPath().get(".agents/roles/new.md").versionId());
         assertEquals(preview.getId(), composition.packVersions().get(0).versionId());
         verify(versionQueryService, never()).getEntityById(ORGANIZATION, pack.getCurrentVersionId());
@@ -198,7 +202,7 @@ class ComposerUnitTest {
         Pack empty = Pack.builder().id(UUID.randomUUID()).organizationId(ORGANIZATION).name("empty").build();
         packs.add(empty);
 
-        Composition composition = compose(Map.of());
+        CompositionInternal composition = compose(Map.of());
 
         assertEquals(1, composition.versions().size());
         assertTrue(composition.packVersions().contains(new PackVersionEntry(empty.getId(), null, null)));
@@ -208,7 +212,7 @@ class ComposerUnitTest {
     void compose_samePathInTwoRootPacks_keepsTheLastAndReportsAConflict() {
         Pack second = pack("second", List.of(file(".agents/rules/core.md", "# Other\n", null)));
 
-        Composition composition = compose(Map.of());
+        CompositionInternal composition = compose(Map.of());
 
         assertEquals(second.getId(), composition.byPath().get(".agents/rules/core.md").ownerId());
         assertEquals(1, composition.conflicts().size());
@@ -224,7 +228,7 @@ class ComposerUnitTest {
         Pack grandchild = child("aaa-grandchild", child, List.of(file(".agents/rules/core.md", "# Grandchild\n", null),
                 file(".agents/rules/inside.md", "# Own\n", null)));
 
-        Composition composition = compose(atRoot(grandchild));
+        CompositionInternal composition = compose(atRoot(grandchild));
 
         assertEquals(List.of(pack.getId(), child.getId(), grandchild.getId()),
                 composition.packVersions().stream().map(PackVersionEntry::packId).toList());
@@ -239,7 +243,7 @@ class ComposerUnitTest {
         Pack left = child("left", pack, List.of(file(".agents/rules/core.md", "# Left\n", null)));
         Pack right = child("right", pack, List.of(file(".agents/rules/core.md", "# Right\n", null)));
 
-        Composition composition = compose(atRoot(left, right));
+        CompositionInternal composition = compose(atRoot(left, right));
 
         assertEquals(1, composition.conflicts().size());
         assertEquals(List.of(pack.getId(), left.getId(), right.getId()).stream().sorted().toList(),
@@ -251,7 +255,7 @@ class ComposerUnitTest {
         pack.setRequired(true);
         Pack child = child("aaa-child", pack, List.of(file(".agents/rules/core.md", "# Child\n", null)));
 
-        Composition composition = compose(atRoot(child));
+        CompositionInternal composition = compose(atRoot(child));
 
         List<Violation> locked = composition.mountViolations().stream()
                 .filter(violation -> violation.rule() == ViolationRule.OVERRIDE_LOCKED)
@@ -267,7 +271,7 @@ class ComposerUnitTest {
         parent.setRequired(true);
         Pack child = child("village", parent, List.of(file(".agents/skills/kazan/extra.md", "# Extra\n", null)));
 
-        Composition composition = compose(atRoot(child));
+        CompositionInternal composition = compose(atRoot(child));
 
         assertEquals(List.of(".agents/skills/kazan/"), composition.mountViolations().stream()
                 .filter(violation -> violation.rule() == ViolationRule.OVERRIDE_LOCKED)
@@ -277,10 +281,10 @@ class ComposerUnitTest {
 
     @Test
     void compose_childGivingAGuardrailOfAnAncestor_isOverrideLockedWithoutARequiredAncestor() {
-        Pack parent = pack("org", List.of(file(".agents/rules/guardrails/no-push.md", "# Parent\n", null)));
-        Pack child = child("village", parent, List.of(file(".agents/rules/guardrails/no-push.md", "# Child\n", null)));
+        Pack parent = pack("org", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
+        Pack child = child("village", parent, List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
 
-        Composition composition = compose(atRoot(child));
+        CompositionInternal composition = compose(atRoot(child));
 
         assertEquals(List.of(".agents/rules/guardrails/no-push.md"), composition.mountViolations().stream()
                 .filter(violation -> violation.rule() == ViolationRule.OVERRIDE_LOCKED)
@@ -292,20 +296,23 @@ class ComposerUnitTest {
     void compose_childOverridingAnUnlockedItem_isNoLockViolation() {
         Pack child = child("aaa-child", pack, List.of(file(".agents/rules/core.md", "# Child\n", null)));
 
-        Composition composition = compose(atRoot(child));
+        CompositionInternal composition = compose(atRoot(child));
 
         assertFalse(rules(composition.mountViolations()).contains(ViolationRule.OVERRIDE_LOCKED));
     }
 
     @Test
-    void compose_settingsWithHooks_readsTheHookRegistrations() {
-        pack("settings", List.of(file(".claude/settings.json",
-                "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"x.sh\"}]}]}}", null)));
+    void compose_hookGuardrail_registersItsScriptAsExecutableOrMissing() {
+        Pack hooked = pack("hooked", List.of(
+                file(".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL, null),
+                file(".agents/hooks/pre-bash.sh", "#!/bin/sh\n", null)));
 
-        Composition composition = compose(Map.of());
+        CompositionInternal composition = compose(atRoot(pack, hooked));
 
-        assertNotNull(composition.settingsHooks());
-        assertEquals(1, composition.settingsHooks().size());
+        assertEquals(List.of(new HookRegistrationInternal(".agents/rules/guardrails/attribution.md", ".agents/hooks/pre-bash.sh", false)),
+                composition.hookGuardrails());
+        assertTrue(new CompositionRules().validate(composition.toCandidate()).stream()
+                .anyMatch(violation -> violation.rule() == ViolationRule.HOOK_SCRIPT_MISSING));
     }
 
     @Test
@@ -315,10 +322,10 @@ class ComposerUnitTest {
         Pack kagi = pack("kagi", List.of(file(".agents/rules/kagi/backend.md", KAGI_RULE, null)));
 
         // Act
-        Composition composition = compose(List.of(PackMount.atRoot(root.getId()), new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(PackMountInternal.atRoot(root.getId()), new PackMountInternal(kagi.getId(), KAGI)));
 
         // Assert
-        ComposedFile link = composition.byPath().get(".claude/rules");
+        ComposedFileInternal link = composition.byPath().get(".claude/rules");
         assertEquals(FileMode.SYMLINK, link.mode());
         assertEquals("../.agents/rules", link.symlinkTarget());
         assertEquals(kagi.getId(), link.ownerId());
@@ -335,7 +342,7 @@ class ComposerUnitTest {
         Pack kagi = pack("kagi", List.of(file(".agents/rules/kagi/a.md", KAGI_RULE, null)));
 
         // Act
-        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI), PackMount.atRoot(root.getId())));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(kagi.getId(), KAGI), PackMountInternal.atRoot(root.getId())));
 
         // Assert
         assertEquals(root.getId(), composition.byPath().get(".claude/rules").ownerId());
@@ -349,7 +356,7 @@ class ComposerUnitTest {
         Pack first = pack("first", List.of(file(".agents/rules/a.md", ALWAYS_ON_RULE, null)));
         Pack second = pack("second", List.of(file(".agents/rules/b.md", ALWAYS_ON_RULE, null)));
 
-        Composition composition = compose(atRoot(first, second));
+        CompositionInternal composition = compose(atRoot(first, second));
 
         assertEquals(first.getId(), composition.byPath().get(".claude/rules").ownerId());
         assertTrue(composition.conflicts().isEmpty());
@@ -360,8 +367,8 @@ class ComposerUnitTest {
         Pack linked = pack("linked", List.of(file(".agents/AGENTS.md", "# Agents\n", null)));
         Pack owned = pack("owned", List.of(file("AGENTS.md", "# Own\n", null), file(".agents/AGENTS.md", "# Agents\n", null)));
 
-        Composition derived = compose(atRoot(linked));
-        Composition kept = compose(atRoot(owned));
+        CompositionInternal derived = compose(atRoot(linked));
+        CompositionInternal kept = compose(atRoot(owned));
 
         assertEquals(FileMode.SYMLINK, derived.byPath().get("AGENTS.md").mode());
         assertEquals(".agents/AGENTS.md", derived.byPath().get("AGENTS.md").symlinkTarget());
@@ -373,35 +380,51 @@ class ComposerUnitTest {
     void compose_noRulesAndNoAgentsDirectoryFile_derivesNoLink() {
         Pack roles = pack("roles", List.of(file(".agents/roles/a.md", "# A\n", null)));
 
-        Composition composition = compose(atRoot(roles));
+        CompositionInternal composition = compose(atRoot(roles));
 
         assertNull(composition.byPath().get(".claude/rules"));
         assertNull(composition.byPath().get("AGENTS.md"));
     }
 
     @Test
-    void compose_settingsWithHooksAndABashRule_addsTheCodexFilesAsRegularFilesOwnedBySettings() {
-        Pack settings = pack("settings", List.of(file(".claude/settings.json",
-                "{\"permissions\":{\"allow\":[\"Bash(git status)\"]},\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\","
-                        + "\"hooks\":[{\"type\":\"command\",\"command\":\"x.sh\"}]}]}}", null)));
+    void compose_settingsAndAGuardrail_addsTheCodexFilesAsRegularFilesOwnedBySettings() {
+        Pack settings = pack("settings", List.of(file(".claude/settings.json", "{\"model\":\"x\"}", null)));
+        Pack guarded = pack("guarded", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null),
+                file(".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL, null),
+                new RenderedFile(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, null, "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8),
+                        sha256Of("#!/bin/sh\n".getBytes(StandardCharsets.UTF_8)), UUID.randomUUID(), null)));
 
-        Composition composition = compose(atRoot(settings));
+        CompositionInternal composition = compose(atRoot(pack, settings, guarded));
 
         for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
-            ComposedFile codex = composition.byPath().get(path);
+            ComposedFileInternal codex = composition.byPath().get(path);
             assertEquals(FileMode.FILE, codex.mode(), path);
             assertEquals(settings.getId(), codex.ownerId(), path);
             assertEquals(settings.getCurrentVersionId(), codex.versionId(), path);
             assertEquals(codex.size(), composition.contents().get(codex.sha256()).length, path);
         }
+        String generated = new String(composition.contents().get(composition.byPath().get(".claude/settings.json").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(generated.contains("\"model\""));
+        assertTrue(generated.contains("Bash(git push)"));
         assertTrue(new CompositionRules().validate(composition.toCandidate()).isEmpty());
+    }
+
+    @Test
+    void compose_guardrailWithoutASettingsSource_isOwnedByTheGuardrailsPack() {
+        Pack guarded = pack("guarded", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
+
+        CompositionInternal composition = compose(atRoot(pack, guarded));
+
+        assertEquals(guarded.getId(), composition.byPath().get(".claude/settings.json").ownerId());
+        assertEquals(guarded.getId(), composition.byPath().get(".codex/rules/permissions.rules").ownerId());
     }
 
     @Test
     void compose_settingsWithNothingToTranslate_addsNoCodexFile() {
         pack("settings", List.of(file(".claude/settings.json", "{\"model\":\"x\"}", null)));
 
-        Composition composition = compose(Map.of());
+        CompositionInternal composition = compose(Map.of());
 
         assertNull(composition.byPath().get(".codex/hooks.json"));
         assertNull(composition.byPath().get(".codex/rules/permissions.rules"));
@@ -413,10 +436,10 @@ class ComposerUnitTest {
         Pack required = pack("required", List.of(file(".agents/rules/required.md", "# Required\n", null)));
         when(packQueryService.getRequiredPackIds(ORGANIZATION)).thenReturn(List.of(required.getId()));
 
-        Composition listed = compose(atRoot(own, required));
-        Composition unlisted = compose(atRoot(own));
+        CompositionInternal listed = compose(atRoot(own, required));
+        CompositionInternal unlisted = compose(atRoot(own));
 
-        for (Composition composition : List.of(listed, unlisted)) {
+        for (CompositionInternal composition : List.of(listed, unlisted)) {
             assertEquals(required.getId(), composition.byPath().get(".agents/rules/required.md").ownerId());
             assertEquals(List.of(own.getCurrentVersionId(), required.getCurrentVersionId()),
                     composition.versions().stream().map(Version::getId).toList());
@@ -429,7 +452,7 @@ class ComposerUnitTest {
                 file(".agents/rules/kagi/backend.md", KAGI_RULE, null),
                 file(".agents/skills/kagi-api/SKILL.md", "---\nname: kagi-api\ndescription: x\n---\n", null)));
 
-        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(kagi.getId(), KAGI)));
 
         assertEquals(List.of(new PackVersionEntry(pack.getId(), pack.getCurrentVersionId(), null),
                 new PackVersionEntry(kagi.getId(), kagi.getCurrentVersionId(), KAGI)), composition.packVersions());
@@ -448,9 +471,9 @@ class ComposerUnitTest {
                 file(".claude/settings.json", "{}", null),
                 file(".agents/hooks/check.sh", "#!/bin/sh\n", null),
                 link("CLAUDE.md", "AGENTS.md"),
-                file(".agents/rules/guardrails/no-secrets.md", "---\ncategory: SECURITY\n---\nNo.\n", null)));
+                file(".agents/rules/guardrails/no-secrets.md", COMMAND_GUARDRAIL, null)));
 
-        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(kagi.getId(), KAGI)));
 
         List<Violation> violations = new CompositionRules().validate(composition.toCandidate());
         for (String path : List.of(".agents/AGENTS.md", ".claude/settings.json", ".agents/hooks/check.sh", "CLAUDE.md")) {
@@ -465,7 +488,7 @@ class ComposerUnitTest {
     void compose_mountedPackGivingARootPath_isAConflict() {
         Pack kagi = pack("kagi", List.of(file(".agents/rules/core.md", "# Kagi core\n", null)));
 
-        Composition composition = compose(List.of(PackMount.atRoot(pack.getId()), new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(PackMountInternal.atRoot(pack.getId()), new PackMountInternal(kagi.getId(), KAGI)));
 
         assertEquals(pack.getId(), composition.byPath().get(".agents/rules/core.md").ownerId());
         assertEquals(List.of(ViolationRule.PATH_IN_TWO_SETS), rules(composition.conflicts()));
@@ -476,7 +499,7 @@ class ComposerUnitTest {
         Pack kagi = child("kagi", pack, List.of(file(".agents/rules/kagi/backend.md", KAGI_RULE, null)));
         Pack docs = child("kagi-docs", kagi, List.of(file(".agents/roles/docs.md", "# Docs\n", null)));
 
-        Composition composition = compose(List.of(PackMount.atRoot(docs.getId()), new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(PackMountInternal.atRoot(docs.getId()), new PackMountInternal(kagi.getId(), KAGI)));
 
         assertEquals(List.of(ViolationRule.PACK_MOUNT_INHERITED), rules(composition.mountViolations()));
         assertEquals(List.of(kagi.getId()), composition.mountViolations().get(0).ownerIds());
@@ -491,7 +514,7 @@ class ComposerUnitTest {
                 null);
         Pack kagi = pack("kagi", List.of(wide));
 
-        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(kagi.getId(), KAGI)));
 
         Violation violation = composition.mountViolations().stream()
                 .filter(candidate -> candidate.rule() == ViolationRule.MOUNT_RULE_SCOPE)
@@ -505,7 +528,7 @@ class ComposerUnitTest {
 
     @Test
     void ruleScopeViolation_patternsOfSection8_refusesEveryPatternNotUnderTheFolder() {
-        MountCandidate mount = new MountCandidate(UUID.randomUUID(), "kagi", KAGI);
+        MountCandidateInternal mount = new MountCandidateInternal(UUID.randomUUID(), "kagi", KAGI);
         String rule = ".agents/rules/kagi/a.md";
 
         for (String refused : List.of("# No paths\n", "---\npaths: [\"**/*.java\"]\n---\nA\n",
@@ -522,8 +545,8 @@ class ComposerUnitTest {
 
     @Test
     void ruleScopeViolation_guardrailOfAPackNamedGuardrails_isNoRuleScopeViolation() {
-        MountCandidate mount = new MountCandidate(UUID.randomUUID(), "guardrails", KAGI);
-        byte[] guardrail = "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\"]\n---\nNo secrets.\n".getBytes(StandardCharsets.UTF_8);
+        MountCandidateInternal mount = new MountCandidateInternal(UUID.randomUUID(), "guardrails", KAGI);
+        byte[] guardrail = COMMAND_GUARDRAIL.getBytes(StandardCharsets.UTF_8);
 
         assertTrue(Composer.ruleScopeViolation(null, mount, ".agents/rules/guardrails/no-secrets.md", FileMode.FILE, guardrail)
                 .isEmpty());
@@ -531,10 +554,9 @@ class ComposerUnitTest {
 
     @Test
     void compose_mountedPackNamedGuardrailsGivingAGuardrail_isGuardrailScopeAndNotMountRuleScope() {
-        Pack guardrails = pack("guardrails", List.of(file(".agents/rules/guardrails/no-secrets.md",
-                "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\"]\n---\nNo secrets.\n", null)));
+        Pack guardrails = pack("guardrails", List.of(file(".agents/rules/guardrails/no-secrets.md", COMMAND_GUARDRAIL, null)));
 
-        Composition composition = compose(List.of(new PackMount(guardrails.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(guardrails.getId(), KAGI)));
 
         assertTrue(composition.mountViolations().stream().noneMatch(violation -> violation.rule() == ViolationRule.MOUNT_RULE_SCOPE));
         assertTrue(new CompositionRules().validate(composition.toCandidate()).stream()
@@ -548,7 +570,7 @@ class ComposerUnitTest {
                 file(".agents/rules/kagi/always.md", "# Always\n", null),
                 file(".agents/rules/kagi/wide.md", "---\npaths: [\"**/*.java\"]\n---\nWide\n", null)));
 
-        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(new PackMountInternal(kagi.getId(), KAGI)));
 
         assertEquals(List.of(".agents/rules/kagi/always.md", ".agents/rules/kagi/wide.md"), composition.mountViolations().stream()
                 .filter(violation -> violation.rule() == ViolationRule.MOUNT_RULE_SCOPE)
@@ -561,9 +583,9 @@ class ComposerUnitTest {
     void compose_mountedRuleOverridingARootRule_narrowsTheRootRuleToTheOtherFolders() {
         Pack kagi = pack("kagi", List.of(file(".agents/rules/kagi/16-kagi.md", KAGI_RULE, ".agents/rules/16-kagi.md")));
 
-        Composition composition = compose(List.of(PackMount.atRoot(pack.getId()), new PackMount(kagi.getId(), KAGI)));
+        CompositionInternal composition = compose(List.of(PackMountInternal.atRoot(pack.getId()), new PackMountInternal(kagi.getId(), KAGI)));
 
-        ComposedFile narrowed = composition.byPath().get(".agents/rules/16-kagi.md");
+        ComposedFileInternal narrowed = composition.byPath().get(".agents/rules/16-kagi.md");
         assertEquals(kagi.getId(), narrowed.narrowedBy());
         String content = new String(composition.contents().get(narrowed.sha256()), StandardCharsets.UTF_8);
         assertTrue(content.contains("projects/kazan/**"));
@@ -572,20 +594,28 @@ class ComposerUnitTest {
     }
 
     @Test
-    void compose_guardrail_carriesTheDenyRulesOfItsFrontmatterAndIsAlwaysOn() {
+    void compose_guardrail_isAlwaysOnAndTheFileIsGenerated() {
         Pack guarded = pack("guarded", List.of(
-                file(".agents/rules/guardrails/no-secrets.md",
-                        "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\", \"Bash(cat .env:*)\"]\n---\nNever read secrets.\n", null),
-                file(".agents/rules/guardrails/english.md", "---\ncategory: LANGUAGE\n---\nAnswer in English.\n", null)));
+                file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null),
+                file(".agents/rules/guardrails/english.md", HOOK_GUARDRAIL, null)));
 
-        Composition composition = compose(atRoot(pack, guarded));
+        CompositionInternal composition = compose(atRoot(pack, guarded));
 
-        ComposedFile blocking = composition.byPath().get(".agents/rules/guardrails/no-secrets.md");
-        ComposedFile instructing = composition.byPath().get(".agents/rules/guardrails/english.md");
-        assertEquals(List.of("Read(./.env)", "Bash(cat .env:*)"), blocking.deny());
-        assertTrue(blocking.alwaysOn());
-        assertNull(instructing.deny());
-        assertTrue(instructing.alwaysOn());
-        assertNull(composition.byPath().get(".agents/rules/core.md").deny());
+        assertTrue(composition.byPath().get(".agents/rules/guardrails/no-push.md").alwaysOn());
+        assertTrue(composition.byPath().get(".agents/rules/guardrails/english.md").alwaysOn());
     }
+
+    @Test
+    void compose_noGuardrail_deliversNoGeneratedSettingsOrCodexFile() {
+        CompositionInternal composition = compose(atRoot(pack));
+
+        assertNull(composition.byPath().get(".claude/settings.json"));
+        assertNull(composition.byPath().get(".codex/hooks.json"));
+        assertNull(composition.byPath().get(".codex/rules/permissions.rules"));
+    }
+
+    private static final String COMMAND_GUARDRAIL = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\n"
+            + "decision: DENY\npatterns:\n  - git push\n---\nNever push.\n";
+    private static final String HOOK_GUARDRAIL = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
+            + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
 }

@@ -54,9 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SeedIT extends AbstractTenantIT {
 
     private static final String SETTINGS = """
-            {"permissions":{"allow":["Bash(git status)"],"deny":["Read(./.env)"]},
-             "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}],
-                      "SessionStart":[{"hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}]}}
+            {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
     private static final String SKILL = "---\nname: kazan\ndescription: Use for Kazan tickets\n---\n# Kazan\n";
     private static final String SHADCN_SKILL = "---\nname: shadcn\ndescription: Use for shadcn components\n---\n# shadcn\n";
@@ -325,7 +323,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.at("/entities/SETTINGS").asInt());
         assertEquals(1, report.get("releases").size());
         assertEquals(1, report.at("/releases/0/number").asInt());
-        assertEquals(9, report.at("/releases/0/fileCount").asInt());
+        assertEquals(7, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, report.get("refused").size());
 
         assertEquals(repositoryId.toString(), report.at("/releases/0/repositoryId").asText());
@@ -345,10 +343,8 @@ class SeedIT extends AbstractTenantIT {
                     ? entry.get("sha256") + "/" + entry.get("mode")
                     : entry.get("symlinkTarget") + "/" + entry.get("mode"));
         }
-        // The release adds what it derives: the rules link and the two Codex files of the settings.
+        // The release adds what it derives: the rules link. Without guardrails it derives no Codex files.
         assertEquals("../.agents/rules/" + FileMode.SYMLINK, delivered.remove(".claude/rules"));
-        assertNotNull(delivered.remove(".codex/hooks.json"));
-        assertNotNull(delivered.remove(".codex/rules/permissions.rules"));
         assertEquals(input, delivered);
         assertEquals(2, count("""
                 SELECT count(*) FROM kaya.versions v JOIN kaya.packs s ON s.id = v.pack_id
@@ -379,7 +375,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(".mcp.json", report.at("/refused/0/path").asText());
         assertEquals("PATH_NOT_ALLOWED", report.at("/refused/0/violations/0/rule").asText(), report.toString());
         assertEquals(1, report.at("/sets/0/refusedCount").asInt());
-        assertEquals(9, report.at("/releases/0/fileCount").asInt());
+        assertEquals(7, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".mcp.json", FileMode.FILE));
     }
 
@@ -446,7 +442,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(6, report.at("/sets/0/fileCount").asInt());
         assertEquals(1, report.get("releases").size());
         // The shadcn skill renders its own .claude/skills/shadcn link.
-        assertEquals(11, report.at("/releases/0/fileCount").asInt());
+        assertEquals(9, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".agents/skills/shadcn/shadcn", FileMode.SYMLINK));
     }
 
@@ -466,7 +462,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("KAY_CFG_027", report.at("/refused/0/errorCode").asText());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
         assertEquals(1, report.get("releases").size());
-        assertEquals(9, report.at("/releases/0/fileCount").asInt());
+        assertEquals(7, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".claude/skills/missing", FileMode.SYMLINK));
     }
 
@@ -635,7 +631,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.at("/sets/1/fileCount").asInt());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
         assertEquals(1, report.get("releases").size());
-        assertEquals(9, report.at("/releases/0/fileCount").asInt());
+        assertEquals(7, report.at("/releases/0/fileCount").asInt());
         assertEquals(0, versionsHolding(".claude/skills/bad", FileMode.SYMLINK));
     }
 

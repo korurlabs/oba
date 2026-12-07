@@ -21,11 +21,11 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
+import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
-import com.korur.oba.apps.kaya.validation.helper.SymlinkResolution;
 
 /**
  * Decides whether a version changes something that runs on a developer's machine, which only an
@@ -93,12 +93,12 @@ public class ExecutableChangeDetector {
         if (before == null && after == null) {
             return false;
         }
-        Optional<SettingsDocument> old = before == null ? Optional.empty() : settingsParser.parse(before);
-        Optional<SettingsDocument> next = after == null ? Optional.empty() : settingsParser.parse(after);
-        JsonNode oldHooks = old.map(SettingsDocument::hooksNode).orElse(null);
-        JsonNode newHooks = next.map(SettingsDocument::hooksNode).orElse(null);
-        JsonNode oldPermissions = old.map(SettingsDocument::permissions).orElse(null);
-        JsonNode newPermissions = next.map(SettingsDocument::permissions).orElse(null);
+        Optional<SettingsDocumentInternal> old = before == null ? Optional.empty() : settingsParser.parse(before);
+        Optional<SettingsDocumentInternal> next = after == null ? Optional.empty() : settingsParser.parse(after);
+        JsonNode oldHooks = old.map(SettingsDocumentInternal::hooksNode).orElse(null);
+        JsonNode newHooks = next.map(SettingsDocumentInternal::hooksNode).orElse(null);
+        JsonNode oldPermissions = old.map(SettingsDocumentInternal::permissions).orElse(null);
+        JsonNode newPermissions = next.map(SettingsDocumentInternal::permissions).orElse(null);
         return !Objects.equals(oldHooks, newHooks) || !Objects.equals(oldPermissions, newPermissions);
     }
 
@@ -134,7 +134,7 @@ public class ExecutableChangeDetector {
         if (file == null || file.mode() != FileMode.SYMLINK) {
             return false;
         }
-        SymlinkResolution resolution = PathRules.resolveSymlink(path, file.symlinkTarget(), links);
+        SymlinkResolutionInternal resolution = PathRules.resolveSymlink(path, file.symlinkTarget(), links);
         if (resolution.path() == null) {
             return true;
         }

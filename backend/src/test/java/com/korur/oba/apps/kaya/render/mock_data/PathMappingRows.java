@@ -10,9 +10,9 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
@@ -33,7 +33,7 @@ public final class PathMappingRows {
     }
 
     // A generated provider file has one row per file name, found by its path, because mappingOf cannot tell the two apart.
-    private static PathMapping rowOf(DeliveryPath delivery, FileMode mode) {
+    private static PathMapping rowOf(DeliveryPathInternal delivery, FileMode mode) {
         if (delivery.kind() == FileKind.PROVIDER_GENERATED_FILE) {
             for (PathMapping mapping : DeliveryPaths.mappings()) {
                 if (mapping.kind() == FileKind.PROVIDER_GENERATED_FILE && mapping.pathPattern().equals(delivery.path())) {
@@ -45,7 +45,7 @@ public final class PathMappingRows {
         return DeliveryPaths.mappingOf(delivery.kind(), partOf(delivery, mode), delivery.placement(), delivery.providerShortcut());
     }
 
-    private static SkillPartKind partOf(DeliveryPath delivery, FileMode mode) {
+    private static SkillPartKind partOf(DeliveryPathInternal delivery, FileMode mode) {
         if (delivery.kind() != FileKind.SKILL || delivery.relativePath().equals(RenderConstant.SKILL_FILE)) {
             return null;
         }

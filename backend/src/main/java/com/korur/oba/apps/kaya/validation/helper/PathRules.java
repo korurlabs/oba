@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 
 /**
  * The path rules of delivered config. The allow-list is the same as the database check on
@@ -104,9 +105,9 @@ public final class PathRules {
      * @return where it ends; outside the repository (the root counts as outside, it is never a
      * delivered path) or a loop of more than SYMLINK_MAX_HOPS links
      */
-    public static SymlinkResolution resolveSymlink(String linkPath, String target, Map<String, String> links) {
+    public static SymlinkResolutionInternal resolveSymlink(String linkPath, String target, Map<String, String> links) {
         if (target == null || target.startsWith(SEPARATOR) || target.contains("\\")) {
-            return SymlinkResolution.outsideRepository();
+            return SymlinkResolutionInternal.outsideRepository();
         }
         Map<String, String> foldedLinks = foldKeys(links);
         Deque<String> resolved = new ArrayDeque<>(parentSegments(linkPath));
@@ -119,7 +120,7 @@ public final class PathRules {
             }
             if (segment.equals(PARENT)) {
                 if (resolved.isEmpty()) {
-                    return SymlinkResolution.outsideRepository();
+                    return SymlinkResolutionInternal.outsideRepository();
                 }
                 resolved.removeLast();
                 continue;
@@ -131,10 +132,10 @@ public final class PathRules {
             }
             hops++;
             if (hops > ValidationConstant.SYMLINK_MAX_HOPS) {
-                return SymlinkResolution.looping();
+                return SymlinkResolutionInternal.looping();
             }
             if (next.startsWith(SEPARATOR) || next.contains("\\")) {
-                return SymlinkResolution.outsideRepository();
+                return SymlinkResolutionInternal.outsideRepository();
             }
             resolved.removeLast();
             List<String> nextSegments = List.of(next.split(SEPARATOR));
@@ -143,8 +144,8 @@ public final class PathRules {
             }
         }
         return resolved.isEmpty()
-                ? SymlinkResolution.outsideRepository()
-                : SymlinkResolution.of(String.join(SEPARATOR, resolved));
+                ? SymlinkResolutionInternal.outsideRepository()
+                : SymlinkResolutionInternal.of(String.join(SEPARATOR, resolved));
     }
 
     /**

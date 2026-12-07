@@ -14,6 +14,8 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FrontmatterFactsInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 
 /**
@@ -33,7 +35,7 @@ public class FileRules {
      * @param file the file
      * @return its violations; empty when it keeps every rule
      */
-    public List<Violation> validate(FileCandidate file) {
+    public List<Violation> validate(FileCandidateInternal file) {
         List<Violation> violations = new ArrayList<>();
         String path = file.path();
         if (!PathRules.isAllowedPath(path)) {
@@ -49,7 +51,7 @@ public class FileRules {
         return violations;
     }
 
-    private void validateSymlink(FileCandidate file, List<Violation> violations) {
+    private void validateSymlink(FileCandidateInternal file, List<Violation> violations) {
         String path = file.path();
         String target = file.symlinkTarget();
         if (file.content() != null) {
@@ -87,7 +89,7 @@ public class FileRules {
                 && target.length() <= ValidationConstant.PATH_MAX_LENGTH;
     }
 
-    private void validateContent(FileCandidate file, List<Violation> violations) {
+    private void validateContent(FileCandidateInternal file, List<Violation> violations) {
         String path = file.path();
         if (file.content() == null || file.symlinkTarget() != null) {
             violations.add(Violation.ofPath(path, ViolationRule.MODE_INVALID,
@@ -104,7 +106,7 @@ public class FileRules {
         }
     }
 
-    private void validateSkill(String path, String text, FrontmatterFacts frontmatter, List<Violation> violations) {
+    private void validateSkill(String path, String text, FrontmatterFactsInternal frontmatter, List<Violation> violations) {
         long lines = lineCount(text);
         if (lines >= ValidationConstant.SKILL_MAX_LINES) {
             violations.add(Violation.ofPath(path, ViolationRule.SKILL_TOO_LONG,
@@ -139,7 +141,7 @@ public class FileRules {
      * @param rule a one-file size limit
      * @return the measure; 0 for a file without content, and for a rule that is not such a limit
      */
-    public long measure(FileCandidate file, ViolationRule rule) {
+    public long measure(FileCandidateInternal file, ViolationRule rule) {
         if (file.content() == null) {
             return 0;
         }
@@ -151,12 +153,12 @@ public class FileRules {
         };
     }
 
-    private static int listingLength(FrontmatterFacts frontmatter) {
+    private static int listingLength(FrontmatterFactsInternal frontmatter) {
         return codePoints(frontmatter.description()) + codePoints(frontmatter.whenToUse());
     }
 
-    private static FrontmatterFacts frontmatterOf(FileCandidate file) {
-        return file.frontmatter() == null ? FrontmatterFacts.NONE : file.frontmatter();
+    private static FrontmatterFactsInternal frontmatterOf(FileCandidateInternal file) {
+        return file.frontmatter() == null ? FrontmatterFactsInternal.NONE : file.frontmatter();
     }
 
     /** Lines as an editor counts them: a final newline does not start another line. */

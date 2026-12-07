@@ -45,9 +45,9 @@ describe("versioned config routes", () => {
     expect(API_ROUTES.workflows.list).toBe("/kaya/workflows");
     expect(API_ROUTES.templates.list).toBe("/kaya/templates");
     expect(API_ROUTES.hooks.list).toBe("/kaya/hooks");
+    expect(API_ROUTES.guardrails.list).toBe("/kaya/guardrails");
     expect(API_ROUTES.conventions.list).toBe("/kaya/conventions");
     expect(API_ROUTES.skills.list).toBe("/kaya/skills");
-    expect(API_ROUTES.settings.list).toBe("/kaya/settings");
     expect(API_ROUTES.pathMappings.comparison).toBe("/kaya/path-mappings/comparison");
     expect(API_ROUTES.links.list).toBe("/kaya/links");
     expect(API_ROUTES.links.dependencies).toBe("/kaya/links/dependencies");
@@ -58,6 +58,15 @@ describe("versioned config routes", () => {
    */
   test("workflow detail", () => {
     expect(API_ROUTES.workflows.detail("w-1")).toBe("/kaya/workflows/w-1");
+  });
+
+  /**
+   * The guardrail detail route puts the guardrail id under /kaya/guardrails, encoded as one
+   * segment.
+   */
+  test("guardrail detail", () => {
+    expect(API_ROUTES.guardrails.detail("g-1")).toBe("/kaya/guardrails/g-1");
+    expect(API_ROUTES.guardrails.detail("a/b")).toBe("/kaya/guardrails/a%2Fb");
   });
 
   /**

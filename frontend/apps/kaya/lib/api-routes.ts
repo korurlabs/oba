@@ -129,14 +129,15 @@ export const API_ROUTES = {
   hooks: {
     list: "/kaya/hooks",
   },
+  guardrails: {
+    list: "/kaya/guardrails",
+    detail: (id: string) => `/kaya/guardrails/${encodeURIComponent(id)}`,
+  },
   conventions: {
     list: "/kaya/conventions",
   },
   skills: {
     list: "/kaya/skills",
-  },
-  settings: {
-    list: "/kaya/settings",
   },
   pathMappings: {
     comparison: "/kaya/path-mappings/comparison",

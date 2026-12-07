@@ -113,7 +113,7 @@ describe("PathMappingPage filters from the URL", () => {
 
   test("search keeps the sources that match, ignoring case", () => {
     const html = render("search=HOOKS");
-    expect(bodyRows(html)).toBe(2);
+    expect(bodyRows(html)).toBe(3);
     expect(html).toContain('value="HOOKS"');
   });
 

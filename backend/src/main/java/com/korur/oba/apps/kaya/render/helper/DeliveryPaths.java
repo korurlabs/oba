@@ -13,6 +13,7 @@ import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.ProviderGeneratedFileName;
@@ -56,8 +57,8 @@ public final class DeliveryPaths {
      *         NOT_DELIVERABLE for a path no kind accepts, a provider shortcut, a generated provider file or a symlink where a file belongs,
      *         and KAY_CFG_027 INVALID_FILE for a skill link with another target
      */
-    public static DeliveryPath requireDeliverable(SourceFile file, String mountRootPath) {
-        DeliveryPath delivery = classify(file.path(), mountRootPath, file.isSymlink())
+    public static DeliveryPathInternal requireDeliverable(SourceFile file, String mountRootPath) {
+        DeliveryPathInternal delivery = classify(file.path(), mountRootPath, file.isSymlink())
                 .orElseThrow(() -> RenderRefusals.notDeliverable(String.valueOf(file.path()), RenderConstant.NOT_DELIVERABLE_REASON));
         if (delivery.kind() == FileKind.PROVIDER_SHORTCUT) {
             throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.PROVIDER_SHORTCUT_DERIVED_REASON,
@@ -90,7 +91,7 @@ public final class DeliveryPaths {
      *                        version, whose files keep their repository paths
      * @return the kind and the path inside its folder; empty when no kind is delivered there
      */
-    public static Optional<DeliveryPath> classify(String path, String mountRootPath) {
+    public static Optional<DeliveryPathInternal> classify(String path, String mountRootPath) {
         return classify(path, mountRootPath, false);
     }
 
@@ -107,16 +108,16 @@ public final class DeliveryPaths {
      * @param symlink         whether the path is delivered as a symlink
      * @return the kind and the path inside its folder; empty when no kind is delivered there
      */
-    public static Optional<DeliveryPath> classify(String path, String mountRootPath, boolean symlink) {
+    public static Optional<DeliveryPathInternal> classify(String path, String mountRootPath, boolean symlink) {
         if (path == null || path.isEmpty()) {
             return Optional.empty();
         }
         Optional<ProviderShortcutName> providerShortcut = providerShortcutOf(path);
         if (providerShortcut.isPresent() && (symlink || providerShortcut.get() != ProviderShortcutName.ROOT_AGENTS_FILE)) {
-            return Optional.of(new DeliveryPath(path, FileKind.PROVIDER_SHORTCUT, null, null, null, providerShortcut.get()));
+            return Optional.of(new DeliveryPathInternal(path, FileKind.PROVIDER_SHORTCUT, null, null, null, providerShortcut.get()));
         }
         if (providerGeneratedFileOf(path).isPresent()) {
-            return Optional.of(new DeliveryPath(path, FileKind.PROVIDER_GENERATED_FILE, null, null, null, null));
+            return Optional.of(new DeliveryPathInternal(path, FileKind.PROVIDER_GENERATED_FILE, null, null, null, null));
         }
         if (path.equals(RenderConstant.AGENTS_FILE)) {
             return Optional.of(agents(path, AgentsFilePlacement.ROOT));
@@ -128,7 +129,7 @@ public final class DeliveryPaths {
             return Optional.of(agents(path, AgentsFilePlacement.MOUNT_ROOT));
         }
         if (path.equals(RenderConstant.SETTINGS_FILE)) {
-            return Optional.of(new DeliveryPath(path, FileKind.SETTINGS, null, null, null, null));
+            return Optional.of(new DeliveryPathInternal(path, FileKind.SETTINGS, null, null, null, null));
         }
         if (path.startsWith(RenderConstant.SKILLS_FOLDER)) {
             return skillFile(path);
@@ -137,7 +138,7 @@ public final class DeliveryPaths {
             String name = path.substring(RenderConstant.CLAUDE_SKILLS_FOLDER.length());
             return name.isEmpty() || name.contains(RenderConstant.PATH_SEPARATOR)
                     ? Optional.empty()
-                    : Optional.of(new DeliveryPath(path, FileKind.SKILL_LINK, null, name, null, null));
+                    : Optional.of(new DeliveryPathInternal(path, FileKind.SKILL_LINK, null, name, null, null));
         }
         if (path.startsWith(RenderConstant.HOOKS_FOLDER)) {
             return inFolder(path, FileKind.HOOK, null);
@@ -154,25 +155,25 @@ public final class DeliveryPaths {
         return Optional.empty();
     }
 
-    private static DeliveryPath agents(String path, AgentsFilePlacement placement) {
-        return new DeliveryPath(path, FileKind.AGENTS_FILE, null, null, placement, null);
+    private static DeliveryPathInternal agents(String path, AgentsFilePlacement placement) {
+        return new DeliveryPathInternal(path, FileKind.AGENTS_FILE, null, null, placement, null);
     }
 
-    private static Optional<DeliveryPath> inFolder(String path, FileKind kind, String requiredSuffix) {
+    private static Optional<DeliveryPathInternal> inFolder(String path, FileKind kind, String requiredSuffix) {
         String relativePath = path.substring(folderOf(kind).length());
         if (relativePath.isEmpty() || (requiredSuffix != null && !relativePath.endsWith(requiredSuffix))) {
             return Optional.empty();
         }
-        return Optional.of(new DeliveryPath(path, kind, relativePath, null, null, null));
+        return Optional.of(new DeliveryPathInternal(path, kind, relativePath, null, null, null));
     }
 
-    private static Optional<DeliveryPath> skillFile(String path) {
+    private static Optional<DeliveryPathInternal> skillFile(String path) {
         String rest = path.substring(RenderConstant.SKILLS_FOLDER.length());
         int separator = rest.indexOf(RenderConstant.PATH_SEPARATOR);
         if (separator <= 0 || separator == rest.length() - 1) {
             return Optional.empty();
         }
-        return Optional.of(new DeliveryPath(path, FileKind.SKILL, rest.substring(separator + 1),
+        return Optional.of(new DeliveryPathInternal(path, FileKind.SKILL, rest.substring(separator + 1),
                 rest.substring(0, separator), null, null));
     }
 

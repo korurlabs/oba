@@ -75,7 +75,7 @@ public class PackRequiredController {
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: required missing; KAY_CFG_031: marking it required "
                     + "while a descendant pack overrides one of its items, errorValues.violations lists each descendant "
                     + "(ownerIds[1]) and item; KAY_CFG_001: a changed composition "
-                    + "breaks a rule, such as GUARDRAIL_SETTINGS_MISSING; errorValues.violations lists "
+                    + "breaks a rule, such as HOOK_SCRIPT_MISSING; errorValues.violations lists "
                     + "every violation"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

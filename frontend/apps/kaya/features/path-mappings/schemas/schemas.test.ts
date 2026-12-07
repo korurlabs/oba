@@ -6,7 +6,7 @@ import { PROVIDER_COMPARISON_ROWS, withCounts } from "./provider-comparison.fixt
 describe("path mapping schemas", () => {
   test("every comparison row parses, with and without a count", () => {
     const parsed = providerComparisonResponseSchema.array().parse(PROVIDER_COMPARISON_ROWS);
-    expect(parsed).toHaveLength(14);
+    expect(parsed).toHaveLength(13);
     expect(parsed[0]?.providers.map((cell) => cell.provider)).toEqual([
       "CLAUDE_CODE",
       "CODEX",

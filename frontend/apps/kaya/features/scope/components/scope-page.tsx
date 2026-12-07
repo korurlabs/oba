@@ -136,7 +136,7 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
 }
 
 /**
- * The frame of the Rules, Skills, Allowlist and Conventions pages and of a
+ * The frame of the Rules, Skills, Guardrails and Conventions pages and of a
  * Rules file's page: title, the pack tree as the left column (on a list), and
  * the loading, error and empty states of the scope, so each page only
  * renders a loaded scope.

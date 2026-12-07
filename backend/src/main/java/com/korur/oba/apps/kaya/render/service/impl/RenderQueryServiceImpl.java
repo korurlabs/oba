@@ -50,10 +50,10 @@ import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparison;
 import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.IndexExtractor;
 import com.korur.oba.apps.kaya.render.helper.RenderRefusals;
@@ -64,6 +64,7 @@ import com.korur.oba.apps.kaya.role.service.RoleQueryService;
 import com.korur.oba.apps.kaya.rule.service.RuleQueryService;
 import com.korur.oba.apps.kaya.script.entity.Script;
 import com.korur.oba.apps.kaya.script.service.ScriptQueryService;
+import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.settings.service.SettingsQueryService;
 import com.korur.oba.apps.kaya.skill.entity.Skill;
@@ -163,11 +164,11 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.RENDERING_PATH, path, versionIds.size(),
                 organizationId);
         Map<UUID, RenderedFile> files = new LinkedHashMap<>();
-        Optional<DeliveryPath> delivery = DeliveryPaths.classify(path, null);
+        Optional<DeliveryPathInternal> delivery = DeliveryPaths.classify(path, null);
         if (delivery.isEmpty()) {
             return files;
         }
-        DeliveryPath target = delivery.get();
+        DeliveryPathInternal target = delivery.get();
         // A provider shortcut such as .claude/rules and a generated provider file such as .codex/hooks.json are never stored in a
         // version: Kaya builds them only when it puts a release together, so no version has an answer for
         // the path and the result is empty. AGENTS.md classifies as the root agents file here and is looked
@@ -326,7 +327,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     }
 
     // A path below a skill directory: its SKILL.md alone, or the skill with its parts.
-    private List<Placed> placeSkill(UUID organizationId, UUID versionId, DeliveryPath target) {
+    private List<Placed> placeSkill(UUID organizationId, UUID versionId, DeliveryPathInternal target) {
         List<Skill> skills = skillsNamed(organizationId, versionId, target.skillName());
         if (skills.isEmpty()) {
             return List.of();
@@ -433,7 +434,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         Map<String, String> subagentPaths = new HashMap<>();
         for (SourceFile file : files) {
             try {
-                DeliveryPath delivery = DeliveryPaths.requireDeliverable(file, null);
+                DeliveryPathInternal delivery = DeliveryPaths.requireDeliverable(file, null);
                 switch (delivery.kind()) {
                     case AGENTS_FILE -> IndexExtractor.agentsFile(delivery);
                     case RULE -> IndexExtractor.rule(delivery, file);
@@ -490,7 +491,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             counts.put(kind, 0);
         }
         for (SourceFile file : files) {
-            Optional<DeliveryPath> delivery = DeliveryPaths.classify(file.path(), null, file.isSymlink());
+            Optional<DeliveryPathInternal> delivery = DeliveryPaths.classify(file.path(), null, file.isSymlink());
             if (delivery.isEmpty() || delivery.get().entityKind(file.mode()) == null) {
                 continue;
             }
@@ -500,7 +501,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     }
 
     // The subagent name is unique per version, as the table requires.
-    private static void requireFreeSubagentName(DeliveryPath delivery, SourceFile file, Map<String, String> subagentPaths) {
+    private static void requireFreeSubagentName(DeliveryPathInternal delivery, SourceFile file, Map<String, String> subagentPaths) {
         SubagentIndex index = IndexExtractor.subagent(delivery, file).apply(null);
         String taken = subagentPaths.putIfAbsent(index.name(), file.path());
         if (taken != null) {
@@ -508,9 +509,16 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         }
     }
 
+    // The screen refuses what the parse refuses: a non-object, and the keys the guardrails generate.
     private void requireSettingsObject(SourceFile file) {
-        if (settingsParser.parse(file.content()).isEmpty()) {
+        Optional<SettingsDocumentInternal> document = settingsParser.parse(file.content());
+        if (document.isEmpty()) {
             throw RenderRefusals.invalidFile(file.path(), RenderConstant.SETTINGS_NOT_OBJECT_REASON);
+        }
+        List<String> generatedKeys = SettingsParser.generatedKeys(document.get());
+        if (!generatedKeys.isEmpty()) {
+            throw RenderRefusals.invalidFile(file.path(),
+                    String.format(RenderConstant.SETTINGS_GENERATED_KEY_REASON, generatedKeys.getFirst()));
         }
     }
 
