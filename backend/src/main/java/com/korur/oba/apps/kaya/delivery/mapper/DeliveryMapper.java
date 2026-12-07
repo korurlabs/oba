@@ -21,6 +21,7 @@ import com.korur.oba.apps.kaya.delivery.dto.response.DeliveryRepositoriesRespons
 import com.korur.oba.apps.kaya.delivery.dto.response.embedded.DeliveryRepositoryResponse;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.version.dto.embedded.DeliveredFile;
 import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
@@ -70,6 +71,9 @@ public interface DeliveryMapper {
 
     @Mapping(target = "symlinkTarget", source = "target")
     DeliveredFile toDeliveredFile(ReleaseEntry entry);
+
+    /** The state of a stored file, the base of a proposed path the release renders rather than delivers as stored. */
+    DeliveredFile toDeliveredFile(RenderedFile file);
 
     /**
      * A proposed file at the path its pack stores it at, which differs from the delivered path only
