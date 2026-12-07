@@ -20,6 +20,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceEvidenceLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
@@ -136,7 +137,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      */
     @Override
     public ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence) {
-        EvidenceLinks links = readLinks(organizationId, List.of(evidence));
+        ComplianceEvidenceLinksInternal links = readLinks(organizationId, List.of(evidence));
         return evidenceMapper.toDetailResponse(evidence, links.users().get(evidence.getCollectedById()),
                 links.users().get(evidence.getUpdatedById()), links.shares().get(evidence.getPullRequestShareId()),
                 links.tickets().get(evidence.getTicketId()), links.runs().get(evidence.getBackupRunId()),
@@ -245,7 +246,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         }
 
         // 2. Read the links, users and sources
-        EvidenceLinks links = readLinks(organizationId, evidence);
+        ComplianceEvidenceLinksInternal links = readLinks(organizationId, evidence);
 
         // 3. Build one response per item
         // Goal: one response per item in the order of the input, each with its controls, users and source.
@@ -284,7 +285,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @param evidence the evidence items, never empty
      * @return the links, users and sources of the items
      */
-    private EvidenceLinks readLinks(UUID organizationId, List<ComplianceEvidence> evidence) {
+    private ComplianceEvidenceLinksInternal readLinks(UUID organizationId, List<ComplianceEvidence> evidence) {
         // 1. Collect the IDs
         List<UUID> evidenceIds = new ArrayList<>();
         List<UUID> userIds = new ArrayList<>();
@@ -335,7 +336,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         for (BackupRun run : backupRunQueryService.findRunsByIds(organizationId, runIds)) {
             runs.put(run.getId(), run);
         }
-        return new EvidenceLinks(controls, users, shares, tickets, runs);
+        return new ComplianceEvidenceLinksInternal(controls, users, shares, tickets, runs);
     }
 
     /**
@@ -373,30 +374,5 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         }
         controlIds.addAll(sorted.values());
         return controlIds;
-    }
-
-    /**
-     * Purpose:
-     * Holds the control links, users and sources of a set of evidence items.
-     *
-     * Bigger picture:
-     * Lets a list and a detail share one set of reads, so a row and a detail always show
-     * the same controls, users and source display fields.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param controls the control links per evidence ID, by control number
-     * @param users    the collectors and last editors by user ID
-     * @param shares   the cited pull request shares by ID
-     * @param tickets  the cited tickets by ID
-     * @param runs     the cited backup runs by ID
-     */
-    private record EvidenceLinks(Map<UUID, List<ComplianceControlLinkProjection>> controls,
-                                 Map<UUID, User> users,
-                                 Map<UUID, PullRequestShare> shares,
-                                 Map<UUID, Ticket> tickets,
-                                 Map<UUID, BackupRun> runs) {
     }
 }

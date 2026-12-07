@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
@@ -270,7 +271,7 @@ class ComplianceControlMapperHelperUnitTest {
         when(assetValidator.ensureAssetsExist(organizationId, List.of(keptAsset.getId(), addedAsset.getId())))
                 .thenReturn(List.of(keptCopy, addedAsset));
 
-        ComplianceLinkReplacement<ComplianceAsset> change = helper.replaceAssets(organizationId, control,
+        ComplianceLinkReplacementInternal<ComplianceAsset> change = helper.replaceAssets(organizationId, control,
                 List.of(keptAsset.getId(), addedAsset.getId()));
 
         assertThat(change.linked()).containsExactly(keptCopy, addedAsset);

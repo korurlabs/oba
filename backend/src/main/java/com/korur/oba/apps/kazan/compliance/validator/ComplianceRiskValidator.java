@@ -30,8 +30,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -41,17 +39,18 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks risk lookups, the approval and acceptance rules, and the vulnerabilities and requirements a risk links to.
+ * Checks risk lookups, the approval and acceptance rules, and the requirements a risk links to.
  *
  * Bigger picture:
- * Holds the business rules of the risk register, so the risk and risk link services ask one place. Vulnerabilities are
- * read through the vulnerability query service, never its repository, and the join tables carry no organization column,
- * so these checks are the only guard against a cross-organization link.
+ * Holds the business rules of the risk register, so the risk and risk link services ask one place. It reads no
+ * other domain, so the risk query service can use {@link #ensureRiskExists} while the vulnerability domain reads
+ * risks through that query service; the vulnerability links of a risk are checked by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper} instead.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Component
 @RequiredArgsConstructor
@@ -65,9 +64,6 @@ public class ComplianceRiskValidator {
 
     // Reads the framework requirements a risk is linked to.
     private final ComplianceRequirementRepository requirementRepository;
-
-    // Reads live vulnerabilities of the organization across the domain boundary.
-    private final VulnerabilityQueryService vulnerabilityQueryService;
 
     // UTC clock that decides what today is for the approval date.
     private final Clock clock;
@@ -203,44 +199,6 @@ public class ComplianceRiskValidator {
                 ComplianceRiskExceptionLogConstant.RISK_ACCEPTANCE_JUSTIFICATION_MISSING, treatment);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED,
                 Map.of(ComplianceRiskConstant.FIELD_TREATMENT, treatment));
-    }
-
-    /**
-     * Purpose:
-     * Ensures every ID is a live vulnerability of the organization and returns those vulnerabilities by number.
-     * Duplicate IDs count once.
-     *
-     * Bigger picture:
-     * Used before the vulnerabilities of a risk are replaced, so a link never points at a vulnerability of another
-     * organization or a deleted one. The missing IDs travel in the error values, so the client can mark the wrong ones.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param organizationId organization of the request
-     * @param vulnerabilityIds the vulnerability IDs
-     * @return the vulnerabilities, by number; empty for no IDs
-     * @throws ValidationException if an ID is no live vulnerability of the organization, naming the IDs
-     */
-    public List<Vulnerability> ensureVulnerabilitiesExist(UUID organizationId, Collection<UUID> vulnerabilityIds) {
-        Set<UUID> wanted = new LinkedHashSet<>(vulnerabilityIds);
-        List<Vulnerability> vulnerabilities = new ArrayList<>();
-        if (wanted.isEmpty()) {
-            return vulnerabilities;
-        }
-        vulnerabilities = vulnerabilityQueryService.getEntitiesByIds(organizationId, wanted);
-        if (vulnerabilities.size() == wanted.size()) {
-            return vulnerabilities;
-        }
-
-        for (Vulnerability vulnerability : vulnerabilities) {
-            wanted.remove(vulnerability.getId());
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.RISK_VULNERABILITIES_NOT_FOUND, wanted, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND,
-                Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, new ArrayList<>(wanted)));
     }
 
     /**

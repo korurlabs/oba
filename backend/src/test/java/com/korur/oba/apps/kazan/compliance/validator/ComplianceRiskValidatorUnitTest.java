@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,8 +36,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -80,10 +77,6 @@ class ComplianceRiskValidatorUnitTest {
     @Mock
     private ComplianceRequirementRepository requirementRepository;
 
-    // Answers which live vulnerabilities of the organization exist.
-    @Mock
-    private VulnerabilityQueryService vulnerabilityQueryService;
-
     // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -106,8 +99,7 @@ class ComplianceRiskValidatorUnitTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), ZoneOffset.UTC);
-        validator = new ComplianceRiskValidator(riskRepository, requirementRepository, vulnerabilityQueryService,
-                clock, loggingService);
+        validator = new ComplianceRiskValidator(riskRepository, requirementRepository, clock, loggingService);
     }
 
     /**
@@ -354,90 +346,6 @@ class ComplianceRiskValidatorUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the check of the vulnerability IDs a risk is linked to.
-     *
-     * Bigger picture:
-     * The link table has no organization column, so this check keeps a risk from citing another organization's or a
-     * deleted vulnerability.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Nested
-    class EnsureVulnerabilitiesExist {
-
-        /**
-         * Purpose:
-         * Checks that an empty list returns no vulnerabilities.
-         *
-         * Bigger picture:
-         * An empty list clears the links, so it is valid.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void noIds_returnsNone() {
-            assertThat(validator.ensureVulnerabilitiesExist(organizationId, List.of())).isEmpty();
-        }
-
-        /**
-         * Purpose:
-         * Checks that a list naming a live vulnerability of the organization twice returns it once.
-         *
-         * Bigger picture:
-         * A repeated ID in a request is harmless, so it must not count as a missing vulnerability.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void allLiveVulnerabilitiesOfTheOrganization_returnsThem() {
-            UUID id = UUID.randomUUID();
-            Vulnerability vulnerability = Vulnerability.builder().id(id).build();
-            when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
-                    .thenReturn(List.of(vulnerability));
-
-            assertThat(validator.ensureVulnerabilitiesExist(organizationId, List.of(id, id)))
-                    .containsExactly(vulnerability);
-        }
-
-        /**
-         * Purpose:
-         * Checks that a vulnerability that is missing, foreign or deleted fails with KAZ_VAL_071 and names it in the
-         * error values.
-         *
-         * Bigger picture:
-         * The client can point the user at the one wrong vulnerability.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void aMissingVulnerability_throwsValidationNamingIt() {
-            UUID missing = UUID.randomUUID();
-            when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
-                    .thenReturn(List.of());
-
-            assertThatThrownBy(() -> validator.ensureVulnerabilitiesExist(organizationId, List.of(missing)))
-                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND);
-                        assertThat(exception.getErrorValues()).isEqualTo(
-                                Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, List.of(missing)));
-                    });
         }
     }
 

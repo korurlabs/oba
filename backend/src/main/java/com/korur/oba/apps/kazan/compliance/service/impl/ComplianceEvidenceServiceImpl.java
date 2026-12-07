@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceEvidenceServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
@@ -24,7 +25,6 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapperHelper;
-import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
@@ -36,6 +36,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -216,8 +217,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         normalizeTexts(evidence);
         applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
-        ComplianceLinkReplacement<ComplianceControl> controls = evidenceMapperHelper.replaceControls(organizationId,
-                evidence, request.controlIds());
+        ComplianceLinkReplacementInternal<ComplianceControl> controls = evidenceMapperHelper.replaceControls(
+                organizationId, evidence, request.controlIds());
 
         // 4. Save, log and return the evidence
         evidence.setUpdatedById(user.getId());
@@ -311,6 +312,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * Runs right after the mapper on a create and an update, before any check reads the
      * texts, so the stored values never carry stray whitespace and an optional text has a
      * single empty state that the checks and the clients can rely on.
+     * The two rules live in {@link TextUtil#strip} and {@link TextUtil#blankToNull};
+     * this method only decides which field gets which.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -319,53 +322,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param evidence the ComplianceEvidence with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceEvidence evidence) {
-        evidence.setTitle(strip(evidence.getTitle()));
-        evidence.setDescription(blankToNull(evidence.getDescription()));
-    }
-
-    /**
-     * Purpose:
-     * Strips a required text, keeping a missing one missing.
-     *
-     * Bigger picture:
-     * Bean validation has already refused a blank required text, so only the
-     * surrounding whitespace is left to remove.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when there was none
-     */
-    private static String strip(String value) {
-        // A missing text stays missing; there is nothing to strip.
-        if (value == null) {
-            return null;
-        }
-        return value.strip();
-    }
-
-    /**
-     * Purpose:
-     * Strips an optional text and turns a blank one into null.
-     *
-     * Bigger picture:
-     * Gives an optional field one empty state, so a client clearing it with spaces stores
-     * the same null as a client leaving it out.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when it was missing or blank
-     */
-    private static String blankToNull(String value) {
-        // A missing or blank text is stored as null, so an optional field has one empty state.
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
+        evidence.setTitle(TextUtil.strip(evidence.getTitle()));
+        evidence.setDescription(TextUtil.blankToNull(evidence.getDescription()));
     }
 }

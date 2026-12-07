@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,7 +57,9 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
@@ -101,21 +104,27 @@ class ComplianceRiskQueryServiceImplUnitTest {
     @Mock
     private UserQueryService userQueryService;
 
+    // Unused by the reads; the real risk validator needs it for the requirement checks of a write.
+    @Mock
+    private ComplianceRequirementRepository requirementRepository;
+
     // Receives the not-found line of a risk read.
     @Mock
     private LoggingService loggingService;
 
     /**
      * Purpose:
-     * Builds the service with mocked repositories and the real mappers, calculators, link grouper and sort resolver.
+     * Builds the service with mocked repositories and the real mappers, calculators, link grouper, sort resolver and
+     * risk validator.
      *
      * Bigger picture:
-     * Only the database is mocked, so the test pins the grouping and the derived levels the client actually gets.
+     * Only the database is mocked, so the test pins the grouping and the derived levels the client actually gets, and
+     * a single read answers not found through the same validator check the writes use.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @BeforeEach
     void setUp() {
@@ -123,7 +132,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
                 Mappers.getMapper(ComplianceRiskMapper.class), Mappers.getMapper(ComplianceAssetMapper.class),
                 new ComplianceRiskLevelCalculator(), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
-                new SortResolver(new LoggingService()), loggingService);
+                new SortResolver(new LoggingService()),
+                new ComplianceRiskValidator(riskRepository, requirementRepository, Clock.systemUTC(), loggingService));
     }
 
     /**

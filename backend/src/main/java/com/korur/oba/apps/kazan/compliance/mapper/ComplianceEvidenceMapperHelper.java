@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
@@ -65,11 +66,12 @@ public class ComplianceEvidenceMapperHelper {
      * @param organizationId the organization of the request, which every control must belong to
      * @param evidence the evidence whose managed control set is changed in place
      * @param controlIds the requested control IDs, possibly with duplicates
-     * @return the linked controls and how many links were added and removed, as a {@link ComplianceLinkReplacement}
+     * @return the linked controls and how many links were added and removed, as a
+     *         {@link ComplianceLinkReplacementInternal}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no control of
      *         the organization
      */
-    public ComplianceLinkReplacement<ComplianceControl> replaceControls(UUID organizationId,
+    public ComplianceLinkReplacementInternal<ComplianceControl> replaceControls(UUID organizationId,
                                                                         ComplianceEvidence evidence,
                                                                         List<UUID> controlIds) {
         // 1. Resolve the requested controls in the organization
@@ -81,7 +83,7 @@ public class ComplianceEvidenceMapperHelper {
         // 3. Add the wanted links the evidence does not have yet
         int added = addMissingControls(evidence, controls);
 
-        return new ComplianceLinkReplacement<>(controls, added, removed);
+        return new ComplianceLinkReplacementInternal<>(controls, added, removed);
     }
 
     /**

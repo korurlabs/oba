@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -100,9 +101,9 @@ public class ComplianceControlMapperHelper {
      * @param control the control whose managed requirement set is changed in place
      * @param requirements the wanted requirements, from {@link #resolveRequirements}
      * @return the linked requirements and how many links were added and removed, as a
-     *         {@link ComplianceLinkReplacement}
+     *         {@link ComplianceLinkReplacementInternal}
      */
-    public ComplianceLinkReplacement<ComplianceRequirement> replaceRequirements(
+    public ComplianceLinkReplacementInternal<ComplianceRequirement> replaceRequirements(
             ComplianceControl control, List<ComplianceRequirement> requirements) {
         // 1. Remove the links that are not wanted
         int removed = removeUnwantedRequirements(control, requirements);
@@ -110,7 +111,7 @@ public class ComplianceControlMapperHelper {
         // 2. Add the wanted links the control does not have yet
         int added = addMissingRequirements(control, requirements);
 
-        return new ComplianceLinkReplacement<>(requirements, added, removed);
+        return new ComplianceLinkReplacementInternal<>(requirements, added, removed);
     }
 
     /**
@@ -210,12 +211,14 @@ public class ComplianceControlMapperHelper {
      * @param organizationId the organization of the request, which every asset must belong to
      * @param control the control whose managed asset set is changed in place
      * @param assetIds the requested asset IDs, possibly with duplicates
-     * @return the linked assets and how many links were added and removed, as a {@link ComplianceLinkReplacement}
+     * @return the linked assets and how many links were added and removed, as a
+     *         {@link ComplianceLinkReplacementInternal}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no asset of
      *         the organization
      */
-    public ComplianceLinkReplacement<ComplianceAsset> replaceAssets(UUID organizationId, ComplianceControl control,
-                                                                    List<UUID> assetIds) {
+    public ComplianceLinkReplacementInternal<ComplianceAsset> replaceAssets(UUID organizationId,
+                                                                            ComplianceControl control,
+                                                                            List<UUID> assetIds) {
         // 1. Resolve the requested assets in the organization
         List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, assetIds);
 
@@ -225,7 +228,7 @@ public class ComplianceControlMapperHelper {
         // 3. Add the wanted links the control does not have yet
         int added = addMissingAssets(control, assets);
 
-        return new ComplianceLinkReplacement<>(assets, added, removed);
+        return new ComplianceLinkReplacementInternal<>(assets, added, removed);
     }
 
     /**

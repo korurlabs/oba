@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceControlServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
@@ -34,7 +35,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
-import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
@@ -273,10 +273,10 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         controlMapper.updateEntity(control, request);
         control.setOutcome(outcome);
         control.setStatus(status);
-        ComplianceLinkReplacement<ComplianceRequirement> requirementLinks = controlMapperHelper.replaceRequirements(
-                control, requirements);
-        ComplianceLinkReplacement<ComplianceAsset> assets = controlMapperHelper.replaceAssets(organizationId, control,
-                request.assetIds());
+        ComplianceLinkReplacementInternal<ComplianceRequirement> requirementLinks =
+                controlMapperHelper.replaceRequirements(control, requirements);
+        ComplianceLinkReplacementInternal<ComplianceAsset> assets = controlMapperHelper.replaceAssets(organizationId,
+                control, request.assetIds());
         control = saveControl(control, organizationId);
 
         // 4. Recalculate when needed and answer

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
@@ -132,7 +133,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      */
     @Override
     public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
-        AssetLinks links = readLinks(organizationId, List.of(asset));
+        ComplianceAssetLinksInternal links = readLinks(organizationId, List.of(asset));
         return assetMapper.toDetailResponse(asset, links.users().get(asset.getUpdatedById()), criticalityOf(asset),
                 linkGrouper.linksOf(links.risks(), asset.getId()), linkGrouper.linksOf(links.controls(), asset.getId()));
     }
@@ -194,7 +195,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         }
 
         // 2. Read the links and editors
-        AssetLinks links = readLinks(organizationId, assets);
+        ComplianceAssetLinksInternal links = readLinks(organizationId, assets);
 
         // 3. Build one response per asset
         // Goal: one response per asset in the order of the input, each with its editor, criticality and links.
@@ -231,7 +232,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, never empty
      * @return the links and editors of the assets
      */
-    private AssetLinks readLinks(UUID organizationId, List<ComplianceAsset> assets) {
+    private ComplianceAssetLinksInternal readLinks(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
         List<UUID> assetIds = new ArrayList<>();
         // Goal: read the links of all assets in one query each. We collect the ID of every listed asset first.
@@ -262,7 +263,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         for (ComplianceAsset asset : assets) {
             userIds.add(asset.getUpdatedById());
         }
-        return new AssetLinks(risks, controls, userLookup.usersByIds(userIds));
+        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds));
     }
 
     /**
@@ -283,26 +284,5 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     private ComplianceAssetLevel criticalityOf(ComplianceAsset asset) {
         return criticalityCalculator.criticalityOf(asset.getConfidentiality(), asset.getIntegrity(),
                 asset.getAvailability());
-    }
-
-    /**
-     * Purpose:
-     * Holds the links and last editors of a set of assets, grouped by asset ID.
-     *
-     * Bigger picture:
-     * Lets a list and a detail share one set of reads, so a row and a detail always show
-     * the same risks, controls and editor.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param risks    the risk summaries per asset ID, by risk number
-     * @param controls the control links per asset ID, by control number
-     * @param users    the last editors by user ID
-     */
-    private record AssetLinks(Map<UUID, List<ComplianceRiskSummaryResponse>> risks,
-                              Map<UUID, List<ComplianceControlLinkProjection>> controls,
-                              Map<UUID, User> users) {
     }
 }

@@ -10,6 +10,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -18,6 +22,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
@@ -25,7 +31,9 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
+import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -35,13 +43,13 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
  * Bigger picture:
  * The risk create and the risk update rely on this helper to keep the links
  * that stay, to replace the requirement links of every framework, to pass every validator
- * refusal on unchanged and to report how many links it added and removed, which the
- * services log for the audit trail.
+ * refusal on unchanged, to refuse a vulnerability that is no live one of the organization,
+ * and to report how many links it added and removed, which the services log for the audit trail.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceRiskMapperHelperUnitTest {
@@ -56,11 +64,19 @@ class ComplianceRiskMapperHelperUnitTest {
     @Mock
     private ComplianceAssetValidator assetValidator;
 
-    // Loads the requested requirements and vulnerabilities and refuses unknown IDs.
+    // Loads the requested requirements and refuses unknown IDs.
     @Mock
     private ComplianceRiskValidator riskValidator;
 
-    // The helper under test, over the mocked validators.
+    // Answers which live vulnerabilities of the organization exist.
+    @Mock
+    private VulnerabilityQueryService vulnerabilityQueryService;
+
+    // Takes the refusal log, which the tests do not check.
+    @Mock
+    private LoggingService loggingService;
+
+    // The helper under test, over the mocked validators and the mocked vulnerability reads.
     @InjectMocks
     private ComplianceRiskMapperHelper helper;
 
@@ -108,7 +124,7 @@ class ComplianceRiskMapperHelperUnitTest {
         when(assetValidator.ensureAssetsExist(organizationId, List.of(kept.getId(), added.getId())))
                 .thenReturn(List.of(keptCopy, added));
 
-        ComplianceLinkReplacement<ComplianceAsset> change = helper.replaceAssets(organizationId, risk,
+        ComplianceLinkReplacementInternal<ComplianceAsset> change = helper.replaceAssets(organizationId, risk,
                 List.of(kept.getId(), added.getId()));
 
         assertThat(change.linked()).containsExactly(keptCopy, added);
@@ -137,7 +153,7 @@ class ComplianceRiskMapperHelperUnitTest {
         when(assetValidator.ensureAssetsExist(organizationId, List.of(first.getId(), second.getId())))
                 .thenReturn(List.of(first, second));
 
-        ComplianceLinkReplacement<ComplianceAsset> change = helper.replaceAssets(organizationId, fresh,
+        ComplianceLinkReplacementInternal<ComplianceAsset> change = helper.replaceAssets(organizationId, fresh,
                 List.of(first.getId(), second.getId()));
 
         assertThat(change.added()).isEqualTo(2);
@@ -198,8 +214,8 @@ class ComplianceRiskMapperHelperUnitTest {
         when(riskValidator.ensureRequirementsExist(List.of(keptNis2.getId(), newIso.getId()), riskId, organizationId))
                 .thenReturn(List.of(keptNis2, newIso));
 
-        ComplianceLinkReplacement<ComplianceRequirement> change = helper.replaceRequirements(organizationId, risk,
-                List.of(keptNis2.getId(), newIso.getId()));
+        ComplianceLinkReplacementInternal<ComplianceRequirement> change = helper.replaceRequirements(organizationId,
+                risk, List.of(keptNis2.getId(), newIso.getId()));
 
         assertThat(change.linked()).containsExactly(keptNis2, newIso);
         assertThat(change.added()).isEqualTo(1);
@@ -229,8 +245,8 @@ class ComplianceRiskMapperHelperUnitTest {
         risk.getRequirements().add(oldNis2);
         when(riskValidator.ensureRequirementsExist(List.of(), riskId, organizationId)).thenReturn(List.of());
 
-        ComplianceLinkReplacement<ComplianceRequirement> change = helper.replaceRequirements(organizationId, risk,
-                List.of());
+        ComplianceLinkReplacementInternal<ComplianceRequirement> change = helper.replaceRequirements(organizationId,
+                risk, List.of());
 
         assertThat(change.added()).isZero();
         assertThat(change.removed()).isEqualTo(2);
@@ -258,10 +274,10 @@ class ComplianceRiskMapperHelperUnitTest {
         Vulnerability added = Vulnerability.builder().id(UUID.randomUUID()).build();
         risk.getVulnerabilities().add(dropped);
         risk.getVulnerabilities().add(kept);
-        when(riskValidator.ensureVulnerabilitiesExist(organizationId, List.of(kept.getId(), added.getId())))
+        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
                 .thenReturn(List.of(keptCopy, added));
 
-        ComplianceLinkReplacement<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
+        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
                 List.of(kept.getId(), added.getId()));
 
         assertThat(change.linked()).containsExactly(keptCopy, added);
@@ -272,28 +288,86 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Checks that a deleted or foreign vulnerability ID reaches the caller as the validator's error and no link
-     * changes.
+     * Checks that a deleted or foreign vulnerability ID fails with KAZ_VAL_071 naming it in the error values, and no
+     * link changes.
      *
      * Bigger picture:
-     * A risk must never cite a vulnerability another organization owns or one that is gone.
+     * A risk must never cite a vulnerability another organization owns or one that is gone, and the client can point
+     * the user at the one wrong vulnerability.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Test
-    void replaceVulnerabilities_unknownVulnerability_passesTheValidatorErrorOnAndChangesNothing() {
+    void replaceVulnerabilities_unknownVulnerability_throwsValidationNamingItAndChangesNothing() {
         Vulnerability linked = Vulnerability.builder().id(UUID.randomUUID()).build();
         risk.getVulnerabilities().add(linked);
         UUID unknown = UUID.randomUUID();
-        when(riskValidator.ensureVulnerabilitiesExist(organizationId, List.of(unknown)))
-                .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND, Map.of()));
+        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection())).thenReturn(List.of());
 
         assertThatThrownBy(() -> helper.replaceVulnerabilities(organizationId, risk, List.of(unknown)))
-                .isInstanceOf(ValidationException.class);
+                .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                    assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND.getCode());
+                    assertThat(exception.getErrorValues()).isEqualTo(
+                            Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, List.of(unknown)));
+                });
 
         assertThat(risk.getVulnerabilities()).containsExactly(linked);
+    }
+
+    /**
+     * Purpose:
+     * Checks that an empty vulnerability list unlinks every vulnerability without reading any.
+     *
+     * Bigger picture:
+     * An empty list is the full set the admin wants, so it is valid and clears the links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void replaceVulnerabilities_noIds_unlinksAllWithoutReading() {
+        Vulnerability linked = Vulnerability.builder().id(UUID.randomUUID()).build();
+        risk.getVulnerabilities().add(linked);
+
+        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
+                List.of());
+
+        assertThat(change.linked()).isEmpty();
+        assertThat(change.removed()).isEqualTo(1);
+        assertThat(risk.getVulnerabilities()).isEmpty();
+        verify(vulnerabilityQueryService, never()).getEntitiesByIds(eq(organizationId), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Checks that a list naming a live vulnerability of the organization twice links it once.
+     *
+     * Bigger picture:
+     * A repeated ID in a request is harmless, so it must not count as a missing vulnerability.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Test
+    void replaceVulnerabilities_duplicateId_linksItOnce() {
+        UUID id = UUID.randomUUID();
+        Vulnerability vulnerability = Vulnerability.builder().id(id).build();
+        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
+                .thenReturn(List.of(vulnerability));
+
+        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
+                List.of(id, id));
+
+        assertThat(change.linked()).containsExactly(vulnerability);
+        assertThat(change.added()).isEqualTo(1);
+        assertThat(risk.getVulnerabilities()).containsExactly(vulnerability);
     }
 }
