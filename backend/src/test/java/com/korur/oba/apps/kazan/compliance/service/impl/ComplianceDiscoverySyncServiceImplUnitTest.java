@@ -30,13 +30,16 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceDiscoveryResult;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceDiscoverySourceResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryRecordService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDiscoveryValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -78,9 +81,14 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
     // Records each run.
     private final LoggingService loggingService = mock(LoggingService.class);
 
-    // The service under test, with the real validator, so the refusal of a manual sync is the real rule.
+    // The stored run states; a source without a row never ran, so it is never in its cooldown.
+    private final ComplianceDiscoverySourceRepository sourceRepository =
+            mock(ComplianceDiscoverySourceRepository.class);
+
+    // The service under test, with the real validator, so the refusals of a manual sync are the real rules.
     private final ComplianceDiscoverySyncServiceImpl service = new ComplianceDiscoverySyncServiceImpl(
-            List.of(azure, github), recordService, queryService, new ComplianceDiscoveryValidator(loggingService),
+            List.of(azure, github), recordService, queryService,
+            new ComplianceDiscoveryValidator(sourceRepository, Clock.fixed(NOW, ZoneOffset.UTC), loggingService),
             Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
 
     /**
@@ -250,6 +258,27 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("When every connected source ran a minute ago, the manual sync is refused before any read")
+        void everyConnectedSourceRanRecently_isRefusedBeforeAnyRead() {
+            // Arrange
+            // Both sources are connected, and both finished a run one minute ago.
+            when(azure.isAvailable(organizationId)).thenReturn(true);
+            when(github.isAvailable(organizationId)).thenReturn(true);
+            when(sourceRepository.findByOrganizationId(organizationId)).thenReturn(List.of(
+                    aStateThatRanAt(ComplianceAssetSource.AZURE, NOW.minusSeconds(60)),
+                    aStateThatRanAt(ComplianceAssetSource.GITHUB, NOW.minusSeconds(60))));
+
+            // Act: the admin asks for a sync now.
+            // Assert: the admin is told to wait.
+            assertThrows(TooManyRequestsException.class, () -> service.syncNow(organizationId));
+
+            // Assert: no source was taken and no provider was read.
+            verify(recordService, never()).claim(any(), any(), any());
+            verify(azure, never()).collect(any());
+            verify(github, never()).collect(any());
+        }
+
+        @Test
         @DisplayName("When one source is running, the other is synced and the states of both are answered")
         void oneSourceRunning_syncsTheOtherAndAnswersTheStates() {
             // Arrange
@@ -283,5 +312,25 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
             // Assert: the answer is empty.
             assertThat(sourceStates).isEmpty();
         }
+    }
+
+    /**
+     * Purpose:
+     * A stored run state of a source of the organization that finished its last run at the given moment.
+     *
+     * Bigger picture:
+     * The cooldown of a manual sync counts from the last run of each source.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param source    the source
+     * @param lastRunAt when its last run finished
+     * @return the stored state
+     */
+    private ComplianceDiscoverySource aStateThatRanAt(ComplianceAssetSource source, Instant lastRunAt) {
+        return ComplianceDiscoverySource.builder().organizationId(organizationId).source(source)
+                .lastRunAt(lastRunAt).build();
     }
 }

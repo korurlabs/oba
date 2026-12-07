@@ -181,8 +181,9 @@ public class ComplianceDiscoveryController {
      *
      * Bigger picture:
      * Lets an admin see a change at a provider without waiting for the daily run. A source that another run holds
-     * is reported as running; when every source is running, the answer is a 409. The work is done by
-     * {@link ComplianceDiscoverySyncService#syncNow}.
+     * is reported as running; when every source is running, the answer is a 409. When every source finished a run
+     * less than five minutes ago, the answer is a 429 with Retry-After, so a loop of requests cannot spend the
+     * provider quotas. The work is done by {@link ComplianceDiscoverySyncService#syncNow}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -203,6 +204,8 @@ public class ComplianceDiscoveryController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "409", description = "Every source is already running (KAZ_STA_029)"),
+            @ApiResponse(responseCode = "429", description = "Every source finished a run less than 5 minutes "
+                    + "ago (GEN_API_004); errorValues.retryAfter and Retry-After give the seconds to wait"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceDiscoverySourceResponse>>> syncNow(

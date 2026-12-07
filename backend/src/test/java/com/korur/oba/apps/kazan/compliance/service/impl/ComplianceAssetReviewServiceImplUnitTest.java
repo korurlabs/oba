@@ -14,6 +14,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,7 +28,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,8 +45,9 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -79,8 +80,11 @@ class ComplianceAssetReviewServiceImplUnitTest {
     // Saves the reviewed assets.
     private final ComplianceAssetRepository assetRepository = mock(ComplianceAssetRepository.class);
 
-    // Raises the asset key counter and reads the prefix.
-    private final ComplianceSettingRepository settingRepository = mock(ComplianceSettingRepository.class);
+    // Raises the asset key counter.
+    private final ComplianceSettingService settingService = mock(ComplianceSettingService.class);
+
+    // Reads the asset key prefix.
+    private final ComplianceSettingQueryService settingQueryService = mock(ComplianceSettingQueryService.class);
 
     // The generated mapper, so the IN_SCOPE copy runs as in production.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
@@ -98,7 +102,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
 
     // The service under test.
     private final ComplianceAssetReviewServiceImpl service = new ComplianceAssetReviewServiceImpl(assetRepository,
-            settingRepository, assetMapper, assetValidator, assetQueryService, reviewValidator,
+            settingService, settingQueryService, assetMapper, assetValidator, assetQueryService, reviewValidator,
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(LoggingService.class));
 
@@ -204,8 +208,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
                     " Platform Lead ", ComplianceAssetLevel.HIGH, null, null);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             // The counter hands out 7 and the organization keys assets with KAST.
-            when(settingRepository.incrementAndGetAssetKeyCounter(organizationId)).thenReturn(7);
-            when(settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)).thenReturn(Optional.of("KAST"));
+            when(settingService.nextAssetNumber(organizationId)).thenReturn(7);
+            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("KAST");
             when(assetRepository.saveAllAndFlush(finds)).thenReturn(finds);
             List<ComplianceAssetListResponse> listRows = List.of();
             when(assetQueryService.toListResponses(organizationId, finds)).thenReturn(listRows);
@@ -233,6 +237,33 @@ class ComplianceAssetReviewServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("IN_SCOPE of several finds without a key reads the prefix once and takes one number per find")
+        void inScopeOfSeveralUnkeyedFinds_readsThePrefixOnce() {
+            // Arrange
+            // Three finds without a key, put in scope together.
+            List<ComplianceAsset> finds = List.of(aFind(ComplianceAssetDiscoveryStatus.NEW),
+                    aFind(ComplianceAssetDiscoveryStatus.NEW), aFind(ComplianceAssetDiscoveryStatus.NEW));
+            ComplianceAssetReviewUpdateRequest review = aReviewOf(finds, ComplianceAssetDiscoveryStatus.IN_SCOPE,
+                    "Platform Lead", ComplianceAssetLevel.HIGH, null, null);
+            when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
+            // The counter hands out 11, 12 and 13, and the organization keys assets with KAST.
+            when(settingService.nextAssetNumber(organizationId)).thenReturn(11, 12, 13);
+            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("KAST");
+            when(assetRepository.saveAllAndFlush(finds)).thenReturn(finds);
+
+            // Act: the admin puts the three finds in scope.
+            service.reviewAssets(reviewer, organizationId, review);
+
+            // Assert: the prefix was read once for the whole review, and one number was taken per find.
+            verify(settingQueryService).getAssetKeyPrefix(organizationId);
+            verify(settingService, times(3)).nextAssetNumber(organizationId);
+            // Assert: the finds got the numbers in order, each with the same prefix.
+            assertThat(finds.get(0).getKey()).isEqualTo("KAST-11");
+            assertThat(finds.get(1).getKey()).isEqualTo("KAST-12");
+            assertThat(finds.get(2).getKey()).isEqualTo("KAST-13");
+        }
+
+        @Test
         @DisplayName("An incomplete IN_SCOPE review uses no key number and writes nothing")
         void inScopeIncomplete_usesNoKeyAndWritesNothing() {
             // Arrange
@@ -251,7 +282,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class);
 
             // Assert: no number was taken, nothing was saved and the find is still NEW.
-            verify(settingRepository, never()).incrementAndGetAssetKeyCounter(any());
+            verify(settingService, never()).nextAssetNumber(any());
             verify(assetRepository, never()).saveAllAndFlush(anyList());
             assertThat(find.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
         }
@@ -366,7 +397,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
             assertThat(find.getReviewedById()).isNull();
             assertThat(find.getReviewedAt()).isNull();
             assertThat(find.getKey()).isEqualTo("KAST-04");
-            verify(settingRepository, never()).incrementAndGetAssetKeyCounter(eq(organizationId));
+            verify(settingService, never()).nextAssetNumber(eq(organizationId));
         }
 
         @Test

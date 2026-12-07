@@ -33,4 +33,8 @@ public final class ComplianceDiscoveryExceptionLogConstant {
     // Logged when a sync now is refused because every source set up for the organization was already running.
     public static final String SYNC_NOW_ALL_RUNNING =
             "Compliance discovery sync now refused: every source is already running for organization {}";
+
+    // Logged when a sync now is refused because every source set up for the organization ran too recently.
+    public static final String SYNC_NOW_COOLING_DOWN =
+            "Compliance discovery sync now refused: every source ran too recently for organization {}, retry in {} s";
 }

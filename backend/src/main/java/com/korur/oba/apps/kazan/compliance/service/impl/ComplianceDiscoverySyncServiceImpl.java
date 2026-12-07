@@ -62,7 +62,7 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
     // Reads the state of each source after a manual sync, for the answer.
     private final ComplianceDiscoveryQueryService discoveryQueryService;
 
-    // Refuses a manual sync that ran no source because each was already running.
+    // Refuses a manual sync that comes too soon after the last runs, or that ran no source because each was running.
     private final ComplianceDiscoveryValidator discoveryValidator;
 
     // UTC clock that stamps the start of each run.
@@ -113,13 +113,17 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
      * Step 1 - Select the sources set up:
      * Only a source with a collector that the organization has connected can be read.
      *
-     * Step 2 - Run each source:
+     * Step 2 - Refuse a sync that comes too soon:
+     * When every source set up finished a run less than five minutes ago, the admin gets a 429 with the seconds to
+     * wait, so a loop of requests cannot spend the provider quotas. The scheduled sync does not pass this check.
+     *
+     * Step 3 - Run each source:
      * Each source is synced; one that another run holds is skipped and reported as running.
      *
-     * Step 3 - Refuse a sync that ran nothing:
+     * Step 4 - Refuse a sync that ran nothing:
      * When every source set up was already running, the admin gets a 409 instead of a success.
      *
-     * Step 4 - Answer the states:
+     * Step 5 - Answer the states:
      * The state of every source is read after the runs, so the answer shows the new counts.
      *
      * @docType GUIDE
@@ -135,6 +139,8 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SYNC_NOW_STARTING, organizationId);
         // Only the sources the organization has connected can be read.
         List<ComplianceDiscoveryCollector> sourcesSetUp = selectSourcesSetUp(organizationId);
+        // A sync right after the last runs of every source is refused before any provider is read.
+        discoveryValidator.ensureCooldownPassed(organizationId, sourcesOf(sourcesSetUp));
         // Run each of them; a source another run holds is skipped.
         int sourcesThatRan = runEachSource(organizationId, sourcesSetUp);
         // A sync that ran nothing because every source was already running is refused, so the admin waits for it.
@@ -172,6 +178,29 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
             }
         }
         return sourcesSetUp;
+    }
+
+    /**
+     * Purpose:
+     * The sources the collectors read, in their order.
+     *
+     * Bigger picture:
+     * The cooldown check works on sources, not on collectors.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param collectors the collectors of the sources set up
+     * @return their sources
+     */
+    private static List<ComplianceAssetSource> sourcesOf(List<ComplianceDiscoveryCollector> collectors) {
+        List<ComplianceAssetSource> sources = new ArrayList<>();
+        // Each collector reads exactly one source.
+        for (ComplianceDiscoveryCollector collector : collectors) {
+            sources.add(collector.source());
+        }
+        return sources;
     }
 
     /**

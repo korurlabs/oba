@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +30,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoverySyncService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubRepositoryMetadataPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -38,7 +42,8 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
  * Runs discovery against the Flyway-migrated database, with GitHub stubbed on the client spy and no Azure
  * connection: a sync writes NEW finds with their default category, a second sync refreshes the provider columns but
  * never the reviewer's and counts a repository it no longer sees as missing, a failed sync keeps the finds and stores
- * the error code, and a claim older than 15 minutes is taken over. A review hands out keys only on IN_SCOPE, keeps
+ * the error code, a claim older than 15 minutes is taken over, and a manual sync right after the last run is refused
+ * with 429 while the scheduled sync still runs. A review hands out keys only on IN_SCOPE, keeps
  * them when a find goes back to NEW, refuses an incomplete review whole, refuses a retired or linked parent, and
  * refuses to ignore an asset that risks link to.
  *
@@ -69,6 +74,10 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
     // The GitHub client spy, stubbed per test with the repositories GitHub lists.
     @Autowired
     private GithubClient githubClient;
+
+    // The sync the scheduler runs for each organization and source.
+    @Autowired
+    private ComplianceDiscoverySyncService syncService;
 
     /**
      * Purpose:
@@ -126,6 +135,25 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
      */
     private void syncNow(Tenant tenant) throws Exception {
         mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null)).andExpect(status().isOk());
+    }
+
+    /**
+     * Purpose:
+     * Moves the last run of every source of the tenant six minutes back, past the cooldown of a manual sync.
+     *
+     * Bigger picture:
+     * A manual sync right after the last run is refused with 429, so a test that syncs twice ends the cooldown
+     * first. Only last_run_at moves, so the missing count, which reads last_succeeded_at, keeps its meaning.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param tenant the organization whose cooldown ends
+     */
+    private void endTheCooldown(Tenant tenant) {
+        jdbcTemplate.update("UPDATE kazan.compliance_discovery_sources SET last_run_at = last_run_at - interval '6 minutes' "
+                + "WHERE organization_id = ?", tenant.organization().getId());
     }
 
     /**
@@ -319,6 +347,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(tenant);
             jdbcTemplate.update("UPDATE kazan.compliance_assets SET name = 'Oba backend', location = 'GitHub EU' "
                     + "WHERE organization_id = ? AND external_id = '101'", tenant.organization().getId());
+            endTheCooldown(tenant);
 
             // Act and Assert: GitHub now lists only that repository, renamed and archived; the second is missing.
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba-renamed", true)));
@@ -350,6 +379,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             Instant firstSeen = storedLastSeen(oba);
 
             // Act: a second sync finds both repositories unchanged.
+            endTheCooldown(tenant);
             syncNow(tenant);
 
             // Assert: both keep their version, and the sync still marks them as seen.
@@ -359,6 +389,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: a third sync finds one repository archived.
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false), aRepository(102, "legacy", true)));
+            endTheCooldown(tenant);
             syncNow(tenant);
 
             // Assert: only the archived repository gets a new version.
@@ -375,6 +406,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(tenant);
             doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_REPOSITORY_LIST_TRUNCATED))
                     .when(githubClient).listRepositoryMetadata();
+            endTheCooldown(tenant);
 
             // Act and Assert: the sync answers with the GitHub error, no missing find and the two stored finds still new.
             mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
@@ -397,6 +429,38 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("KAZ_STA_029"));
+        }
+
+        @Test
+        @DisplayName("A manual sync right after the last run is refused with 429 and Retry-After, while the scheduled sync still runs")
+        void secondSyncRightAfterTheFirst_isRefusedButTheScheduledSyncRuns() throws Exception {
+            // Arrange: a first sync stores a repository, then GitHub lists a second one.
+            Tenant tenant = newTenant();
+            githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false)));
+            syncNow(tenant);
+            githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false), aRepository(102, "legacy", false)));
+
+            // Act and Assert: the admin's second sync is refused with the wait, at most the five-minute cooldown.
+            MvcResult refused = mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_004"))
+                    .andExpect(jsonPath("$.error.errorValues.retryAfter").exists())
+                    .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                    .andReturn();
+            long retryAfter = Long.parseLong(refused.getResponse().getHeader(HttpHeaders.RETRY_AFTER));
+            assertThat(retryAfter).isBetween(1L, 300L);
+
+            // Assert: the refused sync read nothing, so the second repository is not stored.
+            assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ? "
+                    + "AND external_id = '102'", tenant.organization().getId())).isZero();
+
+            // Act: the scheduler syncs GitHub for the organization at the same moment.
+            boolean ran = syncService.sync(tenant.organization().getId(), ComplianceAssetSource.GITHUB);
+
+            // Assert: the scheduled sync ran and stored the second repository.
+            assertThat(ran).isTrue();
+            assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE organization_id = ? "
+                    + "AND external_id = '102'", tenant.organization().getId())).isEqualTo(1);
         }
 
         @Test

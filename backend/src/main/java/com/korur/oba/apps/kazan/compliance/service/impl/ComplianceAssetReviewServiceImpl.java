@@ -21,7 +21,6 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDiscoveryServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.embedded.ComplianceAssetReviewEmbeddedUpdateRequest;
@@ -30,9 +29,10 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetReviewService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -67,8 +67,11 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
     // Saves the reviewed assets.
     private final ComplianceAssetRepository assetRepository;
 
-    // Raises the asset key counter and reads the key prefix of the organization.
-    private final ComplianceSettingRepository settingRepository;
+    // Raises the asset key counter of the organization.
+    private final ComplianceSettingService settingService;
+
+    // Reads the asset key prefix of the organization.
+    private final ComplianceSettingQueryService settingQueryService;
 
     // Copies the owner role and C/I/A of an IN_SCOPE review onto each find.
     private final ComplianceAssetMapper assetMapper;
@@ -284,7 +287,9 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      *
      * Bigger picture:
      * Every in-scope asset is citable by a key. Raising the key counter flushes the assets changed so far, so this
-     * runs before the review changes any find, and an IN_SCOPE row is never flushed without its key.
+     * runs before the review changes any find, and an IN_SCOPE row is never flushed without its key. The prefix is
+     * read once, after the first number: from then on this transaction holds the settings row lock, so a prefix
+     * change waits for the review and every key of the review carries the same prefix.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -300,9 +305,21 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         if (target != ComplianceAssetDiscoveryStatus.IN_SCOPE) {
             return;
         }
+        // Read after the first number, so null until a find without a key comes up.
+        String prefix = null;
         // Give each find the next number unless it kept a key from an earlier review.
         for (ComplianceAsset find : finds) {
-            issueKeyIfMissing(organizationId, find);
+            // A find that was in scope before keeps its key, so every record that cited it still finds it.
+            if (find.getKey() != null) {
+                continue;
+            }
+            // Take the next number under the settings row lock, so no other key gets the same one.
+            int number = settingService.nextAssetNumber(organizationId);
+            // The first number took the row lock, so the prefix read now stays in force for the whole review.
+            if (prefix == null) {
+                prefix = settingQueryService.getAssetKeyPrefix(organizationId);
+            }
+            issueKey(organizationId, find, prefix, number);
         }
     }
 
@@ -365,32 +382,24 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
 
     /**
      * Purpose:
-     * Hands out a key to an asset that has none; an asset that had a key before keeps it.
+     * Gives an asset the number and the key built from the prefix and that number.
      *
      * Bigger picture:
      * A number is never reused or reassigned, so a find that went back to NEW and comes in scope again shows the
-     * same key in every record that cited it. The number comes from the organization's asset key counter, whose
-     * upsert holds the settings row lock until the transaction ends, so two reviews never hand out the same key.
+     * same key in every record that cited it; the caller only calls this for a find without a key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param asset the asset being put in scope
+     * @param prefix the asset key prefix in force for the review
+     * @param number the number taken from the organization's asset key counter
      */
-    private void issueKeyIfMissing(UUID organizationId, ComplianceAsset asset) {
-        // A find that was in scope before keeps its key, so every record that cited it still finds it.
-        if (asset.getKey() != null) {
-            return;
-        }
-        // Take the next number under the settings row lock, so no other key gets the same one.
-        int number = settingRepository.incrementAndGetAssetKeyCounter(organizationId);
-        // Read the prefix in force after that lock; an organization without settings uses the default prefix.
-        String prefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
-                .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
-        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
+    private void issueKey(UUID organizationId, ComplianceAsset asset, String prefix, int number) {
         asset.setNumber(number);
+        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         asset.setKey(String.format(Locale.ROOT, ComplianceAssetConstant.KEY_FORMAT, prefix, number));
         // Record every key handed out, so the asset register can be traced to its review.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_ISSUED, organizationId, asset.getKey());

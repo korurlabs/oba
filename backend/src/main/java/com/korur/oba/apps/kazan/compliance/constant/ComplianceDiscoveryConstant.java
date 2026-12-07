@@ -137,6 +137,13 @@ public final class ComplianceDiscoveryConstant {
     // A claim older than this is taken over: the sync that held it died without releasing it.
     public static final Duration CLAIM_STALE_AFTER = Duration.ofMinutes(15);
 
+    // A manual sync is refused while every source it would run finished a run less than this long ago, so a loop of
+    // sync requests cannot spend the provider quotas the scheduled syncs and other features share.
+    public static final Duration MANUAL_SYNC_COOLDOWN = Duration.ofMinutes(5);
+
+    // The error value of a refused manual sync: the seconds until a source may run again.
+    public static final String FIELD_RETRY_AFTER = "retryAfter";
+
     // The last error stored for a failure that carries no error code of its own.
     public static final String ERROR_UNEXPECTED = "UNEXPECTED";
 
