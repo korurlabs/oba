@@ -32,11 +32,11 @@ import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.constant.service.ReleaseServiceLogConstant;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackEntryResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
@@ -121,7 +121,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     }
 
     @Override
-    public List<RepositoryPackEntryResponse> getComposedPacks(UUID organizationId, List<PackMount> mounts) {
+    public List<RepositoryPackEntryResponse> getComposedPacks(UUID organizationId, List<PackMountInternal> mounts) {
         // Required packs first, as they are composed whatever the list says; a required pack the
         // list also names is shown once, with the folder the list gives it.
         Map<UUID, String> composed = new LinkedHashMap<>();
@@ -137,11 +137,11 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     }
 
     @Override
-    public List<PackMount> getMounts(UUID organizationId, UUID repositoryId) {
+    public List<PackMountInternal> getMounts(UUID organizationId, UUID repositoryId) {
         // Resolving the repository first gives the 404 for one of another organization.
         repositoryQueryService.getEntityById(organizationId, repositoryId);
         return repositoryPackRepository.findByRepositoryIdOrderByPositionAsc(repositoryId).stream()
-                .map(row -> new PackMount(row.getPackId(), row.getRootPath()))
+                .map(row -> new PackMountInternal(row.getPackId(), row.getRootPath()))
                 .toList();
     }
 

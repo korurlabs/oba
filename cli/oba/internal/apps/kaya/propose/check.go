@@ -1,7 +1,6 @@
 package propose
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -67,8 +66,8 @@ func CheckReason(reason string) error {
 // Check refuses locally what Kaya would refuse: more than 200 files; the tree the release would
 // become breaking the path, link and case rules every delivery checks (the allow-list, a link at
 // a SKILL.md, a hook or the settings, a link leaving the repository or ending at nothing, a path
-// below a link, two paths that differ only in letter case); settings that are not a JSON object;
-// and a size limit (5 MiB, a SKILL.md under 1500 lines, description plus when_to_use at most 1536
+// below a link, two paths that differ only in letter case); settings that are not a JSON object
+// or that hold a key Kaya generates from the guardrails; and a size limit (5 MiB, a SKILL.md under 1500 lines, description plus when_to_use at most 1536
 // characters) broken by a new file or by a file that grows on the measure. A file that already
 // broke a limit in the release may be edited as long as it does not grow, as Kaya waives it.
 func Check(src Source, changes []Change) error {
@@ -149,10 +148,7 @@ func fileProblems(src Source, change Change) []string {
 		return problems
 	}
 	if change.Path == delivery.SettingsPath {
-		var settings map[string]any
-		if err := json.Unmarshal(change.Content, &settings); err != nil || settings == nil {
-			problems = append(problems, change.Path+": is not a JSON object")
-		}
+		problems = append(problems, settingsProblems(change.Path, change.Content)...)
 	}
 	if !skillFile.MatchString(change.Path) {
 		return problems

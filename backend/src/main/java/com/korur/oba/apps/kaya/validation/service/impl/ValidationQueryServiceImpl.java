@@ -27,10 +27,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.constant.service.ValidationServiceLogConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.CompositionCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
-import com.korur.oba.apps.kaya.validation.helper.CompositionCandidate;
 import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
-import com.korur.oba.apps.kaya.validation.helper.FileCandidate;
 import com.korur.oba.apps.kaya.validation.helper.FileRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 
@@ -49,9 +49,9 @@ public class ValidationQueryServiceImpl implements ValidationQueryService {
     private final LoggingService loggingService;
 
     @Override
-    public List<Violation> validateFiles(List<FileCandidate> files) {
+    public List<Violation> validateFiles(List<FileCandidateInternal> files) {
         List<Violation> violations = new ArrayList<>();
-        for (FileCandidate file : files) {
+        for (FileCandidateInternal file : files) {
             violations.addAll(validateFile(file));
         }
         violations.addAll(validateLinks(files));
@@ -59,12 +59,12 @@ public class ValidationQueryServiceImpl implements ValidationQueryService {
     }
 
     @Override
-    public List<Violation> validateFile(FileCandidate file) {
+    public List<Violation> validateFile(FileCandidateInternal file) {
         return fileRules.validate(file);
     }
 
     @Override
-    public List<Violation> validateFileChange(FileCandidate file, FileCandidate before) {
+    public List<Violation> validateFileChange(FileCandidateInternal file, FileCandidateInternal before) {
         List<Violation> violations = validateFile(file);
         boolean comparable = before != null && before.content() != null && file.content() != null;
         if (!comparable || violations.stream().noneMatch(violation -> violation.rule().isSizeLimit())) {
@@ -81,12 +81,12 @@ public class ValidationQueryServiceImpl implements ValidationQueryService {
     }
 
     @Override
-    public List<Violation> validateLinks(List<FileCandidate> files) {
+    public List<Violation> validateLinks(List<FileCandidateInternal> files) {
         return compositionRules.validateLinks(files);
     }
 
     @Override
-    public List<Violation> validateComposition(CompositionCandidate composition) {
+    public List<Violation> validateComposition(CompositionCandidateInternal composition) {
         return compositionRules.validate(composition);
     }
 

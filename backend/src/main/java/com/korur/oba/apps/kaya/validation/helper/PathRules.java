@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 
 /**
  * The path rules of delivered config. The allow-list is the same as the database check on
@@ -29,10 +30,10 @@ import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
  */
 public final class PathRules {
 
-    // .claude/rules and .claude/templates are the tool links into .agents/; they are allowed exactly and
-    // nothing below them, so no file is ever written through such a link.
+    // .claude/rules is the provider shortcut into .agents/rules that a release derives; it is allowed exactly and
+    // nothing below it, so no file is ever written through the link.
     private static final Pattern ALLOWED_PATH = Pattern.compile(
-            "^(AGENTS\\.md|\\.agents/AGENTS\\.md|\\.claude/settings\\.json|\\.claude/(rules|templates)"
+            "^(AGENTS\\.md|\\.agents/AGENTS\\.md|\\.claude/settings\\.json|\\.claude/rules"
                     + "|\\.agents/(rules|skills|roles|workflows|templates|hooks)/.+|\\.claude/(agents|skills)/.+"
                     + "|docs/private/conventions/.+\\.md|([A-Za-z0-9_][A-Za-z0-9._-]*/){1,4}AGENTS\\.md)$");
     private static final Pattern SKILL_FILE = Pattern.compile("^\\.(agents|claude)/skills/([^/]+)/SKILL\\.md$");
@@ -66,7 +67,7 @@ public final class PathRules {
     /**
      * Whether a delivered path can lie below a directory, such as .agents/rules: a file of any name
      * there, or a Markdown file for the convention docs, is on the allow-list. A link may point at such
-     * a directory, as the tool link .claude/rules points at .agents/rules. The CLI's IsAllowedDir
+     * a directory, as the provider shortcut .claude/rules points at .agents/rules. The CLI's IsAllowedDir
      * applies the same probe.
      *
      * @param directory the directory, relative to the repository root, without a trailing slash
@@ -104,9 +105,9 @@ public final class PathRules {
      * @return where it ends; outside the repository (the root counts as outside, it is never a
      * delivered path) or a loop of more than SYMLINK_MAX_HOPS links
      */
-    public static SymlinkResolution resolveSymlink(String linkPath, String target, Map<String, String> links) {
+    public static SymlinkResolutionInternal resolveSymlink(String linkPath, String target, Map<String, String> links) {
         if (target == null || target.startsWith(SEPARATOR) || target.contains("\\")) {
-            return SymlinkResolution.outsideRepository();
+            return SymlinkResolutionInternal.outsideRepository();
         }
         Map<String, String> foldedLinks = foldKeys(links);
         Deque<String> resolved = new ArrayDeque<>(parentSegments(linkPath));
@@ -119,7 +120,7 @@ public final class PathRules {
             }
             if (segment.equals(PARENT)) {
                 if (resolved.isEmpty()) {
-                    return SymlinkResolution.outsideRepository();
+                    return SymlinkResolutionInternal.outsideRepository();
                 }
                 resolved.removeLast();
                 continue;
@@ -131,10 +132,10 @@ public final class PathRules {
             }
             hops++;
             if (hops > ValidationConstant.SYMLINK_MAX_HOPS) {
-                return SymlinkResolution.looping();
+                return SymlinkResolutionInternal.looping();
             }
             if (next.startsWith(SEPARATOR) || next.contains("\\")) {
-                return SymlinkResolution.outsideRepository();
+                return SymlinkResolutionInternal.outsideRepository();
             }
             resolved.removeLast();
             List<String> nextSegments = List.of(next.split(SEPARATOR));
@@ -143,8 +144,8 @@ public final class PathRules {
             }
         }
         return resolved.isEmpty()
-                ? SymlinkResolution.outsideRepository()
-                : SymlinkResolution.of(String.join(SEPARATOR, resolved));
+                ? SymlinkResolutionInternal.outsideRepository()
+                : SymlinkResolutionInternal.of(String.join(SEPARATOR, resolved));
     }
 
     /**

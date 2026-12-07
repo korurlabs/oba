@@ -13,6 +13,7 @@ import java.util.List;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.helper.FileCandidates;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,15 +22,15 @@ class FileRulesUnitTest {
 
     private final FileRules rules = new FileRules();
 
-    private static FileCandidate file(String path, String content) {
+    private static FileCandidateInternal file(String path, String content) {
         return FileCandidates.of(path, FileMode.FILE, null, content.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static FileCandidate link(String path, String target) {
+    private static FileCandidateInternal link(String path, String target) {
         return FileCandidates.of(path, FileMode.SYMLINK, target, null);
     }
 
-    private List<ViolationRule> rulesOf(FileCandidate candidate) {
+    private List<ViolationRule> rulesOf(FileCandidateInternal candidate) {
         return rules.validate(candidate).stream().map(Violation::rule).toList();
     }
 
@@ -88,7 +89,7 @@ class FileRulesUnitTest {
 
     @Test
     void validate_fileOver5MiB_isFileTooLarge() {
-        FileCandidate large = FileCandidates.of(".agents/rules/big.md", FileMode.FILE, null,
+        FileCandidateInternal large = FileCandidates.of(".agents/rules/big.md", FileMode.FILE, null,
                 new byte[5_242_881]);
         assertEquals(List.of(ViolationRule.FILE_TOO_LARGE), rulesOf(large));
     }

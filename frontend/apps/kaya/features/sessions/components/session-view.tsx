@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, GitPullRequest, Plus, Ticket, Trash2, X } from "lucide-react";
 
 import { StateBadge } from "@/components/common";
+import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
@@ -43,7 +44,6 @@ import {
 } from "../schemas";
 import { buildSession, type LoadedHandoff, type SessionData } from "./session-data";
 import { ConfigReleaseBadge } from "./config-release-badge";
-import { Markdown } from "./markdown";
 import { Timeline } from "./timeline";
 import { buildTimeline } from "./timeline-data";
 import { WaitingBanner } from "./waiting-banner";

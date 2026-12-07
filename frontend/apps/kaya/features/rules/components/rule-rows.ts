@@ -206,30 +206,30 @@ export function filterRuleRows(rows: readonly RuleTabRow[], search: string): Rul
   });
 }
 
+/**
+ * The tabs listed as files with a kind field. The Hooks tab lists the hook
+ * guardrails that run the scripts instead, as a script does not name the
+ * event that runs it.
+ */
+export type FileListTab = Exclude<RuleTab, "hooks">;
+
 /** The column header of a tab's kind field. */
-export const ROW_FIELD_LABELS: Readonly<Record<RuleTab, string>> = {
+export const ROW_FIELD_LABELS: Readonly<Record<FileListTab, string>> = {
   rules: "Loaded",
   "agents-md": "Loaded",
   roles: "Size",
   subagents: "Description",
   workflows: "Size",
   templates: "Size",
-  hooks: "Events",
 };
 
 /**
  * The one fact a list row shows beyond path and title, the one a reader
  * scans the tab for: when a rule or agents file loads and what it costs, a
- * subagent's description, the events that run a hook, else the size. Null
- * when the row has nothing to say, such as before its kind list loads. The
- * hook events come from the delivered settings, since a hook script does not
- * name its own event.
+ * subagent's description, else the size. Null when the row has nothing to
+ * say, such as before its kind list loads.
  */
-export function rowField(
-  tab: RuleTab,
-  { file, summary }: RuleTabRow,
-  hookEvents: readonly string[]
-): string | null {
+export function rowField(tab: FileListTab, { file, summary }: RuleTabRow): string | null {
   const bytes = summary?.sizeBytes ?? file.size;
   const size = bytes === null ? null : formatBytes(bytes);
   const alwaysOn = size === null ? "Always on" : `Always on, ${size}`;
@@ -244,8 +244,6 @@ export function rowField(
       return alwaysOn;
     case "subagents":
       return summary?.description ?? null;
-    case "hooks":
-      return hookEvents.length === 0 ? "Not registered" : hookEvents.join(", ");
     case "roles":
     case "workflows":
     case "templates":

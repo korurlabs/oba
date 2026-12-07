@@ -13,7 +13,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { FileDiff } from "@/features/changes/components/diff-view";
-import { Markdown } from "@/features/sessions/components/markdown";
+import { Markdown } from "@/components/common/markdown";
 import { describeError } from "@/lib/api/error-text";
 import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
 import { dateTimeText } from "@/lib/format-time";

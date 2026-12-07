@@ -56,12 +56,32 @@ const (
 // stored ETag. A variable so that a test can run out of it quickly.
 var lessonsTimeout = 2 * time.Second
 
-// guardedTools are refused while the checkout has no verified release: the tools that run
-// commands, change files or start work from skills and agents.
-var guardedTools = map[string]bool{
-	"Bash": true, "Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true,
-	"Skill": true, "Agent": true, "Task": true,
+// sessionStartBudget bounds the whole session start, the list fetch and the sync sharing it; it
+// leaves 10 s of the hook's timeout to write the answer before Claude Code cancels and discards it.
+const sessionStartBudget = time.Duration(install.SessionStartTimeout)*time.Second - 10*time.Second
+
+// readOnlyTools are the only tools allowed while Kaya cannot vouch for the checkout's config: no
+// verified release, or a cloud run that cannot recognise the checkout. Claude Code keeps adding
+// tools that run code, so the guard refuses by what it keeps, MCP tools included. Named as in
+// Claude Code's tools reference, none of them runs code, changes files, starts agents or
+// workflows or reaches the network, except PushNotification, so that a session that cannot work
+// can still tell its person, and SubagentHandback, which only hands a subagent's report to the
+// conversation that started it: refused three times, the subagent ends without its report. The
+// Task tools only keep the session's checklist, as TodoWrite did.
+var readOnlyTools = map[string]bool{
+	"Read": true, "Glob": true, "Grep": true, "ToolSearch": true, "AskUserQuestion": true, "PushNotification": true,
+	"SubagentHandback": true, "TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true,
 }
+
+// shellTools are the tools whose command input runs in a shell, so the push check reads it for
+// each: Monitor runs its command as Bash does, and PowerShell takes the same fields as Bash.
+var shellTools = map[string]bool{"Bash": true, "Monitor": true, "PowerShell": true}
+
+// unknownListRefusal refuses a tool in a cloud run whose checkout could not be recognised.
+// As in delivery.Summary, it advises a new session, whose start fetches the list again with time
+// to spare, since the guard refuses oba kaya sync too.
+const unknownListRefusal = "Kaya cannot tell whether this checkout gets its config from Kaya: the repository list " +
+	"could not be fetched from Kaya, read or matched against the checkout, so tools are refused. Start a new session."
 
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
@@ -136,19 +156,20 @@ func hookCheckout(ctx context.Context, in hookInput) (*delivery.Checkout, error)
 	if err != nil {
 		return nil, err
 	}
-	return findCheckout(ctx, dir)
+	return findCheckout(ctx, dir, delivery.OnlineTimeout)
 }
 
 // findCheckout recognises the checkout of dir as delivery.FindCheckout does. A cloud VM starts
 // without the repository list, under which no checkout is recognised, so in a cloud run a
 // checkout found unrecognised without a cached list is recognised again once the list is fetched.
-// A list that could not be fetched leaves it unrecognised, and the error says why.
-func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
+// A list that could not be fetched leaves it unrecognised, and the error says why. timeout bounds
+// that fetch.
+func findCheckout(ctx context.Context, dir string, timeout time.Duration) (*delivery.Checkout, error) {
 	checkout, err := delivery.FindCheckout(dir)
 	if err != nil || checkout.Kind != delivery.NotKaya {
 		return checkout, err
 	}
-	fetched, err := delivery.FetchAbsentRepositoryList(ctx)
+	fetched, err := delivery.FetchAbsentRepositoryList(ctx, timeout)
 	if err != nil || !fetched {
 		return checkout, err
 	}
@@ -158,7 +179,14 @@ func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
 // sessionStart reports the session's release to Claude Code and to the recorder. A checkout that
 // is not cut over gets the titles of its lessons only (see notCutOverStart).
 func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
-	checkout, err := hookCheckout(ctx, in)
+	ctx, cancel := context.WithTimeout(ctx, sessionStartBudget)
+	defer cancel()
+	dir, err := hookDir(in)
+	if err != nil {
+		return err
+	}
+	// Only a fresh cloud machine fetches its list here, before it has any release to start on.
+	checkout, err := findCheckout(ctx, dir, delivery.ColdTimeout)
 	if err != nil {
 		return err
 	}
@@ -222,7 +250,7 @@ func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
 		}
 		d.ExcludePID = claudePID
 		api.keep(d)
-		lockCtx, cancel := delivery.LockContext(ctx)
+		lockCtx, cancel := d.SessionStartContext(ctx)
 		defer cancel()
 		out, err := d.Sync(lockCtx, delivery.KeepAlwaysOn)
 		// A delivered path git tracks, as on a branch from before Kaya delivered that path, refuses
@@ -766,8 +794,9 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 
 // preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
 // pushRefusal) and refuses the tools of the Claude Code Remote server that the session does not
-// need (see remoteToolRefused), in any checkout. In a delivered checkout it then refuses guarded
-// tools without a verified release and edits of delivered paths. It then runs the checkout's
+// need (see remoteToolRefused), in any checkout, and refuses every tool but readOnlyTools when it
+// cannot recognise the checkout. In a delivered checkout it then refuses every tool but
+// readOnlyTools without a verified release, and edits of delivered paths. It then runs the checkout's
 // dispatcher where neither the project settings nor the user-level launcher do, except in a cloud
 // run in a checkout Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is
 // not cut over; on a laptop the checkout's own guards still can.
@@ -787,7 +816,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
 	// answer. This comes before the checkout is recognised: an agent pushes to repositories that
 	// are not on the organization's list too. A laptop is not checked: a person pushes there.
-	if machine.Cloud() && in.ToolName == "Bash" {
+	if machine.Cloud() && shellTools[in.ToolName] {
 		if command, _ := in.ToolInput["command"].(string); isGitPush(command) {
 			if reason := pushRefusal(ctx, in.Cwd, command); reason != "" {
 				return refuse(w, stderr, reason)
@@ -801,6 +830,11 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
+		// Without the repository list Kaya cannot say whether this checkout must be guarded, and
+		// a cloud run has nobody watching and runs none of the checkout's own hooks.
+		if machine.Cloud() && !readOnlyTools[in.ToolName] {
+			return refuse(w, stderr, unknownListRefusal+" ("+err.Error()+")")
+		}
 		// On a laptop the checkout's own hooks still run when only its recognition failed.
 		_ = hookFailed(stderr, err)
 		if checkout == nil {
@@ -854,7 +888,7 @@ func remoteToolRefused(tool string) bool {
 // starts is not seen; Kaya still counts that push when GitHub reports it.
 var gitPushCommand = regexp.MustCompile("(^|[;&|(`\\s\"'/])git(\\s+-[cC]\\s+\\S+|\\s+-\\S+)*\\s+push([;&|)`\\s\"']|$)")
 
-// isGitPush reports whether the Bash command runs git push.
+// isGitPush reports whether the shell command runs git push.
 func isGitPush(command string) bool {
 	return gitPushCommand.MatchString(command)
 }
@@ -1253,12 +1287,14 @@ func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput,
 			manifest = &active.Manifest
 		}
 	}
-	if manifest == nil && guardedTools[in.ToolName] {
+	if manifest == nil && !readOnlyTools[in.ToolName] {
 		state, stateErr := checkout.LoadState()
 		if stateErr != nil {
 			_, _ = fmt.Fprintln(stderr, "oba kaya hook:", stateErr)
 		}
-		reason := fmt.Sprintf("No Kaya config on this machine for %s. Run `oba kaya sync` online once.", checkout.Name(state))
+		// Summary advises oba kaya sync on a laptop and a new session in a cloud run, where this
+		// guard refuses oba kaya sync too.
+		reason := delivery.Summary(checkout, delivery.Outcome{State: delivery.StateNone}, state)
 		if err != nil {
 			reason += " (" + err.Error() + ")"
 		}

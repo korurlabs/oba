@@ -118,7 +118,7 @@ export function BoardDeleteDialog({
 
   // ── Data fetching ──────────────────────────────────────────────
 
-  const { data: boardsResponse } = useBoards({ includeChildren: true, amount: 100 });
+  const { data: boardsResponse } = useBoards({ includeChildren: true, amount: 50 });
   const allBoards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
 
   // Boards the tickets cannot move to: the server asks the role MEMBER or above of the target.

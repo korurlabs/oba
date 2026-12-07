@@ -59,6 +59,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
@@ -67,9 +68,11 @@ import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
+import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonService;
 import com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl;
@@ -120,6 +123,8 @@ class LessonDeliveryControllerUnitTest {
     @Mock
     private LessonRepository lessonRepository;
     @Mock
+    private LessonEvidenceRepository lessonEvidenceRepository;
+    @Mock
     private SessionQueryService sessionQueryService;
     @Mock
     private KayaUserQueryService kayaUserQueryService;
@@ -127,6 +132,8 @@ class LessonDeliveryControllerUnitTest {
     private RepositoryQueryService repositoryQueryService;
     @Mock
     private OrganizationAccessQueryService organizationAccessQueryService;
+    @Mock
+    private UserAccessHelper userAccessHelper;
     @Mock
     private LessonService lessonService;
     @Mock
@@ -143,9 +150,9 @@ class LessonDeliveryControllerUnitTest {
         // A clock that stands still, so a refusal by a budget names exactly the whole window.
         rateLimiter = new LessonDeliveryRateLimiter(Clock.fixed(Instant.parse("2026-11-25T09:00:00Z"), ZoneOffset.UTC));
         bulkhead = new LessonDeliveryBulkhead(loggingService);
-        LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, sessionQueryService,
-                kayaUserQueryService, repositoryQueryService, organizationAccessQueryService,
-                rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
+        LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
+                sessionQueryService, kayaUserQueryService, repositoryQueryService, organizationAccessQueryService,
+                userAccessHelper, rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
 
@@ -199,11 +206,11 @@ class LessonDeliveryControllerUnitTest {
 
     private void givenLessons(List<LessonDeliveryProjection> lessons) {
         when(repositoryQueryService.getRepositories(principal.organizationId())).thenReturn(List.of());
-        when(lessonRepository.findDeliveryState(principal.organizationId(), null))
+        when(lessonRepository.findDeliveryState(principal.organizationId(), null, "APPROVED"))
                 .thenAnswer(invocation -> stateOf(lessons));
-        lenient().when(lessonRepository.findDeliveryLessons(eq(principal.organizationId()), eq(null), any()))
+        lenient().when(lessonRepository.findDeliveryLessons(eq(principal.organizationId()), eq(null), eq(LessonStatus.APPROVED), any()))
                 .thenAnswer(invocation -> {
-                    Pageable page = invocation.getArgument(2);
+                    Pageable page = invocation.getArgument(3);
                     return lessons.stream().skip(page.getOffset()).limit(page.getPageSize()).toList();
                 });
     }
@@ -317,7 +324,8 @@ class LessonDeliveryControllerUnitTest {
     class AddLesson {
 
         private final LessonDeliveryRequest request =
-                new LessonDeliveryRequest(REMOTE, "Run the migration first", "The entity landed first.", false, null);
+                new LessonDeliveryRequest(REMOTE, "Run the migration first", "The entity landed first.", false, null, null,
+                        null, null);
 
         @Test
         void addLesson_chargesBeforeTheLessonIsWritten() {
@@ -490,7 +498,7 @@ class LessonDeliveryControllerUnitTest {
         void listCancelledAtTheLimit_answers503InsteadOf500() throws Exception {
             // Arrange: the database cancels the statement, which the repository reports as a query timeout.
             when(repositoryQueryService.getRepositories(principal.organizationId())).thenReturn(List.of());
-            when(lessonRepository.findDeliveryState(principal.organizationId(), null))
+            when(lessonRepository.findDeliveryState(principal.organizationId(), null, "APPROVED"))
                     .thenThrow(new QueryTimeoutException("canceling statement due to user request"));
 
             // Act and assert

@@ -28,7 +28,7 @@ class MountPathsUnitTest {
     }
 
     @Test
-    void isInNamespace_toolLinkOfAFolderProject_isOutside() {
+    void isInNamespace_providerShortcutOfAFolderProject_isOutside() {
         assertFalse(MountPaths.isInNamespace(".claude/rules", "kagi", ROOT));
         assertFalse(MountPaths.isInNamespace(".claude/templates", "kagi", ROOT));
         assertFalse(MountPaths.isInNamespace("AGENTS.md", "kagi", ROOT));

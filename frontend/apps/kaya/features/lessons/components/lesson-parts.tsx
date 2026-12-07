@@ -1,9 +1,15 @@
 import Link from "next/link";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { describeError } from "@/lib/api/error-text";
 
-import type { LessonSessionResponse } from "../schemas";
-import { sessionText } from "./lesson-data";
+import type { LessonSessionResponse, LessonStatus } from "../schemas";
+import { LESSON_STATUS_BADGES, sessionText } from "./lesson-data";
+
+export function LessonStatusBadge({ status }: { status: LessonStatus }) {
+  const badge = LESSON_STATUS_BADGES[status];
+  return <Badge variant={badge.variant}>{badge.label}</Badge>;
+}
 
 /** A link to the session that recorded a lesson; the session page takes the Claude Code id. */
 export function LessonSessionLink({ session }: { session: LessonSessionResponse }) {

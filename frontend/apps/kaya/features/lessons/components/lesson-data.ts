@@ -3,13 +3,52 @@ import type { RepositoryResponse } from "@/features/sessions/schemas";
 import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-filter-params";
 import { LESSONS_PAGE_SIZE } from "../hooks/use-lessons";
 import type {
+  LessonDecision,
+  LessonEvidenceKind,
+  LessonEvidenceSource,
   LessonQueryRequest,
   LessonReferenceResponse,
   LessonSessionResponse,
+  LessonStatus,
 } from "../schemas";
 
 /** The label of a lesson that belongs to no repository, in selects. */
 export const ORGANIZATION_WIDE_LABEL = "Organization-wide";
+
+type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
+
+/** Each status as a badge; the filter offers the same labels, PROPOSED as "To approve". */
+export const LESSON_STATUS_BADGES: Readonly<
+  Record<LessonStatus, { label: string; variant: BadgeVariant }>
+> = {
+  PROPOSED: { label: "To approve", variant: "warning" },
+  APPROVED: { label: "Approved", variant: "success" },
+  REJECTED: { label: "Rejected", variant: "error" },
+  RETIRED: { label: "Retired", variant: "secondary" },
+};
+
+export const EVIDENCE_KIND_LABELS: Readonly<Record<LessonEvidenceKind, string>> = {
+  PROPOSAL: "Proposal",
+  RECURRENCE: "Recurrence",
+};
+
+export const EVIDENCE_SOURCE_LABELS: Readonly<Record<LessonEvidenceSource, string>> = {
+  PLAN_CHANGES_REQUESTED: "Plan sent back",
+  PR_REVIEW: "Pull request review",
+  CI_FAILURE: "CI failure",
+  HUMAN_CORRECTION: "Correction by a person",
+};
+
+/**
+ * The decisions the server takes from each status: a proposed lesson is
+ * approved or rejected, an approved one is retired or approved again, which
+ * starts its recurrence count over. Rejected and retired lessons are final.
+ */
+export function decisionChoices(status: LessonStatus): readonly LessonDecision[] {
+  if (status === "PROPOSED") return ["APPROVE", "REJECT"];
+  if (status === "APPROVED") return ["APPROVE", "RETIRE"];
+  return [];
+}
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toLessonQuery(filters: LessonFilterParams): LessonQueryRequest {
@@ -21,6 +60,7 @@ export function toLessonQuery(filters: LessonFilterParams): LessonQueryRequest {
   else if (filters.repositoryId !== null && filters.repositoryId !== "")
     query.repositoryId = filters.repositoryId;
   if (filters.userId !== null && filters.userId !== "") query.userId = filters.userId;
+  if (filters.status !== null) query.status = filters.status;
   const search = filters.search?.trim() ?? "";
   if (search !== "") query.search = search;
   return query;
@@ -28,7 +68,12 @@ export function toLessonQuery(filters: LessonFilterParams): LessonQueryRequest {
 
 /** Whether a filter narrows the list. */
 export function hasActiveFilter(filters: LessonFilterParams): boolean {
-  return filters.repositoryId !== null || filters.userId !== null || filters.search !== null;
+  return (
+    filters.status !== null ||
+    filters.repositoryId !== null ||
+    filters.userId !== null ||
+    filters.search !== null
+  );
 }
 
 /** The text of an empty list; a page past the last can be empty after another member's delete. */

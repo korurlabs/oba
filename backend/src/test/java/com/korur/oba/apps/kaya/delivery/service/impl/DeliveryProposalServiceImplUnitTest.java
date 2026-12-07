@@ -5,11 +5,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -27,17 +29,21 @@ import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileEncoding;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
+import com.korur.oba.apps.kaya.version.dto.embedded.DeliveredFile;
 import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -198,6 +204,87 @@ class DeliveryProposalServiceImplUnitTest {
 
             assertEquals("KAY_CFG_019", exception.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
+        }
+    }
+
+    @Nested
+    class BaseOfAProposedPath {
+
+        private static final String SETTINGS = ".claude/settings.json";
+        private static final String CODEX_HOOKS = ".codex/hooks.json";
+
+        private UUID packId;
+        private UUID versionId;
+
+        @BeforeEach
+        void setUp() {
+            packId = UUID.randomUUID();
+            versionId = UUID.randomUUID();
+            when(packQueryService.getEntityById(organizationId, packId)).thenReturn(
+                    Pack.builder().id(packId).organizationId(organizationId).name("shared").build());
+        }
+
+        private ReleaseEntry renderedEntry(String path) {
+            return new ReleaseEntry(path, "a".repeat(64), FileMode.FILE, null, 10, false, packId, versionId, null,
+                    null, null);
+        }
+
+        private RenderedFile storedSettings() {
+            Version version = mock(Version.class);
+            when(versionQueryService.getEntityById(eq(organizationId), any())).thenReturn(version);
+            RenderedFile stored = new RenderedFile(SETTINGS, FileMode.FILE, null, "{}\n".getBytes(), "b".repeat(64),
+                    null, null, null, null);
+            when(versionQueryService.render(organizationId, version)).thenReturn(List.of(stored));
+            return stored;
+        }
+
+        @SuppressWarnings("unchecked")
+        private Map<String, DeliveredFile> proposedBases(String path) {
+            VersionResponse version = version();
+            ArgumentCaptor<Map<String, DeliveredFile>> delivered = ArgumentCaptor.forClass(Map.class);
+            when(versionService.propose(eq(userId), eq(organizationId), eq(packId), delivered.capture(), anyList(),
+                    eq(REASON))).thenReturn(version);
+
+            service.propose(principal, request(path));
+
+            return delivered.getValue();
+        }
+
+        @Test
+        void settingsTheReleaseRendered_isBasedOnTheStoredSourceOfItsVersion() {
+            releaseDelivering(renderedEntry(SETTINGS));
+            RenderedFile stored = storedSettings();
+            DeliveredFile storedState = new DeliveredFile("b".repeat(64), FileMode.FILE, null);
+            when(deliveryMapper.toDeliveredFile(stored)).thenReturn(storedState);
+
+            Map<String, DeliveredFile> bases = proposedBases(SETTINGS);
+
+            assertEquals(Map.of(SETTINGS, storedState), bases);
+            verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
+        }
+
+        @Test
+        void generatedProviderFile_hasNoBaseBecauseNoVersionStoresIt() {
+            releaseDelivering(renderedEntry(CODEX_HOOKS));
+            storedSettings();
+
+            Map<String, DeliveredFile> bases = proposedBases(CODEX_HOOKS);
+
+            assertFalse(bases.containsKey(CODEX_HOOKS));
+            verify(deliveryMapper, never()).toDeliveredFile(any(ReleaseEntry.class));
+        }
+
+        @Test
+        void storedFile_isBasedOnTheManifestEntry() {
+            ReleaseEntry entry = renderedEntry(".agents/rules/backend.md");
+            releaseDelivering(entry);
+            DeliveredFile manifestState = new DeliveredFile("a".repeat(64), FileMode.FILE, null);
+            when(deliveryMapper.toDeliveredFile(entry)).thenReturn(manifestState);
+
+            Map<String, DeliveredFile> bases = proposedBases(".agents/rules/backend.md");
+
+            assertEquals(Map.of(".agents/rules/backend.md", manifestState), bases);
+            verify(versionQueryService, never()).render(any(), any());
         }
     }
 }

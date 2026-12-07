@@ -54,7 +54,7 @@ async function legacyAllTabHref(board: BoardListResponse, searchParams: RouteSea
  *
  *   - sprints list     (useSprints)          -> ["sprints", "list", boardId]
  *   - backlog detail   (useBacklog)          -> ["backlog", "detail", boardId]
- *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 100 }]
+ *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 50 }]
  *
  * Skipped (left client-side):
  *   - both tickets lists (sprint section + backlog section, useTickets):

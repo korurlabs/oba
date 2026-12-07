@@ -30,6 +30,8 @@ public final class LessonControllerLogConstant {
     public static final String LESSON_UPDATE_COMPLETED = "Updated lesson {} in organization {}";
     public static final String LESSON_DELETE_REQUEST = "Request of user {} to delete lesson {} in organization {}";
     public static final String LESSON_DELETE_COMPLETED = "Deleted lesson {} in organization {}";
+    public static final String LESSON_DECISION_REQUEST = "Request of user {} to {} lesson {} in organization {}";
+    public static final String LESSON_DECISION_COMPLETED = "Lesson {} in organization {} is now {}";
 
     // --- Machine delivery ---
     public static final String DELIVERY_LIST_REQUEST = "Request of machine {} for the lessons of a checkout";
@@ -41,4 +43,6 @@ public final class LessonControllerLogConstant {
     public static final String DELIVERY_CREATE_COMPLETED = "Added lesson {} for machine {}";
     public static final String DELIVERY_DELETE_REQUEST = "Request of machine {} to delete lesson {}";
     public static final String DELIVERY_DELETE_COMPLETED = "Deleted lesson {} for machine {}";
+    public static final String DELIVERY_EVIDENCE_REQUEST = "Request of machine {} to add evidence to lesson {}";
+    public static final String DELIVERY_EVIDENCE_COMPLETED = "Added evidence {} to lesson {} for machine {}";
 }

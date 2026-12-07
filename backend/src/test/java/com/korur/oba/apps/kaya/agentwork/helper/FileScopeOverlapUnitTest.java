@@ -18,6 +18,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -104,9 +105,9 @@ class FileScopeOverlapUnitTest {
                 AgentRunConstant.OPEN_STATES, AgentPullRequestState.OPEN))
                 .thenReturn(List.of(plan(UUID.randomUUID(), "frontend/"), plan(otherTicketId, "backend/src/main/")));
 
-        Optional<FileScopeOverlap.Overlap> found = overlap().findOverlap(approved);
+        Optional<FileScopeOverlapInternal> found = overlap().findOverlap(approved);
 
-        assertThat(found).contains(new FileScopeOverlap.Overlap(otherTicketId, List.of("backend/src/")));
+        assertThat(found).contains(new FileScopeOverlapInternal(otherTicketId, List.of("backend/src/")));
     }
 
     /**

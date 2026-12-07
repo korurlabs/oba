@@ -260,7 +260,7 @@ describe("Start change with an unsaved edit", () => {
     expect(kinds).toEqual(["single", "change"]);
   });
 
-  test("of text that is not one file's, such as allowlist rules, it keeps the editor across a continued change", async () => {
+  test("of text that is not one file's, it keeps the editor across a continued change", async () => {
     fake.drafts = [{ id: "c-9", packId: "p-1" }];
     fake.files["c-9"] = [];
     const screen = await open(null);

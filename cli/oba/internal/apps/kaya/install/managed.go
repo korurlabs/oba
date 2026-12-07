@@ -30,8 +30,14 @@ const recordCommand = "record"
 // recordTimeout bounds the record hook in seconds: it only queues the event on disk.
 const recordTimeout = 5
 
+// SessionStartTimeout is the session start hook's timeout in seconds. On a fresh machine the hook
+// fetches the repository list and its first release, which the session cannot work without, for
+// up to 60 s each; it ends all of it within a budget it derives from this timeout, so Claude Code
+// never cancels it and discards its answer. Elsewhere it syncs for 3 s online at most.
+const SessionStartTimeout = 90
+
 // hookEvents are the Claude Code events Kaya's delivery hooks into, with the subcommand and its
-// timeout in seconds: session start may sync with Kaya (3 s online at most) and fetch plan
+// timeout in seconds: session start may sync with Kaya (see SessionStartTimeout) and fetch plan
 // feedback (2 s at most), the others read local state. PostToolUse and UserPromptSubmit hand the
 // session the plan feedback oba kaya watch fetched.
 var hookEvents = []struct {
@@ -39,7 +45,7 @@ var hookEvents = []struct {
 	Matcher        string
 	Timeout        int
 }{
-	{Event: "SessionStart", Command: "session-start", Timeout: 10},
+	{Event: "SessionStart", Command: "session-start", Timeout: SessionStartTimeout},
 	{Event: "SessionEnd", Command: "session-end", Timeout: 5},
 	{Event: "PreToolUse", Command: "pre-tool-use", Matcher: "*", Timeout: 60},
 	{Event: "UserPromptSubmit", Command: "user-prompt-submit", Timeout: 5},

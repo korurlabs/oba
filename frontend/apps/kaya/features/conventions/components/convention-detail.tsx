@@ -105,9 +105,9 @@ function NotDelivered({ path }: { path: string }) {
 }
 
 /**
- * A new doc, starting in the folder the address names while the scope
- * delivers docs there, else at the docs root (in a mounted pack, in the
- * pack's docs folder). Saved into the open change, it gets its own page;
+ * A new doc, starting in the folder the address names while it is a skill's
+ * references folder the scope delivers docs in, else at `.agents/skills/`
+ * (in a mounted pack, at the start of a skill name in the pack's namespace). Saved into the open change, it gets its own page;
  * submitted as a one-edit change, the page says it is in review. Cancel
  * returns to the list.
  */
@@ -168,7 +168,7 @@ function ConventionDetailView({ path, ready }: { path: string; ready: ReadyScope
   const rows = conventions.data?.data;
   const file = docs.find((entry: ScopeFile) => entry.path === path);
   if (file === undefined) return <NotDelivered path={path} />;
-  const title = rows ? (conventionTitles(docs, rows).get(path) ?? null) : null;
+  const title = conventionTitles(docs, rows ?? undefined).get(path) ?? null;
   return <ConventionDoc key={file.path} file={file} docs={docs} title={title} ready={ready} />;
 }
 

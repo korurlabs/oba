@@ -7,8 +7,7 @@ import { parseAsStringEnum, useQueryStates } from "nuqs";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
-import { useSettings } from "@/features/allowlist/hooks/use-settings";
-import type { SettingsResponse } from "@/features/allowlist/schemas";
+import { HookGuardrailsTab } from "@/features/guardrails/components/hook-guardrails-table";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar, NewButton } from "@/features/scope/components/list-toolbar";
 import { mountRefOf } from "@/features/scope/components/mount-paths";
@@ -17,16 +16,14 @@ import {
   RULE_TAB_IDS,
   RULE_TABS,
   filesForTab,
-  hookEventsOf,
   type RuleTab,
-  type ScopeFile,
 } from "@/features/scope/components/scope-files";
 import { useEditSource } from "@/features/versions/hooks/use-change-write";
 import { describeError } from "@/lib/api/error-text";
 
 import { RULE_KIND_VERSIONS_MAX, useRuleTabKind } from "../hooks/use-rule-kinds";
 import { RULE_NEW_LABELS, newFileStart, ruleNewHref } from "./rule-links";
-import { filterRuleRows, ruleTabRows, tabVersionIds, type RuleTabRow } from "./rule-rows";
+import { filterRuleRows, ruleTabRows, tabVersionIds } from "./rule-rows";
 import { RulesTable } from "./rules-table";
 
 /** The open tab, kept in the URL so a link and the detail page's back link open the same tab. */
@@ -34,29 +31,7 @@ const ruleParams = {
   tab: parseAsStringEnum<RuleTab>(RULE_TAB_IDS).withDefault("rules"),
 };
 
-const SETTINGS_FILE = ".claude/settings.json";
 const NO_VERSIONS: readonly string[] = [];
-
-/**
- * The hook events that run each hook script of the scope, by path, from the
- * scope's delivered settings; read only while the Hooks tab is open.
- */
-function useHookEvents(
-  ready: ReadyScope,
-  tab: RuleTab,
-  rows: readonly RuleTabRow[]
-): ReadonlyMap<string, readonly string[]> {
-  const settingsFile =
-    tab === "hooks"
-      ? ready.files.find((file: ScopeFile) => file.path === SETTINGS_FILE)
-      : undefined;
-  const query = useSettings(settingsFile ? [settingsFile.versionId] : NO_VERSIONS);
-  const settings = (query.data?.data ?? []).find(
-    (entry: SettingsResponse) => entry.versionId === settingsFile?.versionId
-  );
-  const hooks = settings?.hooks ?? [];
-  return new Map(rows.map((row: RuleTabRow) => [row.file.path, hookEventsOf(row.file, hooks)]));
-}
 
 /**
  * "+ New file": opens the new-file page. Nothing is written until the member
@@ -97,11 +72,11 @@ function tabNoun(label: string): string {
 function RulesView({ ready }: { ready: ReadyScope }) {
   const [{ tab }, setParams] = useQueryStates(ruleParams);
   const [search, setSearch] = useState("");
-  const versionIds = tabVersionIds(ready.files, tab);
+  // The Hooks tab lists the hook guardrails, not the scripts' kind rows.
+  const versionIds = tab === "hooks" ? NO_VERSIONS : tabVersionIds(ready.files, tab);
   const tabKind = useRuleTabKind(tab, versionIds);
   const rows = ruleTabRows(ready.files, tab, tabKind.kind);
   const visible = filterRuleRows(rows, search);
-  const hookEvents = useHookEvents(ready, tab, rows);
   // The pack an edit changes; null in a repository scope, which is read only.
   const target = ready.edit?.target ?? editTarget(ready.scope, ready.owners);
   const start = target === null ? null : newFileStart(tab, mountRefOf(target));
@@ -139,8 +114,11 @@ function RulesView({ ready }: { ready: ReadyScope }) {
         search={{
           value: search,
           onChange: setSearch,
-          label: "Search files",
-          placeholder: "Search by path, title or description",
+          label: tab === "hooks" ? "Search hooks" : "Search files",
+          placeholder:
+            tab === "hooks"
+              ? "Search by event, when it runs, script or provider"
+              : "Search by path, title or description",
         }}
         create={create}
       />
@@ -154,34 +132,45 @@ function RulesView({ ready }: { ready: ReadyScope }) {
                   machine, so they stay with the packs at the repository root.
                 </p>
               )}
-              {tabKind.error !== null && tabKind.kind === null && (
-                <LoadError
-                  title={`Could not load the ${entry.label === "AGENTS.md" ? "AGENTS.md files" : entry.label.toLowerCase()}`}
-                  message={describeError(tabKind.error)}
-                  onRetry={tabKind.refetch}
-                />
-              )}
-              {versionIds.length > RULE_KIND_VERSIONS_MAX && (
-                <p className="text-muted-foreground text-sm">
-                  These files come from more than {RULE_KIND_VERSIONS_MAX} versions, more than Kaya
-                  describes at once, so the list shows their paths only.
-                </p>
-              )}
-              {visible.length === 0 ? (
-                <ListEmptyState
-                  filtered={rows.length > 0}
-                  onClearFilters={() => setSearch("")}
+              {entry.id === "hooks" ? (
+                <HookGuardrailsTab
+                  ready={ready}
+                  search={search}
+                  onClearSearch={() => setSearch("")}
                   create={create}
-                  labels={{
-                    emptyTitle: `No ${tabNoun(entry.label)} yet`,
-                    emptyDescription: `This scope delivers no ${tabNoun(entry.label)}.`,
-                    filteredTitle: `No ${tabNoun(entry.label)} match`,
-                    filteredDescription: `No ${tabNoun(entry.label)} match the search.`,
-                    clearFilters: CLEAR_FILTERS_LABEL,
-                  }}
                 />
               ) : (
-                <RulesTable tab={tab} rows={visible} ready={ready} hookEvents={hookEvents} />
+                <>
+                  {tabKind.error !== null && tabKind.kind === null && (
+                    <LoadError
+                      title={`Could not load the ${entry.label === "AGENTS.md" ? "AGENTS.md files" : entry.label.toLowerCase()}`}
+                      message={describeError(tabKind.error)}
+                      onRetry={tabKind.refetch}
+                    />
+                  )}
+                  {versionIds.length > RULE_KIND_VERSIONS_MAX && (
+                    <p className="text-muted-foreground text-sm">
+                      These files come from more than {RULE_KIND_VERSIONS_MAX} versions, more than
+                      Kaya describes at once, so the list shows their paths only.
+                    </p>
+                  )}
+                  {visible.length === 0 ? (
+                    <ListEmptyState
+                      filtered={rows.length > 0}
+                      onClearFilters={() => setSearch("")}
+                      create={create}
+                      labels={{
+                        emptyTitle: `No ${tabNoun(entry.label)} yet`,
+                        emptyDescription: `This scope delivers no ${tabNoun(entry.label)}.`,
+                        filteredTitle: `No ${tabNoun(entry.label)} match`,
+                        filteredDescription: `No ${tabNoun(entry.label)} match the search.`,
+                        clearFilters: CLEAR_FILTERS_LABEL,
+                      }}
+                    />
+                  ) : (
+                    <RulesTable tab={entry.id} rows={visible} ready={ready} />
+                  )}
+                </>
               )}
             </div>
           )}

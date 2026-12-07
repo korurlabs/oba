@@ -29,6 +29,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkflowServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
@@ -1026,7 +1027,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ownerUserId.isEmpty()) {
             return false;
         }
-        Optional<FileScopeOverlap.Overlap> overlap = fileScopeOverlap.findOverlap(plan.row());
+        Optional<FileScopeOverlapInternal> overlap = fileScopeOverlap.findOverlap(plan.row());
         AgentRun run = storeQueued(AgentRun.builder()
                 .organizationId(plan.row().getOrganizationId())
                 .ticketId(plan.row().getTicketId())
@@ -1034,7 +1035,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .agentOwnerUserId(ownerUserId.get())
                 .kind(AgentRunKind.BUILD)
                 .planId(plan.row().getId())
-                .waitingForTicketId(overlap.map(FileScopeOverlap.Overlap::ticketId).orElse(null))
+                .waitingForTicketId(overlap.map(FileScopeOverlapInternal::ticketId).orElse(null))
                 .build());
         if (overlap.isPresent()) {
             UUID blockingTicketId = overlap.get().ticketId();

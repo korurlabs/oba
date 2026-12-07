@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
@@ -157,5 +158,33 @@ func TestRefreshFailed_namesTheMachineTokenOnALaptopAndTheNetworkSecretInACloudR
 		"kaya.example.com in the settings of this cloud environment: Kaya API answered 401 KAY_SEC_003: Invalid machine token; "+
 		"Kaya refused the network secret of this environment for kaya.example.com"; got != want {
 		t.Errorf("cloud run: %q\nwant         %q", got, want)
+	}
+}
+
+// TestSessionStartContext_aColdCheckoutGetsTheLongBoundAndAWarmOneKeepsItsOwn checks that the
+// session start of a checkout with no release to start on gives its API calls ColdTimeout, on top
+// of the wait for the lock, and that a checkout with a release keeps OnlineTimeout and the bound
+// of LockContext, so that its session starts no slower than before.
+func TestSessionStartContext_aColdCheckoutGetsTheLongBoundAndAWarmOneKeepsItsOwn(t *testing.T) {
+	f := newFixture(t)
+	f.d.OnlineTimeout = OnlineTimeout
+
+	ctx, cancel := f.d.SessionStartContext(context.Background())
+	deadline, ok := ctx.Deadline()
+	cancel()
+	if f.d.OnlineTimeout != ColdTimeout || !ok || time.Until(deadline) <= ColdTimeout {
+		t.Fatalf("cold: OnlineTimeout = %s, deadline in %s (set %v); want %s and more than %s",
+			f.d.OnlineTimeout, time.Until(deadline), ok, ColdTimeout, ColdTimeout)
+	}
+
+	f.release(1, baseFiles("rules v1\n"))
+	f.sync(Pin)
+	f.d.OnlineTimeout = OnlineTimeout
+	ctx, cancel = f.d.SessionStartContext(context.Background())
+	deadline, ok = ctx.Deadline()
+	cancel()
+	if f.d.OnlineTimeout != OnlineTimeout || !ok || time.Until(deadline) > lockTimeout {
+		t.Fatalf("warm: OnlineTimeout = %s, deadline in %s (set %v); want %s and at most %s",
+			f.d.OnlineTimeout, time.Until(deadline), ok, OnlineTimeout, lockTimeout)
 	}
 }
