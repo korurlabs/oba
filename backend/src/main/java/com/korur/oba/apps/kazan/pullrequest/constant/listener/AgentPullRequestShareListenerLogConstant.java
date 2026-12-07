@@ -1,7 +1,7 @@
 package com.korur.oba.apps.kazan.pullrequest.constant.listener;
 
 /**
- * Log messages of the shares Kazan makes for the pull requests agents open.
+ * Log messages of the shares Kazan makes for the pull requests agents open, and marks MERGED once merged.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentPullRequestShareListenerLogConstant {
@@ -23,6 +23,9 @@ public final class AgentPullRequestShareListenerLogConstant {
             "Agent pull request share failed, reported on the ticket: ticketId={}, repository={}, number={}";
     public static final String AGENT_SHARE_NOT_HANDLED =
             "Agent pull request share could not run or report its failure: ticketId={}, repository={}, number={}";
+    public static final String AGENT_SHARES_NOT_MARKED_MERGED =
+            "Shares of a merged agent pull request could not be marked MERGED: organizationId={}, repository={}, "
+                    + "number={}";
 
     // Reasons the agent may not share, one per access check a person's share passes.
     public static final String REASON_USER_NOT_ACTIVE = "agent user not active";

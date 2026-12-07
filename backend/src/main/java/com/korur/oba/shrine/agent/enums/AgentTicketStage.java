@@ -21,6 +21,6 @@ public enum AgentTicketStage {
     // The ticket's work waits for review.
     IN_REVIEW,
 
-    // A person decided the work is done.
+    // A person decided the work is done, or merged the agent's pull request.
     DONE
 }

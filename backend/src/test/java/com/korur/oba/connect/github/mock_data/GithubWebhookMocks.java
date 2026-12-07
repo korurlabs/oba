@@ -79,8 +79,11 @@ public final class GithubWebhookMocks {
                 "pull_request":{"number":17,"title":"Fix the menu","state":"%s","draft":false,
                  "merged_at":%s,"updated_at":"2026-11-29T09:00:00Z","user":{"login":"kazan-agent","type":"User"},
                  "head":{"ref":"fix/ACME-17-menu","sha":"head-sha-1","label":"acme:fix/ACME-17-menu"},
-                 "base":{"ref":"main","sha":"base-sha-1"},"html_url":"https://github.com/x"}
-                """.formatted(mergedAt == null ? "open" : "closed", mergedAt == null ? "null" : "\"" + mergedAt + "\"");
+                 "base":{"ref":"main","sha":"base-sha-1",
+                  "repo":{"id":42,"full_name":"%s","private":true,"default_branch":"main"}},
+                 "html_url":"https://github.com/x"}
+                """.formatted(mergedAt == null ? "open" : "closed", mergedAt == null ? "null" : "\"" + mergedAt + "\"",
+                FULL_NAME);
     }
 
     public static String pullRequest(String action, String mergedAt) {

@@ -17,6 +17,12 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_DELETED = "Ticket deleted: {}";
     public static final String TICKET_MOVED_FOR_AGENT_RUN =
             "Ticket moved for an agent run: ticketId={}, agentUserId={}, from={}, to={}";
+    public static final String TICKET_NOT_DONE_NO_ACTIVE_SPRINT =
+            "Backlog ticket not moved to DONE for an agent run, its board has no ACTIVE sprint: ticketId={}, "
+                    + "boardId={}, agentUserId={}";
+    public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
+            "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
+                    + "agentUserId={}";
     public static final String TICKETS_DELETED = "{} tickets deleted";
     public static final String TICKET_MOVED = "Ticket moved: {} -> {}";
     public static final String TICKET_ASSIGNEES_UPDATED = "Ticket assignees updated: {}";

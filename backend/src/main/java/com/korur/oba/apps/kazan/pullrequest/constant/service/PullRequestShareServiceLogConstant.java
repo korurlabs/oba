@@ -13,4 +13,5 @@ public final class PullRequestShareServiceLogConstant {
     public static final String PULL_REQUEST_SHARE_EDITED = "Pull request share edited: {}. Status: {}, reviewers: {}, relatedTickets: {}";
     public static final String PULL_REQUEST_SHARE_DELETED = "Pull request share deleted: {}";
     public static final String PULL_REQUEST_SHARE_APPROVAL_SET = "Pull request share {} approval by user {} set to {}";
+    public static final String PULL_REQUEST_SHARES_MARKED_MERGED = "Pull request shares marked MERGED after the merge. Repository: {}, number: {}, shares: {}";
 }

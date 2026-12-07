@@ -84,7 +84,8 @@ class AgentRunGithubListenerUnitTest {
     }
 
     /**
-     * A closed delivery of a merged pull request applies the end of the pull request with the merge flag set.
+     * A closed delivery of a merged pull request applies the end of the pull request with the merge flag set,
+     * the base branch and the repository's default branch, which decide whether the merge closes the ticket.
      */
     @Test
     void onPullRequest_closed_appliesTheEndWithTheMergeFlag() {
@@ -92,7 +93,8 @@ class AgentRunGithubListenerUnitTest {
 
         listener.onPullRequest(pullRequest(context, null, true));
 
-        verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true);
+        verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true, "main",
+                "trunk");
     }
 
     /**
@@ -178,6 +180,7 @@ class AgentRunGithubListenerUnitTest {
     }
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {
-        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before);
+        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before,
+                "trunk");
     }
 }

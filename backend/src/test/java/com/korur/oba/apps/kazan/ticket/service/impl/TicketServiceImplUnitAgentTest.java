@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import jakarta.persistence.EntityManager;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -47,13 +48,16 @@ import com.korur.oba.apps.kazan.label.validator.LabelValidator;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
+import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
+import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
+import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
@@ -102,6 +106,10 @@ class TicketServiceImplUnitAgentTest {
     private UserQueryService agentUserQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private SprintQueryService sprintQueryService;
+    @Mock
+    private TicketHelper ticketHelper;
 
     private TicketServiceImpl ticketService;
 
@@ -129,6 +137,7 @@ class TicketServiceImplUnitAgentTest {
                 mock(AppAccessValidator.class),
                 new AgentValidator(agentUserQueryService, loggingService),
                 mock(SprintService.class),
+                sprintQueryService,
                 mock(SprintValidator.class),
                 backlogValidator,
                 mock(ProjectValidator.class),
@@ -136,7 +145,7 @@ class TicketServiceImplUnitAgentTest {
                 mock(LabelValidator.class),
                 mock(MilestoneValidator.class),
                 ticketMapper,
-                mock(TicketHelper.class),
+                ticketHelper,
                 new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
@@ -592,6 +601,147 @@ class TicketServiceImplUnitAgentTest {
         assertThat(ticketService.moveForAgentRun(ticketId, agent.getId(), Set.of(AgentTicketStage.TODO),
                 AgentTicketStage.IN_PROGRESS)).isFalse();
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    /**
+     * A top-level backlog ticket in TODO that a merged pull request moves to DONE is first moved, without its
+     * sub-tickets, into the board's ACTIVE sprint through the move a person's move into a sprint takes, and then
+     * set DONE and saved.
+     */
+    @Test
+    void moveForAgentRun_doneOnBacklogTicketWithActiveSprint_movesItIntoTheSprintAndSetsDone() {
+        Ticket ticket = storedTicket(TicketStatus.TODO);
+        when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+        Sprint active = Sprint.builder().id(UUID.randomUUID()).startDate(Instant.parse("2026-12-01T08:00:00Z"))
+                .build();
+        when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of(active));
+        doAnswer((InvocationOnMock invocation) -> {
+            ticket.setSprint(active);
+            return List.of();
+        }).when(ticketHelper).moveTickets(List.of(ticket), SubTicketMoveMode.NONE, null,
+                TicketRelocationAction.MOVE_TO_SPRINT, null, active, null, boardId);
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO,
+                AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
+
+        assertThat(moved).isTrue();
+        assertThat(ticket.getSprint()).isSameAs(active);
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+        verify(ticketRepository).save(ticket);
+    }
+
+    /**
+     * A board holding two ACTIVE sprints gives the one that started first, as the home page does, so a merged
+     * pull request's backlog ticket always lands in the same sprint.
+     */
+    @Test
+    void moveForAgentRun_doneOnBacklogTicketWithTwoActiveSprints_movesItIntoTheEarlierOne() {
+        Ticket ticket = storedTicket(TicketStatus.TODO);
+        when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+        Sprint later = Sprint.builder().id(UUID.randomUUID()).startDate(Instant.parse("2026-12-03T08:00:00Z"))
+                .build();
+        Sprint earlier = Sprint.builder().id(UUID.randomUUID()).startDate(Instant.parse("2026-12-01T08:00:00Z"))
+                .build();
+        when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of(later, earlier));
+
+        ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.DONE);
+
+        verify(ticketHelper).moveTickets(List.of(ticket), SubTicketMoveMode.NONE, null,
+                TicketRelocationAction.MOVE_TO_SPRINT, null, earlier, null, boardId);
+    }
+
+    /**
+     * A top-level backlog ticket whose board has no ACTIVE sprint stays in the backlog in TODO when a merged pull
+     * request would move it to DONE: no sprint is created or joined, the call returns false and nothing is saved.
+     */
+    @Test
+    void moveForAgentRun_doneOnBacklogTicketWithoutActiveSprint_staysTodoInTheBacklog() {
+        Ticket ticket = storedTicket(TicketStatus.TODO);
+        when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+        when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of());
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.DONE);
+
+        assertThat(moved).isFalse();
+        assertThat(ticket.getSprint()).isNull();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
+        verifyNoInteractions(ticketHelper);
+        verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    /**
+     * A ticket already in a sprint goes to DONE where it is: no sprint is looked up and the ticket is not moved.
+     */
+    @Test
+    void moveForAgentRun_doneOnSprintTicket_setsDoneInItsOwnSprint() {
+        Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+        Sprint own = ticket.getSprint();
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO,
+                AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
+
+        assertThat(moved).isTrue();
+        assertThat(ticket.getSprint()).isSameAs(own);
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+        verifyNoInteractions(sprintQueryService, ticketHelper);
+        verify(ticketRepository).save(ticket);
+    }
+
+    /**
+     * An incident whose RCA or lessons learned is blank is not closed by a merged pull request, as a person
+     * may not close it either: it keeps its status, is not pulled out of the backlog into a sprint, and the
+     * call returns false instead of throwing, so the merge it runs inside still commits.
+     */
+    @Test
+    void moveForAgentRun_doneOnIncidentWithoutReview_staysOpenAndOutOfTheSprint() {
+        Ticket ticket = storedTicket(TicketStatus.TODO);
+        ticket.setType(TicketType.INCIDENT);
+        when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+        when(ticketValidator.hasIncidentReview(ticket)).thenReturn(false);
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO,
+                AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
+
+        assertThat(moved).isFalse();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
+        assertThat(ticket.getSprint()).isNull();
+        verifyNoInteractions(sprintQueryService, ticketHelper);
+        verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    /**
+     * An incident that documents its RCA and lessons learned goes to DONE on a merge like any other ticket.
+     */
+    @Test
+    void moveForAgentRun_doneOnIncidentWithReview_setsDone() {
+        Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+        ticket.setType(TicketType.INCIDENT);
+        when(ticketValidator.hasIncidentReview(ticket)).thenReturn(true);
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO,
+                AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
+
+        assertThat(moved).isTrue();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+        verify(ticketRepository).save(ticket);
+    }
+
+    /**
+     * A move away from DONE does not ask for an incident's review: only closing it does.
+     */
+    @Test
+    void moveForAgentRun_inProgressOnIncident_movesWithoutAskingForItsReview() {
+        Ticket ticket = sprintTicket(TicketStatus.TODO);
+        ticket.setType(TicketType.INCIDENT);
+
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.IN_PROGRESS);
+
+        assertThat(moved).isTrue();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+        verify(ticketValidator, never()).hasIncidentReview(any(Ticket.class));
     }
 
     private Ticket sprintTicket(TicketStatus status) {

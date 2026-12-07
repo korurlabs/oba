@@ -94,7 +94,8 @@ class GithubWebhookServiceImplUnitTest {
         /**
          * An opened pull_request delivery is answered as published, and the event it publishes carries the
          * delivery context, the number, the head commit, the head and base branches and the author, is not
-         * merged, and has no head before a push, since only a synchronize delivery reports one.
+         * merged, has no head before a push, since only a synchronize delivery reports one, and carries the
+         * default branch of the base repository.
          */
         @Test
         void pullRequestOpened_publishesPullRequestEvent() {
@@ -104,7 +105,7 @@ class GithubWebhookServiceImplUnitTest {
             // Assert
             assertThat(response).isEqualTo(new GithubWebhookResponse("pull_request", true));
             assertThat(publishedEvent()).isEqualTo(new GithubPullRequestEvent(context("opened"), 17, "head-sha-1",
-                    "fix/ACME-17-menu", "main", "kazan-agent", false, null));
+                    "fix/ACME-17-menu", "main", "kazan-agent", false, null, "main"));
         }
 
         /**
@@ -130,6 +131,25 @@ class GithubWebhookServiceImplUnitTest {
             GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
             assertThat(event.context().action()).isEqualTo("closed");
             assertThat(event.merged()).isTrue();
+            assertThat(event.baseRef()).isEqualTo("main");
+            assertThat(event.defaultBranch()).isEqualTo("main");
+        }
+
+        /**
+         * A delivery whose base branch names no repository publishes no default branch, so the merge is not
+         * taken for one into the default branch.
+         */
+        @Test
+        void pullRequestBaseWithoutRepository_publishesNoDefaultBranch() {
+            String body = GithubWebhookMocks.pullRequest("closed", "2026-11-29T10:00:00Z").replace(
+                    "\"repo\":{\"id\":42,\"full_name\":\"" + GithubWebhookMocks.FULL_NAME
+                            + "\",\"private\":true,\"default_branch\":\"main\"}", "\"repo\":null");
+
+            receive("pull_request", body);
+
+            GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
+            assertThat(event.merged()).isTrue();
+            assertThat(event.defaultBranch()).isNull();
         }
 
         @Test

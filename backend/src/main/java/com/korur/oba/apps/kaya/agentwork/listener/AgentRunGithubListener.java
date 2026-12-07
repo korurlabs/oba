@@ -61,7 +61,8 @@ public class AgentRunGithubListener {
                     context.repositoryFullName(), event.number(), event.baseRef(), event.before(), event.headSha());
         } else if (AgentPullRequestConstant.ACTION_CLOSED.equals(action)) {
             agentPullRequestService.applyClose(context.organizationId(), context.deliveryId(),
-                    context.repositoryFullName(), event.number(), event.merged());
+                    context.repositoryFullName(), event.number(), event.merged(), event.baseRef(),
+                    event.defaultBranch());
         }
     }
 

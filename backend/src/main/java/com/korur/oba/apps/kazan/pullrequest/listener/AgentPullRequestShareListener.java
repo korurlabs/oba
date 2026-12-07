@@ -49,6 +49,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
+import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -76,6 +77,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * failed share has nothing to roll back. A share that fails is logged at error and reported on the ticket in a
  * comment of the agent, so the team learns that it must share the pull request by hand. An agent that left the
  * organization, or a ticket deleted since, gets no share and no comment; the skip is logged.
+ *
+ * Once agent work records the pull request as merged into its repository's default branch, it publishes the
+ * {@link AgentPullRequestMergedEvent}, and this listener marks every share of that pull request MERGED through
+ * {@link PullRequestShareService#markMerged}, after the merge commits and on the same executor. A failure is logged at error and nothing else: the shares
+ * belong to the channel, not to one ticket, so there is no ticket to report it on.
  */
 @Component
 @RequiredArgsConstructor
@@ -132,6 +138,24 @@ public class AgentPullRequestShareListener {
             // the ticket either.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_NOT_HANDLED, failure, event.ticketId(),
                     event.repositoryFullName(), event.number());
+        }
+    }
+
+    /**
+     * Marks the shares of the merged pull request MERGED.
+     *
+     * @param event the committed merge of an agent's pull request
+     */
+    @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAgentPullRequestMerged(AgentPullRequestMergedEvent event) {
+        try {
+            pullRequestShareService.markMerged(event.organizationId(), event.repositoryFullName(), event.number());
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the merge has committed,
+            // an async listener has no caller to rethrow to, and the shares stay as they were for a person to edit.
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARES_NOT_MARKED_MERGED, failure,
+                    event.organizationId(), event.repositoryFullName(), event.number());
         }
     }
 

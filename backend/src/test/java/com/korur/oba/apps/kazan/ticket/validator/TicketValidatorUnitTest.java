@@ -49,6 +49,13 @@ class TicketValidatorUnitTest {
         return Ticket.builder().title("T").key("B-1").type(type).status(status).build();
     }
 
+    private Ticket incident(TicketStatus status, String rca, String lessonsLearned) {
+        Ticket ticket = ticket(TicketType.INCIDENT, status);
+        ticket.setRca(rca);
+        ticket.setLessonsLearned(lessonsLearned);
+        return ticket;
+    }
+
     @Nested
     class EnsureBacklogTicketStatusAllowed {
 
@@ -98,13 +105,6 @@ class TicketValidatorUnitTest {
 
     @Nested
     class EnsureIncidentCanBeClosed {
-
-        private Ticket incident(TicketStatus status, String rca, String lessonsLearned) {
-            Ticket ticket = ticket(TicketType.INCIDENT, status);
-            ticket.setRca(rca);
-            ticket.setLessonsLearned(lessonsLearned);
-            return ticket;
-        }
 
         private void assertMissing(Ticket ticket, TicketStatus previous, List<String> expectedMissing) {
             assertThatThrownBy(() -> ticketValidator.ensureIncidentCanBeClosed(ticket, previous))
@@ -165,6 +165,29 @@ class TicketValidatorUnitTest {
 
             assertThatCode(() -> ticketValidator.ensureIncidentCanBeClosed(ticket, TicketStatus.TODO))
                     .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class HasIncidentReview {
+
+        @Test
+        void bothTextsSet_isTrue() {
+            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, "cause", "lessons")))
+                    .isTrue();
+        }
+
+        @Test
+        void nullRca_isFalse() {
+            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, null, "lessons")))
+                    .isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", "\n\t"})
+        void blankLessons_isFalse(String blank) {
+            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, "cause", blank)))
+                    .isFalse();
         }
     }
 }

@@ -17,11 +17,15 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param id                GitHub's numeric repository ID, stable across renames
  * @param fullName          "owner/name"
  * @param privateRepository whether the repository is private
+ * @param defaultBranch     the repository's default branch, such as "main"; GitHub's pull request webhook
+ *                          schema requires it on the base repository of a pull request, and the pull request
+ *                          read returns it there too
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiRepository(
         @JsonProperty("id") long id,
         @JsonProperty("full_name") String fullName,
-        @JsonProperty("private") boolean privateRepository
+        @JsonProperty("private") boolean privateRepository,
+        @JsonProperty("default_branch") String defaultBranch
 ) {
 }

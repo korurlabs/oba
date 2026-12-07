@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.label.entity.Label;
+import com.korur.oba.apps.kazan.pullrequest.constant.listener.AgentPullRequestShareListenerLogConstant;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareCreateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
@@ -50,10 +52,13 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
+import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -315,6 +320,39 @@ class AgentPullRequestShareListenerUnitTest {
 
         // Assert
         assertNothingWritten();
+    }
+
+    /**
+     * A merged agent pull request has every share of it marked MERGED, for the organization, repository and number
+     * the merge names.
+     */
+    @Test
+    void onAgentPullRequestMerged_marksTheSharesOfThePullRequestMerged() {
+        // Act
+        listener.onAgentPullRequestMerged(new AgentPullRequestMergedEvent(organizationId, REPOSITORY, NUMBER));
+
+        // Assert
+        verify(pullRequestShareService).markMerged(organizationId, REPOSITORY, NUMBER);
+        verifyNoInteractions(loggingService);
+    }
+
+    /**
+     * A failing update is logged as an error for the alerting and not thrown, since the merge has committed and an
+     * async listener has no caller.
+     */
+    @Test
+    void onAgentPullRequestMerged_updateFails_logsAnErrorAndThrowsNothing() {
+        // Arrange
+        RuntimeException failure = new IllegalStateException("database unavailable");
+        doThrow(failure).when(pullRequestShareService).markMerged(organizationId, REPOSITORY, NUMBER);
+
+        // Act
+        listener.onAgentPullRequestMerged(new AgentPullRequestMergedEvent(organizationId, REPOSITORY, NUMBER));
+
+        // Assert
+        verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                eq(AgentPullRequestShareListenerLogConstant.AGENT_SHARES_NOT_MARKED_MERGED), eq(failure),
+                eq(organizationId), eq(REPOSITORY), eq(NUMBER));
     }
 
     private void assertNothingWritten() {

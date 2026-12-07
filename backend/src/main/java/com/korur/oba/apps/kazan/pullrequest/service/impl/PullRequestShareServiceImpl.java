@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareUpdateRe
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShareReviewer;
+import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
 import com.korur.oba.apps.kazan.pullrequest.mapper.PullRequestShareMapper;
 import com.korur.oba.apps.kazan.pullrequest.mapper.PullRequestShareMapperHelper;
 import com.korur.oba.apps.kazan.pullrequest.repository.PullRequestShareRepository;
@@ -170,6 +171,23 @@ public class PullRequestShareServiceImpl implements PullRequestShareService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 PullRequestShareServiceLogConstant.PULL_REQUEST_SHARE_APPROVAL_SET, shareId, user.getId(), approved);
         return pullRequestShareMapperHelper.toResponse(share, user.getId());
+    }
+
+    @Override
+    @Transactional
+    public void markMerged(UUID organizationId, String repositoryFullName, int number) {
+        List<PullRequestShare> shares = pullRequestShareRepository
+                .findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(organizationId,
+                        repositoryFullName, number, PullRequestShareStatus.MERGED);
+        for (PullRequestShare share : shares) {
+            share.setStatus(PullRequestShareStatus.MERGED);
+            // The touch flushes the status first, so a reader who refetches on its signal reads MERGED.
+            chatMessageService.touchPullRequestShareMessage(share, pullRequestShareMapperHelper.getReviewerIds(share),
+                    false);
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                PullRequestShareServiceLogConstant.PULL_REQUEST_SHARES_MARKED_MERGED, repositoryFullName, number,
+                shares.size());
     }
 
     /**

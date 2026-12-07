@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
+import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
@@ -63,6 +65,7 @@ import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -103,6 +106,11 @@ public class TicketServiceImpl implements TicketService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketServiceImpl.class);
 
+    // Start order, as the home page picks a board's sprint, so a board with two ACTIVE sprints gives the same one.
+    private static final Comparator<Sprint> SPRINT_BY_START = Comparator
+            .comparing(Sprint::getStartDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Sprint::getId);
+
     private final TicketRepository ticketRepository;
     private final TicketAssigneeRepository ticketAssigneeRepository;
     private final TicketReviewerRepository ticketReviewerRepository;
@@ -117,6 +125,7 @@ public class TicketServiceImpl implements TicketService {
     private final AppAccessValidator appAccessValidator;
     private final AgentValidator agentValidator;
     private final SprintService sprintService;
+    private final SprintQueryService sprintQueryService;
     private final SprintValidator sprintValidator;
     private final BacklogValidator backlogValidator;
     private final ProjectValidator projectValidator;
@@ -510,7 +519,21 @@ public class TicketServiceImpl implements TicketService {
         }
         Ticket ticket = found.get();
         TicketStatus previousStatus = ticket.getStatus();
-        ticket.setStatus(AgentTicketStageMapper.toStatus(targetStage));
+        TicketStatus targetStatus = AgentTicketStageMapper.toStatus(targetStage);
+        // An incident closes only with its RCA and lessons learned, as a person's close does. The move is not
+        // refused with an exception, because it runs inside the transaction that records the merge; the
+        // incident stays open, outside any sprint it would be pulled into, for a person to write both.
+        if (targetStatus == TicketStatus.DONE && ticket.getType() == TicketType.INCIDENT
+                && !ticketValidator.hasIncidentReview(ticket)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING, ticketId, agentUserId);
+            return false;
+        }
+        if (targetStatus == TicketStatus.DONE && ticket.getSprint() == null && ticket.getParentTicket() == null
+                && !moveIntoActiveSprint(ticket, agentUserId)) {
+            return false;
+        }
+        ticket.setStatus(targetStatus);
         // A top-level backlog ticket stays TODO, whatever the run does.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
         if (ticket.getStatus() == previousStatus) {
@@ -519,6 +542,30 @@ public class TicketServiceImpl implements TicketService {
         ticketRepository.save(ticket);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
                 ticketId, agentUserId, previousStatus, ticket.getStatus());
+        return true;
+    }
+
+    /**
+     * Moves a top-level backlog ticket, without its sub-tickets, into the ACTIVE sprint of its board, through
+     * {@link TicketHelper#moveTickets} as a person's move into a sprint does. A backlog ticket may only be TODO,
+     * so a merged pull request's ticket is done only once it sits in the sprint the team counts finished work
+     * in. A board that holds two ACTIVE sprints gives the one that started first, the one its home page shows.
+     * A board without one keeps the ticket where it is, and the log tells a person to close it by hand.
+     *
+     * @return true when the ticket moved into a sprint; false when its board has no ACTIVE sprint
+     */
+    private boolean moveIntoActiveSprint(Ticket ticket, UUID agentUserId) {
+        UUID boardId = ticket.getBoard().getId();
+        Optional<Sprint> sprint = sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId)).stream()
+                .min(SPRINT_BY_START);
+        if (sprint.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
+                    ticket.getId(), boardId, agentUserId);
+            return false;
+        }
+        // The sprint was found through the board's own links, so it needs no new link to the board.
+        ticketHelper.moveTickets(List.of(ticket), SubTicketMoveMode.NONE, null,
+                TicketRelocationAction.MOVE_TO_SPRINT, null, sprint.get(), null, boardId);
         return true;
     }
 

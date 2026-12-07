@@ -47,7 +47,9 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 /**
  * Implementation of the loop on the pull requests agent runs opened.
@@ -91,6 +93,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentRunService agentRunService;
     private final AgentPullRequestProperties agentPullRequestProperties;
     private final AgentRunTicketReporter agentRunTicketReporter;
+    private final AgentTicketReader agentTicketReader;
     private final GithubClient githubClient;
     private final GithubApprovalsClient githubApprovalsClient;
     private final AgentConfigPathMatcher agentConfigPathMatcher;
@@ -141,9 +144,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean applyClose(UUID organizationId, String deliveryId, String repositoryFullName, int number,
-                              boolean merged) {
+                              boolean merged, String baseRef, String defaultBranch) {
         Optional<UUID> id = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number);
-        return id.isPresent() && ended(id.get(), deliveryId, merged);
+        return id.isPresent() && ended(id.get(), deliveryId, merged, baseRef, defaultBranch);
     }
 
     @Override
@@ -186,7 +189,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // delivery would have ended it, and an ended pull request has no head or CI left to follow.
         GithubPullRequestState state = onGithub.get().state();
         if (state == GithubPullRequestState.MERGED || state == GithubPullRequestState.CLOSED) {
-            ended(pullRequestId, null, state == GithubPullRequestState.MERGED);
+            ended(pullRequestId, null, state == GithubPullRequestState.MERGED, onGithub.get().baseRef(),
+                    onGithub.get().defaultBranch());
             return;
         }
         // The guards on the head run first, before CI is judged and conflicts are reported, so a GitHub read
@@ -411,7 +415,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         });
     }
 
-    private boolean ended(UUID id, String deliveryId, boolean merged) {
+    /**
+     * Ends the pull request, merged or closed, and reports it. Nothing here throws on a merge that may not
+     * close the ticket: the ticket app writes inside this transaction, so a throw would roll back the record
+     * of the merge as well. Such a merge is logged and left to a person instead.
+     *
+     * @param baseRef       the branch the pull request merged into
+     * @param defaultBranch the repository's default branch as GitHub named it; null when it named none
+     */
+    private boolean ended(UUID id, String deliveryId, boolean merged, String baseRef, String defaultBranch) {
         Boolean ended = transactionTemplate.execute((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
             // Nothing to end when the pull request was ended already, by the webhook or an earlier sweep, or
@@ -423,6 +435,17 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             pullRequest.setState(merged ? AgentPullRequestState.MERGED : AgentPullRequestState.CLOSED);
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_ENDED,
                     id, pullRequest.getNumber(), pullRequest.getState(), pullRequest.getTicketId());
+            // Only a merge into the default branch ships the work, because that branch is the one the
+            // repository's review rules keep behind a person's approval. A merge into another branch, such as the
+            // branch of another pull request, is recorded and commented, but closes no ticket and marks no share:
+            // the change has not reached the default branch yet. A default branch GitHub did not name counts as
+            // another branch, so the ticket is never closed on a guess.
+            boolean shipped = merged && defaultBranch != null && defaultBranch.equals(baseRef);
+            if (merged && !shipped) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentPullRequestServiceLogConstant.MERGED_OUTSIDE_DEFAULT_BRANCH, id, pullRequest.getNumber(),
+                        baseRef, defaultBranch, pullRequest.getTicketId());
+            }
 
             Optional<UUID> agentUserId = agentOf(pullRequest);
             // Closed without a merge: a run still queued or running on the ticket is cancelled, also when the
@@ -434,8 +457,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // The ticket is moved and commented in the agent's name, so without the run's agent neither happens.
             if (agentUserId.isPresent()) {
                 // Closed: the ticket goes back from IN_PROGRESS or IN_REVIEW to TODO, so a person picks it up
-                // again. Merged: the status is left as it is, and only the comment reports the merge.
-                if (!merged) {
+                // again. Merged into the default branch: the work is in, so the ticket goes to DONE; the ticket app
+                // first moves a backlog ticket into its board's running sprint, where a finished ticket is counted.
+                // Merged into another branch: the ticket keeps its status.
+                if (shipped) {
+                    moveToDone(pullRequest, agentUserId.get());
+                } else if (!merged) {
                     agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                             agentUserId.get(), AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                 }
@@ -443,12 +470,35 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                         pullRequest.getTicketId(), String.format(merged ? AgentPullRequestConstant.COMMENT_MERGED
                                 : AgentPullRequestConstant.COMMENT_CLOSED, pullRequest.getNumber()));
             }
+            // The shares of a shipped pull request no longer wait for review. They are a person's as much as the
+            // agent's, so they are marked also when the agent is gone or no longer assigned.
+            if (shipped) {
+                applicationEventPublisher.publishEvent(new AgentPullRequestMergedEvent(
+                        pullRequest.getOrganizationId(), pullRequest.getRepositoryFullName(), pullRequest.getNumber()));
+            }
             // Merged or closed, the pull request no longer changes its files, so build runs that waited on
             // those files may start now.
             endWaitsFor(pullRequest.getTicketId());
             return true;
         });
         return Boolean.TRUE.equals(ended);
+    }
+
+    /**
+     * Moves the ticket of a shipped pull request to DONE in the agent's name, while the agent is still assigned
+     * to the ticket. A person may unassign the agent and take the ticket over while the agent's pull request
+     * stays linked; the ticket's status is then that person's, and the merge does not overwrite it.
+     */
+    private void moveToDone(AgentPullRequest pullRequest, UUID agentUserId) {
+        if (!agentTicketReader.isAgentAssigned(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
+                agentUserId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.TICKET_NOT_DONE_AGENT_UNASSIGNED, pullRequest.getId(),
+                    pullRequest.getNumber(), pullRequest.getTicketId(), agentUserId);
+            return;
+        }
+        agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
+                AgentPullRequestConstant.STATUSES_DONE_ON_MERGE, AgentTicketStage.DONE);
     }
 
     /**

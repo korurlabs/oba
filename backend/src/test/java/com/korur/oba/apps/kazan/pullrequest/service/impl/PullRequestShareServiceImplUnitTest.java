@@ -772,4 +772,55 @@ class PullRequestShareServiceImplUnitTest {
             verifyNoInteractions(pullRequestShareReviewerRepository);
         }
     }
+
+    @Nested
+    class MarkMerged {
+
+        /**
+         * Every share of the merged pull request that is not MERGED yet becomes MERGED with its note and reviewers
+         * kept, and each card's readers are told to refetch it without the share being marked edited, since no
+         * author edited it. The repository query leaves out the shares already MERGED.
+         */
+        @Test
+        void sharesOfTheMergedPullRequest_becomeMergedAndTheirCardsAreTouchedWithoutEdit() {
+            // Arrange
+            PullRequestShare first = PullRequestMocks.share(author, organizationId);
+            first.setNote("ACME-241");
+            PullRequestMocks.reviewer(first, reviewerOne, 0, null);
+            PullRequestShare second = PullRequestMocks.share(reviewerTwo, organizationId);
+            second.setStatus(PullRequestShareStatus.DISCUSS);
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of(first, second));
+
+            // Act
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert
+            assertThat(first.getStatus()).isEqualTo(PullRequestShareStatus.MERGED);
+            assertThat(second.getStatus()).isEqualTo(PullRequestShareStatus.MERGED);
+            assertThat(first.getNote()).isEqualTo("ACME-241");
+            assertThat(first.getReviewers()).hasSize(1);
+            assertThat(first.getEditedAt()).isNull();
+            verify(chatMessageService).touchPullRequestShareMessage(first, Set.of(reviewerOne.getId()), false);
+            verify(chatMessageService).touchPullRequestShareMessage(second, Set.of(), false);
+        }
+
+        /**
+         * A pull request without a share that still waits changes nothing and tells no reader to refetch.
+         */
+        @Test
+        void noShareLeftToMark_touchesNoCard() {
+            // Arrange
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of());
+
+            // Act
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert
+            verifyNoInteractions(chatMessageService);
+        }
+    }
 }
