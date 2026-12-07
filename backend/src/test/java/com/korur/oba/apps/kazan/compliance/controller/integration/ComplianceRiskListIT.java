@@ -1,8 +1,11 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -15,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,7 +37,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
@@ -290,242 +294,224 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         return new Register(firstAsset, secondAsset, requirement, vulnerability);
     }
 
-    /**
-     * Purpose:
-     * Pins that a member reads all five risks by score descending then number, the first with score 16 and
-     * level CRITICAL.
-     *
-     * Bigger picture:
-     * The worst risks need attention first, and the tie-break keeps risks of equal score in key order.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_noFilter_answersEveryRiskToAMemberByScoreDescendingThenNumber() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+    // -------------------------------------------------------------------------
+    // Tests
+    // -------------------------------------------------------------------------
 
-        mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(5))
-                .andExpect(jsonPath("$.data[0].key").value("KRSK-01"))
-                .andExpect(jsonPath("$.data[0].score").value(16))
-                .andExpect(jsonPath("$.data[0].level").value("CRITICAL"));
-        assertThat(keys(tenant, "")).containsExactly("KRSK-01", "KRSK-03", "KRSK-02", "KRSK-10", "KRSK-04");
-    }
+    @Nested
+    @DisplayName("Listing the risk register")
+    class ListRisks {
 
-    /**
-     * Purpose:
-     * Pins that krsk-01 and KRSK-10 each find their one risk, while KRSK-1 and an unknown key find nothing.
-     *
-     * Bigger picture:
-     * A key lookup resolves one cited risk, so it must never match a longer key that starts the same way.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_keyFilter_isExactAndCaseIgnored() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+        @Test
+        @DisplayName("Without a filter a member reads every risk, the worst score first and equal scores by number")
+        void noFilter_answersEveryRiskByScoreDescendingThenNumber() throws Exception {
+            // Arrange: a new organization with the five seeded risks.
+            Tenant tenant = newTenant();
+            seed(tenant);
 
-        assertThat(keys(tenant, "?key=krsk-01")).containsExactly("KRSK-01");
-        assertThat(keys(tenant, "?key=KRSK-10")).containsExactly("KRSK-10");
-        assertThat(keys(tenant, "?key=KRSK-1")).isEmpty();
-        assertThat(keys(tenant, "?key=KRSK-99")).isEmpty();
-    }
+            // Act: the member opens the risk list without a filter.
+            ResultActions riskList = mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null));
+            List<String> keysInListOrder = keys(tenant, "");
 
-    /**
-     * Purpose:
-     * Pins that the search is trimmed, case ignored and partial over key and title, and that % and _ match
-     * only titles that hold them.
-     *
-     * Bigger picture:
-     * People type free text into the search, so the LIKE wildcards must be escaped rather than match everything.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_search_matchesKeyOrTitlePartiallyAndTakesWildcardsLiterally() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(searchKeys(tenant, " LEAK ")).containsExactly("KRSK-01");
-        assertThat(searchKeys(tenant, "krsk-1")).containsExactly("KRSK-10");
-        assertThat(searchKeys(tenant, "%")).containsExactly("KRSK-02");
-        assertThat(searchKeys(tenant, "_")).containsExactly("KRSK-03");
-        assertThat(searchKeys(tenant, "nothing")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins each filter alone: status, treatment, approval, owner role (exact, case ignored), asset, requirement
-     * and vulnerability, and that an unknown asset finds nothing.
-     *
-     * Bigger picture:
-     * Risk owners review the register by owner, by treatment state and by what the risk is linked to.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_eachFilterAlone_keepsOnlyTheMatchingRisks() throws Exception {
-        Tenant tenant = newTenant();
-        Register register = seed(tenant);
-
-        assertThat(keys(tenant, "?status=OPEN")).containsExactly("KRSK-01", "KRSK-04");
-        assertThat(keys(tenant, "?treatment=AVOIDANCE")).containsExactly("KRSK-03");
-        assertThat(keys(tenant, "?approval=APPROVED")).containsExactly("KRSK-02");
-        assertThat(keys(tenant, "?ownerRole=ciso")).containsExactly("KRSK-01", "KRSK-03");
-        assertThat(keys(tenant, "?ownerRole=CIS")).isEmpty();
-        assertThat(keys(tenant, "?assetId=" + register.firstAsset())).containsExactly("KRSK-01", "KRSK-03");
-        assertThat(keys(tenant, "?requirementId=" + register.requirement())).containsExactly("KRSK-03");
-        assertThat(keys(tenant, "?vulnerabilityId=" + register.vulnerability())).containsExactly("KRSK-04");
-        assertThat(keys(tenant, "?assetId=" + UUID.randomUUID())).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins that combined filters, and a filter with the search, keep only the risks that match all of them.
-     *
-     * Bigger picture:
-     * Filters narrow together, so a review can ask for, say, the open risks on one asset.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_combinedFilters_keepTheRisksMatchingAll() throws Exception {
-        Tenant tenant = newTenant();
-        Register register = seed(tenant);
-
-        assertThat(keys(tenant, "?status=OPEN&assetId=" + register.firstAsset())).containsExactly("KRSK-01");
-        assertThat(keys(tenant, "?ownerRole=CISO&treatment=AVOIDANCE")).containsExactly("KRSK-03");
-        assertThat(keys(tenant, "?status=IN_TREATMENT&approval=DRAFT&assetId=" + register.secondAsset()))
-                .containsExactly("KRSK-10");
-        assertThat(keys(tenant, "?approval=APPROVED&search=leak")).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Pins sortBy=title in both directions, sortBy=key descending by number, and that an unknown sortBy
-     * answers the default order.
-     *
-     * Bigger picture:
-     * Clients sort by the columns they show, and a stale sort key must not fail the list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_sortByTitle_sortsByTitleAndAnUnknownSortByFallsBackToTheDefault() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
-
-        assertThat(keys(tenant, "?sortBy=title")).containsExactly("KRSK-02", "KRSK-03", "KRSK-01", "KRSK-10",
-                "KRSK-04");
-        assertThat(keys(tenant, "?sortBy=title&sortDirection=desc")).containsExactly("KRSK-04", "KRSK-10",
-                "KRSK-01", "KRSK-03", "KRSK-02");
-        assertThat(keys(tenant, "?sortBy=key&sortDirection=desc")).containsExactly("KRSK-10", "KRSK-04",
-                "KRSK-03", "KRSK-02", "KRSK-01");
-        assertThat(keys(tenant, "?sortBy=nope")).containsExactly("KRSK-01", "KRSK-03", "KRSK-02", "KRSK-10",
-                "KRSK-04");
-    }
-
-    /**
-     * Purpose:
-     * Pins that a deleted risk is left out of the plain list, the key filter, the search and the asset filter.
-     *
-     * Bigger picture:
-     * A soft-deleted risk stays in the database for the audit trail but is no longer part of the register.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listRisks_deletedRisk_isLeftOutOfEveryList() throws Exception {
-        Tenant tenant = newTenant();
-        Register register = seed(tenant);
-        String first = read(mockMvc.perform(in(tenant, get(RISKS + "?key=KRSK-01"),
-                jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn(), "$.data[0].id");
-
-        mockMvc.perform(in(tenant, delete(RISKS + "/" + first), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-
-        assertThat(keys(tenant, "")).containsExactly("KRSK-03", "KRSK-02", "KRSK-10", "KRSK-04");
-        assertThat(keys(tenant, "?key=KRSK-01")).isEmpty();
-        assertThat(searchKeys(tenant, "leak")).isEmpty();
-        assertThat(keys(tenant, "?assetId=" + register.firstAsset())).containsExactly("KRSK-03");
-    }
-
-    /**
-     * Purpose:
-     * Pins that a risk update naming a vulnerability of another organization, a deleted one or an unknown ID
-     * answers 422 KAZ_VAL_071 naming only that ID, and that the existing link stays.
-     *
-     * Bigger picture:
-     * A risk may only name live vulnerabilities of its own organization, and a refused update must change nothing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void updateRisk_unknownForeignOrDeletedVulnerability_answers422NamingItAndKeepsTheLinks()
-            throws Exception {
-        Tenant tenant = newTenant();
-        Tenant other = newTenant();
-        String asset = createAsset(tenant, "AKS");
-        String risk = createRisk(tenant, "Leak", asset);
-        String linked = createVulnerability(tenant, "Open port");
-        long version = versionIn(putAsAdmin(tenant, RISKS + "/" + risk,
-                riskUpdateBody("Leak", idArray(asset), "[]", idArray(linked), 0)));
-        String foreign = createVulnerability(other, "Foreign port");
-        String deleted = createVulnerability(tenant, "Closed port");
-        mockMvc.perform(in(tenant, delete(VULNERABILITIES + "/" + deleted), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-        String unknown = UUID.randomUUID().toString();
-
-        // Goal: each kind of bad ID is refused on its own. Every pass sends the linked vulnerability plus one bad ID,
-        // so the 422 must name only that bad ID and the stored link must survive all three refusals.
-        for (String missing : List.of(foreign, deleted, unknown)) {
-            putAsAdmin(tenant, RISKS + "/" + risk,
-                            riskUpdateBody("Leak", idArray(asset), "[]", idArray(linked, missing), version))
-                    .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_071"))
-                    .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds.length()").value(1))
-                    .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds[0]").value(missing));
+            // Assert: all five risks come back, KRSK-01 first with score 16 and level CRITICAL.
+            riskList.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(5))
+                    .andExpect(jsonPath("$.data[0].key").value("KRSK-01"))
+                    .andExpect(jsonPath("$.data[0].score").value(16))
+                    .andExpect(jsonPath("$.data[0].level").value("CRITICAL"));
+            assertThat(keysInListOrder).containsExactly("KRSK-01", "KRSK-03", "KRSK-02", "KRSK-10", "KRSK-04");
         }
 
-        mockMvc.perform(in(tenant, get(RISKS + "?vulnerabilityId=" + linked), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].vulnerabilities.length()").value(1))
-                .andExpect(jsonPath("$.data[0].vulnerabilities[0].id").value(linked));
+        @Test
+        @DisplayName("A key finds exactly its one risk in any letter case, and KRSK-1 never finds KRSK-10")
+        void keyFilter_isExactAndIgnoresLetterCase() throws Exception {
+            // Arrange: a new organization with the five seeded risks.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: the member looks up a key in lower case, a two-digit key, a key prefix and an unknown key.
+            List<String> lowerCaseKeyMatches = keys(tenant, "?key=krsk-01");
+            List<String> twoDigitKeyMatches = keys(tenant, "?key=KRSK-10");
+            List<String> keyPrefixMatches = keys(tenant, "?key=KRSK-1");
+            List<String> unknownKeyMatches = keys(tenant, "?key=KRSK-99");
+
+            // Assert: the full keys find their risk, the prefix and the unknown key find nothing.
+            assertThat(lowerCaseKeyMatches).containsExactly("KRSK-01");
+            assertThat(twoDigitKeyMatches).containsExactly("KRSK-10");
+            assertThat(keyPrefixMatches).isEmpty();
+            assertThat(unknownKeyMatches).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The search is trimmed, ignores letter case and matches part of the key or title, and treats percent and underscore as plain characters")
+        void searchWords_matchKeyOrTitlePartlyAndTakeWildcardsLiterally() throws Exception {
+            // Arrange: a new organization with the five seeded risks.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: the member searches by a padded title word, a key prefix, a percent, an underscore and a word no risk has.
+            List<String> titleMatches = searchKeys(tenant, " LEAK ");
+            List<String> keyPrefixMatches = searchKeys(tenant, "krsk-1");
+            List<String> percentMatches = searchKeys(tenant, "%");
+            List<String> underscoreMatches = searchKeys(tenant, "_");
+            List<String> noMatches = searchKeys(tenant, "nothing");
+
+            // Assert: each search finds only the risk whose key or title holds the text.
+            assertThat(titleMatches).containsExactly("KRSK-01");
+            assertThat(keyPrefixMatches).containsExactly("KRSK-10");
+            assertThat(percentMatches).containsExactly("KRSK-02");
+            assertThat(underscoreMatches).containsExactly("KRSK-03");
+            assertThat(noMatches).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Each filter alone keeps only the matching risks: status, treatment, approval, exact owner role, asset, requirement and vulnerability")
+        void eachFilterAlone_keepsOnlyTheMatchingRisks() throws Exception {
+            // Arrange: a new organization with the five seeded risks and their links.
+            Tenant tenant = newTenant();
+            Register register = seed(tenant);
+
+            // Act: the member filters the list by one field at a time.
+            List<String> openRisks = keys(tenant, "?status=OPEN");
+            List<String> avoidedRisks = keys(tenant, "?treatment=AVOIDANCE");
+            List<String> approvedRisks = keys(tenant, "?approval=APPROVED");
+            List<String> risksOwnedByTheCiso = keys(tenant, "?ownerRole=ciso");
+            List<String> risksOfAPartialOwnerRole = keys(tenant, "?ownerRole=CIS");
+            List<String> risksOnTheFirstAsset = keys(tenant, "?assetId=" + register.firstAsset());
+            List<String> risksOfTheRequirement = keys(tenant, "?requirementId=" + register.requirement());
+            List<String> risksOfTheVulnerability = keys(tenant, "?vulnerabilityId=" + register.vulnerability());
+            List<String> risksOnAnUnknownAsset = keys(tenant, "?assetId=" + UUID.randomUUID());
+
+            // Assert: each filter keeps its risks, a partial owner role and an unknown asset find nothing.
+            assertThat(openRisks).containsExactly("KRSK-01", "KRSK-04");
+            assertThat(avoidedRisks).containsExactly("KRSK-03");
+            assertThat(approvedRisks).containsExactly("KRSK-02");
+            assertThat(risksOwnedByTheCiso).containsExactly("KRSK-01", "KRSK-03");
+            assertThat(risksOfAPartialOwnerRole).isEmpty();
+            assertThat(risksOnTheFirstAsset).containsExactly("KRSK-01", "KRSK-03");
+            assertThat(risksOfTheRequirement).containsExactly("KRSK-03");
+            assertThat(risksOfTheVulnerability).containsExactly("KRSK-04");
+            assertThat(risksOnAnUnknownAsset).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Combined filters, and a filter with the search, keep only the risks that match all of them")
+        void combinedFilters_keepTheRisksMatchingAll() throws Exception {
+            // Arrange: a new organization with the five seeded risks and their links.
+            Tenant tenant = newTenant();
+            Register register = seed(tenant);
+
+            // Act: the member combines status and asset, owner and treatment, three filters, and approval with a search.
+            List<String> openRisksOnTheFirstAsset = keys(tenant, "?status=OPEN&assetId=" + register.firstAsset());
+            List<String> avoidedRisksOfTheCiso = keys(tenant, "?ownerRole=CISO&treatment=AVOIDANCE");
+            List<String> draftRisksInTreatmentOnTheSecondAsset = keys(tenant,
+                    "?status=IN_TREATMENT&approval=DRAFT&assetId=" + register.secondAsset());
+            List<String> approvedLeaks = keys(tenant, "?approval=APPROVED&search=leak");
+
+            // Assert: only risks matching every condition come back.
+            assertThat(openRisksOnTheFirstAsset).containsExactly("KRSK-01");
+            assertThat(avoidedRisksOfTheCiso).containsExactly("KRSK-03");
+            assertThat(draftRisksInTreatmentOnTheSecondAsset).containsExactly("KRSK-10");
+            assertThat(approvedLeaks).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Sorting by title works both ways, sorting by key follows the number, and an unknown sort field keeps the default order")
+        void sortByTitleOrKey_sortsAndAnUnknownSortFieldKeepsTheDefaultOrder() throws Exception {
+            // Arrange: a new organization with the five seeded risks.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: the member sorts by title both ways, by key descending and by a field that does not exist.
+            List<String> titleAscending = keys(tenant, "?sortBy=title");
+            List<String> titleDescending = keys(tenant, "?sortBy=title&sortDirection=desc");
+            List<String> keyDescending = keys(tenant, "?sortBy=key&sortDirection=desc");
+            List<String> unknownSortField = keys(tenant, "?sortBy=nope");
+
+            // Assert: each order is as expected, and the unknown field answers score descending then number.
+            assertThat(titleAscending).containsExactly("KRSK-02", "KRSK-03", "KRSK-01", "KRSK-10", "KRSK-04");
+            assertThat(titleDescending).containsExactly("KRSK-04", "KRSK-10", "KRSK-01", "KRSK-03", "KRSK-02");
+            assertThat(keyDescending).containsExactly("KRSK-10", "KRSK-04", "KRSK-03", "KRSK-02", "KRSK-01");
+            assertThat(unknownSortField).containsExactly("KRSK-01", "KRSK-03", "KRSK-02", "KRSK-10", "KRSK-04");
+        }
+
+        @Test
+        @DisplayName("A deleted risk stays in the database for the audit trail but is left out of the list, the key filter, the search and the asset filter")
+        void deletedRisk_isLeftOutOfEveryList() throws Exception {
+            // Arrange: a new organization with the five seeded risks, of which the admin deletes KRSK-01.
+            Tenant tenant = newTenant();
+            Register register = seed(tenant);
+            String firstRisk = read(mockMvc.perform(in(tenant, get(RISKS + "?key=KRSK-01"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn(), "$.data[0].id");
+            mockMvc.perform(in(tenant, delete(RISKS + "/" + firstRisk), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+
+            // Act: the member lists all risks, looks up KRSK-01, searches its title and filters by its asset.
+            List<String> allRisks = keys(tenant, "");
+            List<String> deletedKeyMatches = keys(tenant, "?key=KRSK-01");
+            List<String> deletedTitleMatches = searchKeys(tenant, "leak");
+            List<String> risksOnTheFirstAsset = keys(tenant, "?assetId=" + register.firstAsset());
+
+            // Assert: KRSK-01 shows up nowhere.
+            assertThat(allRisks).containsExactly("KRSK-03", "KRSK-02", "KRSK-10", "KRSK-04");
+            assertThat(deletedKeyMatches).isEmpty();
+            assertThat(deletedTitleMatches).isEmpty();
+            assertThat(risksOnTheFirstAsset).containsExactly("KRSK-03");
+        }
+    }
+
+    @Nested
+    @DisplayName("Editing a risk")
+    class UpdateRisk {
+
+        @Test
+        @DisplayName("A vulnerability of another organization, a deleted one or an unknown ID is refused with 422 naming only that ID, and the stored link stays")
+        void foreignDeletedOrUnknownVulnerability_isRefusedNamingItAndKeepsTheLink() throws Exception {
+            // Arrange
+            // A risk of our organization linked to one of its vulnerabilities.
+            Tenant tenant = newTenant();
+            Tenant otherOrganization = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String linkedVulnerability = createVulnerability(tenant, "Open port");
+            long version = versionIn(putAsAdmin(tenant, RISKS + "/" + risk,
+                    riskUpdateBody("Leak", idArray(asset), "[]", idArray(linkedVulnerability), 0)));
+            // One vulnerability of another organization, one deleted vulnerability of ours and an ID that never existed.
+            String foreignVulnerability = createVulnerability(otherOrganization, "Foreign port");
+            String deletedVulnerability = createVulnerability(tenant, "Closed port");
+            mockMvc.perform(in(tenant, delete(VULNERABILITIES + "/" + deletedVulnerability),
+                            jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+            String unknownVulnerability = UUID.randomUUID().toString();
+            List<String> badVulnerabilities = List.of(foreignVulnerability, deletedVulnerability,
+                    unknownVulnerability);
+
+            // Act
+            // Each bad ID is sent on its own next to the linked vulnerability, so every refusal can name only that ID.
+            List<ResultActions> refusedEdits = new ArrayList<>();
+            for (String badVulnerability : badVulnerabilities) {
+                refusedEdits.add(putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
+                        idArray(linkedVulnerability, badVulnerability), version)));
+            }
+            // The member then lists the risks of the linked vulnerability.
+            ResultActions risksOfTheLinkedVulnerability = mockMvc.perform(in(tenant,
+                    get(RISKS + "?vulnerabilityId=" + linkedVulnerability), jwtOf(tenant.member().getUser()), null));
+
+            // Assert
+            // Every edit is refused with 422 KAZ_VAL_071 naming only its bad ID.
+            for (int index = 0; index < refusedEdits.size(); index++) {
+                refusedEdits.get(index)
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(jsonPath("$.error.code").value("KAZ_VAL_071"))
+                        .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds.length()").value(1))
+                        .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds[0]")
+                                .value(badVulnerabilities.get(index)));
+            }
+            // The stored link survived all three refusals.
+            risksOfTheLinkedVulnerability.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].vulnerabilities.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].vulnerabilities[0].id").value(linkedVulnerability));
+        }
     }
 }

@@ -70,9 +70,10 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Compliance asset reads")
 class ComplianceAssetQueryServiceImplUnitTest {
 
     // The organization whose assets every test lists.
@@ -137,7 +138,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @param score risk score, likelihood times impact
      * @return the mocked link row
      */
-    private static ComplianceRiskAssetLinkProjection riskLink(UUID assetId, String riskKey, int score) {
+    private static ComplianceRiskAssetLinkProjection aRiskLink(UUID assetId, String riskKey, int score) {
         ComplianceRiskAssetLinkProjection link = mock(ComplianceRiskAssetLinkProjection.class);
         when(link.getAssetId()).thenReturn(assetId);
         when(link.getRiskKey()).thenReturn(riskKey);
@@ -160,7 +161,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @param controlKey key of the control
      * @return the mocked link row
      */
-    private static ComplianceControlLinkProjection controlLink(UUID assetId, String controlKey) {
+    private static ComplianceControlLinkProjection aPassingControlLink(UUID assetId, String controlKey) {
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getOwnerId()).thenReturn(assetId);
         when(link.getControlKey()).thenReturn(controlKey);
@@ -168,79 +169,64 @@ class ComplianceAssetQueryServiceImplUnitTest {
         return link;
     }
 
-    /**
-     * Purpose:
-     * Pins that a single asset is built into its detail response with its ID, key, links and version.
-     *
-     * Bigger picture:
-     * Create and update answer through this method, so the answer after a write matches the list entry and
-     * carries the version the next write must send.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_oneAsset_buildsItsDetailWithTheVersion() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").version(4).build();
+    @Nested
+    @DisplayName("Answering one asset after a write")
+    class ToDetailResponse {
 
-        ComplianceAssetDetailResponse response = service.toDetailResponse(organizationId, asset);
+        @Test
+        @DisplayName("An asset answers with its ID, key, links and the version the next save must send")
+        void oneAsset_buildsItsDetailWithTheVersion() {
+            // Arrange: a saved asset at version 4 with no links.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").version(4).build();
 
-        assertThat(response.id()).isEqualTo(asset.getId());
-        assertThat(response.key()).isEqualTo("AST-03");
-        assertThat(response.risks()).isEmpty();
-        assertThat(response.version()).isEqualTo(4);
+            // Act: the write answers with the asset detail.
+            ComplianceAssetDetailResponse assetDetail = service.toDetailResponse(organizationId, asset);
+
+            // Assert: the detail carries the ID, key, no risk and the version.
+            assertThat(assetDetail.id()).isEqualTo(asset.getId());
+            assertThat(assetDetail.key()).isEqualTo("AST-03");
+            assertThat(assetDetail.risks()).isEmpty();
+            assertThat(assetDetail.version()).isEqualTo(4);
+        }
     }
 
-    /**
-     * Purpose:
-     * Pins that reading one asset answers its detail with its risks and version.
-     *
-     * Bigger picture:
-     * The edit dialog opens from this read, so it must show the same links as the list and the version the save
-     * sends back.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getAsset_assetExists_returnsItsDetail() {
-        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-04").version(2).build();
-        when(assetValidator.ensureAssetExists(organizationId, asset.getId())).thenReturn(asset);
-        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(asset.getId(), "KRSK-07", 6));
-        when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(asset.getId()))).thenReturn(riskLinks);
+    @Nested
+    @DisplayName("Opening one asset")
+    class GetAsset {
 
-        ComplianceAssetDetailResponse response = service.getAsset(organizationId, asset.getId());
+        @Test
+        @DisplayName("An asset of the organization opens with its risks and the version its save sends back")
+        void assetExists_returnsItsDetail() {
+            // Arrange
+            // The organization has an asset at version 2 named by one risk.
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-04").version(2).build();
+            when(assetValidator.ensureAssetExists(organizationId, asset.getId())).thenReturn(asset);
+            List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(aRiskLink(asset.getId(), "KRSK-07", 6));
+            when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(asset.getId()))).thenReturn(riskLinks);
 
-        assertThat(response.id()).isEqualTo(asset.getId());
-        assertThat(response.risks()).extracting(ComplianceRiskSummaryResponse::key).containsExactly("KRSK-07");
-        assertThat(response.version()).isEqualTo(2);
-    }
+            // Act: a member opens the edit dialog of the asset.
+            ComplianceAssetDetailResponse assetDetail = service.getAsset(organizationId, asset.getId());
 
-    /**
-     * Purpose:
-     * Pins that reading an asset the organization does not have answers not found and reads no links.
-     *
-     * Bigger picture:
-     * An asset of another organization and a missing one answer the same, so a caller cannot probe IDs.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void getAsset_assetNotFound_throwsNotFoundException() {
-        UUID assetId = UUID.randomUUID();
-        when(assetValidator.ensureAssetExists(organizationId, assetId)).thenThrow(new NotFoundException(
-                ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND, Map.of("assetId", assetId)));
+            // Assert: the detail shows the asset, its risk and its version.
+            assertThat(assetDetail.id()).isEqualTo(asset.getId());
+            assertThat(assetDetail.risks()).extracting(ComplianceRiskSummaryResponse::key).containsExactly("KRSK-07");
+            assertThat(assetDetail.version()).isEqualTo(2);
+        }
 
-        assertThatThrownBy(() -> service.getAsset(organizationId, assetId)).isInstanceOf(NotFoundException.class);
+        @Test
+        @DisplayName("An asset the organization does not have is not found, and no link is read")
+        void assetNotFound_throwsNotFoundException() {
+            // Arrange: the organization has no asset with this ID.
+            UUID unknownAssetId = UUID.randomUUID();
+            when(assetValidator.ensureAssetExists(organizationId, unknownAssetId)).thenThrow(new NotFoundException(
+                    ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND, Map.of("assetId", unknownAssetId)));
 
-        verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+            // Act: a member opens the unknown asset.
+            // Assert: the read is refused as not found, and no risk link was read for it.
+            assertThatThrownBy(() -> service.getAsset(organizationId, unknownAssetId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+        }
     }
 
     /**
@@ -282,11 +268,12 @@ class ComplianceAssetQueryServiceImplUnitTest {
                     .availability(ComplianceAssetLevel.LOW).build();
             ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").build();
             anInventoryPageHolding(rated, unrated);
-            List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "KRSK-01", 20),
-                    riskLink(rated.getId(), "KRSK-02", 3));
+            List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(aRiskLink(rated.getId(), "KRSK-01", 20),
+                    aRiskLink(rated.getId(), "KRSK-02", 3));
             when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
                     .thenReturn(riskLinks);
-            List<ComplianceControlLinkProjection> controlLinks = List.of(controlLink(unrated.getId(), "KCTL-05"));
+            List<ComplianceControlLinkProjection> controlLinks =
+                    List.of(aPassingControlLink(unrated.getId(), "KCTL-05"));
             when(controlRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
                     .thenReturn(controlLinks);
 

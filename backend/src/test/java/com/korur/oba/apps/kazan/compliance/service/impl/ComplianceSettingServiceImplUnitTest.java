@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,9 +45,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Compliance settings writes")
 class ComplianceSettingServiceImplUnitTest {
 
     // The organization whose settings every test writes.
@@ -86,122 +88,121 @@ class ComplianceSettingServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Groups the tests of the four register counters.
+     * Lets the control prefix upsert answer the saved ISMS prefix.
      *
      * Bigger picture:
-     * Each register numbers its items on its own, so a new risk never takes a number from the asset counter.
+     * Every update writes the control prefix first, so the update tests can focus on the optional prefixes.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
+     * @since 2026-12-07
+     * @updated 2026-12-07
      */
+    private void theControlPrefixSavesAsIsms() {
+        lenient().when(settingRepository.findControlKeyPrefixByOrganizationId(organizationId))
+                .thenReturn(Optional.empty());
+        lenient().when(settingRepository.upsertControlKeyPrefix(organizationId, "ISMS", user.getId()))
+                .thenReturn("ISMS");
+    }
+
     @Nested
-    class Counters {
+    @DisplayName("Numbering a new control")
+    class NextControlNumber {
 
-        /**
-         * Purpose:
-         * Pins that the control, risk, asset and evidence numbers each come from their own counter upsert.
-         *
-         * Bigger picture:
-         * The upsert increments in the database, so two creates at the same moment still get different numbers.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void eachCounter_comesFromItsOwnUpsert() {
+        @DisplayName("A new control takes its number from the control counter, so concurrent creates never share one")
+        void controlCounterUpsert_givesTheNextNumber() {
+            // Arrange: the control counter upsert answers 1.
             when(settingRepository.incrementAndGetControlKeyCounter(organizationId)).thenReturn(1);
-            when(settingRepository.incrementAndGetRiskKeyCounter(organizationId)).thenReturn(2);
-            when(settingRepository.incrementAndGetAssetKeyCounter(organizationId)).thenReturn(3);
-            when(settingRepository.incrementAndGetEvidenceKeyCounter(organizationId)).thenReturn(4);
 
-            assertThat(service.nextControlNumber(organizationId)).isEqualTo(1);
-            assertThat(service.nextRiskNumber(organizationId)).isEqualTo(2);
-            assertThat(service.nextAssetNumber(organizationId)).isEqualTo(3);
-            assertThat(service.nextEvidenceNumber(organizationId)).isEqualTo(4);
+            // Act: a control create asks for its number.
+            int controlNumber = service.nextControlNumber(organizationId);
+
+            // Assert: the number comes from the control counter.
+            assertThat(controlNumber).isEqualTo(1);
         }
     }
 
-    /**
-     * Purpose:
-     * Groups the tests of a settings update.
-     *
-     * Bigger picture:
-     * The control prefix is required on every update, while the other three prefixes are optional so an older client
-     * that only knows the control prefix keeps working.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Numbering a new risk")
+    class NextRiskNumber {
+
+        @Test
+        @DisplayName("A new risk takes its number from the risk counter, not from another register")
+        void riskCounterUpsert_givesTheNextNumber() {
+            // Arrange: the risk counter upsert answers 2.
+            when(settingRepository.incrementAndGetRiskKeyCounter(organizationId)).thenReturn(2);
+
+            // Act: a risk create asks for its number.
+            int riskNumber = service.nextRiskNumber(organizationId);
+
+            // Assert: the number comes from the risk counter.
+            assertThat(riskNumber).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("Numbering a new asset")
+    class NextAssetNumber {
+
+        @Test
+        @DisplayName("A new asset takes its number from the asset counter, not from another register")
+        void assetCounterUpsert_givesTheNextNumber() {
+            // Arrange: the asset counter upsert answers 3.
+            when(settingRepository.incrementAndGetAssetKeyCounter(organizationId)).thenReturn(3);
+
+            // Act: an asset create asks for its number.
+            int assetNumber = service.nextAssetNumber(organizationId);
+
+            // Assert: the number comes from the asset counter.
+            assertThat(assetNumber).isEqualTo(3);
+        }
+    }
+
+    @Nested
+    @DisplayName("Numbering new evidence")
+    class NextEvidenceNumber {
+
+        @Test
+        @DisplayName("New evidence takes its number from the evidence counter, not from another register")
+        void evidenceCounterUpsert_givesTheNextNumber() {
+            // Arrange: the evidence counter upsert answers 4.
+            when(settingRepository.incrementAndGetEvidenceKeyCounter(organizationId)).thenReturn(4);
+
+            // Act: an evidence create asks for its number.
+            int evidenceNumber = service.nextEvidenceNumber(organizationId);
+
+            // Assert: the number comes from the evidence counter.
+            assertThat(evidenceNumber).isEqualTo(4);
+        }
+    }
+
+    @Nested
+    @DisplayName("Saving the settings screen")
     class UpdateComplianceSetting {
 
-        /**
-         * Purpose:
-         * Lets the control prefix upsert answer the saved ISMS prefix in every test of the group.
-         *
-         * Bigger picture:
-         * Every update writes the control prefix first, so the tests can focus on the optional prefixes.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @BeforeEach
-        void controlPrefixSaves() {
-            lenient().when(settingRepository.findControlKeyPrefixByOrganizationId(organizationId))
-                    .thenReturn(Optional.empty());
-            lenient().when(settingRepository.upsertControlKeyPrefix(organizationId, "ISMS", user.getId()))
-                    .thenReturn("ISMS");
-        }
-
-        /**
-         * Purpose:
-         * Pins that an update with only the control prefix writes no other prefix and answers the defaults for the
-         * rest.
-         *
-         * Bigger picture:
-         * A null prefix means keep the saved one, so the keys of new risks, assets and evidence do not change by
-         * accident.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
+        @DisplayName("Saving only the control prefix keeps the other keys unchanged and shows their defaults")
         void onlyTheControlPrefix_writesNoOtherPrefixAndAnswersTheDefaults() {
-            ComplianceSettingResponse response = service.updateComplianceSetting(user, organizationId,
+            // Arrange: the control prefix saves as ISMS and nothing else was ever saved.
+            theControlPrefixSavesAsIsms();
+
+            // Act: the admin saves only the control prefix.
+            ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
                     new ComplianceSettingUpdateRequest("ISMS", null, null, null));
 
-            assertThat(response).isEqualTo(new ComplianceSettingResponse("ISMS", "KRSK", "KAST", "KEVD"));
+            // Assert: the answer shows the defaults for the rest, and no other prefix was written.
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "KRSK", "KAST", "KEVD"));
             verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateAssetKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());
         }
 
-        /**
-         * Purpose:
-         * Pins that every given prefix is written after the control upsert and that the answer reads the new values
-         * back.
-         *
-         * Bigger picture:
-         * The control upsert creates the row, so the plain updates of the other prefixes must come after it to find a
-         * row to change.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
+        @DisplayName("Saving every prefix writes them after the control row exists and shows the new values")
         void everyPrefix_isWrittenAfterTheControlUpsertAndReadBack() {
+            // Arrange: the control prefix saves, and each optional prefix reads its old value, then its new one.
+            theControlPrefixSavesAsIsms();
             when(settingRepository.findRiskKeyPrefixByOrganizationId(organizationId))
                     .thenReturn(Optional.of("KRSK"), Optional.of("RISK"));
             when(settingRepository.findAssetKeyPrefixByOrganizationId(organizationId))
@@ -209,38 +210,33 @@ class ComplianceSettingServiceImplUnitTest {
             when(settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId))
                     .thenReturn(Optional.of("KEVD"), Optional.of("EVD"));
 
-            ComplianceSettingResponse response = service.updateComplianceSetting(user, organizationId,
+            // Act: the admin saves all four prefixes.
+            ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
                     new ComplianceSettingUpdateRequest("ISMS", "RISK", "AST", "EVD"));
 
-            assertThat(response).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD"));
-            InOrder order = inOrder(settingRepository);
-            order.verify(settingRepository).upsertControlKeyPrefix(organizationId, "ISMS", user.getId());
-            order.verify(settingRepository).updateRiskKeyPrefix(organizationId, "RISK");
-            order.verify(settingRepository).updateAssetKeyPrefix(organizationId, "AST");
-            order.verify(settingRepository).updateEvidenceKeyPrefix(organizationId, "EVD");
+            // Assert: the answer shows the new prefixes, written after the control upsert created the row.
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD"));
+            InOrder writeOrder = inOrder(settingRepository);
+            writeOrder.verify(settingRepository).upsertControlKeyPrefix(organizationId, "ISMS", user.getId());
+            writeOrder.verify(settingRepository).updateRiskKeyPrefix(organizationId, "RISK");
+            writeOrder.verify(settingRepository).updateAssetKeyPrefix(organizationId, "AST");
+            writeOrder.verify(settingRepository).updateEvidenceKeyPrefix(organizationId, "EVD");
         }
 
-        /**
-         * Purpose:
-         * Pins that one optional prefix is written alone and the two left out are not touched.
-         *
-         * Bigger picture:
-         * An admin may rename only the asset keys, and the risk and evidence keys must stay as they were.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
+        @DisplayName("Renaming only the asset keys leaves the risk and evidence keys as they were")
         void oneOptionalPrefix_writesOnlyThatOne() {
+            // Arrange: the control prefix saves, and the asset prefix reads empty before and AST after.
+            theControlPrefixSavesAsIsms();
             when(settingRepository.findAssetKeyPrefixByOrganizationId(organizationId))
                     .thenReturn(Optional.empty(), Optional.of("AST"));
 
-            ComplianceSettingResponse response = service.updateComplianceSetting(user, organizationId,
+            // Act: the admin saves the control prefix and a new asset prefix.
+            ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
                     new ComplianceSettingUpdateRequest("ISMS", null, "AST", null));
 
-            assertThat(response.assetKeyPrefix()).isEqualTo("AST");
+            // Assert: only the asset prefix was written, and the answer shows it.
+            assertThat(settings.assetKeyPrefix()).isEqualTo("AST");
             verify(settingRepository).updateAssetKeyPrefix(organizationId, "AST");
             verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());

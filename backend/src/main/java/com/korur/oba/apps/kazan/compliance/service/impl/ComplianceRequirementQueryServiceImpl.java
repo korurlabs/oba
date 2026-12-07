@@ -33,7 +33,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -46,7 +48,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -59,8 +60,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * links joined with its controls, the frameworks of the requirements and the members
  * who decided. No query runs per row. Requirements and applicability rows hold only
  * the IDs of their framework and members, so the frameworks come from
- * {@link ComplianceFrameworkRepository} and the members from the identity domain's
- * {@link UserQueryService}, each in one call per list. Only the organization's
+ * {@link ComplianceFrameworkRepository} and the members from the identity domain
+ * through {@link ComplianceUserLookup}, each in one call per list. Only the organization's
  * applicability rows and links are read, so another organization's decisions never
  * show. The status rules live in
  * {@link ComplianceReadinessCalculator#status}, shared with the framework readiness of
@@ -92,7 +93,10 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     private final ComplianceFrameworkRepository frameworkRepository;
 
     // Reads the members who decided last, from the identity domain, for the decider's name on each row.
-    private final UserQueryService userQueryService;
+    private final ComplianceUserLookup userLookup;
+
+    // Files the control links of the listed requirements under their requirement, keeping the order of the query.
+    private final ComplianceLinkGrouper linkGrouper;
 
     // Maps a requirement with its state to the row.
     private final ComplianceFrameworkMapper frameworkMapper;
@@ -343,13 +347,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         // Goal: rows of one framework stay together. We file each requirement under its framework, appending, so the
         // database order within a framework is kept.
         for (ComplianceRequirement requirement : requirements) {
-            List<ComplianceRequirement> frameworkRequirements = byFramework.get(requirement.getFrameworkId());
-            // The first requirement of a framework we meet has no list yet, so we start one and file it in the map.
-            if (frameworkRequirements == null) {
-                frameworkRequirements = new ArrayList<>();
-                byFramework.put(requirement.getFrameworkId(), frameworkRequirements);
-            }
-            frameworkRequirements.add(requirement);
+            linkGrouper.addTo(byFramework, requirement.getFrameworkId(), requirement);
         }
 
         List<ComplianceFramework> frameworkOrder = new ArrayList<>(frameworks);
@@ -379,7 +377,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Bigger picture:
      * An applicability row holds only the ID of its last editor, so the names on the
      * rows come from the identity domain through
-     * {@link UserQueryService#getUserEntitiesByIds}, in one call for the whole list.
+     * {@link ComplianceUserLookup#usersByIds}, in one call for the whole list.
      * A deleted member's ID is null in the row and is not looked up.
      *
      * @docType STANDARD
@@ -390,24 +388,13 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @return the members by ID, empty when no row names one
      */
     private Map<UUID, User> loadDeciders(ComplianceRequirementApplicabilityAndLinksInternal state) {
-        Map<UUID, User> deciders = new HashMap<>();
-        Set<UUID> userIds = new HashSet<>();
-        // Goal: each decided row shows who decided last. We collect the editor IDs once each, so one call reads all.
+        List<UUID> editorIds = new ArrayList<>();
+        // Goal: each decided row shows who decided last. We collect the editor ID of every row, so one call reads all.
         for (ComplianceApplicability row : state.applicabilities().values()) {
-            // A row whose editor was deleted has no ID to look up, so only a set ID is collected.
-            if (row.getUpdatedById() != null) {
-                userIds.add(row.getUpdatedById());
-            }
+            editorIds.add(row.getUpdatedById());
         }
-        // No row names an editor, so there is nobody to read and the call is skipped.
-        if (userIds.isEmpty()) {
-            return deciders;
-        }
-        // Goal: a row finds its editor by ID without another query. We file each user under its ID.
-        for (User user : userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds))) {
-            deciders.put(user.getId(), user);
-        }
-        return deciders;
+        // The lookup skips the IDs of deleted members and repeats, and reads nobody when no ID is left.
+        return userLookup.usersByIds(editorIds);
     }
 
     /**
@@ -508,13 +495,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
         // Goal: each row lists its linked controls (KCTL-1, KCTL-2...) and the status reads their outcomes. We file
         // each link under its requirement; the query orders by control number, and appending keeps that order.
         for (ComplianceRequirementControlLinkProjection link : controlRepository.findRequirementLinks(organizationId, ids)) {
-            List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(link.getRequirementId());
-            // The first link of a requirement we meet has no list yet, so we start one and file it in the map.
-            if (requirementLinks == null) {
-                requirementLinks = new ArrayList<>();
-                links.put(link.getRequirementId(), requirementLinks);
-            }
-            requirementLinks.add(link);
+            linkGrouper.addTo(links, link.getRequirementId(), link);
         }
         return new ComplianceRequirementApplicabilityAndLinksInternal(applicabilities, links);
     }

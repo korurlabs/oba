@@ -12,7 +12,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 public final class ComplianceAssetServiceLogConstant {
 
@@ -45,4 +45,25 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after a page of the asset inventory is read, with its size and the total that matched.
     public static final String ASSETS_LISTED = "Assets listed: organizationId={}, count={}, total={}";
+
+    // Logged when an admin starts to create an asset.
+    public static final String ASSET_CREATING = "Creating asset: userId={}, organizationId={}";
+
+    // Logged when an admin starts to edit an asset.
+    public static final String ASSET_UPDATING = "Updating asset: id={}, userId={}, organizationId={}";
+
+    // Logged when an admin starts to delete an asset.
+    public static final String ASSET_DELETING = "Deleting asset: id={}, userId={}, organizationId={}";
+
+    // Logged when one asset is asked for.
+    public static final String ASSET_READING = "Reading asset: id={}, organizationId={}";
+
+    // Logged after one asset is read.
+    public static final String ASSET_READ = "Asset read: id={}, organizationId={}";
+
+    // Logged when the detail of an asset is put together.
+    public static final String ASSET_DETAIL_BUILDING = "Building asset detail: id={}, organizationId={}";
+
+    // Logged after the detail of an asset is put together, with the number of its risks and controls.
+    public static final String ASSET_DETAIL_BUILT = "Asset detail built: id={}, organizationId={}, risks={}, controls={}";
 }

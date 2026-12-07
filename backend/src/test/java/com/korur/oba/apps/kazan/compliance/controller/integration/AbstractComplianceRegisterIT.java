@@ -81,14 +81,19 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @return the JSON body
      */
     protected static String assetBody(String name, String status, String retirementReason) {
+        // 1. Quote the status, or send JSON null when none is given.
         String statusJson = "null";
         if (status != null) {
             statusJson = "\"" + status + "\"";
         }
+
+        // 2. Quote the retirement reason, or send JSON null when none is given.
         String reasonJson = "null";
         if (retirementReason != null) {
             reasonJson = "\"" + retirementReason + "\"";
         }
+
+        // 3. Fill the fixed fields around the varied ones.
         return """
                 {"name":"%s","category":"INFRASTRUCTURE","ownerRole":"Lead Engineer","location":"Azure",
                  "confidentiality":"HIGH","integrity":"HIGH","availability":"LOW","status":%s,
@@ -488,6 +493,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @return the IDs of the source and its run
      */
     protected BackupRunIds insertRun(Tenant tenant) {
+        // 1. Insert a connected Azure connection of the organization.
         UUID organizationId = tenant.organization().getId();
         UUID connectionId = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -495,11 +501,15 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 VALUES (?, ?, ?, ?, ?, 'CONNECTED'::shrine_azure_connection_status_enum, ?)
                 """, connectionId, "Connection " + connectionId, UUID.randomUUID(), UUID.randomUUID(),
                 "subject-" + connectionId, organizationId);
+
+        // 2. List a subscription on the connection, which the backup source lives in.
         UUID subscriptionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
                 VALUES (?, 'Production', 'Enabled', ?)
                 """, subscriptionId, connectionId);
+
+        // 3. Insert a backup source of a PostgreSQL server in that subscription.
         UUID sourceId = UUID.randomUUID();
         String server = "srv-" + sourceId.toString().substring(0, 8);
         jdbcTemplate.update("""
@@ -509,6 +519,8 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
                 """, sourceId, organizationId, connectionId, "/subscriptions/" + subscriptionId
                 + "/resourceGroups/prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/" + server,
                 subscriptionId, server, "Source " + server);
+
+        // 4. Insert one completed run of the source.
         UUID runId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, kind, completed_at,

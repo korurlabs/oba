@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -31,7 +33,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceEvidenceListIT extends AbstractComplianceRegisterIT {
 
@@ -155,153 +157,128 @@ class ComplianceEvidenceListIT extends AbstractComplianceRegisterIT {
         return first;
     }
 
-    /**
-     * Purpose:
-     * Pins the default order: newest collection date first, and on the same date the higher number first.
-     *
-     * Bigger picture:
-     * The freshest proof of a control matters most in a review, and the tie-break keeps the order stable.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_noFilter_answersEveryItemToAMemberNewestCollectionFirstThenHigherNumber() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+    // -------------------------------------------------------------------------
+    // Tests
+    // -------------------------------------------------------------------------
 
-        assertThat(keys(tenant, "")).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-01", "KEVD-10");
-    }
+    @Nested
+    @DisplayName("Listing the evidence register")
+    class ListEvidence {
 
-    /**
-     * Purpose:
-     * Pins that kevd-01 and KEVD-10 each find their one item, while KEVD-1 finds nothing.
-     *
-     * Bigger picture:
-     * A key lookup resolves one cited item, so it must never match a longer key that starts the same way.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_keyFilter_isExactAndCaseIgnored() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+        @Test
+        @DisplayName("Without a filter a member reads every item, the newest collection first and on the same date the higher number first")
+        void noFilter_answersEveryItemNewestCollectionFirstThenHigherNumber() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items.
+            Tenant tenant = newTenant();
+            seed(tenant);
 
-        assertThat(keys(tenant, "?key=kevd-01")).containsExactly("KEVD-01");
-        assertThat(keys(tenant, "?key=KEVD-10")).containsExactly("KEVD-10");
-        assertThat(keys(tenant, "?key=KEVD-1")).isEmpty();
-    }
+            // Act: the member opens the evidence list without a filter.
+            List<String> keysInListOrder = keys(tenant, "");
 
-    /**
-     * Purpose:
-     * Pins that the search is trimmed, case ignored and partial over key and title, and that % and _ match
-     * only titles that hold them.
-     *
-     * Bigger picture:
-     * People type free text into the search, so the LIKE wildcards must be escaped rather than match everything.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_search_matchesKeyOrTitlePartiallyAndTakesWildcardsLiterally() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+            // Assert: the items come back newest collection first, KEVD-04 before KEVD-02 on the shared date.
+            assertThat(keysInListOrder).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-01", "KEVD-10");
+        }
 
-        assertThat(searchKeys(tenant, " AUDIT ")).containsExactly("KEVD-01");
-        assertThat(searchKeys(tenant, "kevd-1")).containsExactly("KEVD-10");
-        assertThat(searchKeys(tenant, "%")).containsExactly("KEVD-02");
-        assertThat(searchKeys(tenant, "_")).containsExactly("KEVD-03");
-        assertThat(searchKeys(tenant, "nothing")).isEmpty();
-    }
+        @Test
+        @DisplayName("A key finds exactly its one item in any letter case, and KEVD-1 never finds KEVD-10")
+        void keyFilter_isExactAndIgnoresLetterCase() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items.
+            Tenant tenant = newTenant();
+            seed(tenant);
 
-    /**
-     * Purpose:
-     * Pins that the type filter narrows the list alone and together with the search, in the default order.
-     *
-     * Bigger picture:
-     * Reviewers look at one kind of proof at a time, such as every backup run kept as evidence.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_typeFilter_narrowsAloneAndWithTheSearch() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+            // Act: the member looks up a key in lower case, a two-digit key and a key prefix.
+            List<String> lowerCaseKeyMatches = keys(tenant, "?key=kevd-01");
+            List<String> twoDigitKeyMatches = keys(tenant, "?key=KEVD-10");
+            List<String> keyPrefixMatches = keys(tenant, "?key=KEVD-1");
 
-        assertThat(keys(tenant, "?type=FILE")).containsExactly("KEVD-04", "KEVD-01", "KEVD-10");
-        assertThat(keys(tenant, "?type=BACKUP_RUN")).containsExactly("KEVD-03");
-        assertThat(keys(tenant, "?type=TICKET")).isEmpty();
-        assertThat(keys(tenant, "?type=FILE&search=review")).containsExactly("KEVD-04");
-    }
+            // Assert: the full keys find their item, the prefix finds nothing.
+            assertThat(lowerCaseKeyMatches).containsExactly("KEVD-01");
+            assertThat(twoDigitKeyMatches).containsExactly("KEVD-10");
+            assertThat(keyPrefixMatches).isEmpty();
+        }
 
-    /**
-     * Purpose:
-     * Pins sortBy=title in both directions, sortBy=key by number, and that an unknown sortBy answers the
-     * default order.
-     *
-     * Bigger picture:
-     * Clients sort by the columns they show, and a stale sort key must not fail the list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_sortByTitle_sortsByTitleAndAnUnknownSortByFallsBackToTheDefault() throws Exception {
-        Tenant tenant = newTenant();
-        seed(tenant);
+        @Test
+        @DisplayName("The search is trimmed, ignores letter case and matches part of the key or title, and treats percent and underscore as plain characters")
+        void searchWords_matchKeyOrTitlePartlyAndTakeWildcardsLiterally() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items.
+            Tenant tenant = newTenant();
+            seed(tenant);
 
-        assertThat(keys(tenant, "?sortBy=title")).containsExactly("KEVD-02", "KEVD-04", "KEVD-01", "KEVD-03",
-                "KEVD-10");
-        assertThat(keys(tenant, "?sortBy=title&sortDirection=desc")).containsExactly("KEVD-10", "KEVD-03",
-                "KEVD-01", "KEVD-04", "KEVD-02");
-        assertThat(keys(tenant, "?sortBy=key")).containsExactly("KEVD-01", "KEVD-02", "KEVD-03", "KEVD-04",
-                "KEVD-10");
-        assertThat(keys(tenant, "?sortBy=nope")).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-01",
-                "KEVD-10");
-    }
+            // Act: the member searches by a padded title word, a key prefix, a percent, an underscore and a word no item has.
+            List<String> titleMatches = searchKeys(tenant, " AUDIT ");
+            List<String> keyPrefixMatches = searchKeys(tenant, "kevd-1");
+            List<String> percentMatches = searchKeys(tenant, "%");
+            List<String> underscoreMatches = searchKeys(tenant, "_");
+            List<String> noMatches = searchKeys(tenant, "nothing");
 
-    /**
-     * Purpose:
-     * Pins that a deleted item is left out of the plain list, the key filter, the search and the type filter.
-     *
-     * Bigger picture:
-     * A soft-deleted item stays in the database for the audit trail but no longer counts as proof.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void listEvidence_deletedItem_isLeftOutOfEveryList() throws Exception {
-        Tenant tenant = newTenant();
-        String first = seed(tenant);
+            // Assert: each search finds only the item whose key or title holds the text.
+            assertThat(titleMatches).containsExactly("KEVD-01");
+            assertThat(keyPrefixMatches).containsExactly("KEVD-10");
+            assertThat(percentMatches).containsExactly("KEVD-02");
+            assertThat(underscoreMatches).containsExactly("KEVD-03");
+            assertThat(noMatches).isEmpty();
+        }
 
-        mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + first), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
+        @Test
+        @DisplayName("The type filter narrows the list alone and together with the search, so a reviewer can look at one kind of proof")
+        void typeFilter_narrowsAloneAndWithTheSearch() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items.
+            Tenant tenant = newTenant();
+            seed(tenant);
 
-        assertThat(keys(tenant, "")).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-10");
-        assertThat(keys(tenant, "?key=KEVD-01")).isEmpty();
-        assertThat(searchKeys(tenant, "audit")).isEmpty();
-        assertThat(keys(tenant, "?type=FILE")).containsExactly("KEVD-04", "KEVD-10");
+            // Act: the member filters by file, by backup run, by a type no item has, and by file with a search.
+            List<String> fileItems = keys(tenant, "?type=FILE");
+            List<String> backupRunItems = keys(tenant, "?type=BACKUP_RUN");
+            List<String> ticketItems = keys(tenant, "?type=TICKET");
+            List<String> fileItemsAboutReviews = keys(tenant, "?type=FILE&search=review");
+
+            // Assert: each filter keeps only its items, in the default order.
+            assertThat(fileItems).containsExactly("KEVD-04", "KEVD-01", "KEVD-10");
+            assertThat(backupRunItems).containsExactly("KEVD-03");
+            assertThat(ticketItems).isEmpty();
+            assertThat(fileItemsAboutReviews).containsExactly("KEVD-04");
+        }
+
+        @Test
+        @DisplayName("Sorting by title works both ways, sorting by key follows the number, and an unknown sort field keeps the default order")
+        void sortByTitleOrKey_sortsAndAnUnknownSortFieldKeepsTheDefaultOrder() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items.
+            Tenant tenant = newTenant();
+            seed(tenant);
+
+            // Act: the member sorts by title both ways, by key and by a field that does not exist.
+            List<String> titleAscending = keys(tenant, "?sortBy=title");
+            List<String> titleDescending = keys(tenant, "?sortBy=title&sortDirection=desc");
+            List<String> keyAscending = keys(tenant, "?sortBy=key");
+            List<String> unknownSortField = keys(tenant, "?sortBy=nope");
+
+            // Assert: each order is as expected, and the unknown field answers the newest collection first.
+            assertThat(titleAscending).containsExactly("KEVD-02", "KEVD-04", "KEVD-01", "KEVD-03", "KEVD-10");
+            assertThat(titleDescending).containsExactly("KEVD-10", "KEVD-03", "KEVD-01", "KEVD-04", "KEVD-02");
+            assertThat(keyAscending).containsExactly("KEVD-01", "KEVD-02", "KEVD-03", "KEVD-04", "KEVD-10");
+            assertThat(unknownSortField).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-01", "KEVD-10");
+        }
+
+        @Test
+        @DisplayName("A deleted item stays in the database for the audit trail but is left out of the list, the key filter, the search and the type filter")
+        void deletedItem_isLeftOutOfEveryList() throws Exception {
+            // Arrange: a new organization with the five seeded evidence items, of which the admin deletes KEVD-01.
+            Tenant tenant = newTenant();
+            String firstItem = seed(tenant);
+            mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + firstItem), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+
+            // Act: the member lists all items, looks up KEVD-01, searches its title and filters by its type.
+            List<String> allItems = keys(tenant, "");
+            List<String> deletedKeyMatches = keys(tenant, "?key=KEVD-01");
+            List<String> deletedTitleMatches = searchKeys(tenant, "audit");
+            List<String> fileItems = keys(tenant, "?type=FILE");
+
+            // Assert: KEVD-01 shows up nowhere.
+            assertThat(allItems).containsExactly("KEVD-04", "KEVD-02", "KEVD-03", "KEVD-10");
+            assertThat(deletedKeyMatches).isEmpty();
+            assertThat(deletedTitleMatches).isEmpty();
+            assertThat(fileItems).containsExactly("KEVD-04", "KEVD-10");
+        }
     }
 }

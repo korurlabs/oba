@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -122,320 +123,178 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 evidenceId);
     }
 
-    /**
-     * Purpose:
-     * Pins that a FILE item takes KEVD-01, keeps the collection date, records the admin as the collector and
-     * carries no pull request.
-     *
-     * Bigger picture:
-     * An auditor asks who collected a piece of evidence and when, so both are stored with the item.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createEvidence_file_takesTheKeyAndRecordsTheCollector() throws Exception {
-        Tenant tenant = newTenant();
-        String adminId = tenant.admin().getUser().getId().toString();
+    // -------------------------------------------------------------------------
+    // Tests
+    // -------------------------------------------------------------------------
 
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
-                .andExpect(jsonPath("$.data.type").value("FILE"))
-                .andExpect(jsonPath("$.data.collectedAt").value("2026-12-01"))
-                .andExpect(jsonPath("$.data.collectedById").value(adminId))
-                .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
+    @Nested
+    @DisplayName("Editing evidence")
+    class UpdateEvidence {
+
+        @Test
+        @DisplayName("A new type re-points the item at the new source and clears the old one, while the key audits cited stays")
+        void newType_replacesTheSourceAndKeepsTheKey() throws Exception {
+            // Arrange: a new organization with PULL_REQUEST evidence and a backup run.
+            Tenant tenant = newTenant();
+            String evidence = createdId(postAsAdmin(tenant, EVIDENCE,
+                    evidenceBody("PULL_REQUEST", "pullRequestId", insertShare(tenant))));
+            BackupRunIds run = insertRun(tenant);
+
+            // Act: the admin changes the item to BACKUP_RUN evidence on the run.
+            ResultActions edit = mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence),
+                    jwtOf(tenant.admin().getUser()), evidenceUpdateBody("BACKUP_RUN", "backupRunId", run.runId(),
+                            "[]", 0)));
+
+            // Assert: the item keeps KEVD-01, carries the run and no longer names the pull request.
+            edit.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"))
+                    .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
+                    .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
+                    .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("The control list in an edit replaces the linked controls, and the list filtered by a control finds exactly its evidence")
+        void controlListInTheEdit_replacesTheControlsAndTheListFiltersByThem() throws Exception {
+            // Arrange: a new organization with two file items, two controls, and the first item linked to the first control.
+            Tenant tenant = newTenant();
+            String evidence = createFileEvidence(tenant);
+            createFileEvidence(tenant);
+            String firstControl = createControl(tenant, "Backups");
+            String secondControl = createControl(tenant, "Logging");
+            long linkedVersion = versionIn(putAsAdmin(tenant, EVIDENCE + "/" + evidence,
+                    evidenceUpdateBody("FILE", null, null, idArray(firstControl), 0)));
+
+            // Act
+            // The admin swaps the first control for the second.
+            ResultActions edit = putAsAdmin(tenant, EVIDENCE + "/" + evidence,
+                    evidenceUpdateBody("FILE", null, null, idArray(secondControl), linkedVersion));
+            // The member lists the evidence of the second control.
+            ResultActions evidenceOfTheSecondControl = mockMvc.perform(in(tenant,
+                    get(EVIDENCE + "?controlId=" + secondControl), jwtOf(tenant.member().getUser()), null));
+
+            // Assert: the item links only the second control, and the filtered list finds only this item.
+            edit.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(1))
+                    .andExpect(jsonPath("$.data.controls[0].id").value(secondControl));
+            evidenceOfTheSecondControl.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(evidence));
+        }
+    }
+
+    @Nested
+    @DisplayName("Deleting evidence")
+    class DeleteEvidence {
+
+        @Test
+        @DisplayName("A deleted item is hidden from every list and from edits, while its row, control link and file stay for the audit trail")
+        void deletedItem_isHiddenAndKeepsItsRowControlLinksAndFiles() throws Exception {
+            // Arrange: a new organization with a file item linked to a control and holding one file.
+            Tenant tenant = newTenant();
+            String evidence = createFileEvidence(tenant);
+            String control = createControl(tenant, "Backups");
+            putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(control), 0))
+                    .andExpect(status().isOk());
+            upload(tenant, evidence);
+            assertThat(attachmentCount(evidence)).isEqualTo(1);
+
+            // Act: the admin deletes the item.
+            ResultActions deletion = mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence),
+                    jwtOf(tenant.admin().getUser()), null));
+
+            // Assert
+            // The delete passes, and the file, the row marked deleted and the control link stay.
+            deletion.andExpect(status().isOk());
+            assertThat(attachmentCount(evidence)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE id = ?::uuid AND deleted",
+                    evidence)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_evidence_controls WHERE evidence_id = ?::uuid",
+                    evidence)).isEqualTo(1);
+            // The plain list and the list of the control no longer show it.
+            mockMvc.perform(in(tenant, get(EVIDENCE), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            mockMvc.perform(in(tenant, get(EVIDENCE + "?controlId=" + control), jwtOf(tenant.member().getUser()),
+                            null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            // A later edit answers 404 KAZ_NOT_028.
+            mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
+                            evidenceUpdateBody("FILE", null, null, "[]", 1)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Working with the files of evidence")
+    class EvidenceFiles {
+
+        @Test
+        @DisplayName("The files of deleted evidence can no longer be listed, uploaded or deleted, and the stored file stays")
+        void filesOfDeletedEvidence_areRefusedAndKept() throws Exception {
+            // Arrange: a new organization with a file item holding one file, which the admin then deletes.
+            Tenant tenant = newTenant();
+            String evidence = createFileEvidence(tenant);
+            upload(tenant, evidence);
+            String attachmentId = jdbcTemplate.queryForObject("SELECT id::text FROM shrine.attachments "
+                    + "WHERE entity_type = 'EVIDENCE' AND entity_id = ?::uuid", String.class,
+                    UUID.fromString(evidence));
+            mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+
+            // Act
+            // The member lists the item's files.
+            ResultActions fileList = mockMvc.perform(in(tenant,
+                    get(ATTACHMENTS + "?entityType=EVIDENCE&entityId=" + evidence), jwtOf(tenant.member().getUser()),
+                    null));
+            // The admin uploads a second file to the item.
+            ResultActions upload = mockMvc.perform(in(tenant, multipart(ATTACHMENTS)
+                            .file(metadata(evidence, "second.pdf")).file(pdf("second.pdf", "%PDF-1.4 second")),
+                    jwtOf(tenant.admin().getUser()), null));
+            // The admin deletes the stored file.
+            ResultActions fileDeletion = mockMvc.perform(in(tenant, delete(ATTACHMENTS + "/" + attachmentId),
+                    jwtOf(tenant.admin().getUser()), null));
+
+            // Assert: each request answers 404 KAZ_NOT_028, and the stored file is still there.
+            fileList.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+            upload.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+            fileDeletion.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
+            assertThat(attachmentCount(evidence)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A member reads the files of an evidence item, because evidence files are part of the register members read")
+        void memberListsTheFiles_seesThem() throws Exception {
+            // Arrange: a new organization with a file item holding one file.
+            Tenant tenant = newTenant();
+            String evidence = createFileEvidence(tenant);
+            upload(tenant, evidence);
+
+            // Act: the member lists the item's files.
+            ResultActions fileList = mockMvc.perform(in(tenant,
+                    get(ATTACHMENTS + "?entityType=EVIDENCE&entityId=" + evidence), jwtOf(tenant.member().getUser()),
+                    null));
+
+            // Assert: the one file is listed.
+            fileList.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1));
+        }
     }
 
     /**
      * Purpose:
-     * Pins that PULL_REQUEST evidence answers the share ID with its title, number and repository.
+     * Pins the create of every evidence type: the next number and the collector, the display fields of each source,
+     * the refusals of a mismatched source or a validity before the collection, and that ticket evidence accepts only
+     * a ticket on a board the caller is on, refusing a ticket on another board exactly like one that does not exist.
      *
      * Bigger picture:
-     * The register shows which change proves the control without copying the pull request into the evidence row.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createEvidence_pullRequestShare_carriesItsDisplayFields() throws Exception {
-        Tenant tenant = newTenant();
-        UUID share = insertShare(tenant);
-
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("PULL_REQUEST", "pullRequestId", share))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.pullRequestId").value(share.toString()))
-                .andExpect(jsonPath("$.data.pullRequestTitle").value("A change"))
-                .andExpect(jsonPath("$.data.pullRequestNumber").value(7))
-                .andExpect(jsonPath("$.data.pullRequestRepository").value("acme/app"));
-    }
-
-    /**
-     * Purpose:
-     * Pins that BACKUP_RUN evidence answers the run ID with its name and completion time.
-     *
-     * Bigger picture:
-     * A backup run proves a backup control, and the register shows which run and when it completed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createEvidence_backupRun_carriesItsDisplayFields() throws Exception {
-        Tenant tenant = newTenant();
-        BackupRunIds run = insertRun(tenant);
-
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("BACKUP_RUN", "backupRunId", run.runId()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
-                .andExpect(jsonPath("$.data.backupRunName").value("run-1"))
-                .andExpect(jsonPath("$.data.backupRunCompletedAt").exists());
-    }
-
-    /**
-     * Purpose:
-     * Pins that a FILE item with a ticket and a TICKET item without one answer 422 KAZ_VAL_074, and that
-     * the next valid item still takes KEVD-01.
-     *
-     * Bigger picture:
-     * The type says what proves the control, so the source must match it, and a refused create must not leave a
-     * gap in the numbering.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createEvidence_sourceOfAnotherType_answers422AndTakesNoNumber() throws Exception {
-        Tenant tenant = newTenant();
-
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", "ticketId", UUID.randomUUID()))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"))
-                .andExpect(jsonPath("$.error.errorValues.type").value("FILE"));
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", null, null))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"));
-
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
-                .andExpect(jsonPath("$.data.key").value("KEVD-01"));
-    }
-
-    /**
-     * Purpose:
-     * Pins that a validity date before the collection date answers 422 KAZ_VAL_075.
-     *
-     * Bigger picture:
-     * Evidence cannot expire before it was collected, so such dates are refused.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createEvidence_validUntilBeforeTheCollection_answers422() throws Exception {
-        Tenant tenant = newTenant();
-
-        postAsAdmin(tenant, EVIDENCE, "{\"title\":\"t\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\","
-                + "\"validUntil\":\"2026-11-30\"}")
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_075"));
-    }
-
-    /**
-     * Purpose:
-     * Pins that changing PULL_REQUEST evidence to BACKUP_RUN stores the run, clears the share and keeps KEVD-01.
-     *
-     * Bigger picture:
-     * An item may be re-pointed at a better proof, while its key stays the one audits cited.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void updateEvidence_newType_replacesTheSource() throws Exception {
-        Tenant tenant = newTenant();
-        String evidence = createdId(postAsAdmin(tenant, EVIDENCE,
-                evidenceBody("PULL_REQUEST", "pullRequestId", insertShare(tenant))));
-        BackupRunIds run = insertRun(tenant);
-
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        evidenceUpdateBody("BACKUP_RUN", "backupRunId", run.runId(), "[]", 0)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
-                .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
-                .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
-                .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
-    }
-
-    /**
-     * Purpose:
-     * Pins that an update replaces the controls with the list in its body, swapping the first control for the
-     * second, and that the list filtered by the second control finds only this item.
-     *
-     * Bigger picture:
-     * Auditors look up the evidence of a control, so the links must be exactly the last list sent.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void updateEvidence_controlIdsInTheBody_replaceTheControlsAndTheListFiltersByThem() throws Exception {
-        Tenant tenant = newTenant();
-        String evidence = createFileEvidence(tenant);
-        createFileEvidence(tenant);
-        String first = createControl(tenant, "Backups");
-        String second = createControl(tenant, "Logging");
-        long linked = versionIn(putAsAdmin(tenant, EVIDENCE + "/" + evidence,
-                evidenceUpdateBody("FILE", null, null, idArray(first), 0)));
-
-        putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(second), linked))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.controls.length()").value(1))
-                .andExpect(jsonPath("$.data.controls[0].id").value(second));
-
-        mockMvc.perform(in(tenant, get(EVIDENCE + "?controlId=" + second), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].id").value(evidence));
-    }
-
-    /**
-     * Purpose:
-     * Pins that a delete hides the item from every list and from updates (404 KAZ_NOT_028), while its row
-     * stays marked deleted with its control link and its file.
-     *
-     * Bigger picture:
-     * Evidence an audit relied on must stay retrievable in the database, so a delete is a soft delete.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void deleteEvidence_hidesTheItemAndKeepsItsRowControlLinksAndFiles() throws Exception {
-        Tenant tenant = newTenant();
-        String evidence = createFileEvidence(tenant);
-        String control = createControl(tenant, "Backups");
-        putAsAdmin(tenant, EVIDENCE + "/" + evidence, evidenceUpdateBody("FILE", null, null, idArray(control), 0))
-                .andExpect(status().isOk());
-        upload(tenant, evidence);
-        assertThat(attachmentCount(evidence)).isEqualTo(1);
-
-        mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-
-        assertThat(attachmentCount(evidence)).isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE id = ?::uuid AND deleted", evidence))
-                .isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence_controls WHERE evidence_id = ?::uuid",
-                evidence)).isEqualTo(1);
-        mockMvc.perform(in(tenant, get(EVIDENCE), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
-        mockMvc.perform(in(tenant, get(EVIDENCE + "?controlId=" + control), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        evidenceUpdateBody("FILE", null, null, "[]", 1)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
-    }
-
-    /**
-     * Purpose:
-     * Pins that listing, uploading and deleting files of a deleted evidence item answer 404 KAZ_NOT_028, and
-     * that the stored file stays.
-     *
-     * Bigger picture:
-     * Files of deleted evidence must neither be reached through the attachment endpoints nor lost.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void attachmentsOfDeletedEvidence_listUploadAndDeleteAnswer404() throws Exception {
-        Tenant tenant = newTenant();
-        String evidence = createFileEvidence(tenant);
-        upload(tenant, evidence);
-        String attachmentId = jdbcTemplate.queryForObject("SELECT id::text FROM shrine.attachments "
-                + "WHERE entity_type = 'EVIDENCE' AND entity_id = ?::uuid", String.class, UUID.fromString(evidence));
-        mockMvc.perform(in(tenant, delete(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(in(tenant, get(ATTACHMENTS + "?entityType=EVIDENCE&entityId=" + evidence),
-                        jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
-        mockMvc.perform(in(tenant, multipart(ATTACHMENTS).file(metadata(evidence, "second.pdf"))
-                                .file(pdf("second.pdf", "%PDF-1.4 second")),
-                        jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
-        mockMvc.perform(in(tenant, delete(ATTACHMENTS + "/" + attachmentId), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
-
-        assertThat(attachmentCount(evidence)).isEqualTo(1);
-    }
-
-    /**
-     * Purpose:
-     * Pins that a member lists the files of an evidence item.
-     *
-     * Bigger picture:
-     * Members read the register, and evidence files are part of it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void evidenceFiles_memberReadsThem() throws Exception {
-        Tenant tenant = newTenant();
-        String evidence = createFileEvidence(tenant);
-        upload(tenant, evidence);
-
-        mockMvc.perform(in(tenant, get(ATTACHMENTS + "?entityType=EVIDENCE&entityId=" + evidence),
-                        jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1));
-    }
-
-    /**
-     * Purpose:
-     * Pins that ticket evidence accepts only a ticket on a board the caller is on, and that a ticket on another
-     * board is refused exactly like a ticket that does not exist.
-     *
-     * Bigger picture:
-     * Organization admins are not members of every board, so evidence must not reveal a ticket, or even that it
-     * exists, to an admin the board would refuse.
+     * An auditor asks who collected each proof and when, and organization admins are not members of every board, so
+     * evidence must not reveal a ticket, or even that it exists, to an admin the board would refuse.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -443,8 +302,102 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
      * @updated 2026-12-07
      */
     @Nested
-    @DisplayName("Creating ticket evidence")
+    @DisplayName("Creating evidence")
     class CreateEvidence {
+
+        @Test
+        @DisplayName("A file item takes KEVD-01, keeps its collection date and records the admin as the collector, because an auditor asks who collected it and when")
+        void fileItem_takesTheFirstKeyAndRecordsTheCollector() throws Exception {
+            // Arrange: a new organization and the ID of its admin.
+            Tenant tenant = newTenant();
+            String adminId = tenant.admin().getUser().getId().toString();
+
+            // Act: the admin creates a FILE item.
+            ResultActions creation = postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null));
+
+            // Assert: the item has the first key, the collection date, the admin as collector and no pull request.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"))
+                    .andExpect(jsonPath("$.data.type").value("FILE"))
+                    .andExpect(jsonPath("$.data.collectedAt").value("2026-12-01"))
+                    .andExpect(jsonPath("$.data.collectedById").value(adminId))
+                    .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("Pull request evidence shows the shared pull request's title, number and repository without copying it")
+        void pullRequestShare_carriesItsDisplayFields() throws Exception {
+            // Arrange: a new organization with a shared pull request.
+            Tenant tenant = newTenant();
+            UUID share = insertShare(tenant);
+
+            // Act: the admin creates PULL_REQUEST evidence on the share.
+            ResultActions creation = postAsAdmin(tenant, EVIDENCE,
+                    evidenceBody("PULL_REQUEST", "pullRequestId", share));
+
+            // Assert: the item answers the share ID with its title, number and repository.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.pullRequestId").value(share.toString()))
+                    .andExpect(jsonPath("$.data.pullRequestTitle").value("A change"))
+                    .andExpect(jsonPath("$.data.pullRequestNumber").value(7))
+                    .andExpect(jsonPath("$.data.pullRequestRepository").value("acme/app"));
+        }
+
+        @Test
+        @DisplayName("Backup run evidence shows which run proves the backup control and when it completed")
+        void backupRun_carriesItsDisplayFields() throws Exception {
+            // Arrange: a new organization with a completed backup run.
+            Tenant tenant = newTenant();
+            BackupRunIds run = insertRun(tenant);
+
+            // Act: the admin creates BACKUP_RUN evidence on the run.
+            ResultActions creation = postAsAdmin(tenant, EVIDENCE, evidenceBody("BACKUP_RUN", "backupRunId",
+                    run.runId()));
+
+            // Assert: the item answers the run ID with its name and completion time.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
+                    .andExpect(jsonPath("$.data.backupRunName").value("run-1"))
+                    .andExpect(jsonPath("$.data.backupRunCompletedAt").exists());
+        }
+
+        @Test
+        @DisplayName("A source that does not match the type is refused with 422, and the refusal leaves no gap in the numbering")
+        void sourceOfAnotherType_isRefusedAndTakesNoNumber() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act
+            // The admin creates a FILE item with a ticket, and a TICKET item without one.
+            ResultActions fileWithATicket = postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", "ticketId",
+                    UUID.randomUUID()));
+            ResultActions ticketWithoutATicket = postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", null, null));
+            // The admin then creates a valid FILE item.
+            ResultActions validItem = postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null));
+
+            // Assert: both mismatches are refused with 422 KAZ_VAL_074, and the valid item still takes KEVD-01.
+            fileWithATicket.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("FILE"));
+            ticketWithoutATicket.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"));
+            validItem.andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        @Test
+        @DisplayName("A validity date before the collection date is refused with 422, since evidence cannot expire before it was collected")
+        void validUntilBeforeTheCollection_isRefused() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin creates an item collected on 2026-12-01 and valid until 2026-11-30.
+            ResultActions creation = postAsAdmin(tenant, EVIDENCE, "{\"title\":\"t\",\"type\":\"FILE\","
+                    + "\"collectedAt\":\"2026-12-01\",\"validUntil\":\"2026-11-30\"}");
+
+            // Assert: the request is refused with 422 KAZ_VAL_075.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_075"));
+        }
 
         /**
          * Purpose:

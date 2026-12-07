@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +28,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -72,6 +74,10 @@ class ComplianceControlMapperHelperUnitTest {
     private ComplianceAssetValidator assetValidator;
 
     // The helper under test, over the mocked validators.
+    // The real link set rule, so a replace changes the sets the tests read back.
+    @Spy
+    private ComplianceLinkSetReplacer linkSetReplacer = new ComplianceLinkSetReplacer();
+
     @InjectMocks
     private ComplianceControlMapperHelper helper;
 
@@ -259,19 +265,25 @@ class ComplianceControlMapperHelperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Test
-    void replaceAssets_foreignAsset_passesTheValidatorErrorOnAndChangesNothing() {
+    @DisplayName("A list with another organization's asset is refused with the check's error and changes no link")
+    void foreignAsset_isRefusedAndChangesNoLink() {
+        // Arrange
+        // The control protects one asset.
         ComplianceAsset linked = ComplianceAsset.builder().id(UUID.randomUUID()).build();
         control.getAssets().add(linked);
+        // The check refuses the requested asset as foreign.
         UUID foreign = UUID.randomUUID();
         when(assetValidator.ensureAssetsExist(organizationId, List.of(foreign)))
                 .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
+        // Act and Assert: the save fails with the check's error.
         assertThatThrownBy(() -> helper.replaceAssets(organizationId, control, List.of(foreign)))
                 .isInstanceOf(ValidationException.class);
 
+        // Assert: the control still protects the asset it had.
         assertThat(control.getAssets()).containsExactly(linked);
     }
 

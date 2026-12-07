@@ -91,6 +91,7 @@ public class ComplianceRiskValidator {
      */
     public ComplianceRisk ensureRiskExists(UUID organizationId, UUID riskId) {
         Optional<ComplianceRisk> risk = riskRepository.findByIdAndOrganizationId(riskId, organizationId);
+        // Another organization's risk reads as missing, so its existence does not leak.
         if (risk.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.RISK_NOT_FOUND,
                     riskId, organizationId);
@@ -158,12 +159,15 @@ public class ComplianceRiskValidator {
      */
     public void validateApproval(ComplianceRiskApproval approval, LocalDate approvedOn, String approvedBy) {
         boolean consistent;
+        // An approved risk needs an approval date that is not in the future and an approver.
         if (approval == ComplianceRiskApproval.APPROVED) {
             LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
             consistent = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
         } else {
+            // A risk that is not approved carries neither an approval date nor an approver.
             consistent = approvedOn == null && approvedBy == null;
         }
+        // A consistent approval passes.
         if (consistent) {
             return;
         }
@@ -192,6 +196,7 @@ public class ComplianceRiskValidator {
      * @throws ValidationException if the treatment is ACCEPTANCE and there is no justification
      */
     public void validateAcceptance(ComplianceRiskTreatment treatment, String acceptanceJustification) {
+        // Only an accepted risk needs a justification, and this one is either not accepted or has one.
         if (treatment != ComplianceRiskTreatment.ACCEPTANCE || acceptanceJustification != null) {
             return;
         }
@@ -223,10 +228,12 @@ public class ComplianceRiskValidator {
                                                                UUID organizationId) {
         Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
         List<ComplianceRequirement> requirements = new ArrayList<>();
+        // No IDs means no links to check, so the query is skipped.
         if (wanted.isEmpty()) {
             return requirements;
         }
         requirements = requirementRepository.findAllById(wanted);
+        // Every distinct ID was found, so all of them are requirements of the catalogue.
         if (requirements.size() == wanted.size()) {
             return requirements;
         }
@@ -234,6 +241,7 @@ public class ComplianceRiskValidator {
         // Goal: the refusal names exactly the IDs that are no requirement, so the client can fix its list.
         // Every ID that was found is taken out of the wanted set; what stays is unknown.
         for (ComplianceRequirement requirement : requirements) {
+            // What stays in the wanted set after the loop is unknown to the catalogue.
             wanted.remove(requirement.getId());
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,

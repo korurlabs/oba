@@ -64,9 +64,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Evidence rules of the compliance register")
 class ComplianceEvidenceValidatorUnitTest {
 
     // The collection day the validity checks compare against.
@@ -129,18 +130,54 @@ class ComplianceEvidenceValidatorUnitTest {
 
     /**
      * Purpose:
-     * Groups the evidence lookups: by ID within the organization and by ID alone.
+     * Builds the evidence item every lookup asks for.
      *
      * Bigger picture:
-     * The organization lookup guards the evidence endpoints; the lookup by ID alone serves the attachment access check,
-     * which resolves the organization itself.
+     * The lookups compare the item they get with this one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @return the evidence item with the shared ID
+     */
+    private ComplianceEvidence anEvidenceItem() {
+        return ComplianceEvidence.builder().id(evidenceId).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds the backup run the citation names, taken from the given backup source.
+     *
+     * Bigger picture:
+     * The citation locks the run's backup source, so each case needs to know which source that is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param backupSourceId the backup source the run belongs to
+     * @return the backup run with the shared source ID
+     */
+    private BackupRun aBackupRunOf(UUID backupSourceId) {
+        return BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+    }
+
+    /**
+     * Purpose:
+     * Groups the evidence lookup by ID within the organization.
+     *
+     * Bigger picture:
+     * The organization lookup guards the evidence endpoints, so it decides whether another organization's evidence
+     * can leak.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Looking up one evidence item of the organization")
     class EnsureEvidenceExists {
 
         /**
@@ -153,15 +190,21 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void evidenceOfTheOrganization_returnsIt() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
+        @DisplayName("An evidence item of the organization is returned as stored")
+        void evidenceOfTheOrganization_isReturnedAsStored() {
+            // Arrange: the organization owns the evidence item.
+            ComplianceEvidence storedEvidence = anEvidenceItem();
             when(evidenceRepository.findByIdAndOrganizationId(evidenceId, organizationId))
-                    .thenReturn(Optional.of(evidence));
+                    .thenReturn(Optional.of(storedEvidence));
 
-            assertThat(validator.ensureEvidenceExists(organizationId, evidenceId)).isSameAs(evidence);
+            // Act: an evidence endpoint looks the item up.
+            ComplianceEvidence foundEvidence = validator.ensureEvidenceExists(organizationId, evidenceId);
+
+            // Assert: the stored evidence item comes back.
+            assertThat(foundEvidence).isSameAs(storedEvidence);
         }
 
         /**
@@ -174,18 +217,39 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void evidenceOfAnotherOrganization_throwsNotFound() {
+        @DisplayName("An evidence item the organization does not own reads as missing")
+        void evidenceOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no evidence item with the ID.
             when(evidenceRepository.findByIdAndOrganizationId(evidenceId, organizationId))
                     .thenReturn(Optional.empty());
 
+            // Act and Assert: the lookup answers not found with the evidence code.
             assertThatThrownBy(() -> validator.ensureEvidenceExists(organizationId, evidenceId))
                     .isInstanceOf(NotFoundException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND));
         }
+
+    }
+
+    /**
+     * Purpose:
+     * Groups the evidence lookup by ID alone.
+     *
+     * Bigger picture:
+     * The lookup by ID alone serves the attachment access check, which resolves the organization itself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Looking up an evidence item by ID alone for the attachment access check")
+    class EnsureEvidenceExistsById {
 
         /**
          * Purpose:
@@ -197,12 +261,15 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void byIdWithoutEvidence_throwsNotFound() {
+        @DisplayName("An ID no live evidence item has reads as missing")
+        void noLiveEvidence_readsAsMissing() {
+            // Arrange: no live evidence item has the ID.
             when(evidenceRepository.findById(evidenceId)).thenReturn(Optional.empty());
 
+            // Act and Assert: the lookup answers not found with the evidence code.
             assertThatThrownBy(() -> validator.ensureEvidenceExistsById(evidenceId))
                     .isInstanceOf(NotFoundException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -219,14 +286,20 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void byIdOfAnyOrganization_returnsIt() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).build();
-            when(evidenceRepository.findById(evidenceId)).thenReturn(Optional.of(evidence));
+        @DisplayName("A live evidence item of any organization is returned as stored")
+        void liveEvidenceOfAnyOrganization_isReturnedAsStored() {
+            // Arrange: a live evidence item has the ID.
+            ComplianceEvidence storedEvidence = anEvidenceItem();
+            when(evidenceRepository.findById(evidenceId)).thenReturn(Optional.of(storedEvidence));
 
-            assertThat(validator.ensureEvidenceExistsById(evidenceId)).isSameAs(evidence);
+            // Act: the attachment access check looks the item up.
+            ComplianceEvidence foundEvidence = validator.ensureEvidenceExistsById(evidenceId);
+
+            // Assert: the stored evidence item comes back.
+            assertThat(foundEvidence).isSameAs(storedEvidence);
         }
     }
 
@@ -240,9 +313,10 @@ class ComplianceEvidenceValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Keeping the end of validity on or after the collection day")
     class ValidateValidity {
 
         /**
@@ -255,11 +329,15 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void noEndOrAnEndFromTheCollectionDay_passes() {
+        @DisplayName("No end of validity, or an end on the collection day, is accepted")
+        void noEndOrAnEndFromTheCollectionDay_isAccepted() {
+            // Act and Assert: evidence without an end of validity passes.
             assertThatCode(() -> validator.validateValidity(COLLECTED, null)).doesNotThrowAnyException();
+
+            // Act and Assert: evidence valid until the day it was collected passes.
             assertThatCode(() -> validator.validateValidity(COLLECTED, COLLECTED)).doesNotThrowAnyException();
         }
 
@@ -273,10 +351,12 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void endBeforeTheCollectionDay_throwsValidation() {
+        @DisplayName("An end of validity before the collection day is refused")
+        void endBeforeTheCollectionDay_isRefused() {
+            // Act and Assert: the check refuses with the validity code.
             assertThatThrownBy(() -> validator.validateValidity(COLLECTED, COLLECTED.minusDays(1)))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -295,13 +375,14 @@ class ComplianceEvidenceValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Requiring exactly the source the evidence type names")
     class ValidateSourceMatchesType {
 
         // The source ID the cases put in the field their type needs.
-        private final UUID id = UUID.randomUUID();
+        private final UUID givenSourceId = UUID.randomUUID();
 
         /**
          * Purpose:
@@ -313,16 +394,24 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void exactlyTheSourceOfTheType_passes() {
+        @DisplayName("Each type with exactly its own source, and a file with none, is accepted")
+        void exactlyTheSourceOfTheType_isAccepted() {
+            // Act and Assert: a pull request item with only its share passes.
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    ComplianceEvidenceType.PULL_REQUEST, id, null, null)).doesNotThrowAnyException();
+                    ComplianceEvidenceType.PULL_REQUEST, givenSourceId, null, null)).doesNotThrowAnyException();
+
+            // Act and Assert: a ticket item with only its ticket passes.
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    ComplianceEvidenceType.TICKET, null, id, null)).doesNotThrowAnyException();
+                    ComplianceEvidenceType.TICKET, null, givenSourceId, null)).doesNotThrowAnyException();
+
+            // Act and Assert: a backup run item with only its run passes.
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    ComplianceEvidenceType.BACKUP_RUN, null, null, id)).doesNotThrowAnyException();
+                    ComplianceEvidenceType.BACKUP_RUN, null, null, givenSourceId)).doesNotThrowAnyException();
+
+            // Act and Assert: a file item without a source passes.
             assertThatCode(() -> validator.validateSourceMatchesType(
                     ComplianceEvidenceType.FILE, null, null, null)).doesNotThrowAnyException();
         }
@@ -338,7 +427,7 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          * @param type the evidence type of the request
          * @param pullRequest whether the request names a pull request share
          * @param ticket whether the request names a ticket
@@ -347,12 +436,15 @@ class ComplianceEvidenceValidatorUnitTest {
         @ParameterizedTest
         @CsvSource({"PULL_REQUEST, false, false, false", "PULL_REQUEST, true, true, false",
                 "TICKET, true, false, false", "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
-        void anotherSourceOrNone_throwsValidation(ComplianceEvidenceType type, boolean pullRequest, boolean ticket,
-                                                  boolean backupRun) {
-            UUID pullRequestId = idIf(pullRequest);
-            UUID ticketId = idIf(ticket);
-            UUID backupRunId = idIf(backupRun);
+        @DisplayName("A missing, extra or foreign source for the type is refused naming the type")
+        void anotherSourceOrNone_isRefusedNamingTheType(ComplianceEvidenceType type, boolean pullRequest,
+                                                        boolean ticket, boolean backupRun) {
+            // Arrange: the request fills the source fields the case names.
+            UUID pullRequestId = aSourceIdIf(pullRequest);
+            UUID ticketId = aSourceIdIf(ticket);
+            UUID backupRunId = aSourceIdIf(backupRun);
 
+            // Act and Assert: the check refuses with the source code and names the type.
             assertThatThrownBy(() -> validator.validateSourceMatchesType(type, pullRequestId, ticketId, backupRunId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID);
@@ -371,13 +463,13 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          * @param given whether the case sets this source
          * @return the source ID, or null
          */
-        private UUID idIf(boolean given) {
+        private UUID aSourceIdIf(boolean given) {
             if (given) {
-                return id;
+                return givenSourceId;
             }
             return null;
         }
@@ -385,7 +477,7 @@ class ComplianceEvidenceValidatorUnitTest {
 
     /**
      * Purpose:
-     * Groups the checks that a named source exists and belongs to the organization.
+     * Groups the check that a named pull request share exists and belongs to the organization.
      *
      * Bigger picture:
      * Evidence links to records of other domains that carry their own organization, so the validator must refuse a
@@ -394,10 +486,11 @@ class ComplianceEvidenceValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
-    class Sources {
+    @DisplayName("Checking the pull request share a PULL_REQUEST evidence item cites")
+    class EnsurePullRequestShare {
 
         /**
          * Purpose:
@@ -409,14 +502,21 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void shareOfTheOrganization_returnsIt() {
-            PullRequestShare share = PullRequestShare.builder().id(sourceId).build();
-            when(pullRequestShareQueryService.findShare(organizationId, sourceId)).thenReturn(Optional.of(share));
+        @DisplayName("A share of the organization is accepted and returned")
+        void shareOfTheOrganization_isAcceptedAndReturned() {
+            // Arrange: the organization owns the pull request share.
+            PullRequestShare storedShare = PullRequestShare.builder().id(sourceId).build();
+            when(pullRequestShareQueryService.findShare(organizationId, sourceId))
+                    .thenReturn(Optional.of(storedShare));
 
-            assertThat(validator.ensurePullRequestShare(organizationId, sourceId)).isSameAs(share);
+            // Act: the admin cites the share.
+            PullRequestShare citedShare = validator.ensurePullRequestShare(organizationId, sourceId);
+
+            // Assert: the share is the one that was read.
+            assertThat(citedShare).isSameAs(storedShare);
         }
 
         /**
@@ -429,12 +529,15 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void shareOfAnotherOrganization_throwsValidation() {
+        @DisplayName("A share of another organization is refused naming the type and the share")
+        void shareOfAnotherOrganization_isRefusedNamingIt() {
+            // Arrange: the organization has no share with the ID.
             when(pullRequestShareQueryService.findShare(organizationId, sourceId)).thenReturn(Optional.empty());
 
+            // Act and Assert: the citation is refused with the source code, naming the type and the share.
             assertThatThrownBy(() -> validator.ensurePullRequestShare(organizationId, sourceId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID);
@@ -443,6 +546,24 @@ class ComplianceEvidenceValidatorUnitTest {
                                 ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
                     });
         }
+
+    }
+
+    /**
+     * Purpose:
+     * Groups the check that a named backup run exists, belongs to the organization and outlives a concurrent delete.
+     *
+     * Bigger picture:
+     * A backup run is cited while its source may be deleted, so the validator locks the source row and reads the run again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Checking the backup run a BACKUP_RUN evidence item cites")
+    class EnsureBackupRun {
 
         /**
          * Purpose:
@@ -455,17 +576,22 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void runOfTheOrganization_locksItsSourceThenReadsTheRunAgainAndReturnsIt() {
+        @DisplayName("A run of the organization is read, its source locked, read again and returned")
+        void runOfTheOrganization_isLockedReadAgainAndReturned() {
+            // Arrange: the organization owns the run, and its backup source is still live.
             UUID backupSourceId = UUID.randomUUID();
-            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
-            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            BackupRun storedRun = aBackupRunOf(backupSourceId);
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(storedRun));
             when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
 
-            assertThat(validator.ensureBackupRun(organizationId, sourceId)).isSameAs(run);
+            // Act: the admin cites the run.
+            BackupRun citedRun = validator.ensureBackupRun(organizationId, sourceId);
 
+            // Assert: the run comes back, after a read, the lock on its source and a second read.
+            assertThat(citedRun).isSameAs(storedRun);
             InOrder order = inOrder(backupRunQueryService);
             order.verify(backupRunQueryService).findRun(organizationId, sourceId);
             order.verify(backupRunQueryService).lockLiveSource(organizationId, backupSourceId);
@@ -482,17 +608,20 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void runHiddenByADeleteThatFinishedDuringTheLockWait_throwsValidation() {
+        @DisplayName("A run deleted while the citation waited for the lock is refused")
+        void runDeletedDuringTheLockWait_isRefused() {
+            // Arrange: the run is found first, then a delete that committed during the lock wait hides it.
             UUID backupSourceId = UUID.randomUUID();
-            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+            BackupRun storedRun = aBackupRunOf(backupSourceId);
             when(backupRunQueryService.findRun(organizationId, sourceId))
-                    .thenReturn(Optional.of(run))
+                    .thenReturn(Optional.of(storedRun))
                     .thenReturn(Optional.empty());
             when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
 
+            // Act and Assert: the citation is refused with the source code.
             assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -509,15 +638,18 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void sourceDeletedBeforeTheLock_throwsValidation() {
+        @DisplayName("A run whose backup source was deleted before the lock is refused")
+        void sourceDeletedBeforeTheLock_isRefused() {
+            // Arrange: the run is found, but its backup source is no longer live to lock.
             UUID backupSourceId = UUID.randomUUID();
-            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
-            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            BackupRun storedRun = aBackupRunOf(backupSourceId);
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(storedRun));
             when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(false);
 
+            // Act and Assert: the citation is refused with the source code.
             assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -534,12 +666,15 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void runOfAnotherOrganization_throwsValidationWithoutLocking() {
+        @DisplayName("A run of another organization is refused without locking anything")
+        void runOfAnotherOrganization_isRefusedWithoutLocking() {
+            // Arrange: the organization has no run with the ID.
             when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.empty());
 
+            // Act and Assert: the citation is refused with the source code, and no source is locked.
             assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
@@ -640,9 +775,10 @@ class ComplianceEvidenceValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Checking the controls an evidence item should support")
     class EnsureControlsExist {
 
         /**
@@ -655,11 +791,16 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void noIds_returnsNone() {
-            assertThat(validator.ensureControlsExist(organizationId, List.of())).isEmpty();
+        @DisplayName("An empty list is accepted")
+        void noControls_areAccepted() {
+            // Act: an evidence save checks an empty control list.
+            List<ComplianceControl> supportedControls = validator.ensureControlsExist(organizationId, List.of());
+
+            // Assert: nothing comes back.
+            assertThat(supportedControls).isEmpty();
         }
 
         /**
@@ -672,16 +813,23 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void controlsOfTheOrganization_returnsThem() {
-            UUID id = UUID.randomUUID();
-            ComplianceControl control = ComplianceControl.builder().id(id).build();
+        @DisplayName("Controls of the organization are accepted and returned")
+        void controlsOfTheOrganization_areAcceptedAndReturned() {
+            // Arrange: the organization owns the requested control.
+            UUID controlId = UUID.randomUUID();
+            ComplianceControl storedControl = ComplianceControl.builder().id(controlId).build();
             when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
-                    .thenReturn(List.of(control));
+                    .thenReturn(List.of(storedControl));
 
-            assertThat(validator.ensureControlsExist(organizationId, List.of(id))).containsExactly(control);
+            // Act: an evidence save checks the requested controls.
+            List<ComplianceControl> supportedControls = validator.ensureControlsExist(organizationId,
+                    List.of(controlId));
+
+            // Assert: the control comes back.
+            assertThat(supportedControls).containsExactly(storedControl);
         }
 
         /**
@@ -694,19 +842,22 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void aControlOfAnotherOrganization_throwsValidationNamingIt() {
-            UUID foreign = UUID.randomUUID();
+        @DisplayName("A control of another organization is refused naming it")
+        void controlOfAnotherOrganization_isRefusedNamingIt() {
+            // Arrange: the organization does not own the requested control.
+            UUID foreignControlId = UUID.randomUUID();
             when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
                     .thenReturn(List.of());
 
-            assertThatThrownBy(() -> validator.ensureControlsExist(organizationId, List.of(foreign)))
+            // Act and Assert: the check refuses with the control code and names the foreign control.
+            assertThatThrownBy(() -> validator.ensureControlsExist(organizationId, List.of(foreignControlId)))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND);
                         assertThat(exception.getErrorValues()).isEqualTo(
-                                Map.of(ComplianceEvidenceConstant.FIELD_CONTROL_IDS, List.of(foreign)));
+                                Map.of(ComplianceEvidenceConstant.FIELD_CONTROL_IDS, List.of(foreignControlId)));
                     });
         }
     }
@@ -721,13 +872,31 @@ class ComplianceEvidenceValidatorUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @Nested
+    @DisplayName("Refusing an evidence edit based on an outdated version")
     class EnsureVersion {
 
         // The ID of the evidence item the cases check.
         private final UUID evidenceId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Builds the evidence item the version cases edit, stored at version 3.
+         *
+         * Bigger picture:
+         * Every version case compares the client's version with this stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @return the stored evidence item
+         */
+        private ComplianceEvidence anEvidenceItemAtVersion3() {
+            return ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+        }
 
         /**
          * Purpose:
@@ -739,13 +908,17 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void storedVersion_passes() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+        @DisplayName("An edit based on the stored version is accepted without a refusal log")
+        void storedVersion_isAccepted() {
+            // Arrange: the evidence item is stored at version 3.
+            ComplianceEvidence storedEvidence = anEvidenceItemAtVersion3();
 
-            assertThatCode(() -> validator.ensureVersion(organizationId, evidence, 3L)).doesNotThrowAnyException();
+            // Act and Assert: an edit based on version 3 passes, and nothing is refused.
+            assertThatCode(() -> validator.ensureVersion(organizationId, storedEvidence, 3L))
+                    .doesNotThrowAnyException();
             verifyNoInteractions(loggingService);
         }
 
@@ -759,13 +932,16 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void olderVersion_throwsConflictWithTheStoredVersion() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+        @DisplayName("An edit based on an older version is refused naming the evidence item and the stored version")
+        void olderVersion_isRefusedWithTheStoredVersion() {
+            // Arrange: the evidence item is stored at version 3.
+            ComplianceEvidence storedEvidence = anEvidenceItemAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, evidence, 2L))
+            // Act and Assert: an edit based on version 2 is refused with the stored version.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedEvidence, 2L))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED.getCode());
@@ -785,13 +961,16 @@ class ComplianceEvidenceValidatorUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-06
+         * @updated 2026-12-07
          */
         @Test
-        void newerVersion_throwsConflict() {
-            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+        @DisplayName("An edit based on a version that was never stored is refused")
+        void newerVersion_isRefused() {
+            // Arrange: the evidence item is stored at version 3.
+            ComplianceEvidence storedEvidence = anEvidenceItemAtVersion3();
 
-            assertThatThrownBy(() -> validator.ensureVersion(organizationId, evidence, 4L))
+            // Act and Assert: an edit based on version 4 is refused.
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedEvidence, 4L))
                     .isInstanceOf(ConflictException.class);
         }
     }

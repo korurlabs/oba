@@ -37,7 +37,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
@@ -127,7 +129,8 @@ class ComplianceRequirementQueryServiceImplUnitTest {
     void setUp() {
         // The real calculator, so the statuses checked here are the production rules.
         service = new ComplianceRequirementQueryServiceImpl(requirementRepository, applicabilityRepository,
-                controlRepository, frameworkRepository, userQueryService, frameworkMapper,
+                controlRepository, frameworkRepository, new ComplianceUserLookup(userQueryService),
+                new ComplianceLinkGrouper(), frameworkMapper,
                 new ComplianceReadinessCalculator(), sortResolver, loggingService);
     }
 
@@ -544,7 +547,8 @@ class ComplianceRequirementQueryServiceImplUnitTest {
      */
     private ComplianceRequirementQueryServiceImpl aServiceWithTheRealMapper() {
         return new ComplianceRequirementQueryServiceImpl(requirementRepository, applicabilityRepository,
-                controlRepository, frameworkRepository, userQueryService, new ComplianceFrameworkMapperImpl(),
+                controlRepository, frameworkRepository, new ComplianceUserLookup(userQueryService),
+                new ComplianceLinkGrouper(), new ComplianceFrameworkMapperImpl(),
                 new ComplianceReadinessCalculator(), sortResolver, loggingService);
     }
 

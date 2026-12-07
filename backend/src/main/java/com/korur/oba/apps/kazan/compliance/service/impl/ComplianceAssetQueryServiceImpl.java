@@ -152,16 +152,30 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param asset the asset
      * @return the detail response
      */
     @Override
     public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
+        // Record which asset's detail is put together, to trace an edit screen that shows old links.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILDING,
+                asset.getId(), organizationId);
+        // Read the risks, controls and last editor of this one asset with the same reads a list row uses.
         ComplianceAssetLinksInternal links = readLinks(organizationId, List.of(asset));
-        return assetMapper.toDetailResponse(asset, links.users().get(asset.getUpdatedById()), criticalityOf(asset),
-                linkGrouper.linksOf(links.risks(), asset.getId()), linkGrouper.linksOf(links.controls(), asset.getId()));
+        // Pick this asset's risks and controls out of the groups, an empty list when it has none.
+        List<ComplianceRiskSummaryResponse> risksOfTheAsset = linkGrouper.linksOf(links.risks(), asset.getId());
+        List<ComplianceControlLinkProjection> controlsOfTheAsset = linkGrouper.linksOf(links.controls(),
+                asset.getId());
+        // Put the detail together with the criticality of the moment and the version the next update sends back.
+        ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset,
+                links.users().get(asset.getUpdatedById()), deriveCriticalityOfTheMoment(asset), risksOfTheAsset,
+                controlsOfTheAsset);
+        // Record how many risks and controls the detail holds, to explain a detail with missing links.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILT,
+                asset.getId(), organizationId, risksOfTheAsset.size(), controlsOfTheAsset.size());
+        return assetDetail;
     }
 
     /**
@@ -177,7 +191,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param assetId        the asset
      * @return the asset's {@link ComplianceAssetDetailResponse}
@@ -186,8 +200,17 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      */
     @Override
     public ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId) {
+        // Record which organization asks for which asset.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_READING,
+                assetId, organizationId);
+        // Read the asset within the organization, so another organization's asset reads as missing.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
-        return toDetailResponse(organizationId, asset);
+        // Answer the same detail a write answers, so the edit screen sees one shape.
+        ComplianceAssetDetailResponse assetDetail = toDetailResponse(organizationId, asset);
+        // Record that the asset was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_READ,
+                assetId, organizationId);
+        return assetDetail;
     }
 
     /**
@@ -227,7 +250,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         // Goal: one response per asset in the order of the input, each with its editor, criticality and links.
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toListResponse(asset, links.users().get(asset.getUpdatedById()),
-                    criticalityOf(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
+                    deriveCriticalityOfTheMoment(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
                     linkGrouper.linksOf(links.controls(), asset.getId())));
         }
         return responses;
@@ -307,7 +330,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param asset the asset
      * @return the asset's criticality
      */
-    private ComplianceAssetLevel criticalityOf(ComplianceAsset asset) {
+    private ComplianceAssetLevel deriveCriticalityOfTheMoment(ComplianceAsset asset) {
         return criticalityCalculator.criticalityOf(asset.getConfidentiality(), asset.getIntegrity(),
                 asset.getAvailability());
     }

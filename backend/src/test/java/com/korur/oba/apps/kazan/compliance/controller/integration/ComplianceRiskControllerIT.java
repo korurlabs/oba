@@ -1,8 +1,11 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -28,7 +31,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
@@ -81,235 +84,203 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         return read(result, "$.data.id");
     }
 
-    /**
-     * Purpose:
-     * Pins that a create takes KRSK-01, stores the stripped title and score 12 (4 x 3), answers level HIGH
-     * and links the asset with its criticality.
-     *
-     * Bigger picture:
-     * The score is computed by the database from likelihood and impact, so the response and the row must agree.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createRisk_validRequest_takesTheKeyScoreLevelAndAssets() throws Exception {
-        Tenant tenant = newTenant();
-        String asset = createAsset(tenant, "AKS");
+    // -------------------------------------------------------------------------
+    // Tests
+    // -------------------------------------------------------------------------
 
-        postAsAdmin(tenant, RISKS, riskBody("  Leak  ", asset))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("KRSK-01"))
-                .andExpect(jsonPath("$.data.title").value("Leak"))
-                .andExpect(jsonPath("$.data.level").value("HIGH"))
-                .andExpect(jsonPath("$.data.assets[0].id").value(asset))
-                .andExpect(jsonPath("$.data.assets[0].criticality").value("HIGH"));
+    @Nested
+    @DisplayName("Creating a risk")
+    class CreateRisk {
 
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ? AND score = 12",
-                tenant.organization().getId())).isEqualTo(1);
+        @Test
+        @DisplayName("A valid risk takes KRSK-01, a stripped title, score 12 and level HIGH, and links its asset with the asset's criticality")
+        void validRisk_takesTheFirstKeyItsScoreAndItsAsset() throws Exception {
+            // Arrange: a new organization with one asset.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+
+            // Act: the admin creates a risk on the asset with likelihood 4, impact 3 and a padded title.
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody("  Leak  ", asset));
+
+            // Assert: the response carries the key, title, level and asset, and the database stored score 12.
+            creation.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.key").value("KRSK-01"))
+                    .andExpect(jsonPath("$.data.title").value("Leak"))
+                    .andExpect(jsonPath("$.data.level").value("HIGH"))
+                    .andExpect(jsonPath("$.data.assets[0].id").value(asset))
+                    .andExpect(jsonPath("$.data.assets[0].criticality").value("HIGH"));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ? AND score = 12",
+                    tenant.organization().getId())).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A risk on no asset is refused with 422, because a risk is a scenario on an asset")
+        void noAsset_isRefused() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin creates a risk without an asset.
+            ResultActions creation = postAsAdmin(tenant, RISKS, riskBody("Leak"));
+
+            // Assert: the request is refused with 422 GEN_VAL_001.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
+
+        @Test
+        @DisplayName("An approved risk without an approval date is refused with 422, so the register shows when the treatment was accepted")
+        void approvedWithoutDate_isRefused() throws Exception {
+            // Arrange: a new organization with one asset.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+
+            // Act: the admin creates an APPROVED risk without an approval date.
+            ResultActions creation = postAsAdmin(tenant, RISKS,
+                    riskBody("Leak", asset).replace("\"DRAFT\"", "\"APPROVED\""));
+
+            // Assert: the request is refused with 422 KAZ_VAL_069.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
+        }
+
+        @Test
+        @DisplayName("Accepting a risk without a justification is refused with 422, as ISO/IEC 27001 risk treatment expects a reason")
+        void acceptanceWithoutJustification_isRefused() throws Exception {
+            // Arrange: a new organization with one asset.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+
+            // Act: the admin creates a risk with the ACCEPTANCE treatment and no justification.
+            ResultActions creation = postAsAdmin(tenant, RISKS,
+                    riskBody("Leak", asset).replace("\"REDUCTION\"", "\"ACCEPTANCE\""));
+
+            // Assert: the request is refused with 422 KAZ_VAL_070.
+            creation.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_070"));
+        }
     }
 
-    /**
-     * Purpose:
-     * Pins that a risk without an asset answers 422 GEN_VAL_001.
-     *
-     * Bigger picture:
-     * A risk is a scenario on an asset, so a risk on nothing is refused at the request level.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createRisk_noAsset_answers422() throws Exception {
-        Tenant tenant = newTenant();
+    @Nested
+    @DisplayName("Editing a risk")
+    class UpdateRisk {
 
-        postAsAdmin(tenant, RISKS, riskBody("Leak")).andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        @Test
+        @DisplayName("Each link list in an edit is the full new set: assets, requirements and vulnerabilities are replaced, the derived controls follow the requirements, and the key stays")
+        void linkListsInTheEdit_replaceEveryLinkAndKeepTheKey() throws Exception {
+            // Arrange
+            // A new organization with two assets, a risk on the first, two requirements and a vulnerability.
+            Tenant tenant = newTenant();
+            String oldAsset = createAsset(tenant, "AKS");
+            String newAsset = createAsset(tenant, "Laptop");
+            String risk = createRisk(tenant, "Leak", oldAsset);
+            String backupPolicyRequirement = requirementId(tenant, "A.5.9");
+            String backupRequirement = requirementId(tenant, "A.8.13");
+            String vulnerability = createVulnerability(tenant, "Open port");
+            // A control linked to A.8.13, so the risk derives it once it names A.8.13.
+            String control = createControl(tenant, "Backups");
+            putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"Backups\",\"expected\":\"expected\","
+                    + "\"weight\":5,\"requirementIds\":" + idArray(backupRequirement)
+                    + ",\"assetIds\":[],\"version\":0}")
+                    .andExpect(status().isOk());
+
+            // Act
+            // The admin moves the risk to the new asset and links A.5.9 and the vulnerability.
+            ResultActions firstEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
+                    idArray(newAsset), idArray(backupPolicyRequirement), idArray(vulnerability), 0));
+            // The admin then swaps A.5.9 for A.8.13 and sends no vulnerability.
+            ResultActions secondEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
+                    idArray(newAsset), idArray(backupRequirement), "[]", 1));
+
+            // Assert
+            // The first edit answers the key, the new title, the new asset, A.5.9 and the critical vulnerability.
+            firstEdit.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.key").value("KRSK-01"))
+                    .andExpect(jsonPath("$.data.title").value("Leak of data"))
+                    .andExpect(jsonPath("$.data.assets.length()").value(1))
+                    .andExpect(jsonPath("$.data.assets[0].id").value(newAsset))
+                    .andExpect(jsonPath("$.data.requirements.length()").value(1))
+                    .andExpect(jsonPath("$.data.requirements[0].code").value("A.5.9"))
+                    .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
+                    .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
+            // The second edit answers only A.8.13 with its control, and no vulnerability.
+            secondEdit.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.requirements.length()").value(1))
+                    .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))
+                    .andExpect(jsonPath("$.data.controls[0].id").value(control))
+                    .andExpect(jsonPath("$.data.vulnerabilities.length()").value(0));
+            // The vulnerability link is gone from the database.
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid",
+                    risk)).isZero();
+        }
+
+        @Test
+        @DisplayName("An edit naming an unknown requirement is refused with 422 naming only that ID, and the linked requirement stays")
+        void unknownRequirement_isRefusedNamingItAndKeepsTheLinks() throws Exception {
+            // Arrange: a new organization with a risk linked to A.5.9, and a requirement ID that does not exist.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String backupPolicyRequirement = requirementId(tenant, "A.5.9");
+            String unknownRequirement = UUID.randomUUID().toString();
+            putAsAdmin(tenant, RISKS + "/" + risk,
+                    riskUpdateBody("Leak", idArray(asset), idArray(backupPolicyRequirement), "[]", 0))
+                    .andExpect(status().isOk());
+
+            // Act: the admin edits the risk to name A.5.9 and the unknown requirement.
+            ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset),
+                    idArray(backupPolicyRequirement, unknownRequirement), "[]", 1));
+
+            // Assert: the edit is refused naming only the unknown ID, and the A.5.9 link is still stored.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_068"))
+                    .andExpect(jsonPath("$.error.errorValues.requirementIds.length()").value(1))
+                    .andExpect(jsonPath("$.error.errorValues.requirementIds[0]").value(unknownRequirement));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_requirements WHERE risk_id = ?::uuid "
+                    + "AND requirement_id = ?::uuid", risk, backupPolicyRequirement)).isEqualTo(1);
+        }
     }
 
-    /**
-     * Purpose:
-     * Pins that an APPROVED risk without an approval date answers 422 KAZ_VAL_069.
-     *
-     * Bigger picture:
-     * An approval by the risk owner must be dated, so the register shows when the treatment was accepted.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createRisk_approvedWithoutDate_answers422() throws Exception {
-        Tenant tenant = newTenant();
-        String asset = createAsset(tenant, "AKS");
+    @Nested
+    @DisplayName("Deleting a risk")
+    class DeleteRisk {
 
-        postAsAdmin(tenant, RISKS, riskBody("Leak", asset).replace("\"DRAFT\"", "\"APPROVED\""))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
-    }
+        @Test
+        @DisplayName("A deleted risk is hidden and answers 404 afterwards, while its row and links stay for the audit trail and its asset is freed")
+        void deletedRisk_isHiddenAndKeepsItsRowAndLinks() throws Exception {
+            // Arrange: a new organization with a risk on an asset that names a vulnerability.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String vulnerability = createVulnerability(tenant, "Open port");
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
+                    idArray(vulnerability), 0))
+                    .andExpect(status().isOk());
 
-    /**
-     * Purpose:
-     * Pins that an ACCEPTANCE treatment without a justification answers 422 KAZ_VAL_070.
-     *
-     * Bigger picture:
-     * Accepting a risk instead of treating it must be justified, as ISO/IEC 27001 risk treatment expects.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void createRisk_acceptanceWithoutJustification_answers422() throws Exception {
-        Tenant tenant = newTenant();
-        String asset = createAsset(tenant, "AKS");
+            // Act: the admin deletes the risk.
+            ResultActions deletion = mockMvc.perform(in(tenant, delete(RISKS + "/" + risk),
+                    jwtOf(tenant.admin().getUser()), null));
 
-        postAsAdmin(tenant, RISKS, riskBody("Leak", asset).replace("\"REDUCTION\"", "\"ACCEPTANCE\""))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_070"));
-    }
-
-    /**
-     * Purpose:
-     * Pins that an update replaces every link list with the lists in the body: the asset is swapped, A.5.9 and
-     * the vulnerability are linked, and a second update swaps A.5.9 for A.8.13, answers the control linked to
-     * A.8.13 and drops the vulnerability, while the risk keeps KRSK-01.
-     *
-     * Bigger picture:
-     * Each list in an update is the full new set, so the links are exactly what the client sent last, and the
-     * controls of a risk are derived from its requirements on every read.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void updateRisk_linkListsInTheBody_replaceEveryLinkAndKeepTheKey() throws Exception {
-        Tenant tenant = newTenant();
-        String oldAsset = createAsset(tenant, "AKS");
-        String newAsset = createAsset(tenant, "Laptop");
-        String risk = createRisk(tenant, "Leak", oldAsset);
-        String a59 = requirementId(tenant, "A.5.9");
-        String a813 = requirementId(tenant, "A.8.13");
-        String vulnerability = createVulnerability(tenant, "Open port");
-        String control = createControl(tenant, "Backups");
-        putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5,"
-                + "\"requirementIds\":" + idArray(a813) + ",\"assetIds\":[],\"version\":0}")
-                .andExpect(status().isOk());
-
-        putAsAdmin(tenant, RISKS + "/" + risk,
-                riskUpdateBody("Leak of data", idArray(newAsset), idArray(a59), idArray(vulnerability), 0))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("KRSK-01"))
-                .andExpect(jsonPath("$.data.title").value("Leak of data"))
-                .andExpect(jsonPath("$.data.assets.length()").value(1))
-                .andExpect(jsonPath("$.data.assets[0].id").value(newAsset))
-                .andExpect(jsonPath("$.data.requirements.length()").value(1))
-                .andExpect(jsonPath("$.data.requirements[0].code").value("A.5.9"))
-                .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
-                .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
-
-        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data", idArray(newAsset), idArray(a813),
-                "[]", 1))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.requirements.length()").value(1))
-                .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))
-                .andExpect(jsonPath("$.data.controls[0].id").value(control))
-                .andExpect(jsonPath("$.data.vulnerabilities.length()").value(0));
-
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid", risk))
-                .isZero();
-    }
-
-    /**
-     * Purpose:
-     * Pins that an update naming an unknown requirement ID answers 422 KAZ_VAL_068 naming only that ID, and that
-     * the linked requirement stays.
-     *
-     * Bigger picture:
-     * A risk may only name requirements of the catalogue, and a refused update must change nothing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void updateRisk_unknownRequirement_answers422NamingItAndKeepsTheLinks() throws Exception {
-        Tenant tenant = newTenant();
-        String asset = createAsset(tenant, "AKS");
-        String risk = createRisk(tenant, "Leak", asset);
-        String a59 = requirementId(tenant, "A.5.9");
-        String unknown = UUID.randomUUID().toString();
-        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(a59), "[]", 0))
-                .andExpect(status().isOk());
-
-        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(a59, unknown), "[]", 1))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_068"))
-                .andExpect(jsonPath("$.error.errorValues.requirementIds.length()").value(1))
-                .andExpect(jsonPath("$.error.errorValues.requirementIds[0]").value(unknown));
-
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_requirements WHERE risk_id = ?::uuid "
-                + "AND requirement_id = ?::uuid", risk, a59)).isEqualTo(1);
-    }
-
-    /**
-     * Purpose:
-     * Pins that a delete leaves the risk row marked deleted with its asset and vulnerability links, hides it from
-     * the list, answers 404 on a later update or delete, and frees its asset for deletion.
-     *
-     * Bigger picture:
-     * A risk an audit cited must stay retrievable in the database, so the delete is a soft delete.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @throws Exception if the request cannot be performed
-     */
-    @Test
-    void deleteRisk_hidesTheRiskAndKeepsItsRowAndLinks() throws Exception {
-        Tenant tenant = newTenant();
-        String asset = createAsset(tenant, "AKS");
-        String risk = createRisk(tenant, "Leak", asset);
-        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]",
-                idArray(createVulnerability(tenant, "Open port")), 0))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
-
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND deleted", risk))
-                .isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?::uuid", risk))
-                .isEqualTo(1);
-        assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid", risk))
-                .isEqualTo(1);
-        mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(0));
-        putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
-        mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isNotFound());
-
-        // A deleted risk no longer holds its asset, so the asset delete passes.
-        mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
-                .andExpect(status().isOk());
+            // Assert
+            // The delete passes, and the row stays marked deleted with its asset and vulnerability links.
+            deletion.andExpect(status().isOk());
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE id = ?::uuid AND deleted", risk))
+                    .isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?::uuid", risk))
+                    .isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid",
+                    risk)).isEqualTo(1);
+            // The risk list no longer shows it, and a later edit or delete answers 404.
+            mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
+            mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isNotFound());
+            // A deleted risk no longer holds its asset, so the asset delete passes.
+            mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+        }
     }
 }

@@ -83,6 +83,7 @@ public class ComplianceAssetValidator {
      */
     public ComplianceAsset ensureAssetExists(UUID organizationId, UUID assetId) {
         Optional<ComplianceAsset> asset = assetRepository.findByIdAndOrganizationId(assetId, organizationId);
+        // Another organization's asset reads as missing, so its existence does not leak.
         if (asset.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_NOT_FOUND,
                     assetId, organizationId);
@@ -148,15 +149,20 @@ public class ComplianceAssetValidator {
     public List<ComplianceAsset> ensureAssetsExist(UUID organizationId, Collection<UUID> assetIds) {
         Set<UUID> wanted = new LinkedHashSet<>(assetIds);
         List<ComplianceAsset> assets = new ArrayList<>();
+        // No IDs means no links to check, so the query is skipped.
         if (wanted.isEmpty()) {
             return assets;
         }
         assets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted);
+        // Every distinct ID was found, so all of them are assets of the organization.
         if (assets.size() == wanted.size()) {
             return assets;
         }
 
+        // Goal: the refusal names exactly the IDs that are no asset of the organization.
+        // Every found ID leaves the wanted set.
         for (ComplianceAsset asset : assets) {
+            // What stays in the wanted set after the loop is unknown to the organization.
             wanted.remove(asset.getId());
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
@@ -185,6 +191,7 @@ public class ComplianceAssetValidator {
     public void validateRetirement(ComplianceAssetStatus status, String retirementReason) {
         boolean retired = status == ComplianceAssetStatus.RETIRED;
         boolean reasonGiven = retirementReason != null;
+        // A retired asset with a reason, or a live asset without one, is consistent.
         if (retired == reasonGiven) {
             return;
         }
@@ -214,10 +221,12 @@ public class ComplianceAssetValidator {
     public void ensureDeletable(ComplianceAsset asset) {
         List<ComplianceRisk> risks = riskRepository.findByOrganizationIdAndAssets_Id(asset.getOrganizationId(),
                 asset.getId());
+        // No risk names the asset, so it can go.
         if (risks.isEmpty()) {
             return;
         }
         List<String> riskKeys = new ArrayList<>();
+        // Goal: the refusal names the risks that still name the asset, so the admin knows what to change first.
         for (ComplianceRisk risk : risks) {
             riskKeys.add(risk.getKey());
         }

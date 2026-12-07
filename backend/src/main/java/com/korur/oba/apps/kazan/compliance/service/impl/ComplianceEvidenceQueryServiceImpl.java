@@ -18,6 +18,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceEvidenceServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceEvidenceLinksInternal;
@@ -25,7 +27,6 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
@@ -39,6 +40,9 @@ import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -56,12 +60,15 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceEvidenceQueryServiceImpl.class);
 
     // Reads the organization's evidence and its control links.
     private final ComplianceEvidenceRepository evidenceRepository;
@@ -90,6 +97,9 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
+    // Records each read, so a slow or surprising answer can be traced to its request.
+    private final LoggingService loggingService;
+
     /**
      * Purpose:
      * Lists the organization's evidence that matches the filters, in the requested
@@ -102,7 +112,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user the reader, whose board memberships decide which cited tickets show their key and title
      * @param organizationId the organization of the request
      * @param query the optional search, key, type and control filters and the sort
@@ -111,9 +121,18 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     @Override
     public List<ComplianceEvidenceListResponse> listEvidence(User user, UUID organizationId,
                                                              ComplianceEvidenceQueryRequest query) {
-        List<ComplianceEvidence> evidence = evidenceRepository.findAll(
+        // Record who asks for the register and where, so a slow or surprising list can be traced to its request.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_LISTING, user.getId(), organizationId);
+        // Read the organization's evidence that matches the filters, in the order the register asked for.
+        List<ComplianceEvidence> matchingEvidence = evidenceRepository.findAll(
                 ComplianceEvidenceSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toListResponses(user.getId(), organizationId, evidence);
+        // Put together each row with its controls, users and source; a ticket shows only to its board's members.
+        List<ComplianceEvidenceListResponse> evidenceList = buildEvidenceList(user.getId(), organizationId,
+                matchingEvidence);
+        // Record how many items the register shows, to explain a list that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_LISTED, user.getId(), organizationId,
+                evidenceList.size());
+        return evidenceList;
     }
 
     /**
@@ -125,8 +144,8 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * Lets a write answer with everything the edit screen needs, so the client can send
      * its next update without reading the item again. The links, users and source are
      * read by {@link #readLinks}, the same reads a list row uses, so a row and a detail
-     * show the same values, and {@link #sortedControlIds} reads the control IDs from the
-     * item's own link set inside this transaction.
+     * show the same values, and {@link #listControlsInTheOrderTheDatabaseSorts} takes the
+     * control IDs from those same links, so the item's control set is not loaded again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -140,11 +159,16 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
     @Override
     public ComplianceEvidenceDetailResponse toDetailResponse(User user, UUID organizationId,
                                                              ComplianceEvidence evidence) {
-        ComplianceEvidenceLinksInternal links = readLinks(user.getId(), organizationId, List.of(evidence));
-        return evidenceMapper.toDetailResponse(evidence, links.users().get(evidence.getCollectedById()),
-                links.users().get(evidence.getUpdatedById()), links.shares().get(evidence.getPullRequestShareId()),
-                links.tickets().get(evidence.getTicketId()), links.runs().get(evidence.getBackupRunId()),
-                linkGrouper.linksOf(links.controls(), evidence.getId()), sortedControlIds(evidence));
+        // Record which evidence item's detail is built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_DETAIL_BUILDING, evidence.getId(), organizationId);
+        // Read the item's controls, users and source with the same reads a list row uses, so both show the same values.
+        ComplianceEvidenceLinksInternal evidenceLinks = readLinks(user.getId(), organizationId, List.of(evidence));
+        // Put together the detail with the sorted control list the edit screen sends back.
+        ComplianceEvidenceDetailResponse evidenceDetail = buildEvidenceDetail(evidence, evidenceLinks);
+        // Record how many controls the item proves.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_DETAIL_BUILT, evidence.getId(), organizationId,
+                evidenceDetail.controlIds().size());
+        return evidenceDetail;
     }
 
     /**
@@ -161,7 +185,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param user           the reader, whose board memberships decide whether a cited ticket shows its key and title
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
@@ -171,8 +195,15 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      */
     @Override
     public ComplianceEvidenceDetailResponse getEvidence(User user, UUID organizationId, UUID evidenceId) {
+        // Record who asks for which item and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_READING, evidenceId, user.getId(), organizationId);
+        // Load the live item of this organization; a deleted or foreign item is answered as missing.
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
-        return toDetailResponse(user, organizationId, evidence);
+        // Answer with the same detail a write of the item returns.
+        ComplianceEvidenceDetailResponse evidenceDetail = toDetailResponse(user, organizationId, evidence);
+        // Record that the item was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_READ, evidenceId, user.getId(), organizationId);
+        return evidenceDetail;
     }
 
     /**
@@ -186,13 +217,20 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param evidenceId the evidence item
      * @return the evidence item
      */
     @Override
     public ComplianceEvidence getEntityById(UUID evidenceId) {
-        return evidenceValidator.ensureEvidenceExistsById(evidenceId);
+        // Record which item the attachment checks ask for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_ENTITY_READING, evidenceId);
+        // Load the live item whatever its organization; the attachment checks compare the organization themselves.
+        ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExistsById(evidenceId);
+        // Record the item's organization, which the attachment checks compare next.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_ENTITY_READ, evidenceId,
+                evidence.getOrganizationId());
+        return evidence;
     }
 
     /**
@@ -207,14 +245,22 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param sourceId the backup source
      * @return true when evidence uses a run of the source
      */
     @Override
     public boolean isBackupSourceInUse(UUID organizationId, UUID sourceId) {
-        return evidenceRepository.existsByOrganizationIdAndBackupRunSourceId(organizationId, sourceId);
+        // Record which backup source the backup domain asks about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, BACKUP_SOURCE_USE_CHECKING, sourceId, organizationId);
+        // Live evidence on a live run of the source keeps the source from being deleted.
+        boolean sourceProvesControls = evidenceRepository.existsByOrganizationIdAndBackupRunSourceId(organizationId,
+                sourceId);
+        // Record the answer, which decides whether the source may be deleted.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, BACKUP_SOURCE_USE_CHECKED, sourceId, organizationId,
+                sourceProvesControls);
+        return sourceProvesControls;
     }
 
     /**
@@ -241,27 +287,52 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @param evidence the evidence items, in the order of the answer
      * @return one response per item
      */
-    private List<ComplianceEvidenceListResponse> toListResponses(UUID readerId, UUID organizationId,
-                                                                 List<ComplianceEvidence> evidence) {
-        // 1. Answer an empty list at once
-        List<ComplianceEvidenceListResponse> responses = new ArrayList<>();
+    private List<ComplianceEvidenceListResponse> buildEvidenceList(UUID readerId, UUID organizationId,
+                                                                   List<ComplianceEvidence> evidence) {
+        List<ComplianceEvidenceListResponse> evidenceList = new ArrayList<>();
         // No items means nothing to show, so no query runs for nothing.
         if (evidence.isEmpty()) {
-            return responses;
+            return evidenceList;
         }
-
-        // 2. Read the links, users and sources
-        ComplianceEvidenceLinksInternal links = readLinks(readerId, organizationId, evidence);
-
-        // 3. Build one response per item
-        // Goal: one response per item in the order of the input, each with its controls, users and source.
+        ComplianceEvidenceLinksInternal evidenceLinks = readLinks(readerId, organizationId, evidence);
+        // Describe every item in the order of the input, each with its controls, users and source.
         for (ComplianceEvidence item : evidence) {
-            responses.add(evidenceMapper.toListResponse(item, links.users().get(item.getCollectedById()),
-                    links.users().get(item.getUpdatedById()), links.shares().get(item.getPullRequestShareId()),
-                    links.tickets().get(item.getTicketId()), links.runs().get(item.getBackupRunId()),
-                    linkGrouper.linksOf(links.controls(), item.getId())));
+            evidenceList.add(evidenceMapper.toListResponse(item, evidenceLinks.users().get(item.getCollectedById()),
+                    evidenceLinks.users().get(item.getUpdatedById()),
+                    evidenceLinks.shares().get(item.getPullRequestShareId()),
+                    evidenceLinks.tickets().get(item.getTicketId()), evidenceLinks.runs().get(item.getBackupRunId()),
+                    linkGrouper.linksOf(evidenceLinks.controls(), item.getId())));
         }
-        return responses;
+        return evidenceList;
+    }
+
+    /**
+     * Purpose:
+     * Puts together the detail of one evidence item from its links, users and source,
+     * with the sorted IDs of the controls it proves.
+     *
+     * Bigger picture:
+     * Shows the same values as the item's list row, plus the control list the edit
+     * screen sends back with its next update.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param evidence the evidence item
+     * @param evidenceLinks the controls, users and source of the item, read by {@link #readLinks}
+     * @return the detail response
+     */
+    private ComplianceEvidenceDetailResponse buildEvidenceDetail(ComplianceEvidence evidence,
+                                                                 ComplianceEvidenceLinksInternal evidenceLinks) {
+        List<ComplianceControlLinkProjection> controlLinks = linkGrouper.linksOf(evidenceLinks.controls(),
+                evidence.getId());
+        return evidenceMapper.toDetailResponse(evidence, evidenceLinks.users().get(evidence.getCollectedById()),
+                evidenceLinks.users().get(evidence.getUpdatedById()),
+                evidenceLinks.shares().get(evidence.getPullRequestShareId()),
+                evidenceLinks.tickets().get(evidence.getTicketId()),
+                evidenceLinks.runs().get(evidence.getBackupRunId()), controlLinks,
+                listControlsInTheOrderTheDatabaseSorts(controlLinks));
     }
 
     /**
@@ -359,30 +430,22 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * sends back with its next update. The text order is the order PostgreSQL gives UUIDs
      * (Java's {@link UUID#compareTo} compares signed numbers and differs), so a client that
      * sorts the same way sees an unchanged set as an unchanged list. The IDs come from the
-     * item's own link set, so the caller must still be inside the transaction that loaded
-     * it. A missing set reads as no links, so the answer is never null.
+     * control links the detail already read, so the item's control set is not loaded again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
-     * @param evidence the evidence item, with its control set still loadable in this transaction
+     * @param controlLinks the item's control links
      * @return the control IDs, sorted; empty when the item proves none
      */
-    private static List<UUID> sortedControlIds(ComplianceEvidence evidence) {
-        List<UUID> controlIds = new ArrayList<>();
-        // An item built without its link set proves no control, so the answer is an empty list, never null.
-        if (evidence.getControls() == null) {
-            return controlIds;
+    private static List<UUID> listControlsInTheOrderTheDatabaseSorts(
+            List<ComplianceControlLinkProjection> controlLinks) {
+        Map<String, UUID> controlsByText = new TreeMap<>();
+        // File each linked control under the text of its ID; the tree map keeps the texts sorted.
+        for (ComplianceControlLinkProjection link : controlLinks) {
+            controlsByText.put(link.getControlId().toString(), link.getControlId());
         }
-
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked control's ID
-        // under its text, and the tree map keeps the texts sorted.
-        for (ComplianceControl control : evidence.getControls()) {
-            sorted.put(control.getId().toString(), control.getId());
-        }
-        controlIds.addAll(sorted.values());
-        return controlIds;
+        return new ArrayList<>(controlsByText.values());
     }
 }
