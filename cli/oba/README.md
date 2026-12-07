@@ -595,11 +595,11 @@ Grants sit on root pages only and reach every page below them: `view` reads, `ed
 
 ## Kaya
 
-`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), makes every repository of the organization compose a pack (`pack required`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
+`oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), makes every repository of the organization compose a pack (`pack required`), connects a repository that has no agent config yet (`repository add`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
 
 Kaya works in the checkouts of the repositories on the organization's repository list. It recognises a checkout by its git remotes, so no file in the repository names Kaya. Its Claude Code hooks and status line come from a managed settings drop-in, and two entries in your global git config run its git hooks in every repository (see Kaya config delivery).
 
-`seed`, `pack required`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
+`seed`, `pack required`, `repository add`, `signing-keys` and the signing key check of `doctor` act as you, with the sign-in of `oba login` (or `OBA_TOKEN`) in the current organization. Everything that runs inside sessions, in git hooks or in the background sends the machine token instead (see Kaya config delivery).
 
 ## Kaya seed
 
@@ -627,6 +627,21 @@ oba kaya pack required base --json   # Kaya's answer: packId, required and relea
 
 Only an OWNER marks a pack required or not required, signed in with `oba login` (or `OBA_TOKEN`) in the organization `--org` names, else the chosen one. A required pack is composed into every repository of the organization, ahead of the repository's own packs. The command finds the pack by its name in the organization's pack list; an unknown name fails and lists the names there are. Kaya then checks every active repository whose composition changes and releases each one, all in one transaction. When the change breaks a rule, such as a pack below a required one overriding one of its items, nothing changes and the error lists every violation. A pack marked the state it already has gets no release. The command prints the pack, its new state and the number of releases created. A 403 means that you are not an OWNER of the organization.
 
+## Kaya repositories
+
+```sh
+oba kaya repository add                                   # connect the origin remote of the checkout you are in
+oba kaya repo add git@github.com:korurlabs/kara.git       # connect a remote by hand; repo is short for repository
+oba kaya repository add https://github.com/owner/name --name app   # give the repository its own name in Kaya
+oba kaya repository add --json                            # Kaya's answer: repository and release
+```
+
+Only an OWNER connects a repository, signed in with `oba login` (or `OBA_TOKEN`) in the organization `--org` names, else the chosen one. This is how a repository without agent config, which no seed can import, joins Kaya. Without a remote the command takes the `origin` remote of the checkout you are in, and fails outside a git checkout. Any remote has its credentials dropped and an ssh host alias resolved before it is sent, as the seed does. Kaya stores the remote normalised (host/owner/name) and names the repository after its last part unless `--name` gives one.
+
+Kaya adds the repository and, in the same transaction, builds its first release from the organization's required packs. Connect a repository only after a required pack has an approved version: until then Kaya refuses with 409 `KAY_CFG_038` and connects nothing, because a delivered checkout without a release would refuse every tool but the read-only ones. Mark a pack required (see Kaya packs) and approve a version of it first. A remote the organization already has, active or archived, is refused with 409 `KAY_VAL_018` and the error names that repository's id and status; an archived one is set Active again in the Kaya app. When the composition breaks a rule, nothing is connected and the error lists every violation. A 403 means that you are not an OWNER of the organization.
+
+The command prints the repository, its normalised remote and the release, such as `Connected kara (github.com/korurlabs/kara): release 1, 12 files.` It does not sync: run `oba kaya sync` in a checkout of the repository, which refreshes the repository list and delivers the release. Exit status: 0 when the repository is connected, 1 on any error.
+
 ## Kaya config delivery
 
 Kaya recognises a checkout by its git remotes, so no file in a repository names Kaya; a committed `kaya.yaml` is no longer read. A checkout is Delivered when one of its remotes is on the organization's repository list and it holds no `.agents/.managed.json`. With that file it is NotCutOver: its agent config is still synced from elsewhere until the cutover, and every member runs it, with or without Kaya. Kaya records the sessions of such a checkout and gives each session the titles of the repository's approved lessons (see Kaya lessons), and does nothing else in it: it syncs, activates and writes nothing there, and its hooks refuse nothing of their own (on a laptop `pre-tool-use` still runs the checkout's own guards where nothing else does, see below). With no listed remote it is NotKaya, and nothing of it, its remotes included, is sent to Kaya. A linked worktree is a checkout of its own. Every release must be signed for the organization of the list, which is the machine token's.
@@ -635,6 +650,7 @@ Once per organization, before its first machine:
 
 - An admin of the organization in Kagi creates the Kagi app `/kaya/recorder` under Secrets: folder `kaya`, app `recorder`. Each person keeps the machine token of their machines in their own personal environment of that app.
 - An OWNER of the organization seeds its agent config (`oba kaya seed`, see Kaya seed) and marks each pack that belongs in every repository required (`oba kaya pack required <name>`, see Kaya packs). `seed` and `pack required` need an OWNER of the organization.
+- An OWNER connects each repository that has no agent config yet (`oba kaya repository add`, see Kaya repositories), after a required pack has an approved version.
 
 To connect a machine:
 
