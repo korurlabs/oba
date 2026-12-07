@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentMap;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.ingest.constant.IngestConstant;
+import com.korur.oba.apps.kaya.ingest.dto.internal.IngestRateWindowInternal;
 
 /**
  * The batch budget of each machine token: a fixed one-minute window per token, held in memory. A
@@ -27,7 +28,7 @@ import com.korur.oba.apps.kaya.ingest.constant.IngestConstant;
 public class IngestRateLimiter {
 
     private final Clock clock;
-    private final ConcurrentMap<UUID, Window> windows = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, IngestRateWindowInternal> windows = new ConcurrentHashMap<>();
 
     /**
      * Charges one batch to the token.
@@ -40,15 +41,8 @@ public class IngestRateLimiter {
         if (windows.size() > IngestConstant.RATE_TABLE_PRUNE_SIZE) {
             windows.values().removeIf(window -> window.expired(now));
         }
-        Window charged = windows.compute(tokenId, (id, window) ->
-                window == null || window.expired(now) ? new Window(now, 1) : new Window(window.start, window.count + 1));
-        return charged.count <= IngestConstant.BATCHES_PER_MINUTE;
-    }
-
-    private record Window(Instant start, int count) {
-
-        boolean expired(Instant now) {
-            return !now.isBefore(start.plusSeconds(IngestConstant.RATE_WINDOW_SECONDS));
-        }
+        IngestRateWindowInternal charged = windows.compute(tokenId, (id, window) ->
+                window == null || window.expired(now) ? new IngestRateWindowInternal(now, 1) : new IngestRateWindowInternal(window.start(), window.count() + 1));
+        return charged.count() <= IngestConstant.BATCHES_PER_MINUTE;
     }
 }

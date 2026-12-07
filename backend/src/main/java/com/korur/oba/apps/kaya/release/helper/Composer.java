@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
 import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposerCandidateInternal;
 import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
@@ -99,10 +100,6 @@ public class Composer {
     private final VersionQueryService versionQueryService;
     private final ClaudeSettingsFile claudeSettingsFile;
     private final CodexFiles codexFiles;
-
-    // One file a pack at the root gives, before the deepest pack of its path is chosen.
-    private record Candidate(UUID packId, UUID versionId, RenderedFile file) {
-    }
 
     /**
      * Composes a repository from its stored packs.
@@ -187,7 +184,7 @@ public class Composer {
         List<Version> versions = new ArrayList<>();
         List<PackVersionEntry> packVersions = new ArrayList<>();
 
-        Map<String, List<Candidate>> candidates = new LinkedHashMap<>();
+        Map<String, List<ComposerCandidateInternal>> candidates = new LinkedHashMap<>();
         for (Pack pack : tree.rootOrder()) {
             UUID versionId = replaced.getOrDefault(pack.getId(), pack.getCurrentVersionId());
             packVersions.add(new PackVersionEntry(pack.getId(), versionId, null));
@@ -197,19 +194,19 @@ public class Composer {
             Version version = versionQueryService.getEntityById(organizationId, versionId);
             versions.add(version);
             for (RenderedFile file : versionQueryService.render(organizationId, version)) {
-                candidates.computeIfAbsent(file.path(), path -> new ArrayList<>()).add(new Candidate(pack.getId(), version.getId(), file));
+                candidates.computeIfAbsent(file.path(), path -> new ArrayList<>()).add(new ComposerCandidateInternal(pack.getId(), version.getId(), file));
                 keepContent(file, contents);
             }
         }
         mountViolations.addAll(lockViolations(repositoryId, tree, candidates));
-        for (Map.Entry<String, List<Candidate>> entry : candidates.entrySet()) {
-            List<Candidate> givers = entry.getValue();
+        for (Map.Entry<String, List<ComposerCandidateInternal>> entry : candidates.entrySet()) {
+            List<ComposerCandidateInternal> givers = entry.getValue();
             // Packs are composed by depth, so the last giver is the deepest; every other giver must
             // be one of its ancestors for it to be the more specific file.
-            Candidate deepest = givers.get(givers.size() - 1);
+            ComposerCandidateInternal deepest = givers.get(givers.size() - 1);
             Set<UUID> ancestors = tree.ancestors(deepest.packId());
             if (givers.stream().anyMatch(giver -> giver != deepest && !ancestors.contains(giver.packId()))) {
-                conflictOwners.put(entry.getKey(), givers.stream().map(Candidate::packId).collect(Collectors.toCollection(HashSet::new)));
+                conflictOwners.put(entry.getKey(), givers.stream().map(ComposerCandidateInternal::packId).collect(Collectors.toCollection(HashSet::new)));
             }
             byPath.put(entry.getKey(), composed(entry.getKey(), deepest.file(), deepest.packId(), deepest.versionId()));
         }
@@ -265,9 +262,9 @@ public class Composer {
      * compared whole, so a file added to a locked skill replaces it too. Givers on two branches
      * are a conflict, not an override, and are left to PATH_IN_TWO_SETS.
      */
-    private static List<Violation> lockViolations(UUID repositoryId, Tree tree, Map<String, List<Candidate>> candidates) {
+    private static List<Violation> lockViolations(UUID repositoryId, Tree tree, Map<String, List<ComposerCandidateInternal>> candidates) {
         Map<String, Set<UUID>> giversByItem = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Candidate>> entry : candidates.entrySet()) {
+        for (Map.Entry<String, List<ComposerCandidateInternal>> entry : candidates.entrySet()) {
             Set<UUID> givers = giversByItem.computeIfAbsent(PathRules.itemOf(entry.getKey()), item -> new LinkedHashSet<>());
             entry.getValue().forEach(candidate -> givers.add(candidate.packId()));
         }

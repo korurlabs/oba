@@ -1,4 +1,13 @@
-package com.korur.oba.shrine.document.helper.common;
+package com.korur.oba.shrine.document.dto.internal;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 
 /**
  * Unsigned blob URLs of a freshly stored HTML file and the PDF rendered from it, as
@@ -17,5 +26,5 @@ package com.korur.oba.shrine.document.helper.common;
  * @param pdfUrl  the URL of the PDF blob
  * @see DocumentFileStorage
  */
-public record StoredDocumentFiles(String htmlUrl, String pdfUrl) {
+public record StoredDocumentFilesInternal(String htmlUrl, String pdfUrl) {
 }

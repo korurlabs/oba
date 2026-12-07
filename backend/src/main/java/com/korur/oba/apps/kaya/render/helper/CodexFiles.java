@@ -24,6 +24,7 @@ import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.ClaudeCodePathConstant;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
+import com.korur.oba.apps.kaya.render.dto.internal.CodexSpellingInternal;
 import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 
 /**
@@ -46,10 +47,6 @@ import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 public class CodexFiles {
 
     private final ObjectMapper objectMapper;
-
-    // What Codex gets for one pattern: its entries, or none and the reason.
-    private record Spelling(List<String> entries, String reason) {
-    }
 
     /**
      * The Codex files of one release.
@@ -124,7 +121,7 @@ public class CodexFiles {
         return CodexPathConstant.HOOKS_KEY_HOOKS + ClaudeCodePathConstant.SETTINGS_KEY_SEPARATOR + guardrail.event().getEventName();
     }
 
-    private Spelling spell(GuardrailSourceInternal guardrail, String pattern) {
+    private CodexSpellingInternal spell(GuardrailSourceInternal guardrail, String pattern) {
         if (guardrail.type() == GuardrailType.HOOK) {
             return hookSpelling(guardrail);
         }
@@ -140,8 +137,8 @@ public class CodexFiles {
         return commandSpelling(pattern, guardrail.decision(), guardrail.path());
     }
 
-    private static Spelling notMapped(String reason) {
-        return new Spelling(List.of(), reason);
+    private static CodexSpellingInternal notMapped(String reason) {
+        return new CodexSpellingInternal(List.of(), reason);
     }
 
     /**
@@ -149,11 +146,11 @@ public class CodexFiles {
      * would never run. A matcher naming one Codex tool among others is written unchanged: Codex ignores the
      * names it lacks.
      */
-    private static Spelling hookSpelling(GuardrailSourceInternal guardrail) {
+    private static CodexSpellingInternal hookSpelling(GuardrailSourceInternal guardrail) {
         String command = CodexPathConstant.PROJECT_DIR_FROM_GIT + RenderConstant.PATH_SEPARATOR + RenderConstant.HOOKS_FOLDER
                 + guardrail.script();
         if (guardrail.matcher() == null || !CodexPathConstant.HOOK_TOOL_EVENTS.contains(guardrail.event())) {
-            return new Spelling(List.of(command), null);
+            return new CodexSpellingInternal(List.of(command), null);
         }
         List<String> missing = new ArrayList<>();
         // Look at each tool the matcher names; one Codex has is enough for the hook to run there.
@@ -163,7 +160,7 @@ public class CodexFiles {
                 missing.add(tool);
             } else {
                 // A name Codex may have: the hook runs there, so it maps.
-                return new Spelling(List.of(command), null);
+                return new CodexSpellingInternal(List.of(command), null);
             }
         }
         return notMapped(String.format(CodexPathConstant.NOT_MAPPED_HOOK_TOOLS,
@@ -177,7 +174,7 @@ public class CodexFiles {
      * Anything else with a wildcard is a glob a prefix cannot express; for DENY that includes a glued *,
      * because forbidding the shorter prefix would miss the longer words the pattern forbids.
      */
-    private Spelling commandSpelling(String pattern, GuardrailDecision decision, String justification) {
+    private CodexSpellingInternal commandSpelling(String pattern, GuardrailDecision decision, String justification) {
         List<String> words = new ArrayList<>();
         // Collect the words of the command; repeated spaces give empty pieces, which are no words.
         for (String word : pattern.split(CodexPathConstant.BASH_WORD_SEPARATOR)) {
@@ -202,7 +199,7 @@ public class CodexFiles {
         if (forbid) {
             codexDecision = CodexPathConstant.DECISION_FORBIDDEN;
         }
-        return new Spelling(List.of(String.format(CodexPathConstant.RULES_PREFIX_RULE,
+        return new CodexSpellingInternal(List.of(String.format(CodexPathConstant.RULES_PREFIX_RULE,
                 String.join(CodexPathConstant.RULES_LIST_SEPARATOR, quoted), objectMapper.writeValueAsString(codexDecision),
                 objectMapper.writeValueAsString(justification))), null);
     }
@@ -225,7 +222,7 @@ public class CodexFiles {
                 if (guardrail.type() != GuardrailType.HOOK || guardrail.event() != event) {
                     continue;
                 }
-                Spelling spelling = hookSpelling(guardrail);
+                CodexSpellingInternal spelling = hookSpelling(guardrail);
                 // A HOOK on tools Codex lacks would never run, so it gets no group; the page gives the reason.
                 if (spelling.entries().isEmpty()) {
                     continue;
@@ -270,7 +267,7 @@ public class CodexFiles {
             }
             // Write each pattern in the order the guardrail lists it.
             for (String pattern : guardrail.patterns()) {
-                Spelling spelling = spell(guardrail, pattern);
+                CodexSpellingInternal spelling = spell(guardrail, pattern);
                 // A pattern Codex cannot enforce becomes a comment, so a reader sees what Codex leaves out.
                 if (spelling.entries().isEmpty()) {
                     lines.append(String.format(CodexPathConstant.RULES_NOT_MAPPED, commentText(pattern), spelling.reason()));
