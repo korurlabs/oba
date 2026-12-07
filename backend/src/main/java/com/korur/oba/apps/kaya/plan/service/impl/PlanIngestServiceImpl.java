@@ -43,7 +43,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanIngestService;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
@@ -137,7 +137,7 @@ public class PlanIngestServiceImpl implements PlanIngestService {
             return null;
         }
         String name = matcher.group(1);
-        for (PackMount mount : repositoryPackQueryService.getMounts(session.getOrganizationId(), session.getRepositoryId())) {
+        for (PackMountInternal mount : repositoryPackQueryService.getMounts(session.getOrganizationId(), session.getRepositoryId())) {
             for (Pack pack : packQueryService.getChain(session.getOrganizationId(), mount.packId())) {
                 if (pack.getName().equals(name)) {
                     return pack.getId();

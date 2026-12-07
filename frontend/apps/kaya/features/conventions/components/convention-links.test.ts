@@ -37,8 +37,9 @@ describe("convention addresses", () => {
     expect(conventionDetailHref(PATH, open)).toBe(
       `/conventions/${encodeURIComponent(PATH)}?scope=s&open=security`
     );
-    expect(conventionsListHref(open, "docs/private/conventions/backend/api/")).toBe(
-      `/conventions?scope=s&open=${encodeURIComponent("backend,backend/api,security")}`
+    const area = ".agents/skills/frontend-ui/references";
+    expect(conventionsListHref(open, `${area}/08-shadcn/`)).toBe(
+      `/conventions?scope=s&open=${encodeURIComponent(`${area},${area}/08-shadcn,security`)}`
     );
   });
 

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,7 +27,7 @@ class PathRulesUnitTest {
             ".agents/skills/kazan/SKILL.md", ".agents/hooks/dispatch.sh", ".claude/agents/coding-engineer.md",
             ".claude/skills/plan/SKILL.md", ".claude/skills/kazan", ".agents/templates/HANDOFF_TEMPLATE.md",
             "docs/private/conventions/a.md", "docs/private/conventions/backend/32-soft-delete-convention.md",
-            "projects/kagi/AGENTS.md", "a/AGENTS.md", "a/b/c/d/AGENTS.md", "_x/y.z-w/AGENTS.md", ".claude/rules", ".claude/templates"})
+            "projects/kagi/AGENTS.md", "a/AGENTS.md", "a/b/c/d/AGENTS.md", "_x/y.z-w/AGENTS.md", ".claude/rules"})
     void isAllowedPath_deliveredPath_isAllowed(String path) {
         assertTrue(PathRules.isAllowedPath(path));
     }
@@ -41,7 +42,7 @@ class PathRulesUnitTest {
             "docs/private/conventions/../x.md", "docs/private/conventions//a.md", "docs/other/a.md", "docs/private/a.md",
             "a/b/c/d/e/AGENTS.md", ".x/AGENTS.md", "x/../AGENTS.md", "projects/.kagi/AGENTS.md", "projects/kagi/CLAUDE.md",
             "projects/kagi/agents.md", "-x/AGENTS.md", "projects//AGENTS.md", ".claude/rules/x.md", ".claude/rules/",
-            ".claude/templates/HANDOFF.md", ".claude/rulesx", ".claude/roles", "projects/kagi/.claude/rules",
+            ".claude/templates", ".claude/templates/HANDOFF.md", ".codex/hooks.json", ".claude/rulesx", ".claude/roles", "projects/kagi/.claude/rules",
             ".claude/commands/plan.md", ".claude/commands/x.md"})
     void isAllowedPath_otherPath_isRefused(String path) {
         assertFalse(PathRules.isAllowedPath(path));
@@ -100,7 +101,7 @@ class PathRulesUnitTest {
     void resolveSymlink_chainThroughAnotherLink_climbsFromWhereThatLinkPoints() {
         Map<String, String> links = Map.of(".agents/skills/s/d/a", "../../..", ".agents/skills/s/d/b", "a/../../../..");
         assertEquals(Optional.of(".agents"), PathRules.resolveSymlink(".agents/skills/s/d/b", "a/../../../.."));
-        assertEquals(SymlinkResolution.of(".agents"),
+        assertEquals(SymlinkResolutionInternal.of(".agents"),
                 PathRules.resolveSymlink(".agents/skills/s/d/a", "../../..", links));
         assertTrue(PathRules.resolveSymlink(".agents/skills/s/d/b", "a/../../../..", links).outside());
     }
@@ -108,14 +109,14 @@ class PathRulesUnitTest {
     @Test
     void resolveSymlink_linkToALink_endsAtTheLastTarget() {
         Map<String, String> links = Map.of(".claude/skills/k", "../../.agents/skills/alias", ".agents/skills/alias", "kazan");
-        assertEquals(SymlinkResolution.of(".agents/skills/kazan"),
+        assertEquals(SymlinkResolutionInternal.of(".agents/skills/kazan"),
                 PathRules.resolveSymlink(".claude/skills/k", "../../.agents/skills/alias", links));
     }
 
     @Test
     void resolveSymlink_loop_isReportedAsALoop() {
         Map<String, String> links = Map.of(".agents/rules/a.md", "b.md", ".agents/rules/b.md", "a.md");
-        SymlinkResolution resolution = PathRules.resolveSymlink(".agents/rules/a.md", "b.md", links);
+        SymlinkResolutionInternal resolution = PathRules.resolveSymlink(".agents/rules/a.md", "b.md", links);
         assertTrue(resolution.loop());
         assertFalse(resolution.outside());
     }
@@ -138,7 +139,7 @@ class PathRulesUnitTest {
     void resolveSymlink_segmentInAnotherLetterCase_followsTheLink() {
         Map<String, String> links = Map.of(".agents/skills/x", "../../.git/hooks",
                 ".agents/roles/a", "../skills/X/../hooks/h");
-        assertEquals(SymlinkResolution.of(".git/hooks/h"),
+        assertEquals(SymlinkResolutionInternal.of(".git/hooks/h"),
                 PathRules.resolveSymlink(".agents/roles/a", "../skills/X/../hooks/h", links));
     }
 

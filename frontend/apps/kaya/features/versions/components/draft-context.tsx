@@ -25,9 +25,8 @@ export type DraftEdit = {
 
 /**
  * The text open in an editor and not yet saved. `text` is null when the
- * editor holds no text: a symlink's target, a binary file's new path, or
- * allowlist rules not yet saved. `replaces` is the file's saved path when the editor
- * renames it. `dirty` says the editor holds a change the draft does not have
+ * editor holds no text: a symlink's target or a binary file's new path.
+ * `replaces` is the file's saved path when the editor renames it. `dirty` says the editor holds a change the draft does not have
  * yet, which leaving the editor would lose.
  */
 export type LiveEdit = {
@@ -36,7 +35,7 @@ export type LiveEdit = {
   text: string | null;
   replaces: string | null;
   dirty: boolean;
-  /** The file the edit started from; absent when the edit is not one file's text, such as allowlist rule rows. */
+  /** The file the edit started from; absent when the edit is not one file's text. */
   origin?: EditOrigin;
 };
 

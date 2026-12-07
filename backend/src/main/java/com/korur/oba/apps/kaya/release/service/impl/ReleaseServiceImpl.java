@@ -30,9 +30,9 @@ import com.korur.oba.apps.kaya.blob.service.BlobQueryService;
 import com.korur.oba.apps.kaya.blob.service.BlobService;
 import com.korur.oba.apps.kaya.release.constant.service.ReleaseServiceLogConstant;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.helper.Composer;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
@@ -82,17 +82,17 @@ public class ReleaseServiceImpl implements ReleaseService {
         // of another owner of the same repository that committed first is composed as well.
         repositoryIds.forEach(this::lockReleases);
 
-        List<Composition> compositions = new ArrayList<>();
+        List<CompositionInternal> compositions = new ArrayList<>();
         List<Violation> violations = new ArrayList<>();
         for (UUID repositoryId : repositoryIds) {
-            Composition composition = composer.compose(organizationId, repositoryId, Map.of());
+            CompositionInternal composition = composer.compose(organizationId, repositoryId, Map.of());
             violations.addAll(validationQueryService.validateComposition(composition.toCandidate()));
             compositions.add(composition);
         }
         validationQueryService.requireValid(violations);
 
         List<Release> releases = new ArrayList<>();
-        for (Composition composition : compositions) {
+        for (CompositionInternal composition : compositions) {
             release(organizationId, composition, approved.getId()).ifPresent(releases::add);
         }
         return releases;
@@ -123,7 +123,7 @@ public class ReleaseServiceImpl implements ReleaseService {
      * Signs and stores a release of a composition read under the repository's release lock. The
      * creation time is part of the signed document, so the row is inserted with that exact time.
      */
-    private Optional<Release> release(UUID organizationId, Composition composition, UUID causeVersionId) {
+    private Optional<Release> release(UUID organizationId, CompositionInternal composition, UUID causeVersionId) {
         UUID repositoryId = composition.repositoryId();
         if (composition.versions().isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_SKIPPED,
@@ -158,7 +158,7 @@ public class ReleaseServiceImpl implements ReleaseService {
      * version, so it is stored here, in the same transaction. Blobs are addressed by their hash, so
      * a copy an earlier release stored is kept.
      */
-    private void storeContents(UUID organizationId, Composition composition) {
+    private void storeContents(UUID organizationId, CompositionInternal composition) {
         Set<String> stored = blobQueryService.getStoredSha256s(organizationId, composition.contents().keySet());
         int added = 0;
         for (Map.Entry<String, byte[]> content : composition.contents().entrySet()) {

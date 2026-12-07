@@ -67,7 +67,6 @@ class VersionedResourceAccessIT extends AbstractVersionIT {
                 new Call(HttpMethod.GET, "/kaya/agents-files?versionId=" + versionId, null),
                 new Call(HttpMethod.GET, "/kaya/rules?versionId=" + versionId, null),
                 new Call(HttpMethod.GET, "/kaya/skills?versionId=" + versionId, null),
-                new Call(HttpMethod.GET, "/kaya/settings?versionId=" + versionId, null),
                 new Call(HttpMethod.GET, "/kaya/signing-keys", null),
                 new Call(HttpMethod.GET, "/kaya/links?repositoryId=" + repository.getId(), null),
                 new Call(HttpMethod.GET, base + "/packs", null),

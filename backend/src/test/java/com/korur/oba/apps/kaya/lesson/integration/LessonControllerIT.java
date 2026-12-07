@@ -3,10 +3,17 @@ package com.korur.oba.apps.kaya.lesson.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 3. Java SDK
 import java.util.Map;
 import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -40,7 +47,23 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(jsonPath("$.data.repository").doesNotExist())
                     .andExpect(jsonPath("$.data.user.id").value(fixture.ada().userId()))
                     .andExpect(jsonPath("$.data.session").doesNotExist())
-                    .andExpect(jsonPath("$.data.canEdit").value(true));
+                    .andExpect(jsonPath("$.data.canEdit").value(true))
+                    .andExpect(jsonPath("$.data.status").value("PROPOSED"))
+                    .andExpect(jsonPath("$.data.canDecide").value(false));
+        }
+
+        @Test
+        void createLesson_byOwnerOrAdmin_isApprovedWithoutADecision() throws Exception {
+            Fixture fixture = newFixture();
+
+            mockMvc.perform(in(fixture.tenant(), post(LESSONS), fixture.ownerJwt(), lessonBody("By the owner", "Body.", null)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                    .andExpect(jsonPath("$.data.decidedBy").doesNotExist())
+                    .andExpect(jsonPath("$.data.recurrences").value(0));
+            mockMvc.perform(in(fixture.tenant(), post(LESSONS), fixture.adminJwt(), lessonBody("By the admin", "Body.", null)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.status").value("APPROVED"));
         }
 
         @Test
@@ -343,6 +366,17 @@ class LessonControllerIT extends AbstractLessonIT {
         }
 
         @Test
+        void updateLesson_byAuthorWhoIsAMember_sendsTheApprovedLessonBackToReview() throws Exception {
+            Fixture fixture = newFixture();
+            String id = createApprovedLesson(fixture, fixture.ada().jwt(), "Before", null);
+
+            mockMvc.perform(in(fixture.tenant(), put(LESSONS + "/" + id), fixture.ada().jwt(),
+                            lessonBody("After", "New body.", null)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("PROPOSED"));
+        }
+
+        @Test
         void updateLesson_byAdmin_succeedsAndKeepsTheAuthor() throws Exception {
             Fixture fixture = newFixture();
             String id = createLesson(fixture, fixture.ada().jwt(), "Before", null);
@@ -351,7 +385,8 @@ class LessonControllerIT extends AbstractLessonIT {
                             lessonBody("Edited by admin", "Body.", null)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.title").value("Edited by admin"))
-                    .andExpect(jsonPath("$.data.user.id").value(fixture.ada().userId()));
+                    .andExpect(jsonPath("$.data.user.id").value(fixture.ada().userId()))
+                    .andExpect(jsonPath("$.data.status").value("PROPOSED"));
         }
 
         @Test
@@ -472,6 +507,77 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
             assertEquals(1L, lessonRows(foreign));
+        }
+    }
+
+    @Nested
+    class Decision {
+
+        @Test
+        void decideLesson_byTheAuthorOrTheOwnerOfTheAuthoringAgent_returns403AndAnotherOwnerApproves() throws Exception {
+            Fixture fixture = newFixture();
+            Tenant tenant = fixture.tenant();
+            Machine adminMachine = registerMachineForUser(tenant, tenant.admin().getUser().getId().toString(), "admin-laptop");
+            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?::uuid",
+                    tenant.owner().getUser().getId(), agentId);
+            Machine agentMachine = registerMachineForUser(tenant, agentId, "cloud");
+            String byAdmin = proposeFromCheckout(adminMachine.token(), fixture, "By the admin");
+            String byAgent = proposeFromCheckout(agentMachine.token(), fixture, "By the agent");
+            OrganizationMember otherOwner = createActiveMember(tenant.organization(), tenant.domain(),
+                    OrganizationMemberRole.OWNER);
+            RequestPostProcessor otherOwnerJwt = jwtOf(otherOwner.getUser());
+
+            mockMvc.perform(in(tenant, get(LESSONS).param("status", "PROPOSED"), fixture.ownerJwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(2));
+            mockMvc.perform(in(tenant, get(LESSONS + "/" + byAgent), fixture.ownerJwt(), null))
+                    .andExpect(jsonPath("$.data.canDecide").value(false));
+            decide(fixture, fixture.adminJwt(), byAdmin, "APPROVE", null)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_002"));
+            decide(fixture, fixture.ownerJwt(), byAgent, "APPROVE", null)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_002"));
+            assertEquals(2L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid AND status = 'PROPOSED'",
+                    tenant.id()));
+
+            mockMvc.perform(in(tenant, get(LESSONS + "/" + byAgent), otherOwnerJwt, null))
+                    .andExpect(jsonPath("$.data.canDecide").value(true));
+            decide(fixture, otherOwnerJwt, byAgent, "APPROVE", null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                    .andExpect(jsonPath("$.data.decidedBy.id").value(otherOwner.getUser().getId().toString()))
+                    .andExpect(jsonPath("$.data.decidedAt").exists());
+            decide(fixture, fixture.ownerJwt(), byAdmin, "APPROVE", null)
+                    .andExpect(status().isOk());
+            mockMvc.perform(in(tenant, get(LESSONS).param("status", "PROPOSED"), fixture.ownerJwt(), null))
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        void decideLesson_byAMemberOrOutOfStepOrWithoutAReason_isRefusedAndChangesNothing() throws Exception {
+            Fixture fixture = newFixture();
+            String id = proposeFromCheckout(fixture.adaMachine().token(), fixture, "Proposed");
+
+            decide(fixture, fixture.bo().jwt(), id, "APPROVE", null)
+                    .andExpect(status().isForbidden());
+            decide(fixture, fixture.ownerJwt(), id, "RETIRE", "Not needed")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_001"));
+            decide(fixture, fixture.ownerJwt(), id, "REJECT", null)
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
+            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND status = 'PROPOSED' "
+                    + "AND decided_at IS NULL", id));
+
+            decide(fixture, fixture.ownerJwt(), id, "REJECT", "Too specific")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("REJECTED"))
+                    .andExpect(jsonPath("$.data.decisionReason").value("Too specific"))
+                    .andExpect(jsonPath("$.data.canDecide").value(false));
+            decide(fixture, fixture.ownerJwt(), id, "APPROVE", null)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_001"));
         }
     }
 

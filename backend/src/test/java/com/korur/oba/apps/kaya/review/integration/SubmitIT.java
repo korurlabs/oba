@@ -152,14 +152,14 @@ class SubmitIT extends AbstractVersionIT {
         UUID pack = packWith("org", ".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nStyle\n");
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(pack))).andExpect(status().isOk());
         UUID draft = startDraft(pack, owner);
-        // The guardrail denies a read, which only a settings file the repository lacks can enforce.
-        save(draft, ".agents/rules/guardrails/no-secrets.md", "---\ncategory: SECURITY\ndescription: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\n"
+        // The hook guardrail runs a script that no pack of the repository delivers.
+        save(draft, ".agents/rules/guardrails/no-secrets.md", "---\ntype: HOOK\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nevent: PRE_TOOL_USE\nmatcher: Read\nscript: block-env.sh\n---\n"
                 + "Never read secret files.\n").andExpect(status().isOk());
 
         submit(draft, REASON)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
-                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'GUARDRAIL_SETTINGS_MISSING')]").exists());
+                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'HOOK_SCRIPT_MISSING')]").exists());
         assertEquals("DRAFT", jdbcTemplate.queryForObject(STATUS_OF, String.class, draft));
     }
 

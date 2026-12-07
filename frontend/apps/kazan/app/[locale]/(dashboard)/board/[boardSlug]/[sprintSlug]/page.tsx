@@ -33,7 +33,7 @@ interface SprintPageProps {
  * Server-prefetches the stable, on-mount queries:
  *
  *   - sprints list     (useSprints)          -> ["sprints", "list", boardId]
- *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 100 }]
+ *   - board tree list  (useCachedChildBoards) -> ["boards", "list", { includeChildren: true, amount: 50 }]
  *
  * The sprint list also decides the page: a slug that is not on the board
  * renders the not-found page. When the list cannot be loaded the failure is

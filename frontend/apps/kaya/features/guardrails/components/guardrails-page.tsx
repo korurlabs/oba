@@ -2,45 +2,58 @@
 
 import { useState } from "react";
 
-import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
+import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
-import { RULE_KIND_VERSIONS_MAX, useRuleTabKind } from "@/features/rules/hooks/use-rule-kinds";
-import { filterRuleRows, ruleTabRows, tabVersionIds } from "@/features/rules/components/rule-rows";
 import { NewFileButton } from "@/features/rules/components/rules-page";
-import { RulesTable } from "@/features/rules/components/rules-table";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar } from "@/features/scope/components/list-toolbar";
 import { mountRefOf } from "@/features/scope/components/mount-paths";
 import { editTarget } from "@/features/scope/components/scope-data";
+import { useCurrentQuery } from "@/features/rules/components/file-detail";
 import { describeError } from "@/lib/api/error-text";
 
-import { GUARDRAILS_SECTION, guardrailDetailHref, guardrailNewHref } from "./guardrail-links";
+import { GUARDRAIL_VERSIONS_MAX, useGuardrails } from "../hooks/use-guardrails";
+import type { GuardrailType } from "../schemas";
+import { GuardrailCard } from "./guardrail-card";
+import {
+  cardsOfType,
+  filterGuardrailCards,
+  guardrailCards,
+  versionIdsOf,
+  type GuardrailCardData,
+} from "./guardrail-cards";
+import { guardrailDetailHref, guardrailNewHref, guardrailsSection } from "./guardrail-links";
 
 const GUARDRAILS_HELP =
-  "A guardrail is a rule under .agents/rules/guardrails/. Child packs and repositories inherit it locked, so none of them can override it, and the settings Kaya delivers enforce it.";
+  "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.";
 
-const NO_EVENTS: ReadonlyMap<string, readonly string[]> = new Map();
+/** The session wall's grid. */
+const GRID = "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3";
 
-function GuardrailsView({ ready }: { ready: ReadyScope }) {
-  const { tab } = GUARDRAILS_SECTION;
-  const files = GUARDRAILS_SECTION.files(ready.files);
-  const versionIds = tabVersionIds(files, tab);
-  const kind = useRuleTabKind(tab, versionIds);
-  const rows = ruleTabRows(files, tab, kind.kind);
+function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScope }) {
+  const current = useCurrentQuery();
   const [search, setSearch] = useState("");
-  const visible = filterRuleRows(rows, search);
+  const section = guardrailsSection(type);
+  const files = section.files(ready.files);
+  const versionIds = versionIdsOf(files);
+  const tooMany = versionIds.length > GUARDRAIL_VERSIONS_MAX;
+  const query = useGuardrails(versionIds);
+  const cards = cardsOfType(guardrailCards(files, query.data?.data ?? []), type);
+  const visible = filterGuardrailCards(cards, search);
   // The pack an edit changes; null in a repository scope, which is read only.
   const target = ready.edit?.target ?? editTarget(ready.scope, ready.owners);
-  const start = target === null ? null : GUARDRAILS_SECTION.newStart(mountRefOf(target));
+  const start = target === null ? null : section.newStart(mountRefOf(target));
   const create =
     target !== null && start !== null ? (
       <NewFileButton
         ready={ready}
-        newHref={guardrailNewHref}
+        newHref={(next: URLSearchParams) => guardrailNewHref(type, next)}
         label="New guardrail"
         help={GUARDRAILS_HELP}
       />
     ) : null;
+  const loading = files.length > 0 && !tooMany && query.isPending;
+  const noun = section.title.toLowerCase();
 
   return (
     <div className="flex flex-col gap-4">
@@ -50,54 +63,65 @@ function GuardrailsView({ ready }: { ready: ReadyScope }) {
           value: search,
           onChange: setSearch,
           label: "Search guardrails",
-          placeholder: "Search by path, title or description",
+          placeholder: "Search by name, path, description or pattern",
         }}
         create={create}
       />
-      {kind.error !== null && kind.kind === null && (
+      {query.error !== null && (
         <LoadError
           title="Could not load the guardrails"
-          message={describeError(kind.error)}
-          onRetry={kind.refetch}
+          message={describeError(query.error)}
+          onRetry={() => void query.refetch()}
         />
       )}
-      {versionIds.length > RULE_KIND_VERSIONS_MAX && (
+      {tooMany && (
         <p className="text-muted-foreground text-sm">
-          These files come from more than {RULE_KIND_VERSIONS_MAX} versions, more than Kaya
-          describes at once, so the list shows their paths only.
+          These files come from more than {GUARDRAIL_VERSIONS_MAX} versions, more than Kaya
+          describes at once, so the cards show their paths only.
         </p>
       )}
-      {visible.length === 0 ? (
+      {loading ? (
+        <TableLoading label="Loading guardrails" />
+      ) : visible.length === 0 ? (
         <ListEmptyState
-          filtered={rows.length > 0}
+          filtered={cards.length > 0}
           onClearFilters={() => setSearch("")}
           create={create}
           labels={{
-            emptyTitle: "No guardrails yet",
-            emptyDescription: "This scope delivers no guardrails.",
-            filteredTitle: "No guardrail matches",
-            filteredDescription: "No guardrails match the search.",
+            emptyTitle: `No ${noun} yet`,
+            emptyDescription: `This scope delivers no ${noun}.`,
+            filteredTitle: `No ${noun} match`,
+            filteredDescription: `No ${noun} match the search.`,
             clearFilters: CLEAR_FILTERS_LABEL,
           }}
         />
       ) : (
-        <RulesTable
-          tab={tab}
-          rows={visible}
-          ready={ready}
-          hookEvents={NO_EVENTS}
-          detailHref={guardrailDetailHref}
-        />
+        <ul className={GRID} aria-label={section.title}>
+          {visible.map((card: GuardrailCardData) => (
+            <li key={card.file.path}>
+              <GuardrailCard
+                card={card}
+                ready={ready}
+                href={guardrailDetailHref(type, card.file.path, current)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-/** The guardrail rules of a scope: the rules no child pack or repository can override. */
-export function GuardrailsPage() {
+/**
+ * The guardrails of one type in a scope as cards, the permissions or the
+ * hooks no child pack or repository can override, with the cards whose type
+ * is not known yet.
+ */
+export function GuardrailsPage({ type }: { type: GuardrailType }) {
+  const section = guardrailsSection(type);
   return (
-    <ScopePage title={GUARDRAILS_SECTION.title} description={GUARDRAILS_SECTION.description}>
-      {(ready: ReadyScope) => <GuardrailsView ready={ready} />}
+    <ScopePage title={section.title} description={section.description}>
+      {(ready: ReadyScope) => <GuardrailsView type={type} ready={ready} />}
     </ScopePage>
   );
 }

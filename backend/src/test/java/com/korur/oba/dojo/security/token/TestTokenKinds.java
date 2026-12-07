@@ -95,8 +95,8 @@ public final class TestTokenKinds {
         }
 
         @Override
-        public Optional<ApiTokenRefusedPaths> refusedPaths() {
-            return Optional.empty();
+        public List<ApiTokenRefusedPaths> refusedPaths() {
+            return List.of();
         }
 
         @Override
@@ -141,9 +141,12 @@ public final class TestTokenKinds {
         }
 
         @Override
-        public Optional<ApiTokenRefusedPaths> refusedPaths() {
-            return Optional.of(new ApiTokenRefusedPaths(List.of("/kaya/**"), TestTokenError.AGENT_PATH_REFUSED,
-                    Map.of("action", "KAYA_ACCESS")));
+        public List<ApiTokenRefusedPaths> refusedPaths() {
+            return List.of(
+                    new ApiTokenRefusedPaths(List.of("/kaya/**"), TestTokenError.AGENT_PATH_REFUSED,
+                            Map.of("action", "KAYA_ACCESS")),
+                    new ApiTokenRefusedPaths(List.of("/kazan/github/**", "/kazan/pull-request-shares/**"),
+                            TestTokenError.AGENT_PATH_REFUSED, Map.of("action", "KAZAN_GITHUB_ACCESS")));
         }
 
         @Override

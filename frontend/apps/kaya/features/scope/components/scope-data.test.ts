@@ -8,7 +8,6 @@ import {
   frontmatterList,
   frontmatterText,
   parseFrontmatter,
-  parseSettings,
 } from "@/features/versions/components/file-parsers";
 
 import type { Owner } from "../schemas";
@@ -278,37 +277,5 @@ describe("frontmatter", () => {
   test("content without a closed block has no frontmatter", () => {
     expect(parseFrontmatter("# Title\nname: x")).toEqual({});
     expect(parseFrontmatter("---\nname: x\n")).toEqual({});
-  });
-});
-
-describe("settings", () => {
-  test("reads the permission lists and every hook command", () => {
-    const parsed = parseSettings(
-      JSON.stringify({
-        permissions: { allow: ["Bash(git status)", 3], deny: ["Read(./.env)"] },
-        hooks: {
-          PreToolUse: [
-            { matcher: "Bash", hooks: [{ type: "command", command: ".agents/hooks/dispatch.sh" }] },
-          ],
-          SessionStart: [{ hooks: [{ type: "command", command: "kaya hook session-start" }] }],
-        },
-      })
-    );
-    expect(parsed.allow).toEqual(["Bash(git status)"]);
-    expect(parsed.ask).toEqual([]);
-    expect(parsed.deny).toEqual(["Read(./.env)"]);
-    expect(parsed.hooks).toEqual([
-      {
-        event: "PreToolUse",
-        matcher: "Bash",
-        type: "command",
-        command: ".agents/hooks/dispatch.sh",
-      },
-      { event: "SessionStart", matcher: null, type: "command", command: "kaya hook session-start" },
-    ]);
-  });
-
-  test("invalid JSON throws", () => {
-    expect(() => parseSettings("{ not json")).toThrow();
   });
 });

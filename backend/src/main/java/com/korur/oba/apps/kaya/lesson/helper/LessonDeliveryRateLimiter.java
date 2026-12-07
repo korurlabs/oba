@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonDeliveryRateWindowInternal;
 
 /**
  * The lesson budgets: of the machine tokens, reads per token and added lessons per token; and of the
@@ -112,7 +113,7 @@ public class LessonDeliveryRateLimiter {
     private static final class Budget {
 
         private final int perMinute;
-        private final ConcurrentMap<UUID, Window> windows = new ConcurrentHashMap<>();
+        private final ConcurrentMap<UUID, LessonDeliveryRateWindowInternal> windows = new ConcurrentHashMap<>();
         private final AtomicReference<Instant> nextPrune = new AtomicReference<>(Instant.MIN);
 
         private Budget(int perMinute) {
@@ -121,9 +122,9 @@ public class LessonDeliveryRateLimiter {
 
         private Optional<Duration> tryCharge(UUID key, Instant now) {
             pruneWhenDue(now);
-            Window charged = windows.compute(key, (id, window) ->
-                    window == null || window.expired(now) ? new Window(now, 1) : new Window(window.start, window.count + 1));
-            return charged.count <= perMinute ? Optional.empty() : Optional.of(charged.remaining(now));
+            LessonDeliveryRateWindowInternal charged = windows.compute(key, (id, window) ->
+                    window == null || window.expired(now) ? new LessonDeliveryRateWindowInternal(now, 1) : new LessonDeliveryRateWindowInternal(window.start(), window.count() + 1));
+            return charged.count() <= perMinute ? Optional.empty() : Optional.of(charged.remaining(now));
         }
 
         /**
@@ -139,22 +140,6 @@ public class LessonDeliveryRateLimiter {
                     && nextPrune.compareAndSet(due, now.plusSeconds(LessonConstant.DELIVERY_RATE_WINDOW_SECONDS))) {
                 windows.values().removeIf(window -> window.expired(now));
             }
-        }
-    }
-
-    private record Window(Instant start, int count) {
-
-        boolean expired(Instant now) {
-            return !now.isBefore(end());
-        }
-
-        /** The time until the window ends and its key starts a fresh one. */
-        Duration remaining(Instant now) {
-            return Duration.between(now, end());
-        }
-
-        private Instant end() {
-            return start.plusSeconds(LessonConstant.DELIVERY_RATE_WINDOW_SECONDS);
         }
     }
 }

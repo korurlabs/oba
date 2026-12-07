@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 
+import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 import { cn } from "@/lib/utils";
 
 import {
@@ -114,7 +115,8 @@ export function PlanDocument({ content, anchoredLines, renderForm }: PlanDocumen
                 {line}
               </button>
               <span className="min-w-0 flex-1 px-3 break-words whitespace-pre-wrap">
-                {text === "" ? " " : text}
+                {/* Markers only on screen: the feedback quote keeps the version's own text. */}
+                {text === "" ? " " : showHiddenCharacters(text)}
               </span>
             </div>
             {range !== null && line === range.end && (

@@ -25,8 +25,9 @@ func (p Problem) String() string {
 }
 
 // Inspect compares the checkout with the active release: .kaya/current, every file of the
-// version (content hash and executable bit), every delivered link and the settings file with
-// exactly the deny rules of the release's guardrails. It changes nothing.
+// version (content hash and executable bit), every delivered link, the settings file with
+// exactly the deny rules of the release's guardrails, and the generated Codex files. It changes
+// nothing.
 func (c *Checkout) Inspect(manifest Manifest, cache Cache) []Problem {
 	var problems []Problem
 	wantCurrent := filepath.Join("versions", strconv.Itoa(manifest.Number))
@@ -119,8 +120,8 @@ func (c *Checkout) inspectPlaced(manifest Manifest, file ManifestFile, cache Cac
 		return []Problem{{Path: file.Path, Reason: err.Error()}}
 	}
 	switch {
-	case file.Path == SettingsPath:
-		want, err := c.expectedSettings(manifest, file, cache)
+	case IsRegularPath(file.Path):
+		want, err := c.expectedContent(manifest, file, cache)
 		if err != nil {
 			return []Problem{{Path: file.Path, Reason: err.Error()}}
 		}

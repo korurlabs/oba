@@ -300,6 +300,6 @@ class SeedReportIT extends AbstractTenantIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].number").value(1))
-                .andExpect(jsonPath("$.data[0].fileCount").value(2));
+                .andExpect(jsonPath("$.data[0].fileCount").value(3));
     }
 }

@@ -6,24 +6,95 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 )
+
+// toolsBeyondReadOnly are tools the guard refuses while it cannot vouch for the checkout's config:
+// tools that run commands or start subagents, an MCP tool, and a name Claude Code may add later.
+var toolsBeyondReadOnly = []string{"Bash", "Monitor", "PowerShell", "Workflow", "mcp__x__y", "SomeNewTool"}
+
+// keptTools are read-only tools the guard lets through, and SubagentHandback, without which a
+// subagent that meets the guard could not hand its report back.
+var keptTools = []string{"Read", "Grep", "SubagentHandback"}
 
 func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 	kaya, root := kayatest.SetupDelivery(t)
 
-	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") {
-		t.Fatalf("out = %s, err = %v", out, err)
+	for _, tool := range toolsBeyondReadOnly {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") ||
+			!strings.Contains(out, "Run `oba kaya sync` online once.") {
+			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
+		}
 	}
-	out, err = run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Read", "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
-	if err != nil || out != "" {
-		t.Fatalf("Read: out = %q, err = %v", out, err)
+	for _, tool := range keptTools {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
+		if err != nil || out != "" {
+			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
+		}
 	}
 	if kaya.Requests.Load() != 0 {
 		t.Fatalf("the hook called the API %d times", kaya.Requests.Load())
+	}
+}
+
+// TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession checks that a cloud session
+// whose start fetched no release is not told to run oba kaya sync, which the same guard refuses,
+// but to start a new session, whose start fetches the release again.
+func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *testing.T) {
+	_, root := kayatest.SetupDelivery(t)
+	machinetest.Cloud(t, "0.7.0\n")
+
+	for _, tool := range toolsBeyondReadOnly {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "oba kaya sync"}}), "hook", "pre-tool-use")
+
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
+			strings.Contains(out, "oba kaya sync") {
+			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
+		}
+	}
+	for _, tool := range keptTools {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
+		if err != nil || out != "" {
+			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
+		}
+	}
+}
+
+// TestSessionStartBudget_endsBeforeClaudeCodeCancelsTheHook checks the budget of the whole session
+// start against the timeout the managed drop-in gives the hook, past which Claude Code cancels it
+// and discards its answer.
+func TestSessionStartBudget_endsBeforeClaudeCodeCancelsTheHook(t *testing.T) {
+	data, err := install.RenderManaged("/opt/oba/oba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dropIn struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string `json:"command"`
+				Timeout int    `json:"timeout"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &dropIn); err != nil {
+		t.Fatal(err)
+	}
+	var timeout time.Duration
+	for _, group := range dropIn.Hooks["SessionStart"] {
+		for _, hook := range group.Hooks {
+			if strings.HasSuffix(hook.Command, " session-start") {
+				timeout = time.Duration(hook.Timeout) * time.Second
+			}
+		}
+	}
+	if sessionStartBudget <= 0 || sessionStartBudget >= timeout {
+		t.Fatalf("budget %s, hook timeout %s; want the budget below the timeout", sessionStartBudget, timeout)
 	}
 }
 

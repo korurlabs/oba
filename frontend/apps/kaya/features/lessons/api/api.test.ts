@@ -61,6 +61,7 @@ describe("lesson reads", () => {
   test("the organization-wide filter reaches the route as organizationWide true, with no repositoryId", async () => {
     const query = toLessonQuery({
       search: null,
+      status: null,
       repositoryId: ORGANIZATION_WIDE,
       userId: null,
       page: 1,
@@ -73,6 +74,18 @@ describe("lesson reads", () => {
         config: { params: { page: 1, amount: 25, organizationWide: true } },
       },
     ]);
+  });
+
+  test("the To approve filter reaches the route as status PROPOSED", async () => {
+    const query = toLessonQuery({
+      search: null,
+      status: "PROPOSED",
+      repositoryId: null,
+      userId: null,
+      page: 1,
+    });
+    await lessons.listLessons(query);
+    expect(calls[0]?.config).toEqual({ params: { page: 1, amount: 25, status: "PROPOSED" } });
   });
 
   test("a lesson id is encoded in the path", async () => {
@@ -91,6 +104,17 @@ describe("lesson writes", () => {
       { method: "POST", url: "/kaya/lessons", body: data },
       { method: "PUT", url: "/kaya/lessons/l-1", body: { ...data, repositoryId: "r-1" } },
       { method: "DELETE", url: "/kaya/lessons/l-1", config: undefined },
+    ]);
+  });
+
+  test("a decision posts to the lesson's decision path", async () => {
+    await lessons.decideLesson("a/b", { decision: "RETIRE", reason: "Obsolete" });
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        url: "/kaya/lessons/a%2Fb/decision",
+        body: { decision: "RETIRE", reason: "Obsolete" },
+      },
     ]);
   });
 });

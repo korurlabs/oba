@@ -52,9 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public abstract class AbstractVersionIT extends AbstractTenantIT {
 
     protected static final String SETTINGS = """
-            {"permissions":{"allow":["Bash(git status)"]},
-             "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}],
-                      "SessionStart":[{"hooks":[{"type":"command","command":".agents/hooks/dispatch.sh"}]}]}}
+            {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
 
     @Autowired

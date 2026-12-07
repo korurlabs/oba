@@ -53,7 +53,7 @@ func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing
 		event, matcher, command string
 		timeout                 int
 	}{
-		{event: "SessionStart", command: "session-start", timeout: 10},
+		{event: "SessionStart", command: "session-start", timeout: 90},
 		{event: "SessionEnd", command: "session-end", timeout: 5},
 		{event: "PreToolUse", matcher: "*", command: "pre-tool-use", timeout: 60},
 		{event: "UserPromptSubmit", command: "user-prompt-submit", timeout: 5},

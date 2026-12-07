@@ -59,7 +59,8 @@ type Repository struct {
 	// FamilyPack is the pack the repository uses at its root that holds its own files; empty in a
 	// layout seed, whose rules place them.
 	FamilyPack string
-	// Disk is every delivered path on disk, managed files included, for the release comparison.
+	// Disk is every delivered path on disk, managed files and the links and files Kaya writes
+	// itself included, for the release comparison.
 	Disk map[string]Entry
 	// CutOver is true when the repository has no .agents/.managed.json, so its disk is Kaya's output.
 	CutOver bool
@@ -268,9 +269,17 @@ func (b *builder) readRepo(root string, names map[string]string, managed Managed
 		}
 		own[path] = entry
 	}
+	// The release holds the links and files Kaya writes itself, so the comparison reads them too.
+	disk := map[string]Entry{}
+	for path, entry := range scan.Delivered {
+		disk[path] = entry
+	}
+	for path, entry := range scan.WrittenByKaya {
+		disk[path] = entry
+	}
 
 	return &repoBuild{
-		Repository: Repository{Name: name, Root: root, RemoteURL: remote, Disk: scan.Delivered, CutOver: cutOver},
+		Repository: Repository{Name: name, Root: root, RemoteURL: remote, Disk: disk, CutOver: cutOver},
 		managed:    managed,
 		own:        own,
 	}, nil
@@ -452,6 +461,9 @@ func (b *builder) checkManaged(name string, scan RepoScan, managed Managed) {
 			b.plan.Request.NotImported = append(b.plan.Request.NotImported, client.NotImported{Path: prefixed(name, path), Reason: ReasonNotInPacks})
 		}
 		disk, onDisk := scan.Delivered[path]
+		if !onDisk {
+			disk, onDisk = scan.WrittenByKaya[path]
+		}
 		if target, isLink := strings.CutPrefix(expected, symlinkPrefix); isLink {
 			if !onDisk || disk.Mode != client.ModeSymlink || disk.Target != target {
 				b.plan.Warnings = append(b.plan.Warnings, fmt.Sprintf("%s: the managed link should point to %s", prefixed(name, path), target))

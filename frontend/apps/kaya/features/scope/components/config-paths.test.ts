@@ -10,7 +10,7 @@ import {
   type RuleTab,
   type ScopeFile,
 } from "./scope-files";
-import { parseFrontmatter, parseSettings } from "@/features/versions/components/file-parsers";
+import { parseFrontmatter } from "@/features/versions/components/file-parsers";
 import { parseScope, scopeValue } from "./scope-data";
 
 function file(path: string): ScopeFile {
@@ -154,22 +154,5 @@ describe("frontmatter edge cases", () => {
 
   test("an empty file gives no frontmatter", () => {
     expect(parseFrontmatter("")).toEqual({});
-  });
-});
-
-describe("settings edge cases", () => {
-  test("a settings file that is not an object gives empty lists", () => {
-    for (const content of ["[]", "null", "3", '"x"']) {
-      expect(parseSettings(content)).toEqual({ allow: [], ask: [], deny: [], hooks: [] });
-    }
-  });
-
-  test("malformed hook groups are skipped, not thrown on", () => {
-    const parsed = parseSettings(
-      JSON.stringify({ hooks: { Stop: "x", PreToolUse: [{ hooks: "y" }, 4, { hooks: [{}] }] } })
-    );
-    expect(parsed.hooks).toEqual([
-      { event: "PreToolUse", matcher: null, type: null, command: null },
-    ]);
   });
 });

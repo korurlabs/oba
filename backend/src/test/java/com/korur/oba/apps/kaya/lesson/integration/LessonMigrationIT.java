@@ -3,33 +3,46 @@ package com.korur.oba.apps.kaya.lesson.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
+import com.korur.oba.support.ScratchDatabases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The lesson schema refuses rows outside the limits the API promises, whatever the application does,
- * and lessons go with their repository and organization but never with their author.
+ * and lessons go with their repository and organization but never with their author. A lesson always
+ * names its status, and the lessons written before the review existed became APPROVED, which a scratch
+ * database migrated from the version before proves (see {@link ScratchDatabases}).
  */
 class LessonMigrationIT extends AbstractLessonIT {
 
+    private static final String BEFORE_REVIEW = "1.2.174";
+    private static final String REVIEW = "1.2.175";
+
     @Autowired
     private LessonRepository lessonRepository;
+    @Autowired
+    private DataSourceProperties dataSourceProperties;
 
     private Lesson.LessonBuilder<?, ?> lesson(Fixture fixture, String title, String body) {
         return Lesson.builder()
                 .title(title)
                 .body(body)
                 .organizationId(fixture.tenant().organization().getId())
-                .userId(fixture.ada().user().getId());
+                .userId(fixture.ada().user().getId())
+                .status(LessonStatus.APPROVED);
     }
 
     private long lessonCount(Fixture fixture) {
@@ -110,5 +123,43 @@ class LessonMigrationIT extends AbstractLessonIT {
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate
                 .update("DELETE FROM shrine.users WHERE id = ?", fixture.ada().user().getId()));
         assertEquals(1L, lessonCount(fixture));
+    }
+
+    @Test
+    void insertLesson_withoutStatus_isRejected() throws Exception {
+        Fixture fixture = newFixture();
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO kaya.lessons (title, body, organization_id, user_id) VALUES ('title', 'body', ?, ?)",
+                fixture.tenant().organization().getId(), fixture.ada().user().getId()));
+        assertEquals(0L, lessonCount(fixture));
+    }
+
+    @Test
+    void migrate_lessonsWrittenBeforeTheReview_becomeApprovedWithoutADecision() throws Exception {
+        try (ScratchDatabases databases = ScratchDatabases.migratedTo(dataSourceProperties, BEFORE_REVIEW)) {
+            String scratchName = databases.createCopy();
+            try {
+                JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                        databases.urlOf(scratchName), databases.username(), databases.password()));
+                UUID organization = UUID.randomUUID();
+                UUID user = UUID.randomUUID();
+                jdbc.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, ?, 'ACTIVE')",
+                        organization, "org " + organization);
+                jdbc.update("INSERT INTO shrine.users (id, email) VALUES (?, ?)", user, user + "@example.test");
+                jdbc.update("INSERT INTO kaya.lessons (title, body, organization_id, user_id) VALUES (?, ?, ?, ?)",
+                        "Old rule", "Body", organization, user);
+
+                databases.migrate(scratchName, REVIEW);
+
+                assertEquals(1L, jdbc.queryForObject("""
+                        SELECT count(*) FROM kaya.lessons
+                        WHERE status = 'APPROVED' AND decided_by_user_id IS NULL AND decided_at IS NULL
+                          AND decision_reason IS NULL
+                        """, Long.class));
+            } finally {
+                databases.drop(scratchName);
+            }
+        }
     }
 }
