@@ -8,6 +8,7 @@ import { hasRole } from "@/lib/identity/schemas";
 // The table reads the role, the repository list and the query cache; those are
 // replaced and the row actions, which depend on the role, are real.
 let role: OrganizationRole = "MEMBER";
+let listed = true;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
@@ -36,15 +37,17 @@ mock.module("../hooks/use-repositories", () => ({
   useAllRepositories: () => ({
     data: {
       success: true,
-      data: [
-        {
-          id: "r-1",
-          name: "app",
-          remoteUrl: "git@github.com:acme/app.git",
-          ticketUrlTemplate: null,
-          status: "ACTIVE",
-        },
-      ],
+      data: listed
+        ? [
+            {
+              id: "r-1",
+              name: "app",
+              remoteUrl: "git@github.com:acme/app.git",
+              ticketUrlTemplate: null,
+              status: "ACTIVE",
+            },
+          ]
+        : [],
     },
     error: null,
     refetch: async () => undefined,
@@ -83,6 +86,34 @@ describe("RepositoriesPage row actions", () => {
   test("only an owner opens the packs of a repository", () => {
     const html = render("OWNER");
     expect(html).toContain('aria-label="Packs of app"');
+  });
+});
+
+describe("RepositoriesPage connect button", () => {
+  test("an owner connects a repository from the toolbar", () => {
+    listed = true;
+    expect(render("OWNER")).toContain("Connect repository");
+  });
+
+  test("an admin and a member see no button", () => {
+    listed = true;
+    for (const viewer of ["ADMIN", "MEMBER"] as const) {
+      expect(render(viewer)).not.toContain("Connect repository");
+    }
+  });
+
+  test("the empty state offers the button to an owner only", () => {
+    listed = false;
+    try {
+      const owner = render("OWNER");
+      expect(owner).toContain("No repositories yet");
+      expect(owner).toContain("Connect repository");
+      const admin = render("ADMIN");
+      expect(admin).toContain("No repositories yet");
+      expect(admin).not.toContain("Connect repository");
+    } finally {
+      listed = true;
+    }
   });
 });
 
