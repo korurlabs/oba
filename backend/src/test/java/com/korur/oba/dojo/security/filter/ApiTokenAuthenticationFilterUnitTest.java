@@ -23,11 +23,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 import com.korur.oba.dojo.security.token.TestTokenKinds;
 import com.korur.oba.dojo.security.token.authentication.ApiTokenAuthentication;
 import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
@@ -45,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -181,8 +185,9 @@ class ApiTokenAuthenticationFilterUnitTest {
     void doFilter_agentTokenOnAPathRefusedToItsKind_answers403AfterMarkingTheUse() throws Exception {
         ApiToken token = token(ApiTokenKind.AGENT);
         when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
+        String path = "/kaya/lessons/" + UUID.randomUUID();
 
-        filter.doFilter(request("PUT", "/kaya/lessons/" + UUID.randomUUID(), AGENT_TOKEN), response, chain);
+        filter.doFilter(request("PUT", path, AGENT_TOKEN), response, chain);
 
         assertEquals(403, response.getStatus());
         assertEquals("TST_SEC_001", errorCode());
@@ -190,6 +195,9 @@ class ApiTokenAuthenticationFilterUnitTest {
                 .path("error").path("errorValues").path("action").asText());
         assertNull(chain.getRequest());
         verify(apiTokenService).markUsed(token.getId());
+        verify(loggingService).warn(any(), eq(LogLayer.FILTER), eq(SecurityLogConstant.API_TOKEN_ON_REFUSED_PATH),
+                eq(ApiTokenKind.AGENT), eq(token.getId()), eq(token.getUserId()), eq("PUT"), eq(path),
+                eq(Map.of("action", "KAYA_ACCESS")));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 

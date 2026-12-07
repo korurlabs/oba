@@ -19,12 +19,20 @@ import (
 // weakPrefix marks a weak ETag.
 const weakPrefix = "W/"
 
-// StoredLesson is a lesson as LessonsKaya keeps it.
+// StoredLesson is a lesson as LessonsKaya keeps it. Proposed keeps it out of the list, the search
+// and show, as Kaya keeps a lesson until a person approves it.
 type StoredLesson struct {
 	ID, Title, Body string
 	Repository      *string
 	UpdatedAt       string
 	Session         string
+	Proposed        bool
+}
+
+// RecordedEvidence is one recurrence posted to a lesson: the lesson id of the path and the body.
+type RecordedEvidence struct {
+	LessonID string
+	Body     map[string]any
 }
 
 // LessonsCall is one request to the lessons list, searched or not. Page, Amount, ETag and Search
@@ -34,9 +42,10 @@ type LessonsCall struct {
 	Page, Amount, ETag                 string
 }
 
-// LessonsKaya serves /delivery/lessons like Kaya: a list in pages with an ETag over every lesson
-// that answers 304 on page 1 and 409 on a later page once the lessons changed, a searched list with
-// the text, one lesson, create and delete. Everything else goes to the delivery fake.
+// LessonsKaya serves /delivery/lessons like Kaya: a list in pages with an ETag over every approved
+// lesson that answers 304 on page 1 and 409 on a later page once the lessons changed, a searched
+// list with the text, one lesson, create as a proposed lesson, a recurrence of an approved one,
+// and delete. Everything else goes to the delivery fake.
 type LessonsKaya struct {
 	Delivery http.Handler
 	Mu       sync.Mutex
@@ -51,10 +60,11 @@ type LessonsKaya struct {
 	WeakETags bool
 	// OnPage, when set, runs before a list page is answered and outside Mu, so that it may call Set
 	// to change the lessons between two pages or wait for the request to end.
-	OnPage  func(r *http.Request, page int)
-	calls   []LessonsCall
-	posts   []map[string]any
-	Deleted []string
+	OnPage   func(r *http.Request, page int)
+	calls    []LessonsCall
+	posts    []map[string]any
+	evidence []RecordedEvidence
+	Deleted  []string
 }
 
 // Set replaces the lessons and changes the ETag.
@@ -71,6 +81,35 @@ func (k *LessonsKaya) Recorded() []LessonsCall {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	return append([]LessonsCall(nil), k.calls...)
+}
+
+// Approve approves every proposed lesson, which changes the ETag as a decision does.
+func (k *LessonsKaya) Approve() {
+	k.Mu.Lock()
+	defer k.Mu.Unlock()
+	for i := range k.Lessons {
+		k.Lessons[i].Proposed = false
+	}
+	k.version++
+	k.ETag = fmt.Sprintf(`"v%d"`, k.version)
+}
+
+// Recurrences returns the recurrences posted so far.
+func (k *LessonsKaya) Recurrences() []RecordedEvidence {
+	k.Mu.Lock()
+	defer k.Mu.Unlock()
+	return append([]RecordedEvidence(nil), k.evidence...)
+}
+
+// approved is what Kaya delivers: the lessons a person approved. Callers hold Mu.
+func (k *LessonsKaya) approved() []StoredLesson {
+	var lessons []StoredLesson
+	for _, l := range k.Lessons {
+		if !l.Proposed {
+			lessons = append(lessons, l)
+		}
+	}
+	return lessons
 }
 
 // Created returns the bodies of the lessons created so far.
@@ -134,7 +173,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if search != "" {
 			// A searched list, as Kaya answers it: the matches with their text, without an ETag.
 			rows := []map[string]any{}
-			for _, l := range k.Lessons {
+			for _, l := range k.approved() {
 				if strings.Contains(strings.ToLower(l.Title+"\n"+l.Body), strings.ToLower(search)) {
 					rows = append(rows, lessonRow(l, "", true))
 				}
@@ -147,7 +186,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		k.posts = append(k.posts, body)
-		lesson := StoredLesson{ID: fmt.Sprintf("new-%d", len(k.posts)), UpdatedAt: "2026-10-20T10:00:00Z"}
+		lesson := StoredLesson{ID: fmt.Sprintf("new-%d", len(k.posts)), UpdatedAt: "2026-10-20T10:00:00Z", Proposed: true}
 		lesson.Title, _ = body["title"].(string)
 		lesson.Body, _ = body["body"].(string)
 		if wide, _ := body["repoWide"].(bool); !wide {
@@ -156,9 +195,22 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		k.Lessons = append(k.Lessons, lesson)
 		reply(http.StatusCreated, map[string]any{"id": lesson.ID, "url": "https://kaya.test/lessons/" + lesson.ID})
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/evidence"):
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/kaya/delivery/lessons/"), "/evidence")
+		for _, l := range k.approved() {
+			if l.ID != id {
+				continue
+			}
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			k.evidence = append(k.evidence, RecordedEvidence{LessonID: id, Body: body})
+			reply(http.StatusCreated, map[string]any{"id": fmt.Sprintf("evidence-%d", len(k.evidence))})
+			return
+		}
+		fail(http.StatusNotFound, "KAY_NF_001")
 	case r.Method == http.MethodGet:
 		id := strings.TrimPrefix(r.URL.Path, "/kaya/delivery/lessons/")
-		for _, l := range k.Lessons {
+		for _, l := range k.approved() {
 			if l.ID != id {
 				continue
 			}
@@ -224,11 +276,12 @@ func (k *LessonsKaya) listPage(w http.ResponseWriter, r *http.Request, fail func
 			return
 		}
 	}
-	total := len(k.Lessons)
+	lessons := k.approved()
+	total := len(lessons)
 	pages := (total + amount - 1) / amount
 	rows := []map[string]any{}
 	for i := (page - 1) * amount; i < min(page*amount, total); i++ {
-		rows = append(rows, lessonRow(k.Lessons[i], query.Get("since"), false))
+		rows = append(rows, lessonRow(lessons[i], query.Get("since"), false))
 	}
 	etag := k.ETag
 	if k.WeakETags {

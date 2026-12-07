@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "@oba/ui/sky/table";
-import { Markdown } from "@/features/sessions/components/markdown";
+import { Markdown } from "@/components/common/markdown";
+import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 
 import type { PlanHandoffResponse, PlanKind } from "../schemas";
 import {
@@ -252,7 +253,8 @@ export type PlanOutlineViewProps = {
 
 /** A version read as its outline: the core plan sections, or a spec's stories, units and assumptions. */
 export function PlanOutlineView({ kind, content, handoffs }: PlanOutlineViewProps) {
-  const outline = parsePlanOutline(kind, content);
+  // Story text, unit headers and paths render outside the Markdown reader, so they get the markers here.
+  const outline = parsePlanOutline(kind, showHiddenCharacters(content));
   return outline.kind === "SPEC" ? (
     <SpecOutlineView outline={outline} handoffs={handoffs} />
   ) : (

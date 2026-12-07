@@ -36,6 +36,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
@@ -45,9 +46,11 @@ import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjecti
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.helper.LessonEtagHelper;
 import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
+import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
@@ -83,6 +86,8 @@ class LessonQueryServiceImplUnitTest {
     @Mock
     private LessonRepository lessonRepository;
     @Mock
+    private LessonEvidenceRepository lessonEvidenceRepository;
+    @Mock
     private SessionQueryService sessionQueryService;
     @Mock
     private KayaUserQueryService kayaUserQueryService;
@@ -90,6 +95,8 @@ class LessonQueryServiceImplUnitTest {
     private RepositoryQueryService repositoryQueryService;
     @Mock
     private OrganizationAccessQueryService organizationAccessQueryService;
+    @Mock
+    private UserAccessHelper userAccessHelper;
     @Mock
     private LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
     @Mock
@@ -101,9 +108,9 @@ class LessonQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new LessonQueryServiceImpl(lessonRepository, sessionQueryService, kayaUserQueryService,
-                repositoryQueryService, organizationAccessQueryService, lessonDeliveryRateLimiter, new LessonMapperImpl(),
-                loggingService, new SortResolver(new LoggingService()));
+        service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
+                kayaUserQueryService, repositoryQueryService, organizationAccessQueryService, userAccessHelper,
+                lessonDeliveryRateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());
@@ -136,11 +143,11 @@ class LessonQueryServiceImplUnitTest {
      */
     private void givenLessons(List<LessonDeliveryProjection> lessons) {
         when(repositoryQueryService.getRepositories(principal.organizationId())).thenReturn(List.of());
-        when(lessonRepository.findDeliveryState(principal.organizationId(), null))
+        when(lessonRepository.findDeliveryState(principal.organizationId(), null, "APPROVED"))
                 .thenAnswer(invocation -> stateOf(lessons));
-        lenient().when(lessonRepository.findDeliveryLessons(eq(principal.organizationId()), eq(null), any()))
+        lenient().when(lessonRepository.findDeliveryLessons(eq(principal.organizationId()), eq(null), eq(LessonStatus.APPROVED), any()))
                 .thenAnswer(invocation -> {
-                    Pageable page = invocation.getArgument(2);
+                    Pageable page = invocation.getArgument(3);
                     return lessons.stream().skip(page.getOffset()).limit(page.getPageSize()).toList();
                 });
     }
@@ -206,7 +213,7 @@ class LessonQueryServiceImplUnitTest {
             assertTrue(second.lessons().isLast());
             assertEquals(etag, second.etag());
             // The order lives in the query, so the page asked for carries none of its own.
-            verify(lessonRepository).findDeliveryLessons(principal.organizationId(), null, PageRequest.of(1, 100));
+            verify(lessonRepository).findDeliveryLessons(principal.organizationId(), null, LessonStatus.APPROVED, PageRequest.of(1, 100));
         }
 
         @Test
@@ -252,7 +259,7 @@ class LessonQueryServiceImplUnitTest {
             assertEquals(3, page.getTotalElements());
             assertTrue(farPage.isEmpty());
             assertEquals(3, farPage.getTotalElements());
-            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any());
+            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any(), any());
         }
 
         @Test
@@ -324,8 +331,8 @@ class LessonQueryServiceImplUnitTest {
             LessonDelivery delivery = service.listForCheckout(principal, searched(2, "flyway"));
 
             assertNull(delivery.etag());
-            verify(lessonRepository, never()).findDeliveryState(any(), any());
-            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any());
+            verify(lessonRepository, never()).findDeliveryState(any(), any(), any());
+            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any(), any());
         }
 
         @Test
@@ -376,8 +383,8 @@ class LessonQueryServiceImplUnitTest {
                 assertEquals(CommonConstant.PAGE_MIN_MESSAGE, exception.getErrorValues().get("page"));
             }
             verifyNoInteractions(repositoryQueryService);
-            verify(lessonRepository, never()).findDeliveryState(any(), any());
-            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any());
+            verify(lessonRepository, never()).findDeliveryState(any(), any(), any());
+            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any(), any());
         }
 
         @Test
@@ -390,7 +397,7 @@ class LessonQueryServiceImplUnitTest {
             assertEquals(CommonConstant.AMOUNT_MIN_MESSAGE, none.getErrorValues().get("amount"));
             assertEquals(LessonConstant.AMOUNT_MAX_MESSAGE, tooMany.getErrorValues().get("amount"));
             verifyNoInteractions(repositoryQueryService);
-            verify(lessonRepository, never()).findDeliveryState(any(), any());
+            verify(lessonRepository, never()).findDeliveryState(any(), any(), any());
         }
 
         @Test
@@ -662,8 +669,8 @@ class LessonQueryServiceImplUnitTest {
             InOrder statements = inOrder(lessonRepository, repositoryQueryService);
             statements.verify(lessonRepository).limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
             statements.verify(repositoryQueryService).getRepositories(principal.organizationId());
-            statements.verify(lessonRepository).findDeliveryState(principal.organizationId(), null);
-            statements.verify(lessonRepository).findDeliveryLessons(eq(principal.organizationId()), eq(null), any());
+            statements.verify(lessonRepository).findDeliveryState(principal.organizationId(), null, "APPROVED");
+            statements.verify(lessonRepository).findDeliveryLessons(eq(principal.organizationId()), eq(null), eq(LessonStatus.APPROVED), any());
         }
 
         @Test

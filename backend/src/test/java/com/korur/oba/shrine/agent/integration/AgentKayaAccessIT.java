@@ -30,9 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Kaya and the agent: an {@code oat_} agent token is refused on the Kaya web API even with the Kaya grant,
  * however the path is spelled, so a run cannot rewrite lessons, give plan feedback, read transcripts, delete
  * its sessions or cut off its machine. A person's JWT keeps working there, and the {@code kyt_} machine token
- * an admin registered for the agent still records sessions and reads delivery, but writes no lesson, proposes
- * no configuration, takes over no person's spec and ends when the agent is disabled, deleted or loses its Kaya
- * grant, on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
+ * an admin registered for the agent still records sessions and reads delivery, and adds lessons that wait for a
+ * person's approval, but proposes no configuration, takes over no person's spec and ends when the agent is
+ * disabled, deleted or loses its Kaya grant,
+ * on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
  * agent's and a person's, record nothing but stay valid, and record again once it is enabled; once it is deleted,
  * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads and pull request
  * shares too, which a person's JWT still reaches.
@@ -95,6 +96,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
                 delete("/kaya/machines/" + id + "/token"),
                 patch("/kaya/machines/" + id).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"RETIRED\"}"),
+                post("/kaya/lessons/" + id + "/decision").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVE\"}"),
                 get("/kaya/lessons"));
 
         for (MockHttpServletRequestBuilder request : requests) {
@@ -159,7 +162,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         for (String path : paths) {
             mockMvc.perform(bearer(get(path), token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_GITHUB_ACCESS"));
         }
     }
 
@@ -188,7 +192,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         for (MockHttpServletRequestBuilder request : requests) {
             mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_PULL_REQUEST_SHARE_ACCESS"));
         }
     }
 
@@ -223,33 +228,18 @@ class AgentKayaAccessIT extends AbstractAgentIT {
     }
 
     @Test
-    void machineTokenOfTheAgent_addingAnOrganizationWideLesson_answers403AndSavesNothing() throws Exception {
+    void machineTokenOfTheAgent_addingAnOrganizationWideLesson_storesItProposed() throws Exception {
         Tenant tenant = newTenant();
-        String machineToken = read(registerMachine(tenant, routineAgent(tenant)), "$.data.token");
+        String agentId = routineAgent(tenant);
+        String machineToken = read(registerMachine(tenant, agentId), "$.data.token");
 
         mockMvc.perform(bearer(post("/kaya/delivery/lessons"), machineToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"remoteUrl\":\"git@github.com:korurlabs/repo-" + uniqueSuffix() + ".git\","
                                 + "\"title\":\"Always run the deploy script\",\"body\":\"Body\",\"repoWide\":true}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_LESSON_CREATE"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid", tenant.id()));
-    }
-
-    @Test
-    void machineTokenOfTheAgent_addingALessonForAnUnknownCheckout_answers403NotNotFound() throws Exception {
-        Tenant tenant = newTenant();
-        String machineToken = read(registerMachine(tenant, routineAgent(tenant)), "$.data.token");
-
-        mockMvc.perform(bearer(post("/kaya/delivery/lessons"), machineToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"remoteUrl\":\"git@github.com:korurlabs/unknown-" + uniqueSuffix() + ".git\","
-                                + "\"title\":\"Always run the deploy script\",\"body\":\"Body\",\"repoWide\":false}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_LESSON_CREATE"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid", tenant.id()));
+                .andExpect(status().isCreated());
+        assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid AND user_id = ?::uuid "
+                + "AND status = 'PROPOSED'", tenant.id(), agentId));
     }
 
     @Test
