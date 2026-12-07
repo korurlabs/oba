@@ -7,11 +7,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonEvidenceResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonReferenceResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonSessionResponse;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 
 @Schema(description = "A lesson with the session that recorded it")
 public record LessonDetailResponse(
@@ -45,6 +48,30 @@ public record LessonDetailResponse(
         boolean canEdit,
 
         @Schema(description = "The session that recorded the lesson; null when none did or Kaya does not know it", nullable = true)
-        LessonSessionResponse session
+        LessonSessionResponse session,
+
+        @Schema(description = "Where the review stands; only APPROVED lessons reach sessions", example = "PROPOSED")
+        LessonStatus status,
+
+        @Schema(description = "Who made the decision that set the status; null while nobody decided", nullable = true)
+        LessonReferenceResponse decidedBy,
+
+        @Schema(description = "When that decision was made", nullable = true, example = "2026-10-25T09:00:00Z")
+        Instant decidedAt,
+
+        @Schema(description = "Why, as the reviewer wrote it", nullable = true, example = "The rule already lives in the contributing guide")
+        String decisionReason,
+
+        @Schema(description = "How often the lesson was needed again since the last decision; 0 while nobody decided",
+                example = "3")
+        long recurrences,
+
+        @Schema(description = "Whether the signed-in user may make a decision on the lesson now: an ADMIN or OWNER who "
+                + "neither wrote it nor owns the agent that did, while it is PROPOSED or APPROVED", example = "false")
+        boolean canDecide,
+
+        @Schema(description = "The newest 50 events behind the lesson, newest first; recurrences is counted over every "
+                + "event, not only these")
+        List<LessonEvidenceResponse> evidence
 ) {
 }

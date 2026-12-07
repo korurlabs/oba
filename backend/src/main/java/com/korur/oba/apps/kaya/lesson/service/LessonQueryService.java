@@ -32,10 +32,11 @@ public interface LessonQueryService {
     /**
      * Lists the lessons of the organization, newest first.
      *
-     * @param user           the signed-in user, for canEdit
+     * @param user           the signed-in user, for canEdit and canDecide
      * @param organizationId the organization of the request
-     * @param request        paging (25 by default, at most 100) and filters
-     * @return one page of lessons with the names of their repository and author and their sessions
+     * @param request        paging (25 by default, at most 100) and filters, the status among them
+     * @return one page of lessons with the names of their repository, author and reviewer, their
+     *         sessions and their recurrences since the last decision
      * @throws org.springframework.dao.QueryTimeoutException when the read runs past
      *         {@link com.korur.oba.apps.kaya.lesson.constant.LessonConstant#DELIVERY_READ_TIMEOUT_SECONDS},
      *         answered 503 GEN_UPS_004
@@ -70,9 +71,9 @@ public interface LessonQueryService {
     LessonFiltersResponse getFilters(UUID organizationId);
 
     /**
-     * Reads one lesson with the session that recorded it.
+     * Reads one lesson with the session that recorded it and its evidence.
      *
-     * @param user           the signed-in user, for canEdit
+     * @param user           the signed-in user, for canEdit and canDecide
      * @param organizationId the organization of the request
      * @param lessonId       the lesson
      * @return the lesson
@@ -82,10 +83,11 @@ public interface LessonQueryService {
     LessonDetailResponse getLesson(User user, UUID organizationId, UUID lessonId);
 
     /**
-     * Builds the response of a lesson already loaded, with the names of its repository and author
-     * and its session.
+     * Builds the response of a lesson already loaded, with the names of its repository, author and
+     * reviewer, its session, its recurrences since the last decision, counted over all its evidence,
+     * and its newest 50 pieces of evidence, newest first.
      *
-     * @param user           the signed-in user, for canEdit
+     * @param user           the signed-in user, for canEdit and canDecide
      * @param organizationId the organization of the lesson
      * @param lesson         the lesson
      * @return the response
@@ -166,15 +168,31 @@ public interface LessonQueryService {
     void admitListForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request);
 
     /**
-     * Reads one lesson for the CLI.
+     * Reads one lesson for the CLI. Only an
+     * {@link com.korur.oba.apps.kaya.lesson.enums.LessonStatus#APPROVED} lesson reaches sessions, so
+     * any other answers the 404 of an unknown id, and the evidence is left out: its excerpts are for
+     * reviewers and never reach a session.
      *
      * @param principal the machine token
      * @param lessonId  the lesson
-     * @return the lesson, with canEdit of the token's user
+     * @return the lesson, with canEdit and canDecide of the token's user and no evidence
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
-     *         organization has no such lesson
+     *         organization has no such APPROVED lesson
      */
     LessonDetailResponse getLesson(MachinePrincipal principal, UUID lessonId);
+
+    /**
+     * Resolves a lesson a checkout may read: one of the token's organization that is
+     * {@link com.korur.oba.apps.kaya.lesson.enums.LessonStatus#APPROVED}, as {@link #listForCheckout}
+     * delivers them.
+     *
+     * @param principal the machine token
+     * @param lessonId  the lesson
+     * @return the lesson
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 otherwise,
+     *         the same answer as for an unknown id
+     */
+    Lesson getDeliveredEntity(MachinePrincipal principal, UUID lessonId);
 
     /**
      * The user of a machine token. The machine token chain has already refused a token whose user
