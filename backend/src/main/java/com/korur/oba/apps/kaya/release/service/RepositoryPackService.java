@@ -139,7 +139,7 @@ public interface RepositoryPackService {
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
      *         remoteUrl when Kaya does not accept the remote
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_038 when no
-     *         required pack or ancestor of one has an approved version; KAY_VAL_018 with repositoryId
+     *         required pack or ancestor of one has an approved version; KAY_VAL_019 with repositoryId
      *         and status when the organization already has a repository with this remote, ACTIVE or
      *         ARCHIVED; KAY_CFG_003 when the composition gives a path from two packs not on one chain
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when the

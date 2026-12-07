@@ -9,7 +9,7 @@ import (
 const (
 	// CodeRepositoryExists is Kaya's refusal of a connect whose remote the organization already
 	// has, active or archived; errorValues carry its repositoryId and status.
-	CodeRepositoryExists = "KAY_VAL_018"
+	CodeRepositoryExists = "KAY_VAL_019"
 	// CodeNothingApproved is Kaya's refusal of a connect while no required pack, nor a pack above
 	// one, has an approved version, so the repository would get no release.
 	CodeNothingApproved = "KAY_CFG_038"

@@ -69,7 +69,7 @@ func TestCreateRepository_omitsAnEmptyName(t *testing.T) {
 func TestCreateRepository_aRefusalKeepsItsCodeAndErrorValues(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"KAY_VAL_018","message":"exists","errorValues":{"repositoryId":"r9","status":"ACTIVE"}}}`))
+		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"KAY_VAL_019","message":"exists","errorValues":{"repositoryId":"r9","status":"ACTIVE"}}}`))
 	}))
 	defer server.Close()
 	api := New(server.URL, "org-1", tokenFunc)
@@ -93,7 +93,7 @@ func TestRepositoryCreated_unmarshalRejectsAMalformedAnswer(t *testing.T) {
 }
 
 func TestRepositoryCodes_matchKaya(t *testing.T) {
-	if CodeRepositoryExists != "KAY_VAL_018" || CodeNothingApproved != "KAY_CFG_038" {
+	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" {
 		t.Fatalf("codes = %q, %q", CodeRepositoryExists, CodeNothingApproved)
 	}
 }

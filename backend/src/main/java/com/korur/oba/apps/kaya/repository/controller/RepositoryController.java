@@ -107,7 +107,7 @@ public class RepositoryController {
                     + "GEN_API_001 with remoteUrl: the remote is not an accepted git remote"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not OWNER"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_018 with repositoryId and status: the organization "
+            @ApiResponse(responseCode = "409", description = "KAY_VAL_019 with repositoryId and status: the organization "
                     + "already has a repository with this remote, ACTIVE or ARCHIVED; KAY_CFG_038: no required pack nor "
                     + "an ancestor of one has an approved version, so the repository would get no release; KAY_CFG_003 "
                     + "with violations: the composition gives a path from two packs not on one chain"),

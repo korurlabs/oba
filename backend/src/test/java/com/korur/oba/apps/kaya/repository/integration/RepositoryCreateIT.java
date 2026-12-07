@@ -149,7 +149,7 @@ class RepositoryCreateIT extends AbstractVersionIT {
 
         create(owner, body("git@GitHub.com:" + owner1 + "/village"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_VAL_018"))
+                .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
                 .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
                 .andExpect(jsonPath("$.error.errorValues.status").value("ACTIVE"));
 
@@ -167,7 +167,7 @@ class RepositoryCreateIT extends AbstractVersionIT {
 
         create(owner, body("https://" + remote))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_VAL_018"))
+                .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
                 .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
                 .andExpect(jsonPath("$.error.errorValues.status").value("ARCHIVED"));
 

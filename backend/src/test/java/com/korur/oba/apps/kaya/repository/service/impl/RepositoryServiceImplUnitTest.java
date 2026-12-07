@@ -200,7 +200,7 @@ class RepositoryServiceImplUnitTest {
             ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
                     organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
 
-            assertEquals("KAY_VAL_018", exception.getErrorCode());
+            assertEquals("KAY_VAL_019", exception.getErrorCode());
             assertEquals(repository.getId().toString(), exception.getErrorValues().get("repositoryId"));
             assertEquals("ACTIVE", exception.getErrorValues().get("status"));
         }
@@ -215,7 +215,7 @@ class RepositoryServiceImplUnitTest {
             ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
                     organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
 
-            assertEquals("KAY_VAL_018", exception.getErrorCode());
+            assertEquals("KAY_VAL_019", exception.getErrorCode());
             assertEquals("ARCHIVED", exception.getErrorValues().get("status"));
         }
 

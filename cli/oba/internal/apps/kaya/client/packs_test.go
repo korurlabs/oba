@@ -97,7 +97,7 @@ func TestRefusalViolations_readsTheViolationsOfARefusal(t *testing.T) {
 func TestWithViolations_wrapsARefusalWithViolationsAndKeepsTheRest(t *testing.T) {
 	withViolations := &APIError{Status: 422, Code: "KAY_CFG_001", Message: "broken",
 		ErrorValues: map[string]any{"violations": []any{map[string]any{"rule": "R", "message": "m"}}}}
-	without := &APIError{Status: 409, Code: "KAY_VAL_018", Message: "exists"}
+	without := &APIError{Status: 409, Code: "KAY_VAL_019", Message: "exists"}
 
 	var refusal *Refusal
 	if err := WithViolations(withViolations); !errors.As(err, &refusal) || len(refusal.Violations) != 1 ||

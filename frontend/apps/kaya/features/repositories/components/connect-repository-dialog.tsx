@@ -36,7 +36,7 @@ function refusalText(failure: unknown): string {
  * release from the organization's required packs in the same request, and
  * connects nothing when there is no approved version to release (409
  * KAY_CFG_038) or the organization already has the remote (409
- * KAY_VAL_018); the dialog shows the refusal. The open state belongs to the
+ * KAY_VAL_019); the dialog shows the refusal. The open state belongs to the
  * page: the first connect replaces the empty state that holds one of the
  * triggers, and the dialog must outlive it to show the release it built.
  * The page gives it a new `key` each time it opens, so every connect starts

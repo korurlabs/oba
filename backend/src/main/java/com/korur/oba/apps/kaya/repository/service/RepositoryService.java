@@ -53,7 +53,7 @@ public interface RepositoryService {
      * @return the connected repository
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
      *         remoteUrl when Kaya does not accept the remote
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_018 with
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_019 with
      *         repositoryId and status when the organization already has a repository with this
      *         remote, ACTIVE or ARCHIVED
      */

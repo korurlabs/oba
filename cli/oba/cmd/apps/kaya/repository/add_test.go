@@ -170,7 +170,7 @@ func TestAdd_aDuplicateNamesTheExistingRepository(t *testing.T) {
 	fake := setup(t)
 	fake.set(func(f *fakeRepositories) {
 		f.answer = func(map[string]any) (int, map[string]any) {
-			return refused(http.StatusConflict, "KAY_VAL_018", "Repository exists",
+			return refused(http.StatusConflict, "KAY_VAL_019", "Repository exists",
 				map[string]any{"repositoryId": "r-9", "status": "ARCHIVED"})
 		}
 	})
@@ -190,7 +190,7 @@ func TestAdd_aDuplicateWithoutDetailsSaysUnknown(t *testing.T) {
 	fake := setup(t)
 	fake.set(func(f *fakeRepositories) {
 		f.answer = func(map[string]any) (int, map[string]any) {
-			return refused(http.StatusConflict, "KAY_VAL_018", "Repository exists", map[string]any{"repositoryId": 5})
+			return refused(http.StatusConflict, "KAY_VAL_019", "Repository exists", map[string]any{"repositoryId": 5})
 		}
 	})
 
