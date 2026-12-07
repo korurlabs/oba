@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  */
 class LessonMigrationIT extends AbstractLessonIT {
 
-    private static final String BEFORE_REVIEW = "1.2.164";
-    private static final String REVIEW = "1.2.165";
+    private static final String BEFORE_REVIEW = "1.2.174";
+    private static final String REVIEW = "1.2.175";
 
     @Autowired
     private LessonRepository lessonRepository;
