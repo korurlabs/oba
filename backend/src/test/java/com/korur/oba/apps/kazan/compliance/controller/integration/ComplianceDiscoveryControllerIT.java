@@ -440,11 +440,12 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
             syncNow(tenant);
             githubListsTheRepositories(tenant, List.of(aRepository(101, "oba", false), aRepository(102, "legacy", false)));
 
-            // Act and Assert: the admin's second sync is refused with the wait, at most the five-minute cooldown.
+            // Act and Assert: the admin's second sync is refused. The wait, at most the five-minute cooldown, is only
+            // in the Retry-After header, and the body carries no error values.
             MvcResult refused = mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath("$.error.code").value("GEN_API_004"))
-                    .andExpect(jsonPath("$.error.errorValues.retryAfter").exists())
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                     .andReturn();
             long retryAfter = Long.parseLong(refused.getResponse().getHeader(HttpHeaders.RETRY_AFTER));

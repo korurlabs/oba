@@ -104,10 +104,9 @@ class ComplianceDiscoveryValidatorUnitTest {
                     () -> validator.ensureCooldownPassed(organizationId,
                             List.of(ComplianceAssetSource.AZURE, ComplianceAssetSource.GITHUB)));
 
-            // Assert: the admin is told to wait 60 whole seconds, in the body and in the header.
+            // Assert: the admin is told to wait 60 whole seconds, only through the header.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionApiError.TOO_MANY_REQUESTS.getCode());
-            assertThat(refusal.getErrorValues())
-                    .containsEntry(ComplianceDiscoveryConstant.FIELD_RETRY_AFTER, 60L);
+            assertThat(refusal.getErrorValues()).isNull();
             assertThat(refusal.getRetryAfter()).isEqualTo(Duration.ofSeconds(60));
         }
 

@@ -141,9 +141,6 @@ public final class ComplianceDiscoveryConstant {
     // sync requests cannot spend the provider quotas the scheduled syncs and other features share.
     public static final Duration MANUAL_SYNC_COOLDOWN = Duration.ofMinutes(5);
 
-    // The error value of a refused manual sync: the seconds until a source may run again.
-    public static final String FIELD_RETRY_AFTER = "retryAfter";
-
     // The last error stored for a failure that carries no error code of its own.
     public static final String ERROR_UNEXPECTED = "UNEXPECTED";
 

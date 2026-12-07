@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -68,8 +67,7 @@ public class ComplianceDiscoveryValidator {
      * Each run reads every subscription and repository of the organization within the provider quotas that the
      * scheduled sync and other features share, inside the request thread. Without a minimum interval an admin, or a
      * stolen admin session, could loop the sync and spend those quotas. When every source would be read again too
-     * soon, the admin gets a 429 with the seconds until the first source may run, both as the retryAfter error
-     * value and as the Retry-After header. A source that runs now still passes here and is refused by
+     * soon, the admin gets a 429 whose Retry-After header gives the seconds until the first source may run. A source that runs now still passes here and is refused by
      * {@link #ensureASourceRan} afterwards. The scheduled sync never calls this, so it always runs.
      *
      * @docType STANDARD
@@ -100,13 +98,13 @@ public class ComplianceDiscoveryValidator {
                 shortestWait = wait;
             }
         }
-        // Whole seconds, rounded up, so the body and the header agree and a client never retries too early.
+        // Whole seconds, rounded up, so a client never retries too early.
         Duration retryAfter = roundUpToSeconds(shortestWait);
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 ComplianceDiscoveryExceptionLogConstant.SYNC_NOW_COOLING_DOWN,
                 organizationId, retryAfter.toSeconds());
-        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS,
-                Map.of(ComplianceDiscoveryConstant.FIELD_RETRY_AFTER, retryAfter.toSeconds()), retryAfter);
+        // The wait goes only in the Retry-After header; a 429 body carries no error values.
+        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, null, retryAfter);
     }
 
     /**
@@ -167,7 +165,7 @@ public class ComplianceDiscoveryValidator {
      * Rounds a wait up to whole seconds.
      *
      * Bigger picture:
-     * The retryAfter value and the Retry-After header count whole seconds; rounding down would send the client back
+     * The Retry-After header counts whole seconds; rounding down would send the client back
      * before the cooldown ends.
      *
      * @docType STANDARD

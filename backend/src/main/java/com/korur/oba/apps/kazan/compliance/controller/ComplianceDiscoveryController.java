@@ -205,7 +205,7 @@ public class ComplianceDiscoveryController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "409", description = "Every source is already running (KAZ_STA_029)"),
             @ApiResponse(responseCode = "429", description = "Every source finished a run less than 5 minutes "
-                    + "ago (GEN_API_004); errorValues.retryAfter and Retry-After give the seconds to wait"),
+                    + "ago (GEN_API_004); the Retry-After header gives the seconds to wait"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceDiscoverySourceResponse>>> syncNow(
