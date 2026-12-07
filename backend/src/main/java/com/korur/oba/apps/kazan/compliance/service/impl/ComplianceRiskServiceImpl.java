@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
@@ -21,7 +22,6 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResp
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
-import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
@@ -34,6 +34,7 @@ import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -128,7 +129,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         ComplianceRisk risk = riskMapper.toEntity(request);
         normalizeTexts(risk);
         validateAssessment(risk);
-        ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
+        ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
 
         // 2. Take the next number and build the key
@@ -208,11 +209,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         validateAssessment(risk);
 
         // 3. Replace the three link sets
-        ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
+        ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
-        ComplianceLinkReplacement<ComplianceRequirement> requirements = riskMapperHelper.replaceRequirements(
+        ComplianceLinkReplacementInternal<ComplianceRequirement> requirements = riskMapperHelper.replaceRequirements(
                 organizationId, risk, request.requirementIds());
-        ComplianceLinkReplacement<Vulnerability> vulnerabilities = riskMapperHelper.replaceVulnerabilities(
+        ComplianceLinkReplacementInternal<Vulnerability> vulnerabilities = riskMapperHelper.replaceVulnerabilities(
                 organizationId, risk, request.vulnerabilityIds());
 
         // 4. Save, log and return the risk
@@ -283,6 +284,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Runs right after the mapper on a create and an update, before any check reads the
      * texts, so the stored values never carry stray whitespace and an optional text has a
      * single empty state that the checks and the clients can rely on.
+     * The two rules live in {@link TextUtil#strip} and {@link TextUtil#blankToNull};
+     * this method only decides which field gets which.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -291,58 +294,12 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param risk the ComplianceRisk with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceRisk risk) {
-        risk.setTitle(strip(risk.getTitle()));
-        risk.setOwnerRole(strip(risk.getOwnerRole()));
-        risk.setCategory(blankToNull(risk.getCategory()));
-        risk.setDescription(blankToNull(risk.getDescription()));
-        risk.setTreatmentPlan(blankToNull(risk.getTreatmentPlan()));
-        risk.setApprovedBy(blankToNull(risk.getApprovedBy()));
-        risk.setAcceptanceJustification(blankToNull(risk.getAcceptanceJustification()));
-    }
-
-    /**
-     * Purpose:
-     * Strips a required text, keeping a missing one missing.
-     *
-     * Bigger picture:
-     * Bean validation has already refused a blank required text, so only the
-     * surrounding whitespace is left to remove.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when there was none
-     */
-    private static String strip(String value) {
-        // A missing text stays missing; there is nothing to strip.
-        if (value == null) {
-            return null;
-        }
-        return value.strip();
-    }
-
-    /**
-     * Purpose:
-     * Strips an optional text and turns a blank one into null.
-     *
-     * Bigger picture:
-     * Gives an optional field one empty state, so a client clearing it with spaces stores
-     * the same null as a client leaving it out.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when it was missing or blank
-     */
-    private static String blankToNull(String value) {
-        // A missing or blank text is stored as null, so an optional field has one empty state.
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
+        risk.setTitle(TextUtil.strip(risk.getTitle()));
+        risk.setOwnerRole(TextUtil.strip(risk.getOwnerRole()));
+        risk.setCategory(TextUtil.blankToNull(risk.getCategory()));
+        risk.setDescription(TextUtil.blankToNull(risk.getDescription()));
+        risk.setTreatmentPlan(TextUtil.blankToNull(risk.getTreatmentPlan()));
+        risk.setApprovedBy(TextUtil.blankToNull(risk.getApprovedBy()));
+        risk.setAcceptanceJustification(TextUtil.blankToNull(risk.getAcceptanceJustification()));
     }
 }

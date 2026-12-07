@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
@@ -52,7 +53,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
-import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -124,7 +124,7 @@ class ComplianceControlServiceImplUnitTest {
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
         lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
-        lenient().doReturn(new ComplianceLinkReplacement<ComplianceAsset>(List.of(), 0, 0))
+        lenient().doReturn(new ComplianceLinkReplacementInternal<ComplianceAsset>(List.of(), 0, 0))
                 .when(controlMapperHelper).replaceAssets(any(), any(), any());
     }
 

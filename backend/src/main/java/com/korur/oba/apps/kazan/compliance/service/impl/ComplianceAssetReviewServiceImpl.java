@@ -35,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDiscoveryServiceLogConstant.*;
@@ -132,7 +133,8 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
             assetValidator.ensureVersion(organizationId, asset, versions.get(asset.getId()));
         }
         ComplianceAssetDiscoveryStatus target = request.discoveryStatus();
-        String reviewNote = blankToNull(request.reviewNote());
+        // A note of only spaces counts as none, so an IGNORED review still needs a real reason.
+        String reviewNote = TextUtil.blankToNull(request.reviewNote());
         ComplianceAsset parent = null;
 
         // Each target has its own rule: IN_SCOPE needs complete ratings, LINKED a valid parent, IGNORED a reason.
@@ -165,7 +167,8 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         if (parent != null) {
             parentId = parent.getId();
         }
-        String ownerRole = blankToNull(request.ownerRole());
+        // An owner role of only spaces counts as none, so an IN_SCOPE review keeps the asset's own owner role.
+        String ownerRole = TextUtil.blankToNull(request.ownerRole());
 
         // Goal: every selected find gets the reviewed status and the reviewer's fields in one pass.
         for (ComplianceAsset asset : assets) {
@@ -219,30 +222,6 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
             versions.put(item.assetId(), item.version());
         }
         return versions;
-    }
-
-    /**
-     * Purpose:
-     * Strips an optional text of the review and turns a blank one into null.
-     *
-     * Bigger picture:
-     * Gives the owner role and the review note one empty state, so a reviewer who types only spaces is treated like
-     * one who leaves the field out: an IGNORED review then needs a real reason, and an IN_SCOPE review keeps the
-     * asset's own owner role.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when it was missing or blank
-     */
-    private static String blankToNull(String value) {
-        // A missing or blank text is treated as not given, so an optional field has one empty state.
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
     }
 
     /**

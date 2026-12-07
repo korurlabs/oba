@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
@@ -97,7 +98,7 @@ class ComplianceEvidenceMapperHelperUnitTest {
         when(evidenceValidator.ensureControlsExist(organizationId, List.of(kept.getId(), added.getId())))
                 .thenReturn(List.of(keptCopy, added));
 
-        ComplianceLinkReplacement<ComplianceControl> change = helper.replaceControls(organizationId, evidence,
+        ComplianceLinkReplacementInternal<ComplianceControl> change = helper.replaceControls(organizationId, evidence,
                 List.of(kept.getId(), added.getId()));
 
         assertThat(change.linked()).containsExactly(keptCopy, added);
@@ -124,7 +125,7 @@ class ComplianceEvidenceMapperHelperUnitTest {
         evidence.getControls().add(ComplianceControl.builder().id(UUID.randomUUID()).build());
         when(evidenceValidator.ensureControlsExist(organizationId, List.of())).thenReturn(List.of());
 
-        ComplianceLinkReplacement<ComplianceControl> change = helper.replaceControls(organizationId, evidence,
+        ComplianceLinkReplacementInternal<ComplianceControl> change = helper.replaceControls(organizationId, evidence,
                 List.of());
 
         assertThat(change.added()).isZero();

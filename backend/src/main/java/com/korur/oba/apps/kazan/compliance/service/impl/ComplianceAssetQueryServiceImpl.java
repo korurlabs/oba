@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
@@ -37,7 +38,6 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.dto.SortResolver;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -134,7 +134,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      */
     @Override
     public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
-        AssetLinks links = readLinks(organizationId, List.of(asset));
+        ComplianceAssetLinksInternal links = readLinks(organizationId, List.of(asset));
         return assetMapper.toDetailResponse(asset, links.users().get(asset.getUpdatedById()),
                 links.users().get(asset.getReviewedById()), links.parents().get(asset.getPartOfId()),
                 criticalityOf(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
@@ -201,7 +201,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         }
 
         // 2. Read the links, users and parents
-        AssetLinks links = readLinks(organizationId, assets);
+        ComplianceAssetLinksInternal links = readLinks(organizationId, assets);
 
         // 3. Build one response per asset
         // Goal: one response per asset in the order of the input, each with its editor, reviewer, parent,
@@ -245,7 +245,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, never empty
      * @return the links, users and parents of the assets
      */
-    private AssetLinks readLinks(UUID organizationId, List<ComplianceAsset> assets) {
+    private ComplianceAssetLinksInternal readLinks(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
         List<UUID> assetIds = new ArrayList<>();
         // Goal: read the links of all assets in one query each. We collect the ID of every listed asset first.
@@ -297,7 +297,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
                 parents.put(parent.getId(), parent);
             }
         }
-        return new AssetLinks(risks, controls, userLookup.usersByIds(userIds), parents);
+        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), parents);
     }
 
     /**
@@ -318,28 +318,5 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     private ComplianceAssetLevel criticalityOf(ComplianceAsset asset) {
         return criticalityCalculator.criticalityOf(asset.getConfidentiality(), asset.getIntegrity(),
                 asset.getAvailability());
-    }
-
-    /**
-     * Purpose:
-     * Holds the links, users and parents of a set of assets, grouped by asset ID.
-     *
-     * Bigger picture:
-     * Lets a list and a detail share one set of reads, so a row and a detail always show
-     * the same risks, controls, editor, reviewer and parent.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param risks    the risk summaries per asset ID, by risk number
-     * @param controls the control links per asset ID, by control number
-     * @param users    the last editors and reviewers by user ID
-     * @param parents  the parents of the LINKED finds by asset ID
-     */
-    private record AssetLinks(Map<UUID, List<ComplianceRiskSummaryResponse>> risks,
-                              Map<UUID, List<ComplianceControlLinkProjection>> controls,
-                              Map<UUID, User> users,
-                              Map<UUID, ComplianceAsset> parents) {
     }
 }

@@ -15,14 +15,12 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRiskLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
@@ -47,14 +45,11 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
-import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -78,8 +73,6 @@ import com.korur.oba.shrine.identity.entity.User;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
-
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskQueryServiceImpl.class);
 
     // Reads the organization's risks and their asset, requirement and vulnerability links.
     private final ComplianceRiskRepository riskRepository;
@@ -108,8 +101,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
-    // Logs a single read of a risk the organization does not have.
-    private final LoggingService loggingService;
+    // Refuses a single read of a risk the organization does not have, with the register's one 404.
+    private final ComplianceRiskValidator riskValidator;
 
     /**
      * Purpose:
@@ -158,7 +151,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      */
     @Override
     public ComplianceRiskDetailResponse toDetailResponse(UUID organizationId, ComplianceRisk risk) {
-        RiskLinks links = readLinks(organizationId, List.of(risk));
+        ComplianceRiskLinksInternal links = readLinks(organizationId, List.of(risk));
         List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(links.requirements(),
                 risk.getId());
         return riskMapper.toDetailResponse(risk, links.users().get(risk.getUpdatedById()),
@@ -176,16 +169,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * Bigger picture:
      * Backs GET /kazan/compliance/risks/{riskId}, which an edit screen calls before it
      * shows the form. The lookup is scoped by organization and leaves deleted risks out,
-     * so another organization's risk and a deleted one both read as missing. It reads the
-     * repository instead of calling
-     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator#ensureRiskExists}:
-     * that validator depends on the vulnerability query service, which depends on this
-     * service, so injecting it here would close a bean cycle.
+     * so another organization's risk and a deleted one both read as missing, through
+     * {@link ComplianceRiskValidator#ensureRiskExists}, the same check every risk write uses.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param riskId         the risk
      * @return the risk's {@link ComplianceRiskDetailResponse}
@@ -193,15 +183,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      */
     @Override
     public ComplianceRiskDetailResponse getRisk(UUID organizationId, UUID riskId) {
-        Optional<ComplianceRisk> risk = riskRepository.findByIdAndOrganizationId(riskId, organizationId);
-        // A missing, foreign or deleted risk is refused with the same 404, so its existence does not leak.
-        if (risk.isEmpty()) {
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, ComplianceRiskExceptionLogConstant.RISK_NOT_FOUND,
-                    riskId, organizationId);
-            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND,
-                    Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
-        }
-        return toDetailResponse(organizationId, risk.get());
+        ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+        return toDetailResponse(organizationId, risk);
     }
 
     /**
@@ -295,7 +278,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         }
 
         // 2. Read the links and editors
-        RiskLinks links = readLinks(organizationId, risks);
+        ComplianceRiskLinksInternal links = readLinks(organizationId, risks);
 
         // 3. Build one response per risk
         // Goal: one response per risk in the order of the input, each with its editor, level and links.
@@ -343,7 +326,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @param risks the risks, never empty
      * @return the links and editors of the risks
      */
-    private RiskLinks readLinks(UUID organizationId, List<ComplianceRisk> risks) {
+    private ComplianceRiskLinksInternal readLinks(UUID organizationId, List<ComplianceRisk> risks) {
         // 1. Collect the risk IDs
         List<UUID> riskIds = new ArrayList<>();
         // Goal: read the links of all risks in one query each. We collect the ID of every listed risk first.
@@ -392,7 +375,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         for (ComplianceRisk risk : risks) {
             userIds.add(risk.getUpdatedById());
         }
-        return new RiskLinks(assets, requirements, controlLinks, vulnerabilities, userLookup.usersByIds(userIds));
+        return new ComplianceRiskLinksInternal(assets, requirements, controlLinks, vulnerabilities,
+                userLookup.usersByIds(userIds));
     }
 
     /**
@@ -568,30 +552,5 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         }
         ids.addAll(sorted.values());
         return ids;
-    }
-
-    /**
-     * Purpose:
-     * Holds the links and last editors of a set of risks, grouped by risk ID.
-     *
-     * Bigger picture:
-     * Lets a list and a detail share one set of reads, so a row and a detail always show
-     * the same assets, requirements, controls, vulnerabilities and editor.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param assets          the asset summaries per risk ID, by asset number
-     * @param requirements    the requirement links per risk ID, in framework and document order
-     * @param controlLinks    the control links of all linked requirements, by control number
-     * @param vulnerabilities the vulnerability summaries per risk ID, by vulnerability number
-     * @param users           the last editors by user ID
-     */
-    private record RiskLinks(Map<UUID, List<ComplianceAssetSummaryResponse>> assets,
-                             Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements,
-                             List<ComplianceRequirementControlLinkProjection> controlLinks,
-                             Map<UUID, List<ComplianceRiskVulnerabilityResponse>> vulnerabilities,
-                             Map<UUID, User> users) {
     }
 }

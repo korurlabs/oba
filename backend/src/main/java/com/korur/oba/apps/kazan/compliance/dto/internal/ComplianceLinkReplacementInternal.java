@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.compliance.mapper;
+package com.korur.oba.apps.kazan.compliance.dto.internal;
 
 // 1. Framework-level
 
@@ -8,6 +8,9 @@ package com.korur.oba.apps.kazan.compliance.mapper;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapperHelper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 
 /**
  * Purpose:
@@ -26,13 +29,13 @@ import java.util.List;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  * @param linked the entities the request names, resolved and checked against the organization, without duplicates
  * @param added how many links the replace created
  * @param removed how many links the replace dropped
  * @param <T> the kind of linked entity, such as an asset or a control
  */
-public record ComplianceLinkReplacement<T>(
+public record ComplianceLinkReplacementInternal<T>(
 
         // The wanted entities of the link set, in the order their validator returned them.
         List<T> linked,

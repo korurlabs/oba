@@ -32,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -278,6 +279,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * Runs right after the mapper on a create and an update, before any check reads the
      * texts, so the stored values never carry stray whitespace and an optional text has a
      * single empty state that the checks and the clients can rely on.
+     * The two rules live in {@link TextUtil#strip} and {@link TextUtil#blankToNull};
+     * this method only decides which field gets which.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -286,56 +289,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param asset the ComplianceAsset with the request's fields, changed in place
      */
     private static void normalizeTexts(ComplianceAsset asset) {
-        asset.setName(strip(asset.getName()));
-        asset.setOwnerRole(strip(asset.getOwnerRole()));
-        asset.setLocation(blankToNull(asset.getLocation()));
-        asset.setDescription(blankToNull(asset.getDescription()));
-        asset.setRetirementReason(blankToNull(asset.getRetirementReason()));
-    }
-
-    /**
-     * Purpose:
-     * Strips a required text, keeping a missing one missing.
-     *
-     * Bigger picture:
-     * Bean validation has already refused a blank required text, so only the
-     * surrounding whitespace is left to remove.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when there was none
-     */
-    private static String strip(String value) {
-        // A missing text stays missing; there is nothing to strip.
-        if (value == null) {
-            return null;
-        }
-        return value.strip();
-    }
-
-    /**
-     * Purpose:
-     * Strips an optional text and turns a blank one into null.
-     *
-     * Bigger picture:
-     * Gives an optional field one empty state, so a client clearing it with spaces stores
-     * the same null as a client leaving it out.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param value the text as sent, or null
-     * @return the stripped text, or null when it was missing or blank
-     */
-    private static String blankToNull(String value) {
-        // A missing or blank text is stored as null, so an optional field has one empty state.
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.strip();
+        asset.setName(TextUtil.strip(asset.getName()));
+        asset.setOwnerRole(TextUtil.strip(asset.getOwnerRole()));
+        asset.setLocation(TextUtil.blankToNull(asset.getLocation()));
+        asset.setDescription(TextUtil.blankToNull(asset.getDescription()));
+        asset.setRetirementReason(TextUtil.blankToNull(asset.getRetirementReason()));
     }
 }
