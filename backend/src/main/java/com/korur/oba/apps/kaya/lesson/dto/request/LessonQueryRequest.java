@@ -21,6 +21,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 
 /**
@@ -53,6 +54,10 @@ public class LessonQueryRequest extends QueryRequest {
             nullable = true, example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
     @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN, message = LessonConstant.SESSION_ID_FILTER_MESSAGE)
     private String sessionId;
+
+    @Schema(description = "Only lessons in this status; PROPOSED lists the lessons waiting for a decision", nullable = true,
+            example = "PROPOSED")
+    private LessonStatus status;
 
     @Schema(description = "Matches the title or the text, case ignored", nullable = true, example = "flyway")
     @Size(max = LessonConstant.SEARCH_MAX_LENGTH, message = LessonConstant.SEARCH_SIZE_MESSAGE)

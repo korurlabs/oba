@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.constant.common.DocumentFileLogConstant;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 
@@ -63,7 +64,7 @@ import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
  * {@link #readHtmlPart} and {@link #storeSignature} instead of {@link #store}, because its PDF
  * is optional and its HTML is filtered first; its HTML is read back by {@link #readHtml}.
  *
- * @see StoredDocumentFiles
+ * @see StoredDocumentFilesInternal
  * @see AzureBlobStorageService
  * @see AzureBlobStorageQueryService
  */
@@ -109,7 +110,7 @@ public class DocumentFileStorage {
      * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD} (AZR_UPS_001)
      *         when a file can not be read or uploaded
      */
-    public StoredDocumentFiles store(MultipartFile html, MultipartFile pdf) {
+    public StoredDocumentFilesInternal store(MultipartFile html, MultipartFile pdf) {
         // Read and check both parts before any upload, so a refused request stores nothing.
         byte[] htmlContent = readChecked(html, DocumentFileConstant.PART_HTML, MediaType.TEXT_HTML,
                 DocumentFileConstant.HTML_FILE_MESSAGE);
@@ -124,7 +125,7 @@ public class DocumentFileStorage {
         String htmlUrl = upload(DocumentFileConstant.HTML_EXTENSION, htmlContent);
         try {
             String pdfUrl = upload(DocumentFileConstant.PDF_EXTENSION, pdfContent);
-            return new StoredDocumentFiles(htmlUrl, pdfUrl);
+            return new StoredDocumentFilesInternal(htmlUrl, pdfUrl);
         } catch (RuntimeException e) {
             // The upload already logged the failure; only the HTML blob it leaves behind is cleaned up here.
             deleteQuietly(htmlUrl);
@@ -172,7 +173,7 @@ public class DocumentFileStorage {
      * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD} (AZR_UPS_001)
      *         when a file can not be read or uploaded
      */
-    public StoredDocumentFiles storeSignature(String html, MultipartFile pdf) {
+    public StoredDocumentFilesInternal storeSignature(String html, MultipartFile pdf) {
         byte[] htmlContent = html.getBytes(StandardCharsets.UTF_8);
         byte[] pdfContent = null;
         if (pdf != null && !pdf.isEmpty()) {
@@ -185,11 +186,11 @@ public class DocumentFileStorage {
 
         String htmlUrl = upload(DocumentFileConstant.HTML_EXTENSION, htmlContent);
         if (pdfContent == null) {
-            return new StoredDocumentFiles(htmlUrl, null);
+            return new StoredDocumentFilesInternal(htmlUrl, null);
         }
         try {
             String pdfUrl = upload(DocumentFileConstant.PDF_EXTENSION, pdfContent);
-            return new StoredDocumentFiles(htmlUrl, pdfUrl);
+            return new StoredDocumentFilesInternal(htmlUrl, pdfUrl);
         } catch (RuntimeException e) {
             // The upload already logged the failure; only the HTML blob it leaves behind is cleaned up here.
             deleteQuietly(htmlUrl);
@@ -213,14 +214,14 @@ public class DocumentFileStorage {
      *         when a blob can not be read, or {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) when a copy can not be uploaded
      */
-    public StoredDocumentFiles copy(String htmlUrl, String pdfUrl) {
+    public StoredDocumentFilesInternal copy(String htmlUrl, String pdfUrl) {
         byte[] htmlContent = azureBlobStorageQueryService.downloadPrivateBlob(blobName(htmlUrl));
         byte[] pdfContent = azureBlobStorageQueryService.downloadPrivateBlob(blobName(pdfUrl));
 
         String newHtmlUrl = upload(DocumentFileConstant.HTML_EXTENSION, htmlContent);
         try {
             String newPdfUrl = upload(DocumentFileConstant.PDF_EXTENSION, pdfContent);
-            return new StoredDocumentFiles(newHtmlUrl, newPdfUrl);
+            return new StoredDocumentFilesInternal(newHtmlUrl, newPdfUrl);
         } catch (RuntimeException e) {
             // The upload already logged the failure; only the HTML copy it leaves behind is cleaned up here.
             deleteQuietly(newHtmlUrl);

@@ -26,6 +26,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+import com.microsoft.graph.models.odataerrors.ODataError;
+
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
@@ -733,6 +736,25 @@ class OutreachServiceImplUnitTest {
                     .isInstanceOfSatisfying(BadGatewayException.class, (BadGatewayException exception) ->
                             assertThat(exception.getErrorCode())
                                     .isEqualTo(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION.getCode()));
+            verify(outreachRepository).markSendFailed(outreachId, organizationId, NOW);
+            verify(outreachQueryService, never()).get(any(), any());
+        }
+
+        @Test
+        void graphRefusesTheSendWith403_marksFailedAndAnswersMailSendForbidden() {
+            // Arrange
+            readyToSend();
+            claimSucceeds();
+            when(mailQueryService.getEntity(organizationId, mailId)).thenReturn(mail());
+            ODataError forbidden = mock(ODataError.class);
+            when(forbidden.getResponseStatusCode()).thenReturn(403);
+            doThrow(forbidden).when(msGraphClient).sendEmail(any(Mail.class));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.send(organizationId, outreachId, request))
+                    .isInstanceOfSatisfying(BadGatewayException.class, (BadGatewayException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainNotificationError.UPS_MS_GRAPH_MAIL_SEND_FORBIDDEN.getCode()));
             verify(outreachRepository).markSendFailed(outreachId, organizationId, NOW);
             verify(outreachQueryService, never()).get(any(), any());
         }

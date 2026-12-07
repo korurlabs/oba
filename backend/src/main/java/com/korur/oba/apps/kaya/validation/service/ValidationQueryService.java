@@ -9,8 +9,8 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
-import com.korur.oba.apps.kaya.validation.helper.CompositionCandidate;
-import com.korur.oba.apps.kaya.validation.helper.FileCandidate;
+import com.korur.oba.apps.kaya.validation.dto.internal.CompositionCandidateInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.FileCandidateInternal;
 
 /**
  * The rules of delivered files: per file (paths, modes, symlinks, size, skills, settings) through
@@ -31,7 +31,7 @@ public interface ValidationQueryService {
      * @param files the files with their content
      * @return the violations of every file; empty when all keep the rules
      */
-    List<Violation> validateFiles(List<FileCandidate> files);
+    List<Violation> validateFiles(List<FileCandidateInternal> files);
 
     /**
      * Checks one file by the rules that read only the file itself: path, mode, link target and content.
@@ -39,7 +39,7 @@ public interface ValidationQueryService {
      * @param file the file with its content
      * @return its violations, each naming its path; empty when it keeps the rules
      */
-    List<Violation> validateFile(FileCandidate file);
+    List<Violation> validateFile(FileCandidateInternal file);
 
     /**
      * Checks one changed file as validateFile does, except that a size limit the file at the same
@@ -52,7 +52,7 @@ public interface ValidationQueryService {
      * @param before the file at the same path before the change, with its content; null for a new file
      * @return its violations, each naming its path; empty when it keeps the rules
      */
-    List<Violation> validateFileChange(FileCandidate file, FileCandidate before);
+    List<Violation> validateFileChange(FileCandidateInternal file, FileCandidateInternal before);
 
     /**
      * Checks the rules that depend on the other files of the version: letter-case conflicts, paths
@@ -61,15 +61,15 @@ public interface ValidationQueryService {
      * @param files the files of the version
      * @return their violations, by path; empty when the links keep the rules
      */
-    List<Violation> validateLinks(List<FileCandidate> files);
+    List<Violation> validateLinks(List<FileCandidateInternal> files);
 
     /**
      * Checks one repository's composition.
      *
-     * @param composition the {@link CompositionCandidate}
+     * @param composition the {@link CompositionCandidateInternal}
      * @return its violations, each naming the repository
      */
-    List<Violation> validateComposition(CompositionCandidate composition);
+    List<Violation> validateComposition(CompositionCandidateInternal composition);
 
     /**
      * Refuses violations.

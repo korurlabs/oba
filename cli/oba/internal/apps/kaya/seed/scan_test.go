@@ -103,7 +103,7 @@ func TestScanRepo_splitsDeliveredFromNotImported(t *testing.T) {
 	}
 }
 
-func TestScanRepo_deliversTheToolLinks(t *testing.T) {
+func TestScanRepo_leavesTheProviderLinksToKaya(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, ".agents/AGENTS.md", "agents\n", 0o644)
 	write(t, root, ".agents/rules/core.md", "core\n", 0o644)
@@ -119,14 +119,25 @@ func TestScanRepo_deliversTheToolLinks(t *testing.T) {
 	}
 
 	for path, target := range map[string]string{
-		"AGENTS.md":         ".agents/AGENTS.md",
-		".claude/rules":     "../.agents/rules",
-		".claude/templates": "../.agents/templates",
+		"AGENTS.md":     ".agents/AGENTS.md",
+		".claude/rules": "../.agents/rules",
 	} {
-		entry, ok := scan.Delivered[path]
-		if !ok || entry.Mode != client.ModeSymlink || entry.Target != target || entry.SHA256 != "" {
-			t.Errorf("%s = %+v (delivered %v), want a link to %s", path, entry, ok, target)
+		if _, delivered := scan.Delivered[path]; delivered {
+			t.Errorf("%s is uploaded; Kaya derives it", path)
 		}
+		entry, ok := scan.WrittenByKaya[path]
+		if !ok || entry.Mode != client.ModeSymlink || entry.Target != target {
+			t.Errorf("%s = %+v (kept for the comparison %v), want a link to %s", path, entry, ok, target)
+		}
+		if got := reasonOf(scan.NotImported, path); got != ReasonDerivedLink {
+			t.Errorf("reason of %s = %q, want %q", path, got, ReasonDerivedLink)
+		}
+	}
+	if _, ok := scan.Delivered[".claude/templates"]; ok {
+		t.Error(".claude/templates is uploaded")
+	}
+	if got := reasonOf(scan.NotImported, ".claude/templates"); got != ReasonDroppedLink {
+		t.Errorf("reason of .claude/templates = %q, want %q", got, ReasonDroppedLink)
 	}
 	for path := range scan.Delivered {
 		if strings.HasPrefix(path, ".claude/rules/") || strings.HasPrefix(path, ".claude/templates/") {
@@ -320,8 +331,8 @@ func TestBuild_mountedPackTakesItsNamespaceAndItsFolderAgentsFile(t *testing.T) 
 	if len(mounted.Files) != len(namespace)+1 {
 		t.Errorf("mounted files = %+v", mounted.Files)
 	}
-	if root, _ := fileOf(family, "AGENTS.md"); root.SymlinkTarget != ".agents/AGENTS.md" {
-		t.Errorf("the family pack's AGENTS.md = %+v, want the root link", root)
+	if root, ok := fileOf(family, "AGENTS.md"); ok {
+		t.Errorf("the family pack holds the root link %+v, which Kaya derives", root)
 	}
 	if _, ok := plan.Blobs[sum("kagi agents\n")]; !ok {
 		t.Error("the folder's AGENTS.md has no blob")
@@ -419,5 +430,32 @@ func TestPrintPlan_namesParentsAndMounts(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the plan lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestScanRepo_leavesTheGeneratedCodexFilesToKaya(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, CodexHooksPath, "{}\n", 0o644)
+	write(t, root, CodexRulesPath, "# rules\n", 0o644)
+	write(t, root, ".codex/config.toml", "model = \"x\"\n", 0o644)
+
+	scan, err := ScanRepo(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{CodexHooksPath, CodexRulesPath} {
+		if _, delivered := scan.Delivered[path]; delivered {
+			t.Errorf("%s is uploaded; Kaya generates it", path)
+		}
+		if entry, ok := scan.WrittenByKaya[path]; !ok || entry.SHA256 == "" {
+			t.Errorf("%s = %+v (kept for the comparison %v), want its hash", path, entry, ok)
+		}
+		if got := reasonOf(scan.NotImported, path); got != ReasonGeneratedFile {
+			t.Errorf("reason of %s = %q, want %q", path, got, ReasonGeneratedFile)
+		}
+	}
+	if got := reasonOf(scan.NotImported, ".codex/config.toml"); got != "" {
+		t.Errorf("the seed reported .codex/config.toml (%q); it reads only the generated files", got)
 	}
 }

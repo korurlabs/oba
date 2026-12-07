@@ -12,9 +12,13 @@ import (
 )
 
 const (
-	// onlineTimeout bounds the API calls of a launch or a session start: past it the session
+	// OnlineTimeout bounds the API calls of a launch or a session start: past it the session
 	// starts on the cached release.
-	onlineTimeout = 3 * time.Second
+	OnlineTimeout = 3 * time.Second
+	// ColdTimeout replaces OnlineTimeout at the session start of a checkout with no release yet, as
+	// on a fresh machine: it fetches the whole release, some 300 files, and the session can do
+	// nothing without it.
+	ColdTimeout = 60 * time.Second
 	// lockTimeout bounds the wait for another oba kaya command of the same checkout.
 	lockTimeout = 10 * time.Second
 )
@@ -37,7 +41,7 @@ type Machine struct {
 	Err error
 }
 
-// ConnectMachine finds the machine token within onlineTimeout. Only an API that is reached over
+// ConnectMachine finds the machine token within OnlineTimeout. Only an API that is reached over
 // neither https nor loopback, or a cloud marker that cannot be used, is an error: without a token,
 // a command works from its caches and says why.
 func ConnectMachine(ctx context.Context) (Machine, error) {
@@ -45,7 +49,7 @@ func ConnectMachine(ctx context.Context) (Machine, error) {
 	if err := machine.CheckTransport(apiURL); err != nil {
 		return Machine{}, err
 	}
-	tokenCtx, cancel := context.WithTimeout(ctx, onlineTimeout)
+	tokenCtx, cancel := context.WithTimeout(ctx, OnlineTimeout)
 	defer cancel()
 	token, err := machine.Token(tokenCtx)
 	if err != nil {
@@ -96,7 +100,7 @@ func OpenWith(checkout *Checkout, m Machine) (*Deliverer, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Deliverer{Checkout: checkout, Keys: keys, Cache: cache, OnlineTimeout: onlineTimeout, SourceError: m.Err}
+	d := &Deliverer{Checkout: checkout, Keys: keys, Cache: cache, OnlineTimeout: OnlineTimeout, SourceError: m.Err}
 	// A nil *client.Client must not become a non-nil Source.
 	if m.API != nil {
 		d.Source = m.API
@@ -107,6 +111,18 @@ func OpenWith(checkout *Checkout, m Machine) (*Deliverer, error) {
 // LockContext bounds a command's wait for the checkout lock.
 func LockContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, lockTimeout)
+}
+
+// SessionStartContext bounds the sync of a session start. A checkout with no release to start on
+// gets ColdTimeout for its API calls, after the wait for the lock, which LockContext alone would
+// cut short; a checkout with a release keeps OnlineTimeout and LockContext.
+func (d *Deliverer) SessionStartContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	// A release that cannot be read counts as none; the sync reports why.
+	if active, _, _ := d.ActiveRelease(); active != nil {
+		return LockContext(ctx)
+	}
+	d.OnlineTimeout = ColdTimeout
+	return context.WithTimeout(ctx, lockTimeout+ColdTimeout)
 }
 
 // CurrentCheckout is the checkout of the working directory.

@@ -107,9 +107,10 @@ func TestNotCutOver_aFirstSessionStartNamesEveryTitleUnderTheGuidanceHeaderAndWr
 		t.Fatalf("mark = %+v, err = %v", mark, err)
 	}
 
-	// The delivered checkout keeps its file, which lists every title, and names none at first contact.
+	// The delivered checkout keeps its file, which lists every title, and names them all at first
+	// contact, without the guidance header of a checkout not cut over.
 	context = startSession(t, delivered)
-	if !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, "team guidance") || strings.Contains(context, "Use the factory") {
+	if !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, "team guidance") || !strings.HasSuffix(context, "\n- Use the factory\n- Pin the base image\n- Name the branch") {
 		t.Fatalf("delivered context = %q", context)
 	}
 	if file := lessonsFile(t, delivered); !strings.Contains(file, "- Pin the base image\n") {
@@ -272,7 +273,11 @@ func TestNotCutOver_aCloudRunRunsNoTrackedDispatcher(t *testing.T) {
 	}
 }
 
-func TestPreToolUse_aCheckoutLeftUnrecognisedRunsItsTrackedDispatcherOnlyOnALaptop(t *testing.T) {
+// TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInACloudRun checks that a
+// cloud run whose repository list cannot be fetched refuses every tool but the read-only ones,
+// since Kaya cannot tell whether the checkout must be guarded, and runs no tracked dispatcher,
+// while a laptop, which never fetches the list here, runs the checkout's own dispatcher as before.
+func TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInACloudRun(t *testing.T) {
 	modes := map[string]func(t *testing.T){"on a laptop": func(*testing.T) {}}
 	for name, mode := range cloudModes {
 		modes["in a cloud run "+name] = mode
@@ -292,27 +297,113 @@ func TestPreToolUse_aCheckoutLeftUnrecognisedRunsItsTrackedDispatcherOnlyOnALapt
 			}))
 			t.Cleanup(failing.Close)
 			t.Setenv(config.EnvAPIURL, failing.URL)
-			call := map[string]any{"cwd": repo, "session_id": "fresh-1", "hook_event_name": "PreToolUse",
-				"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}
+			call := func(tool string, input map[string]any) map[string]any {
+				return map[string]any{"cwd": repo, "session_id": "fresh-1", "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input}
+			}
+			refused := []map[string]any{call("Write", map[string]any{"file_path": filepath.Join(repo, "notes.md")})}
+			for _, tool := range toolsBeyondReadOnly {
+				refused = append(refused, call(tool, map[string]any{"command": "ls"}))
+			}
 
-			stdout, stderr, err := runHook(t, "pre-tool-use", call)
-
+			for _, c := range refused {
+				stdout, stderr, err := runHook(t, "pre-tool-use", c)
+				if name == "on a laptop" {
+					assertDispatcherRefused(t, c["tool_name"], stdout, stderr, err)
+					continue
+				}
+				// Kaya refuses the tool, and the branch's dispatcher does not run.
+				if err != nil || !strings.Contains(stdout, `"permissionDecision":"deny"`) || !strings.Contains(stdout, unknownListRefusal) || stderr != "" {
+					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want Kaya's refusal alone", c["tool_name"], err, stdout, stderr)
+				}
+			}
 			if kind := kayatest.CheckoutOf(t, repo).Kind; kind != delivery.NotKaya {
 				t.Fatalf("kind = %v, want NotKaya", kind)
 			}
 			if name == "on a laptop" {
-				assertDispatcherRefused(t, call["tool_input"], stdout, stderr, err)
 				if n := lists.Load(); n != 0 {
 					t.Fatalf("a laptop fetched the list %d times, want never", n)
 				}
 				return
 			}
-			// The failed fetch is reported, and the branch's dispatcher does not run.
-			if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: ") || strings.Contains(stderr, "refused") {
-				t.Fatalf("err = %v, stdout = %q, stderr = %q; want only the failed fetch reported", err, stdout, stderr)
+			// A read-only tool, or a subagent's report, goes on; the failed fetch is reported.
+			for _, c := range []map[string]any{
+				call("Read", map[string]any{"file_path": filepath.Join(repo, "notes.md")}),
+				call("Grep", map[string]any{"pattern": "x"}),
+				call("SubagentHandback", map[string]any{"message": "report"}),
+			} {
+				stdout, stderr, err := runHook(t, "pre-tool-use", c)
+				if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: ") || strings.Contains(stderr, "refused") {
+					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want only the failed fetch reported", c["tool_name"], err, stdout, stderr)
+				}
 			}
 			if n := lists.Load(); n != 1 {
 				t.Fatalf("the list was asked for %d times, want once", n)
+			}
+		})
+	}
+}
+
+// TestPreToolUse_aDamagedListRefusesAGuardedToolOnlyInACloudRun checks one failure to recognise
+// the checkout on both: a laptop reports it and runs the checkout's own dispatcher, a cloud run
+// refuses the guarded tool with the cause.
+func TestPreToolUse_aDamagedListRefusesAGuardedToolOnlyInACloudRun(t *testing.T) {
+	modes := map[string]func(t *testing.T){"on a laptop": func(*testing.T) {}}
+	for name, mode := range cloudModes {
+		modes["in a cloud run "+name] = mode
+	}
+	for name, mode := range modes {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := recordEnv(t, true)
+			trackRefusingDispatcher(t, repo)
+			path, err := delivery.RepositoryListPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			mode(t)
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", map[string]any{"cwd": repo, "session_id": "fresh-1",
+				"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}})
+
+			if name == "on a laptop" {
+				var exit *exitcode.Error
+				if !errors.As(err, &exit) || exit.Code != 2 || stdout != "" || !strings.Contains(stderr, path) || !strings.HasSuffix(stderr, "refused\n") {
+					t.Fatalf("err = %v, stdout = %q, stderr = %q; want the failure reported and the dispatcher's exit 2", err, stdout, stderr)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(stdout, `"permissionDecision":"deny"`) || !strings.Contains(stdout, unknownListRefusal) ||
+				!strings.Contains(stdout, path) || stderr != "" {
+				t.Fatalf("err = %v, stdout = %q, stderr = %q; want Kaya's refusal naming the list", err, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestPreToolUse_aCloudRunRefusesNothingInACheckoutTheFetchedListDoesNotName checks that a list
+// fetched without the checkout's repository is an answer, not a failure: the checkout is not
+// Kaya's, and its tools run.
+func TestPreToolUse_aCloudRunRefusesNothingInACheckoutTheFetchedListDoesNotName(t *testing.T) {
+	for name, mode := range cloudModes {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := recordEnv(t, false)
+			withoutList(t)
+			mode(t)
+			kaya := newIngestKaya(t, 0)
+			calls := []map[string]any{
+				{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
+				{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(repo, "notes.md")}},
+			}
+			for _, call := range calls {
+				call["cwd"], call["session_id"], call["hook_event_name"] = repo, "fresh-1", "PreToolUse"
+				if stdout, stderr, err := runHook(t, "pre-tool-use", call); err != nil || stdout != "" || stderr != "" {
+					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want it run", call["tool_name"], err, stdout, stderr)
+				}
+			}
+			if lists, _ := kaya.counts(); lists != 1 {
+				t.Fatalf("the list was fetched %d times, want once", lists)
 			}
 		})
 	}

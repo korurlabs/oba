@@ -45,18 +45,18 @@ import com.korur.oba.apps.kaya.link.enums.LinkStatus;
 import com.korur.oba.apps.kaya.link.mapper.LinkMapper;
 import com.korur.oba.apps.kaya.link.service.LinkQueryService;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.helper.ComposedFile;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
+import com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
-import com.korur.oba.apps.kaya.render.helper.LinkCandidate;
 import com.korur.oba.apps.kaya.render.helper.LinkExtractor;
 import com.korur.oba.apps.kaya.rule.entity.Rule;
 import com.korur.oba.apps.kaya.rule.service.RuleQueryService;
@@ -140,9 +140,9 @@ public class LinkQueryServiceImpl implements LinkQueryService {
         addMarkdownLinks(path, scope, linksTo, usedBy);
 
         // Pack files are stored at repository paths, so no folder is needed to classify them.
-        Optional<DeliveryPath> delivery = DeliveryPaths.classify(path, null);
+        Optional<DeliveryPathInternal> delivery = DeliveryPaths.classify(path, null);
         if (delivery.isPresent()) {
-            DeliveryPath placed = delivery.get();
+            DeliveryPathInternal placed = delivery.get();
             switch (placed.kind()) {
                 case RULE -> addRuleConventions(organizationId, self, placed, scope, linksTo);
                 case CONVENTION -> {
@@ -186,7 +186,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
                 sources.put(sourcePath, file.content());
             }
         });
-        for (LinkCandidate link : LinkExtractor.extractAll(sources)) {
+        for (LinkCandidateInternal link : LinkExtractor.extractAll(sources)) {
             if (link.sourcePath().equals(path)) {
                 boolean delivered = LinkExtractor.isDelivered(link.targetPath(), scope.navigableKeySet());
                 if (LinkExtractor.isListed(link.targetPath(), delivered)) {
@@ -198,7 +198,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
         }
     }
 
-    private void addRuleConventions(UUID organizationId, ScopeFile self, DeliveryPath placed,
+    private void addRuleConventions(UUID organizationId, ScopeFile self, DeliveryPathInternal placed,
                                     NavigableMap<String, ScopeFile> scope, Set<DependencyEmbeddedResponse> linksTo) {
         ruleQueryService.getEntitiesByVersionId(organizationId, self.versionId()).stream()
                 .filter(rule -> placed.relativePath().equals(rule.getRelativePath()))
@@ -220,7 +220,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
      * skills that share that part, the skill itself included, since a save of a shared part
      * changes every one of them.
      */
-    private void addSkillParts(UUID organizationId, ScopeFile self, DeliveryPath placed, NavigableMap<String, ScopeFile> scope,
+    private void addSkillParts(UUID organizationId, ScopeFile self, DeliveryPathInternal placed, NavigableMap<String, ScopeFile> scope,
                                Set<DependencyEmbeddedResponse> linksTo, Set<DependencyEmbeddedResponse> usedBy) {
         List<SkillPartLink> parts = skillQueryService.getPartLinks(organizationId, self.versionId(), placed.skillName());
         String directory = DeliveryPaths.skillDirectory(placed.skillName());
@@ -316,7 +316,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
         if (!releaseQueryService.getComposingRepositoryIds(organizationId, version).contains(repositoryId)) {
             refuse(organizationId, repositoryId, versionId, LinkConstant.VERSION_NOT_COMPOSED_MESSAGE);
         }
-        Composition composition = releaseQueryService.previewComposition(organizationId, repositoryId,
+        CompositionInternal composition = releaseQueryService.previewComposition(organizationId, repositoryId,
                 Map.of(version.getPackId(), version.getId()));
         Map<String, byte[]> contentsByPath = new TreeMap<>();
         composition.files().stream()
@@ -327,7 +327,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
                         contentsByPath.put(file.path(), content);
                     }
                 });
-        return toLinks(contentsByPath, composition.files().stream().map(ComposedFile::path)
+        return toLinks(contentsByPath, composition.files().stream().map(ComposedFileInternal::path)
                 .collect(Collectors.toCollection(TreeSet::new)));
     }
 
@@ -342,7 +342,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
             return List.of();
         }
         List<LinkResponse> links = new ArrayList<>();
-        for (LinkCandidate link : LinkExtractor.extractAll(contentsByPath)) {
+        for (LinkCandidateInternal link : LinkExtractor.extractAll(contentsByPath)) {
             boolean delivered = LinkExtractor.isDelivered(link.targetPath(), deliveredPaths);
             LinkStatus status = delivered ? LinkStatus.FOUND : LinkStatus.BROKEN;
             if (LinkExtractor.isListed(link.targetPath(), delivered)) {

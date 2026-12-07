@@ -83,21 +83,26 @@ func hashFile(abs string) (string, error) {
 type RepoScan struct {
 	// Delivered are the files on the allow-list, by path.
 	Delivered map[string]Entry
+	// WrittenByKaya are the provider links and generated files on disk that Kaya writes into a
+	// release itself, by path. They are reported as not imported and never uploaded, but a
+	// release holds them, so the release comparison reads them.
+	WrittenByKaya map[string]Entry
 	// NotImported are the other paths, with the reason.
 	NotImported []client.NotImported
 }
 
-// rootFiles are the agent files at a repository root the seed looks at; only AGENTS.md is delivered.
-var rootFiles = []string{"AGENTS.md", "CLAUDE.md"}
+// singleFiles are the files outside the walked folders the seed looks at: the agent files at a
+// repository root, of which only AGENTS.md is delivered, and the Codex files Kaya generates.
+var singleFiles = []string{"AGENTS.md", "CLAUDE.md", CodexHooksPath, CodexRulesPath}
 
 // walkRoots are the directories the seed walks: the agent config and the convention docs.
 var walkRoots = []string{".agents", ".claude", ConventionsDir}
 
 // ScanRepo reads the agent config of the checkout at root.
 func ScanRepo(root string) (RepoScan, error) {
-	scan := RepoScan{Delivered: map[string]Entry{}}
-	for _, name := range rootFiles {
-		abs := filepath.Join(root, name)
+	scan := RepoScan{Delivered: map[string]Entry{}, WrittenByKaya: map[string]Entry{}}
+	for _, name := range singleFiles {
+		abs := filepath.Join(root, filepath.FromSlash(name))
 		if _, err := os.Lstat(abs); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -151,9 +156,13 @@ func (s *RepoScan) add(abs, rel string) error {
 	if err != nil {
 		return err
 	}
+	byKaya := WrittenByKaya(rel, entry.Mode == client.ModeSymlink)
 	switch {
 	case !ok:
 		s.NotImported = append(s.NotImported, client.NotImported{Path: rel, Reason: ReasonNotRegular})
+	case byKaya != "":
+		s.NotImported = append(s.NotImported, client.NotImported{Path: rel, Reason: byKaya})
+		s.WrittenByKaya[rel] = entry
 	case !IsAllowedPath(rel):
 		s.NotImported = append(s.NotImported, client.NotImported{Path: rel, Reason: reasonFor(rel, entry.Target, entry.Mode == client.ModeSymlink)})
 	default:

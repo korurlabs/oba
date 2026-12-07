@@ -35,6 +35,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateCreateRequest;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateUpdateRequest;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateDetailResponse;
@@ -43,7 +44,6 @@ import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
-import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
 import com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapperImpl;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
@@ -359,7 +359,7 @@ class DocumentTemplateServiceImplUnitTest {
             when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
                     .thenReturn(Optional.of(template));
             when(documentFileStorage.store(html, pdf))
-                    .thenReturn(new StoredDocumentFiles("https://blob/new.html", "https://blob/new.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/new.html", "https://blob/new.pdf"));
             when(documentTemplateRepository.saveAndFlush(template)).thenReturn(template);
 
             // Act
@@ -383,7 +383,7 @@ class DocumentTemplateServiceImplUnitTest {
             when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
                     .thenReturn(Optional.of(template));
             when(documentFileStorage.store(html, pdf))
-                    .thenReturn(new StoredDocumentFiles("https://blob/new.html", "https://blob/new.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/new.html", "https://blob/new.pdf"));
             IllegalStateException failure = new IllegalStateException("database down");
             when(documentTemplateRepository.saveAndFlush(template)).thenThrow(failure);
 
@@ -404,7 +404,7 @@ class DocumentTemplateServiceImplUnitTest {
             when(documentFileStorage.readHtmlPart(html)).thenReturn("<html><body><script>x()</script>"
                     + "<table id=\"signature\"><tr><td>Jan</td></tr></table></body></html>");
             when(documentFileStorage.storeSignature(any(), isNull()))
-                    .thenReturn(new StoredDocumentFiles("https://blob/new.html", null));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/new.html", null));
             when(documentTemplateRepository.saveAndFlush(template)).thenReturn(template);
 
             // Act

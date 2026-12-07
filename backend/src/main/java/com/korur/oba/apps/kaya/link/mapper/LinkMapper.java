@@ -16,11 +16,11 @@ import com.korur.oba.apps.kaya.link.dto.response.LinkResponse;
 import com.korur.oba.apps.kaya.link.dto.response.embedded.DependencyEmbeddedResponse;
 import com.korur.oba.apps.kaya.link.enums.DependencyRelation;
 import com.korur.oba.apps.kaya.link.enums.LinkStatus;
+import com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
-import com.korur.oba.apps.kaya.render.helper.LinkCandidate;
 
 /**
- * Maps an extracted {@link LinkCandidate} and its {@link LinkStatus} to a {@link LinkResponse}.
+ * Maps an extracted {@link LinkCandidateInternal} and its {@link LinkStatus} to a {@link LinkResponse}.
  */
 @Mapper(componentModel = "spring")
 public interface LinkMapper {
@@ -29,7 +29,7 @@ public interface LinkMapper {
     @Mapping(target = "targetPath", source = "link.targetPath")
     @Mapping(target = "line", source = "link.line")
     @Mapping(target = "status", source = "status")
-    LinkResponse toResponse(LinkCandidate link, LinkStatus status);
+    LinkResponse toResponse(LinkCandidateInternal link, LinkStatus status);
 
     DependencyEmbeddedResponse toDependency(String path, EntityKind kind, DependencyRelation relation, LinkStatus status,
                                             UUID versionId);

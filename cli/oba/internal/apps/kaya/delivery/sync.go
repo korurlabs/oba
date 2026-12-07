@@ -37,8 +37,9 @@ const (
 	Force
 )
 
-// blobWorkers is how many blobs a sync downloads at once.
-const blobWorkers = 4
+// blobWorkers is how many blobs a sync downloads at once: 16 fetch a first release of about 300
+// files in about 18 rounds, Kaya sets no rate limit on blob downloads, and a warm sync fetches few.
+const blobWorkers = 16
 
 // Deliverer syncs one checkout with Kaya.
 type Deliverer struct {

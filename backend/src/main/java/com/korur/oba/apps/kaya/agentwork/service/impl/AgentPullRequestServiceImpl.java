@@ -23,6 +23,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.CiVerdictInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
@@ -30,7 +31,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
-import com.korur.oba.apps.kaya.agentwork.helper.CiVerdict;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
@@ -580,7 +580,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return;
         }
         String headSha = snapshot.getHeadSha();
-        CiVerdict verdict = CiVerdict.of(githubClient.listWorkflowRuns(snapshot.getRepositoryFullName(), headSha),
+        CiVerdictInternal verdict = CiVerdictInternal.of(githubClient.listWorkflowRuns(snapshot.getRepositoryFullName(), headSha),
                 snapshot, pushedAt(snapshot), clock.instant(), agentPullRequestProperties.getCiMissingAfter());
         // Workflows still run on the head: the next finished workflow run or sweep reads it again.
         if (verdict.state() == AgentPullRequestCiState.PENDING) {

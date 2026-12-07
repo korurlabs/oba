@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.delivery.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -20,12 +21,16 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
+import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -45,6 +50,16 @@ class DeliveryProposalIT extends AbstractVersionIT {
     private static final String STYLE = "---\npaths: \"src/**\"\n---\nStyle\n";
     private static final String REASON = "Sharpen the agent instructions";
     private static final String VERSIONS_OF_ROOT_PACK = "SELECT count(*) FROM kaya.versions WHERE pack_id = ?";
+    private static final String SETTINGS = ".claude/settings.json";
+    private static final String SETTINGS_SOURCE = "{\"model\":\"opus\"}\n";
+    private static final String CODEX_RULES = ".codex/rules/permissions.rules";
+    private static final String NO_PUSH = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\n"
+            + "decision: DENY\npatterns:\n  - git push\n---\nNever push.\n";
+
+    @Autowired
+    private ReleaseService releaseService;
+    @Autowired
+    private ReleaseQueryService releaseQueryService;
 
     private Repository repository;
     private String remote;
@@ -154,6 +169,36 @@ class DeliveryProposalIT extends AbstractVersionIT {
                 + "\",\"rootPath\":\"projects/kagi\"}]}";
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, body)).andExpect(status().isOk());
         return kagi;
+    }
+
+    /**
+     * Release 2: the root pack at a new version that adds a settings source and a PERMISSION guardrail,
+     * so the release renders .claude/settings.json over that source and generates the Codex rules.
+     */
+    private UUID releaseWithAGuardrail() throws Exception {
+        UUID v2 = moveRootPackOn(SETTINGS, SETTINGS_SOURCE);
+        insertFile(tenant.organization(), v2, ".agents/rules/guardrails/no-push.md", NO_PUSH);
+        releaseService.releaseRepository(tenant.organization().getId(), repository.getId(), v2).orElseThrow();
+        return v2;
+    }
+
+    private String storedSha256(UUID versionId, String path) {
+        for (RenderedFile file : filesOf(versionId)) {
+            if (file.path().equals(path)) {
+                return file.sha256();
+            }
+        }
+        throw new AssertionError(path + " is not stored in " + versionId);
+    }
+
+    private ReleaseEntry deliveredInRelease2(String path) {
+        for (ReleaseEntry entry : releaseQueryService.getEntityByNumber(tenant.organization().getId(), repository.getId(), 2)
+                .getManifest()) {
+            if (entry.path().equals(path)) {
+                return entry;
+            }
+        }
+        throw new AssertionError(path + " is not delivered in release 2");
     }
 
     // --- Created and submitted ---
@@ -312,7 +357,53 @@ class DeliveryProposalIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.baseVersionId").value(v2.toString()));
     }
 
+    @Test
+    void propose_settingsOfAReleaseWithAGuardrail_isBasedOnTheStoredSource() throws Exception {
+        UUID v2 = releaseWithAGuardrail();
+        // The release delivers the rendered settings, not the stored source, so they differ by hash.
+        assertNotEquals(storedSha256(v2, SETTINGS), deliveredInRelease2(SETTINGS).sha256());
+        String changed = "{\"model\":\"sonnet\"}\n";
+
+        String proposalId = read(propose(token, 2, file(SETTINGS, changed))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.packId").value(rootPack.toString()))
+                .andReturn(), "$.data.proposalId");
+
+        assertEquals(changed, contentOf(UUID.fromString(proposalId), SETTINGS));
+    }
+
     // --- Refused ---
+
+    @Test
+    void propose_settingsChangedInKayaSinceAReleaseWithAGuardrail_answers409WithTheConflict() throws Exception {
+        UUID v2 = releaseWithAGuardrail();
+        UUID v3 = approvedVersion(rootPack, 3);
+        copyFiles(v2, v3, SETTINGS);
+        insertFile(tenant.organization(), v3, SETTINGS, "{\"model\":\"haiku\"}\n");
+
+        propose(token, 2, file(SETTINGS, "{\"model\":\"sonnet\"}\n"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v3.toString()))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(SETTINGS))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].draftChange").value("MODIFIED"))
+                .andExpect(jsonPath("$.error.errorValues.conflicts[0].currentChange").value("MODIFIED"));
+        assertEquals(3, count(VERSIONS_OF_ROOT_PACK, rootPack));
+    }
+
+    @Test
+    void propose_generatedCodexFileChangedOrRemoved_answers422NotDeliverable() throws Exception {
+        releaseWithAGuardrail();
+        deliveredInRelease2(CODEX_RULES);
+
+        propose(token, 2, file(CODEX_RULES, "prefix_rule(pattern = [\"ls\"], decision = \"forbidden\")\n"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+        propose(token, 2, removal(CODEX_RULES))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+        assertEquals(2, count(VERSIONS_OF_ROOT_PACK, rootPack));
+    }
 
     @Test
     void propose_currentChangedAProposedPathSinceTheRelease_answers409WithTheConflict() throws Exception {

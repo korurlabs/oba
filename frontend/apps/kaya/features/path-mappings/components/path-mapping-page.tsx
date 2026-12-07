@@ -1,26 +1,33 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
-import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { useScope } from "@/features/scope/hooks/use-scope";
 import { useScopeContent, type ScopeContent } from "@/features/scope/hooks/use-scope-content";
 import { scopeValue } from "@/features/scope/components/scope-data";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import { PackTree } from "@/features/scope/components/pack-tree";
-import { CLEAR_SEARCH_LABEL } from "@/components/common/list-parts";
+import { CLEAR_FILTERS_LABEL, CLEAR_SEARCH_LABEL } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 
-import { PATH_MAPPING_VERSIONS_MAX, usePathMappings } from "../hooks/use-path-mappings";
-import { useToolMappings } from "../hooks/use-tool-mappings";
-import type { PathMappingResponse } from "../schemas";
-import { PathMappingTable } from "./path-mapping-table";
+import {
+  usePathMappingFilterParams,
+  type PathMappingFilterParams,
+} from "../hooks/use-path-mapping-filter-params";
+import { PATH_MAPPING_VERSIONS_MAX, useProviderComparison } from "../hooks/use-provider-comparison";
+import type { ProviderComparisonResponse } from "../schemas";
+import {
+  NO_PATH_MAPPING_FILTERS,
+  OnlyDifferencesToggle,
+  PathMappingFilterPanel,
+} from "./path-mapping-filter-panel";
 import { ScopeCountNotes } from "./scope-count-notes";
-import { ToolTabs, useToolView } from "./tool-tabs";
-import { ToolViewBody } from "./tool-view";
+import { filterComparisonRows, hasActiveFilter, shownProviders } from "./provider-comparison";
+import { DeliveryLegend, ProviderComparisonTable } from "./provider-comparison-table";
 
 /** Which versions the counts read: still loading, or the scope's versions (none for no scope). */
 export type CountedVersions =
@@ -57,57 +64,22 @@ export function requestedVersionIds(versionIds: readonly string[]): string[] {
 }
 
 export type PathMappingBodyProps = {
-  rows: readonly PathMappingResponse[] | undefined;
+  rows: readonly ProviderComparisonResponse[] | undefined;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
   scope: string | null;
   /** The number of versions the scope holds, to say why counts are missing above the limit. */
   versionCount: number;
-  /** The toolbar's search, which narrows the rows; empty keeps every row. */
-  search?: string;
-};
-
-/** The toolbar with its search, then the table, or its loading or error state. */
-function SearchedPathMappingBody({
-  toolbar,
-  ...props
-}: Omit<PathMappingBodyProps, "search"> & { toolbar: Omit<PathMappingToolbarProps, "search"> }) {
-  const [search, setSearch] = useState("");
-  return (
-    <>
-      <PathMappingToolbar
-        {...toolbar}
-        search={
-          <SearchInput
-            value={search}
-            onSearchChange={(next: string | undefined) => setSearch(next ?? "")}
-            label="Search the path mapping"
-            placeholder="Search by path, kind or page"
-            clearLabel={CLEAR_SEARCH_LABEL}
-          />
-        }
-      />
-      <PathMappingBody {...props} search={search} />
-    </>
-  );
-}
-
-type PathMappingToolbarProps = {
-  search?: ReactNode;
-  tabs: ReactNode;
+  filters: PathMappingFilterParams;
+  /** Clears the search and every filter, from the empty result. */
+  onClearFilters: () => void;
 };
 
 /**
- * The page's toolbar: the search of the table by kind and the views as tabs,
- * since each view is another list. The scope whose files are counted is
- * chosen in the pack tree, as on the other config pages.
+ * The comparison table narrowed by the filters, or its loading, error or
+ * empty state. A failed reload keeps the rows in sight with a warning.
  */
-function PathMappingToolbar({ search, tabs }: PathMappingToolbarProps) {
-  return <ListToolbar search={search} tabs={tabs} />;
-}
-
-/** The table, or its loading or error state; the rows are static, so there is no empty state. */
 export function PathMappingBody({
   rows,
   loading,
@@ -115,9 +87,11 @@ export function PathMappingBody({
   onRetry,
   scope,
   versionCount,
-  search = "",
+  filters,
+  onClearFilters,
 }: PathMappingBodyProps) {
-  if (error !== null && error !== undefined && !rows) {
+  const failed = error !== null && error !== undefined;
+  if (failed && !rows) {
     return (
       <LoadError
         title="Could not load the path mapping"
@@ -127,24 +101,47 @@ export function PathMappingBody({
     );
   }
   if (loading || !rows) return <TableLoading label="Loading the path mapping" />;
+  const providers = shownProviders(filters.providers);
+  const shown = filterComparisonRows(rows, filters);
   return (
     <div className="flex flex-col gap-3">
+      {failed && (
+        <p className="text-warning-text text-sm" role="status">
+          The latest reload failed, showing the previous table: {describeError(error)}
+        </p>
+      )}
       <ScopeCountNotes scope={scope} versionCount={versionCount} withScope="count its files" />
-      <PathMappingTable rows={rows} scope={scope} search={search} />
+      {shown.length === 0 ? (
+        <ListEmptyState
+          filtered={hasActiveFilter(filters)}
+          onClearFilters={onClearFilters}
+          labels={{
+            emptyTitle: "No sources",
+            emptyDescription: "The server sent no source to compare.",
+            filteredTitle: "No source matches",
+            filteredDescription: "No source matches the search and filters.",
+            clearFilters: CLEAR_FILTERS_LABEL,
+          }}
+        />
+      ) : (
+        <>
+          <ProviderComparisonTable rows={shown} providers={providers} />
+          <DeliveryLegend />
+        </>
+      )}
     </div>
   );
 }
 
 /**
- * Where every kind lives in a repository, with the number of its files in the
- * chosen scope and a link to the page that edits them; with a tool picked,
- * the paths that tool reads instead. The page only reads, so it has no draft
- * bar. Only the view in sight is read: the table by kind, or one answer that
- * holds every tool.
+ * Every source under `.agents/` beside the pack tree, read left to right into
+ * how it reaches each provider, with the number of its files in the chosen
+ * scope. The search, the filters and the extra provider columns live in the URL.
+ * The page only reads, so it has no draft bar.
  */
 export function PathMappingPage() {
   const scopeState = useScope();
-  const [tool, setTool] = useToolView();
+  const [filters, setFilters] = usePathMappingFilterParams();
   const content = useScopeContent(scopeState.scope, scopeState.owners, scopeState.release);
   const counted = countedVersions(
     scopeState.loading || scopeState.error !== null,
@@ -152,13 +149,34 @@ export function PathMappingPage() {
     content
   );
   const versionIds = counted.status === "ready" ? counted.versionIds : [];
-  const requested = requestedVersionIds(versionIds);
-  const mappings = usePathMappings(requested, counted.status === "ready" && tool === null);
-  const tools = useToolMappings(requested, counted.status === "ready" && tool !== null);
+  const comparison = useProviderComparison(
+    requestedVersionIds(versionIds),
+    counted.status === "ready"
+  );
   const scope = scopeState.scope === null ? null : scopeValue(scopeState.scope);
-  const toolbar: Omit<PathMappingToolbarProps, "search"> = {
-    tabs: <ToolTabs tool={tool} onChange={(next) => void setTool(next)} />,
-  };
+  const onChange = (change: Partial<PathMappingFilterParams>) => void setFilters(change);
+
+  const toolbar: ReactNode = (
+    <ListToolbar
+      search={
+        <SearchInput
+          value={filters.search}
+          onSearchChange={(next: string | undefined) => onChange({ search: next ?? "" })}
+          label="Search the path mapping"
+          placeholder="Source or path"
+          clearLabel={CLEAR_SEARCH_LABEL}
+        />
+      }
+      actions={
+        <OnlyDifferencesToggle
+          filters={filters}
+          onChange={onChange}
+          providers={shownProviders(filters.providers)}
+        />
+      }
+      filters={<PathMappingFilterPanel filters={filters} onChange={onChange} />}
+    />
+  );
 
   let body: ReactNode;
   if (scopeState.error !== null) {
@@ -172,7 +190,7 @@ export function PathMappingPage() {
   } else if (counted.status === "error") {
     body = (
       <>
-        <PathMappingToolbar {...toolbar} />
+        {toolbar}
         <LoadError
           title="Could not load the scope's files"
           message={describeError(counted.error)}
@@ -180,32 +198,21 @@ export function PathMappingPage() {
         />
       </>
     );
-  } else if (tool !== null) {
-    body = (
-      <>
-        <PathMappingToolbar {...toolbar} />
-        <ToolViewBody
-          tool={tool}
-          mappings={tools.data?.data ?? undefined}
-          loading={counted.status === "loading" || tools.isPending}
-          error={tools.error}
-          onRetry={() => void tools.refetch()}
-          scope={scope}
-          versionCount={versionIds.length}
-        />
-      </>
-    );
   } else {
     body = (
-      <SearchedPathMappingBody
-        toolbar={toolbar}
-        rows={mappings.data?.data ?? undefined}
-        loading={counted.status === "loading" || mappings.isPending}
-        error={mappings.error}
-        onRetry={() => void mappings.refetch()}
-        scope={scope}
-        versionCount={versionIds.length}
-      />
+      <>
+        {toolbar}
+        <PathMappingBody
+          rows={comparison.data?.data ?? undefined}
+          loading={counted.status === "loading" || comparison.isPending}
+          error={comparison.error}
+          onRetry={() => void comparison.refetch()}
+          scope={scope}
+          versionCount={versionIds.length}
+          filters={filters}
+          onClearFilters={() => onChange(NO_PATH_MAPPING_FILTERS)}
+        />
+      </>
     );
   }
 
@@ -213,7 +220,7 @@ export function PathMappingPage() {
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Path mapping"
-        description="Where Kaya delivers each kind of file in a repository."
+        description="How each source in .agents/ reaches every provider: by a shortcut, as a generated file, read by the provider itself, or not read."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside className="lg:border-r lg:pr-4">

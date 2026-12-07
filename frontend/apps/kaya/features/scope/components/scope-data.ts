@@ -1,5 +1,5 @@
 /**
- * The scope the Rules, Skills, Allowlist and Conventions pages read: a pack
+ * The scope the Rules, Skills, Guardrails and Conventions pages read: a pack
  * (its current version, whose drafts the page edits) or a repository (its
  * newest release, which composes the chains of its packs, read only). It
  * lives in the URL as `scope`, written `pack:<packId>` or

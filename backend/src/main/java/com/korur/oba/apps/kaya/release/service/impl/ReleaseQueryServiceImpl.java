@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
 import com.korur.oba.apps.kaya.release.constant.service.ReleaseServiceLogConstant;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.dto.request.ReleaseQueryRequest;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveOverrideResponse;
@@ -45,7 +46,6 @@ import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.enums.ItemLock;
 import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
 import com.korur.oba.apps.kaya.release.helper.Composer;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
@@ -60,8 +60,8 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.helper.SignedManifestWriter;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
-import com.korur.oba.apps.kaya.validation.helper.MountCandidate;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
@@ -159,7 +159,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     }
 
     @Override
-    public Composition previewComposition(UUID organizationId, UUID repositoryId, Map<UUID, UUID> versionIdsByOwner) {
+    public CompositionInternal previewComposition(UUID organizationId, UUID repositoryId, Map<UUID, UUID> versionIdsByOwner) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.COMPOSING,
                 repositoryId, organizationId, versionIdsByOwner.size());
         return composer.compose(organizationId, repositoryId, versionIdsByOwner);
@@ -188,7 +188,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         Map<UUID, UUID> replaced = Map.of(version.getPackId(), version.getId());
         List<Violation> violations = new ArrayList<>();
         for (UUID repositoryId : getComposingRepositoryIds(organizationId, version)) {
-            Composition composition = composer.compose(organizationId, repositoryId, replaced);
+            CompositionInternal composition = composer.compose(organizationId, repositoryId, replaced);
             violations.addAll(validationQueryService.validateComposition(composition.toCandidate()));
         }
         violations.addAll(getLockViolations(organizationId, version.getPackId(),
@@ -255,7 +255,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         Pack pack = packQueryService.getEntityById(organizationId, packId);
         List<Violation> violations = new ArrayList<>();
         for (String folder : repositoryPackRepository.findRootPathsByPackId(packId)) {
-            Composer.ruleScopeViolation(null, new MountCandidate(packId, pack.getName(), folder), path, mode, content)
+            Composer.ruleScopeViolation(null, new MountCandidateInternal(packId, pack.getName(), folder), path, mode, content)
                     .ifPresent(violations::add);
         }
         if (!violations.isEmpty()) {

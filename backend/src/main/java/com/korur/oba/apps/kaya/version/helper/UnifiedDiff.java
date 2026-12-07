@@ -10,6 +10,8 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.version.constant.VersionConstant;
+import com.korur.oba.apps.kaya.version.dto.internal.DiffEditInternal;
+import com.korur.oba.apps.kaya.version.dto.internal.DiffLineInternal;
 
 /**
  * Writes the unified diff a reviewer reads, in the format of git diff: a --- and +++ header, then
@@ -24,14 +26,6 @@ public final class UnifiedDiff {
     private UnifiedDiff() {
     }
 
-    /** One line, with whether it is the last line of a file that has no final newline. */
-    private record Line(String text, boolean unterminated) {
-    }
-
-    /** One step of the edit script; oldBefore and newBefore count the lines of each side before it. */
-    private record Edit(char kind, Line line, int oldBefore, int newBefore) {
-    }
-
     /**
      * The unified diff of one path.
      *
@@ -41,12 +35,12 @@ public final class UnifiedDiff {
      * @return the diff, every line ending in a newline; empty when the texts are equal
      */
     public static String diff(String path, String oldText, String newText) {
-        List<Line> oldLines = lines(oldText);
-        List<Line> newLines = lines(newText);
+        List<DiffLineInternal> oldLines = lines(oldText);
+        List<DiffLineInternal> newLines = lines(newText);
         if (oldLines.equals(newLines)) {
             return "";
         }
-        List<Edit> edits = edits(oldLines, newLines);
+        List<DiffEditInternal> edits = edits(oldLines, newLines);
         StringBuilder diff = new StringBuilder();
         diff.append(oldText == null ? VersionConstant.DIFF_OLD_NONE : VersionConstant.DIFF_OLD_PREFIX + path)
                 .append(VersionConstant.LINE_BREAK);
@@ -78,10 +72,10 @@ public final class UnifiedDiff {
         return diff.toString();
     }
 
-    private static void appendHunk(StringBuilder diff, List<Edit> hunk) {
+    private static void appendHunk(StringBuilder diff, List<DiffEditInternal> hunk) {
         int oldCount = 0;
         int newCount = 0;
-        for (Edit edit : hunk) {
+        for (DiffEditInternal edit : hunk) {
             if (edit.kind() != VersionConstant.DIFF_ADDED) {
                 oldCount++;
             }
@@ -89,13 +83,13 @@ public final class UnifiedDiff {
                 newCount++;
             }
         }
-        Edit first = hunk.get(0);
+        DiffEditInternal first = hunk.get(0);
         // A side with no lines in the hunk names the line before it, as git does (-0,0 for a new file).
         int oldStart = oldCount == 0 ? first.oldBefore() : first.oldBefore() + 1;
         int newStart = newCount == 0 ? first.newBefore() : first.newBefore() + 1;
         diff.append(String.format(VersionConstant.DIFF_HUNK_HEADER, oldStart, oldCount, newStart, newCount))
                 .append(VersionConstant.LINE_BREAK);
-        for (Edit edit : hunk) {
+        for (DiffEditInternal edit : hunk) {
             diff.append(edit.kind()).append(edit.line().text()).append(VersionConstant.LINE_BREAK);
             if (edit.line().unterminated()) {
                 diff.append(VersionConstant.DIFF_NO_NEWLINE).append(VersionConstant.LINE_BREAK);
@@ -103,21 +97,21 @@ public final class UnifiedDiff {
         }
     }
 
-    private static List<Line> lines(String text) {
+    private static List<DiffLineInternal> lines(String text) {
         if (text == null || text.isEmpty()) {
             return List.of();
         }
         String[] parts = text.split(VersionConstant.LINE_BREAK, -1);
         boolean terminated = text.endsWith(VersionConstant.LINE_BREAK);
         int count = terminated ? parts.length - 1 : parts.length;
-        List<Line> lines = new ArrayList<>(count);
+        List<DiffLineInternal> lines = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
-            lines.add(new Line(parts[index], !terminated && index == count - 1));
+            lines.add(new DiffLineInternal(parts[index], !terminated && index == count - 1));
         }
         return lines;
     }
 
-    private static List<Edit> edits(List<Line> oldLines, List<Line> newLines) {
+    private static List<DiffEditInternal> edits(List<DiffLineInternal> oldLines, List<DiffLineInternal> newLines) {
         int prefix = 0;
         while (prefix < oldLines.size() && prefix < newLines.size() && oldLines.get(prefix).equals(newLines.get(prefix))) {
             prefix++;
@@ -127,11 +121,11 @@ public final class UnifiedDiff {
                 && oldLines.get(oldLines.size() - 1 - suffix).equals(newLines.get(newLines.size() - 1 - suffix))) {
             suffix++;
         }
-        List<Line> oldMiddle = oldLines.subList(prefix, oldLines.size() - suffix);
-        List<Line> newMiddle = newLines.subList(prefix, newLines.size() - suffix);
+        List<DiffLineInternal> oldMiddle = oldLines.subList(prefix, oldLines.size() - suffix);
+        List<DiffLineInternal> newMiddle = newLines.subList(prefix, newLines.size() - suffix);
 
         List<Character> kinds = new ArrayList<>();
-        List<Line> lines = new ArrayList<>();
+        List<DiffLineInternal> lines = new ArrayList<>();
         for (int index = 0; index < prefix; index++) {
             kinds.add(VersionConstant.DIFF_CONTEXT);
             lines.add(oldLines.get(index));
@@ -142,12 +136,12 @@ public final class UnifiedDiff {
             lines.add(oldLines.get(index));
         }
 
-        List<Edit> edits = new ArrayList<>(kinds.size());
+        List<DiffEditInternal> edits = new ArrayList<>(kinds.size());
         int oldBefore = 0;
         int newBefore = 0;
         for (int index = 0; index < kinds.size(); index++) {
             char kind = kinds.get(index);
-            edits.add(new Edit(kind, lines.get(index), oldBefore, newBefore));
+            edits.add(new DiffEditInternal(kind, lines.get(index), oldBefore, newBefore));
             if (kind != VersionConstant.DIFF_ADDED) {
                 oldBefore++;
             }
@@ -159,15 +153,15 @@ public final class UnifiedDiff {
     }
 
     /** Appends the edits of the changed middle: removals before additions within each change. */
-    private static void middle(List<Line> oldLines, List<Line> newLines, List<Character> kinds, List<Line> lines) {
+    private static void middle(List<DiffLineInternal> oldLines, List<DiffLineInternal> newLines, List<Character> kinds, List<DiffLineInternal> lines) {
         int rows = oldLines.size();
         int columns = newLines.size();
         if ((long) rows * columns > VersionConstant.DIFF_MAX_CELLS) {
-            for (Line line : oldLines) {
+            for (DiffLineInternal line : oldLines) {
                 kinds.add(VersionConstant.DIFF_REMOVED);
                 lines.add(line);
             }
-            for (Line line : newLines) {
+            for (DiffLineInternal line : newLines) {
                 kinds.add(VersionConstant.DIFF_ADDED);
                 lines.add(line);
             }
@@ -183,7 +177,7 @@ public final class UnifiedDiff {
             }
         }
         List<Character> pendingKinds = new ArrayList<>();
-        List<Line> pendingLines = new ArrayList<>();
+        List<DiffLineInternal> pendingLines = new ArrayList<>();
         int row = 0;
         int column = 0;
         while (row < rows || column < columns) {
@@ -207,7 +201,7 @@ public final class UnifiedDiff {
     }
 
     /** Writes a run of changes with its removals first, the order a reader expects. */
-    private static void flush(List<Character> pendingKinds, List<Line> pendingLines, List<Character> kinds, List<Line> lines) {
+    private static void flush(List<Character> pendingKinds, List<DiffLineInternal> pendingLines, List<Character> kinds, List<DiffLineInternal> lines) {
         for (char kind : List.of(VersionConstant.DIFF_REMOVED, VersionConstant.DIFF_ADDED)) {
             for (int index = 0; index < pendingKinds.size(); index++) {
                 if (pendingKinds.get(index) == kind) {

@@ -100,6 +100,8 @@ public class MailSenderValidator {
      *         when no account of the tenant has the address
      * @throws ValidationException {@link ExceptionDomainOtakError#VAL_ACCOUNT_WITHOUT_MAILBOX}
      *         when the account with the address has no mailbox
+     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         when Oba's Graph app lacks the permission to look up mailboxes
      * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
      *         when Microsoft Graph cannot answer
      */
@@ -135,6 +137,8 @@ public class MailSenderValidator {
      * @return the mailbox Microsoft Graph found
      * @throws ValidationException {@link ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND}
      *         when no member account of the tenant has the address
+     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         when Oba's Graph app lacks the permission to look up mailboxes
      * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
      *         when Microsoft Graph cannot answer
      */

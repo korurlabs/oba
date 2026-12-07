@@ -39,9 +39,11 @@ import com.korur.oba.apps.kaya.lesson.constant.controller.LessonControllerRespon
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonEvidenceRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonEvidenceCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
 import com.korur.oba.apps.kaya.lesson.service.LessonService;
@@ -52,7 +54,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Lessons for the CLI, on the machine token chain: the bearer machine token names the organization and
  * the user, so the request carries no JWT and no X-Organization-ID. A lesson is standing guidance,
  * not a once-only message, so nothing is acknowledged: the CLI fetches conditionally and keeps its
- * own time of last look.
+ * own time of last look. Only APPROVED lessons are read here; a lesson added here, also by an agent,
+ * waits as PROPOSED for a person's decision in the web app.
  */
 @RestController
 @RequiredArgsConstructor
@@ -82,8 +85,8 @@ public class LessonDeliveryController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List the lessons of a checkout",
-            description = "Bearer machine token. The titles of the lessons of the checkout's repository plus the "
-                    + "organization-wide ones, newest first; an unknown or unreadable remote gives the organization-wide "
+            description = "Bearer machine token. The titles of the APPROVED lessons of the checkout's repository plus "
+                    + "the organization-wide ones, newest first; an unknown or unreadable remote gives the organization-wide "
                     + "ones only. Paged, 100 by default and 100 at most; pagination.last marks the last page. The ETag "
                     + "covers every applicable lesson, on every page the same, and ignores since and the page; send it "
                     + "back in If-None-Match with page 1 to get 304 while nothing changed, and as etag with every later "
@@ -147,18 +150,22 @@ public class LessonDeliveryController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Add a lesson from a checkout",
-            description = "Bearer machine token. The author is the user of the token. Without repoWide the lesson belongs "
-                    + "to the checkout's repository; with it, to the organization, and the remote is not resolved")
+            description = "Bearer machine token. The author is the user of the token, which may be an agent's. The "
+                    + "lesson is PROPOSED and reaches sessions only once a person approves it. Without repoWide the lesson "
+                    + "belongs to the checkout's repository; with it, to the organization, and the remote is not resolved. "
+                    + "source, url and excerpt, all three or none, record the event that led to the lesson")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Lesson added, with its page"),
             @ApiResponse(responseCode = "400", description = "The body malformed"),
             @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
-                    + "access; AGT_SEC_002: the user is an agent"),
+                    + "access"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no repository of the organization has this remote"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: a field "
-                    + "missing or out of range, claudeSessionId not a session id"),
+            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; KAY_VAL_018: url not https, "
+                    + "longer than 500 characters, or on neither github.com nor the ticket host of a repository of the "
+                    + "organization; GEN_VAL_001: a field missing or out of range, claudeSessionId not a session id, or "
+                    + "only some of source, url and excerpt"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons added by the token in a "
                     + "minute (errorValues.limit 60, errorValues.policy token-lessons-per-minute), or more than 60 by its "
                     + "user, all tokens and the web app together (errorValues.limit 60, errorValues.policy "
@@ -181,14 +188,15 @@ public class LessonDeliveryController {
     @GetMapping("/{lessonId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get a lesson with its text",
-            description = "Bearer machine token. The same body as GET /lessons/{lessonId}; canEdit speaks for the user of the token")
+            description = "Bearer machine token. The same body as GET /lessons/{lessonId}, of an APPROVED lesson only and "
+                    + "without its evidence; canEdit and canDecide speak for the user of the token")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The lesson"),
             @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such lesson"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such APPROVED lesson"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonDetailResponse>> getLesson(
@@ -200,6 +208,55 @@ public class LessonDeliveryController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_GET_COMPLETED,
                 lessonId, principal.machineId());
         return ResponseUtil.ok(LessonControllerResponseConstant.RESPONSE_LESSON_RETRIEVED, response);
+    }
+
+    /**
+     * Records a later event an approved lesson would have prevented, so its reviewer sees how often the
+     * mistake it names still happens. Agents may call it, because a recurrence changes nothing sessions
+     * receive. It draws on the same budget as adding a lesson, through
+     * {@link LessonService#admitCreate(MachinePrincipal)}, before its transaction starts. The work is
+     * {@link LessonService#addEvidence(MachinePrincipal, UUID, LessonEvidenceRequest)}.
+     *
+     * @param principal the machine token
+     * @param lessonId  the APPROVED lesson of the token's organization
+     * @param request   the event
+     * @return 201 with the id of the new evidence
+     */
+    @PostMapping("/{lessonId}/evidence")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Record a recurrence of a lesson",
+            description = "Bearer machine token, which may be an agent's. Records a later event the APPROVED lesson "
+                    + "would have prevented; it counts towards the lesson's recurrences since its last decision. Charged "
+                    + "like a lesson added from a checkout")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Evidence recorded, with its id"),
+            @ApiResponse(responseCode = "400", description = "The body malformed"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "access"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such APPROVED lesson"),
+            @ApiResponse(responseCode = "422", description = "KAY_VAL_018: url not https, longer than 500 characters, or "
+                    + "on neither github.com nor the ticket host of a repository of the organization; GEN_VAL_001: a field "
+                    + "missing or out of range, claudeSessionId not a session id"),
+            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons and recurrences added by "
+                    + "the token in a minute (errorValues.limit 60, errorValues.policy token-lessons-per-minute), or more "
+                    + "than 60 by its user, all tokens and the web app together (errorValues.limit 60, errorValues.policy "
+                    + "user-lessons-per-minute); Retry-After gives the seconds until the window ends"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<LessonEvidenceCreatedResponse>> addEvidence(
+            @Parameter(hidden = true) @AuthenticationPrincipal MachinePrincipal principal,
+            @PathVariable UUID lessonId,
+            @Valid @RequestBody LessonEvidenceRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_EVIDENCE_REQUEST,
+                principal.machineId(), lessonId);
+        // Charged like a lesson from a checkout, before the transaction, so a refused one takes no connection.
+        lessonService.admitCreate(principal);
+        LessonEvidenceCreatedResponse response = lessonService.addEvidence(principal, lessonId, request);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_EVIDENCE_COMPLETED,
+                response.id(), lessonId, principal.machineId());
+        return ResponseUtil.created(LessonControllerResponseConstant.RESPONSE_EVIDENCE_CREATED, response);
     }
 
     @DeleteMapping("/{lessonId}")

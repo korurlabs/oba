@@ -56,6 +56,14 @@ public final class ExceptionConstant {
     // Client-facing error detail values (inside errorValues maps)
     public static final String MSG_INVALID_ENUM_VALUE = "The provided enum value is not a valid option for this field.";
     public static final String MSG_INVALID_VALUE = "The provided value is not valid for this field. Please check the expected format.";
+    // Sent for a required number or true/false field that the request body left out or set to null,
+    // so the client learns which field to fill instead of being told its JSON is broken.
+    public static final String MSG_REQUIRED_VALUE = "This field is required. Please provide a value and try again.";
+
+    // How Jackson starts the message when a primitive field got null, sent or left out. A primitive
+    // that got an array, an object or a boolean is refused with the same exception type and target,
+    // so this text is the only sign that the value was missing rather than of the wrong type.
+    public static final String JACKSON_NULL_FOR_PRIMITIVE_PREFIX = "Cannot map `null` into type";
 
     // Internal fallbacks (used when field name extraction fails)
     public static final String FALLBACK_UNKNOWN_FIELD = "unknown";

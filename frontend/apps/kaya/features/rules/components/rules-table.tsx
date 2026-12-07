@@ -14,16 +14,14 @@ import {
 } from "@oba/ui/sky/table";
 import type { ReadyScope } from "@/features/scope/components";
 import { effectiveOf } from "@/features/scope/components/effective-items";
-import type { RuleTab, ScopeFile } from "@/features/scope/components/scope-files";
+import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { Owner } from "@/features/scope/schemas";
 import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/draft-context";
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
 import { ruleDetailHref } from "./rule-links";
-import { ROW_FIELD_LABELS, rowField, type RuleTabRow } from "./rule-rows";
-
-const NO_EVENTS: readonly string[] = [];
+import { ROW_FIELD_LABELS, rowField, type FileListTab, type RuleTabRow } from "./rule-rows";
 
 /**
  * The pack a row comes from, when another pack delivers it: in a pack scope
@@ -38,18 +36,16 @@ function fromText(file: ScopeFile, ready: ReadyScope): string | null {
 }
 
 export type RulesTableProps = {
-  tab: RuleTab;
+  tab: FileListTab;
   /** The tab's files in list order, each with what its kind list says about it. */
   rows: readonly RuleTabRow[];
   ready: ReadyScope;
-  /** The hook events that run each hook script, by path; read on the Hooks tab only. */
-  hookEvents: ReadonlyMap<string, readonly string[]>;
   /** A row's detail page; the tab's Rules detail page when absent. */
   detailHref?: (path: string, current: URLSearchParams) => string;
 };
 
 /** A tab's files as a full-width table; a row opens the file's detail page. */
-export function RulesTable({ tab, rows, ready, hookEvents, detailHref }: RulesTableProps) {
+export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
@@ -73,7 +69,7 @@ export function RulesTable({ tab, rows, ready, hookEvents, detailHref }: RulesTa
             ? detailHref(file.path, current)
             : ruleDetailHref(tab, file.path, current);
           const origin = ready.origins.get(file.path);
-          const field = rowField(tab, row, hookEvents.get(file.path) ?? NO_EVENTS);
+          const field = rowField(tab, row);
           return (
             <TableRow
               key={file.path}

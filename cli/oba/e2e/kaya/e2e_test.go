@@ -9,11 +9,13 @@
 //     packs of a korurlabs/agents clone under the root pack org (mdf reported as a deprecated
 //     pack, not imported), the repository's own files in its family pack village, and a pack
 //     kagi mounted in the folder projects/kagi whose folder AGENTS.md is sent as AGENTS.md.
-//  2. The stored tree, the repository's pack list with the mount folder and the tool links of the
-//     family pack read as the seed planned them.
-//  3. oba kaya launch puts the signed release into a scratch checkout: the delivered files, the three
-//     tool links (AGENTS.md, .claude/rules, .claude/templates) and the mounted pack's rule and
-//     folder AGENTS.md appear, and the launched command sees KAYA_RELEASE.
+//  2. The stored tree, the repository's pack list with the mount folder, and the provider
+//     comparison of the family pack read as the seed planned them: Claude Code reaches
+//     .agents/AGENTS.md and the rules through the provider links Kaya derives, which no pack
+//     stores.
+//  3. oba kaya launch puts the signed release into a scratch checkout: the delivered files, the two
+//     derived provider links (AGENTS.md, .claude/rules) and the mounted pack's rule and folder
+//     AGENTS.md appear, .claude/templates does not, and the launched command sees KAYA_RELEASE.
 //  4. Real Claude Code loads the kagi rule (seen by an InstructionsLoaded hook) only when it
 //     reads a file under projects/kagi. AGENTS.md files come from Claude Code's built-in
 //     agents_md feature, which fires no InstructionsLoaded hook, so codewords prove them: the
@@ -81,6 +83,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -443,7 +446,7 @@ func copyConfig(t *testing.T, repoRoot, dst string) {
 		"kaya.yaml", "AGENTS.md", ".agents/AGENTS.md", ".agents/.managed.json",
 		".agents/rules", ".agents/skills", ".agents/roles", ".agents/workflows", ".agents/templates", ".agents/hooks",
 		".claude/agents", ".claude/skills", ".claude/settings.json",
-		// The tool links, which a seed keeps and a release delivers as links.
+		// The provider links, which a seed reports as not imported and a release derives.
 		".claude/rules", ".claude/templates",
 	}
 	for _, rel := range paths {
@@ -545,25 +548,26 @@ type seedPlan struct {
 	} `json:"notImported"`
 }
 
-// toolMapping is one entry of GET /path-mappings/tools, the parts the test reads.
-type toolMapping struct {
-	Tool  string `json:"tool"`
-	Reads []struct {
-		ReadPath string `json:"readPath"`
-		State    string `json:"state"`
-		Count    int    `json:"count"`
-	} `json:"reads"`
+// providerComparison is one row of GET /path-mappings/comparison, the parts the test reads.
+type providerComparison struct {
+	Source    string `json:"source"`
+	Kind      string `json:"kind"`
+	Providers []struct {
+		Provider string  `json:"provider"`
+		Path     *string `json:"path"`
+		Delivery string  `json:"delivery"`
+	} `json:"providers"`
+	Count *int `json:"count"`
 }
 
 // toolLinks are the links a tool reads through, with the target a release gives each.
 var toolLinks = map[string]string{
-	"AGENTS.md":         ".agents/AGENTS.md",
-	".claude/rules":     "../.agents/rules",
-	".claude/templates": "../.agents/templates",
+	"AGENTS.md":     ".agents/AGENTS.md",
+	".claude/rules": "../.agents/rules",
 }
 
-// requireToolLinks fails unless every tool link of dir is a real link with its target and the
-// rules read through .claude/rules.
+// requireToolLinks fails unless every provider link of dir is a real link with its target, the
+// rules read through .claude/rules, and the link no provider reads, .claude/templates, is absent.
 func requireToolLinks(t *testing.T, dir string) {
 	t.Helper()
 	for link, want := range toolLinks {
@@ -574,6 +578,9 @@ func requireToolLinks(t *testing.T, dir string) {
 		if got != want {
 			t.Fatalf("%s links to %q, want %q", link, got, want)
 		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".claude", "templates")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf(".claude/templates is in the checkout (%v); no release delivers it", err)
 	}
 	if text := readFile(t, filepath.Join(dir, ".claude", "rules", "core.md")); !strings.Contains(text, "Core rules") {
 		t.Fatalf(".claude/rules/core.md does not read through the link to the delivered rule")
@@ -833,25 +840,33 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 			t.Fatalf("the root pack holds the repository's own file %s", ownFile)
 		}
 
-		// Claude Code reads the root AGENTS.md and the rules through the family pack's tool links.
-		// The templates come from packs, which this version does not hold, so its link leads to
-		// no file here and only the delivered checkout shows it.
-		var tools []toolMapping
-		s.must("dev", http.MethodGet, "/path-mappings/tools?versionId="+*stored[familyPack].CurrentVersionID, nil, http.StatusOK, &tools)
-		wantLinked := map[string]bool{"AGENTS.md": false, ".claude/rules/<path>.md": false}
-		for _, tool := range tools {
-			if tool.Tool != "CLAUDE_CODE" {
+		// The family pack stores no provider link: Kaya derives them in each release.
+		for link := range toolLinks {
+			if _, ok := family[link]; ok {
+				t.Fatalf("the family pack stores the provider link %s", link)
+			}
+		}
+		// Claude Code reaches the family pack's .agents/AGENTS.md and rules through a shortcut,
+		// the provider link Kaya derives, and the pack holds a source file of each.
+		var rows []providerComparison
+		s.must("dev", http.MethodGet, "/path-mappings/comparison?versionId="+*stored[familyPack].CurrentVersionID, nil, http.StatusOK, &rows)
+		wantShortcut := map[string]string{"AGENTS_FILE": "AGENTS.md", "RULE": ".claude/rules"}
+		found := map[string]bool{}
+		for _, row := range rows {
+			wantPath, ok := wantShortcut[row.Kind]
+			if !ok {
 				continue
 			}
-			for _, read := range tool.Reads {
-				if _, ok := wantLinked[read.ReadPath]; ok {
-					wantLinked[read.ReadPath] = read.State == "LINKED" && read.Count > 0
+			for _, cell := range row.Providers {
+				if cell.Provider == "CLAUDE_CODE" && cell.Delivery == "SHORTCUT" && cell.Path != nil && *cell.Path == wantPath &&
+					row.Count != nil && *row.Count > 0 {
+					found[row.Kind] = true
 				}
 			}
 		}
-		for readPath, linked := range wantLinked {
-			if !linked {
-				t.Fatalf("Claude Code does not read %s as LINKED in the family pack: %+v", readPath, tools)
+		for kind, path := range wantShortcut {
+			if !found[kind] {
+				t.Fatalf("Claude Code does not reach the %s source of the family pack through the shortcut %s: %+v", kind, path, rows)
 			}
 		}
 	})

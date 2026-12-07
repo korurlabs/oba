@@ -2,14 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import {
   LESSON_LIMITS,
+  lessonDecisionRequestSchema,
   lessonDetailResponseSchema,
   lessonFiltersResponseSchema,
   lessonListResponseSchema,
   lessonQueryRequestSchema,
   lessonRequestSchema,
+  type LessonDetailResponse,
+  type LessonEvidenceResponse,
+  type LessonListResponse,
 } from ".";
 
-const ROW = {
+const ROW: LessonListResponse = {
   id: "l-1",
   title: "Run Flyway first",
   body: "Apply the migration before the tests.",
@@ -20,6 +24,23 @@ const ROW = {
   createdAt: "2026-10-25T09:00:00Z",
   updatedAt: "2026-10-25T09:00:00Z",
   canEdit: true,
+  status: "APPROVED",
+  decidedBy: { id: "u-2", name: "Grace" },
+  decidedAt: "2026-10-26T09:00:00Z",
+  decisionReason: null,
+  recurrences: 2,
+  canDecide: false,
+};
+
+const EVIDENCE: LessonEvidenceResponse = {
+  id: "e-1",
+  kind: "RECURRENCE",
+  source: "PR_REVIEW",
+  url: "https://github.com/acme/app/pull/7",
+  excerpt: "Flyway ran after the tests again.",
+  user: { id: "u-1", name: "Ada" },
+  claudeSessionId: null,
+  createdAt: "2026-10-27T09:00:00Z",
 };
 
 describe("lesson query", () => {
@@ -50,6 +71,48 @@ describe("lesson query", () => {
     expect(lessonQueryRequestSchema.parse({ organizationWide: true })).toEqual({
       organizationWide: true,
     });
+  });
+
+  test("the status is one of the four", () => {
+    expect(lessonQueryRequestSchema.parse({ status: "PROPOSED" })).toEqual({ status: "PROPOSED" });
+    expect(lessonQueryRequestSchema.safeParse({ status: "OPEN" }).success).toBe(false);
+  });
+});
+
+describe("lesson decision", () => {
+  test("approve takes no reason; a blank one is left out and a given one trimmed", () => {
+    expect(lessonDecisionRequestSchema.parse({ decision: "APPROVE" })).toEqual({
+      decision: "APPROVE",
+    });
+    expect(lessonDecisionRequestSchema.parse({ decision: "APPROVE", reason: "  " })).toEqual({
+      decision: "APPROVE",
+      reason: undefined,
+    });
+    expect(lessonDecisionRequestSchema.parse({ decision: "APPROVE", reason: " Fine " })).toEqual({
+      decision: "APPROVE",
+      reason: "Fine",
+    });
+  });
+
+  test("reject and retire need a reason, with a message for the form", () => {
+    const reject = lessonDecisionRequestSchema.safeParse({ decision: "REJECT", reason: " " });
+    expect(reject.error?.issues[0]?.message).toBe("Say why the lesson is rejected.");
+    const retire = lessonDecisionRequestSchema.safeParse({ decision: "RETIRE" });
+    expect(retire.error?.issues[0]?.message).toBe("Say why the lesson is retired.");
+    expect(lessonDecisionRequestSchema.parse({ decision: "RETIRE", reason: "Obsolete" })).toEqual({
+      decision: "RETIRE",
+      reason: "Obsolete",
+    });
+  });
+
+  test("a reason holds at most 500 characters; an unknown decision is refused", () => {
+    const max = "x".repeat(LESSON_LIMITS.reasonMax);
+    expect(lessonDecisionRequestSchema.safeParse({ decision: "REJECT", reason: max }).success).toBe(
+      true
+    );
+    const long = lessonDecisionRequestSchema.safeParse({ decision: "REJECT", reason: max + "x" });
+    expect(long.error?.issues[0]?.message).toBe("A reason has at most 500 characters.");
+    expect(lessonDecisionRequestSchema.safeParse({ decision: "KEEP" }).success).toBe(false);
   });
 });
 
@@ -124,8 +187,35 @@ describe("lesson responses", () => {
     expect(lessonListResponseSchema.safeParse({ ...ROW, canEdit: "yes" }).success).toBe(false);
   });
 
-  test("the detail carries the same fields as a list row", () => {
-    expect(lessonDetailResponseSchema.parse(ROW)).toEqual(ROW);
+  test("a row never decided has no decision fields; status, recurrences and canDecide are required", () => {
+    const { decidedBy, decidedAt, decisionReason, ...undecided } = ROW;
+    void decidedBy;
+    void decidedAt;
+    void decisionReason;
+    expect(lessonListResponseSchema.safeParse({ ...undecided, status: "PROPOSED" }).success).toBe(
+      true
+    );
+    for (const field of ["status", "recurrences", "canDecide"] as const) {
+      const { [field]: dropped, ...without } = ROW;
+      void dropped;
+      expect(lessonListResponseSchema.safeParse(without).success).toBe(false);
+    }
+    expect(lessonListResponseSchema.safeParse({ ...ROW, status: "OPEN" }).success).toBe(false);
+  });
+
+  test("the detail adds the evidence, newest first, to the fields of a list row", () => {
+    const detail: LessonDetailResponse = {
+      ...ROW,
+      evidence: [EVIDENCE, { ...EVIDENCE, id: "e-0", kind: "PROPOSAL" }],
+    };
+    expect(lessonDetailResponseSchema.parse(detail)).toEqual(detail);
+    expect(lessonDetailResponseSchema.safeParse(ROW).success).toBe(false);
+    expect(
+      lessonDetailResponseSchema.safeParse({
+        ...ROW,
+        evidence: [{ ...EVIDENCE, source: "MEMBER" }],
+      }).success
+    ).toBe(false);
   });
 
   test("the filters hold repositories and users", () => {

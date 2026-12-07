@@ -20,6 +20,7 @@ import com.korur.oba.apps.kaya.session.constant.SessionActivityConstant;
 import com.korur.oba.apps.kaya.session.dto.derived.DerivedSkillUse;
 import com.korur.oba.apps.kaya.session.dto.derived.DerivedSubagent;
 import com.korur.oba.apps.kaya.session.dto.derived.SessionActivity;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionSkillUseInternal;
 import com.korur.oba.apps.kaya.session.enums.SessionSkillUseSource;
 
 /**
@@ -88,16 +89,13 @@ public class SessionActivityDeriver {
         private String callModel;
     }
 
-    private record SkillUse(String name, SessionSkillUseSource source, String at) {
-    }
-
     private static final class Derivation {
 
         private final List<Map<String, Object>> events;
         private final Map<String, String> spawned = new HashMap<>();
         private final Set<String> spawningCalls = new LinkedHashSet<>();
         private final List<AgentRun> agents = new ArrayList<>();
-        private final List<SkillUse> skills = new ArrayList<>();
+        private final List<SessionSkillUseInternal> skills = new ArrayList<>();
         // The first model an event of each subagent named.
         private final Map<String, String> agentModels = new HashMap<>();
         private boolean ended;
@@ -159,7 +157,7 @@ public class SessionActivityDeriver {
         }
 
         private void useSkill(String name, SessionSkillUseSource source, Map<String, Object> event) {
-            skills.add(new SkillUse(name, source, text(event, SessionActivityConstant.KEY_AT)));
+            skills.add(new SessionSkillUseInternal(name, source, text(event, SessionActivityConstant.KEY_AT)));
         }
 
         private void replay(Map<String, Object> event) {
@@ -290,16 +288,16 @@ public class SessionActivityDeriver {
         }
 
         private List<DerivedSkillUse> skillUses() {
-            Map<String, SkillUse> first = new LinkedHashMap<>();
+            Map<String, SessionSkillUseInternal> first = new LinkedHashMap<>();
             Map<String, Integer> counts = new HashMap<>();
-            for (SkillUse use : skills) {
+            for (SessionSkillUseInternal use : skills) {
                 String key = use.source().name() + SessionActivityConstant.SKILL_KEY_SEPARATOR + use.name();
                 first.putIfAbsent(key, use);
                 counts.merge(key, 1, Integer::sum);
             }
             List<DerivedSkillUse> result = new ArrayList<>();
-            for (Map.Entry<String, SkillUse> entry : first.entrySet()) {
-                SkillUse use = entry.getValue();
+            for (Map.Entry<String, SessionSkillUseInternal> entry : first.entrySet()) {
+                SessionSkillUseInternal use = entry.getValue();
                 result.add(new DerivedSkillUse(use.name(), use.source(), counts.get(entry.getKey()), parse(use.at())));
             }
             return result;

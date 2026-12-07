@@ -4,7 +4,6 @@
  * `SKILL.md`, rules and agent files by tab.
  */
 
-import type { SettingsHookResponse } from "@/features/allowlist/schemas";
 import type { ReleaseDetailResponse, ReleaseEntry } from "@/features/releases/schemas";
 import {
   type FileMode,
@@ -198,32 +197,6 @@ export function fileOrigins(
       return [];
     })
   );
-}
-
-// ── Guards ──────────────────────────────────────────────────────────
-const GUARD_FILE = /^\.agents\/hooks\/(pre-[^/]+?)(\.[a-z]+)?$/;
-const DISPATCHER = ".agents/hooks/dispatch.sh";
-
-/**
- * The hook events that run a script: those of the delivered settings' hooks
- * whose command names the script, and PreToolUse for a guard script when a
- * PreToolUse hook runs the dispatcher, which runs the guards. Empty when the
- * settings register the script nowhere.
- */
-export function hookEventsOf(
-  file: ScopeFile,
-  hooks: readonly SettingsHookResponse[]
-): string[] {
-  const events = new Set<string>();
-  const guard = GUARD_FILE.test(file.path);
-  for (const hook of hooks) {
-    if (!hook.command) continue;
-    if (hook.command.includes(file.path)) events.add(hook.event);
-    else if (guard && hook.event === "PreToolUse" && hook.command.includes(DISPATCHER)) {
-      events.add(hook.event);
-    }
-  }
-  return [...events];
 }
 
 // ── Display ─────────────────────────────────────────────────────────

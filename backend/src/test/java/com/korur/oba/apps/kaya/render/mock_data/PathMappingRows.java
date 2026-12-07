@@ -10,9 +10,9 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.helper.DeliveryPath;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
@@ -29,11 +29,23 @@ public final class PathMappingRows {
 
     /** The row of a path, or empty when no kind is delivered there. */
     public static Optional<PathMapping> rowOf(String path, FileMode mode, String mountRootPath) {
-        return DeliveryPaths.classify(path, mountRootPath, mode == FileMode.SYMLINK).map(delivery -> DeliveryPaths.mappingOf(
-                delivery.kind(), partOf(delivery, mode), delivery.placement(), delivery.toolLink()));
+        return DeliveryPaths.classify(path, mountRootPath, mode == FileMode.SYMLINK).map(delivery -> rowOf(delivery, mode));
     }
 
-    private static SkillPartKind partOf(DeliveryPath delivery, FileMode mode) {
+    // A generated provider file has one row per file name, found by its path, because mappingOf cannot tell the two apart.
+    private static PathMapping rowOf(DeliveryPathInternal delivery, FileMode mode) {
+        if (delivery.kind() == FileKind.PROVIDER_GENERATED_FILE) {
+            for (PathMapping mapping : DeliveryPaths.mappings()) {
+                if (mapping.kind() == FileKind.PROVIDER_GENERATED_FILE && mapping.pathPattern().equals(delivery.path())) {
+                    return mapping;
+                }
+            }
+            throw new IllegalStateException(delivery.path());
+        }
+        return DeliveryPaths.mappingOf(delivery.kind(), partOf(delivery, mode), delivery.placement(), delivery.providerShortcut());
+    }
+
+    private static SkillPartKind partOf(DeliveryPathInternal delivery, FileMode mode) {
         if (delivery.kind() != FileKind.SKILL || delivery.relativePath().equals(RenderConstant.SKILL_FILE)) {
             return null;
         }

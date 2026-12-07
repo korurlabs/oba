@@ -20,7 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Base of the lesson tests: one organization with an author (Ada, a MEMBER with a machine), a second
- * MEMBER (Bo, with a machine) and the tenant's ADMIN, plus one repository recorded by Ada's session.
+ * MEMBER (Bo, with a machine), the tenant's ADMIN and OWNER, plus one repository recorded by Ada's
+ * session. Only APPROVED lessons reach sessions, so a test of the delivery writes its lessons as an
+ * ADMIN, has the OWNER approve them, or inserts them APPROVED.
  */
 abstract class AbstractLessonIT extends AbstractSessionIT {
 
@@ -30,6 +32,10 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
 
         RequestPostProcessor adminJwt() {
             return jwtOf(tenant.admin().getUser());
+        }
+
+        RequestPostProcessor ownerJwt() {
+            return jwtOf(tenant.owner().getUser());
         }
     }
 
@@ -74,13 +80,33 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
         return read(result, "$.data.id");
     }
 
-    /** Inserts a lesson row directly, with chosen timestamps, and returns its id. */
+    /**
+     * POST /lessons as the given person, then approved by the tenant's OWNER, so that sessions get it
+     * whoever wrote it; returns the id of the lesson.
+     */
+    protected String createApprovedLesson(Fixture fixture, RequestPostProcessor jwt, String title, String repositoryId)
+            throws Exception {
+        String id = createLesson(fixture, jwt, title, repositoryId);
+        decide(fixture, fixture.ownerJwt(), id, "APPROVE", null).andExpect(status().isOk());
+        return id;
+    }
+
+    /** POST /lessons/{lessonId}/decision as the given person; a null reason leaves it out. */
+    protected ResultActions decide(Fixture fixture, RequestPostProcessor jwt, String lessonId, String decision,
+            String reason) throws Exception {
+        String body = "{\"decision\":\"" + decision + "\""
+                + (reason == null ? "" : ",\"reason\":\"" + reason + "\"") + "}";
+        return mockMvc.perform(in(fixture.tenant(), post("/kaya/lessons/" + lessonId + "/decision"), jwt, body));
+    }
+
+    /** Inserts an APPROVED lesson row directly, with chosen timestamps, and returns its id. */
     protected String insertLesson(Fixture fixture, Person author, String title, String repositoryId,
             String createdAt, String updatedAt) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kaya.lessons (id, title, body, organization_id, repository_id, user_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?::uuid, ?, ?::timestamptz, ?::timestamptz)
+                INSERT INTO kaya.lessons (id, title, body, organization_id, repository_id, user_id, status, created_at,
+                                          updated_at)
+                VALUES (?, ?, ?, ?, ?::uuid, ?, 'APPROVED'::lesson_lesson_status_enum, ?::timestamptz, ?::timestamptz)
                 """, id, title, "Body of " + title, fixture.tenant().organization().getId(), repositoryId,
                 author.user().getId(), createdAt, updatedAt);
         return id.toString();
@@ -92,6 +118,13 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
 
     protected ResultActions addFromCheckout(String token, Map<String, Object> body) throws Exception {
         return machine(token, post("/kaya/delivery/lessons").contentType(MediaType.APPLICATION_JSON).content(json(body)));
+    }
+
+    /** POST /delivery/lessons with the given token, which leaves the lesson PROPOSED; returns its id. */
+    protected String proposeFromCheckout(String token, Fixture fixture, String title) throws Exception {
+        return read(addFromCheckout(token, checkoutLesson(fixture.remote(), title, false))
+                .andExpect(status().isCreated())
+                .andReturn(), "$.data.id");
     }
 
     protected static Map<String, Object> checkoutLesson(String remote, String title, boolean repoWide) {

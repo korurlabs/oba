@@ -29,6 +29,7 @@ import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
@@ -265,7 +266,8 @@ class LessonControllerUnitTest {
         @Test
         void createLesson_chargesTheMemberBeforeTheLessonIsWritten() {
             LessonDetailResponse created = new LessonDetailResponse(UUID.randomUUID(), request.title(), request.body(),
-                    null, null, null, Instant.now(), Instant.now(), true, null);
+                    null, null, null, Instant.now(), Instant.now(), true, null, LessonStatus.APPROVED, null, null, null, 0,
+                    false, List.of());
             when(lessonService.create(user, organizationId, request)).thenReturn(created);
 
             assertEquals(201, controller.createLesson(user, organizationId, request).getStatusCode().value());
