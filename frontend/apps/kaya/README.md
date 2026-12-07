@@ -4,7 +4,8 @@ The web app of Kaya, the agents log of Claude Code sessions, in
 `projects/oba/frontend/apps/kaya/`, a member of the Oba frontend workspace. It
 shows one tile per session and, per session, which subagents ran, which skills
 they loaded and what they left behind. It also lists the organization's machines
-with their Claude subscription usage, and the repository settings.
+with their Claude subscription usage, and the repositories it delivers to, which
+an owner connects by their git remote.
 
 The app is a Next.js server. Users sign in through Keycloak (realm `sensey`,
 client `oba`), and every page reads the Oba API under `/kaya/...` with the

@@ -31,6 +31,8 @@ import {
 import { Field, Input, NativeSelect } from "@oba/ui/sky/field";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 
+import { NewButton } from "@/features/scope/components/list-toolbar";
+
 import { useAllRepositories, useUpdateRepository } from "../hooks/use-repositories";
 import {
   repositoryUpdateRequestSchema,
@@ -38,6 +40,7 @@ import {
   type RepositoryListResponse,
   type RepositoryStatus,
 } from "../schemas";
+import { ConnectRepositoryDialog } from "./connect-repository-dialog";
 import { RepositoryPacksDialog } from "./repository-packs-dialog";
 
 const STATUS_LABELS: Record<RepositoryStatus, string> = {
@@ -170,7 +173,8 @@ export function searchRepositories(
 }
 
 /**
- * The repositories Kaya connected on their first session; an admin renames,
+ * Every repository Kaya delivers to. An owner connects a repository here; one
+ * is also connected when its first session is recorded. An admin renames,
  * links tickets or archives them, and an owner picks the packs each one uses.
  * The Status filter is bound to `?status`.
  */
@@ -181,6 +185,8 @@ export function RepositoriesPage() {
     parseAsStringEnum(RepositoryStatusSchema.options)
   );
   const [search, setSearch] = useState("");
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectRun, setConnectRun] = useState(0);
   const repositories = useAllRepositories();
   const rows = searchRepositories(repositories.data?.data ?? [], search, status);
   const statusCategory: FilterCategory = {
@@ -196,11 +202,21 @@ export function RepositoriesPage() {
       void setStatus(value === null ? null : RepositoryStatusSchema.parse(value)),
   };
 
+  const connect = can("OWNER") ? (
+    <NewButton
+      label="Connect repository"
+      onClick={() => {
+        setConnectRun((run: number) => run + 1);
+        setConnectOpen(true);
+      }}
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Repositories"
-        description="Every repository of your organization, connected when its first session is recorded, with the packs it receives."
+        description="Every repository Kaya delivers to, with the packs it receives. An owner connects a repository here; one is also connected when its first session is recorded."
       />
       <ListToolbar
         search={
@@ -219,6 +235,7 @@ export function RepositoriesPage() {
             labels={FILTER_LABELS}
           />
         }
+        create={connect}
       />
       {repositories.error !== null && repositories.data === undefined ? (
         <LoadError
@@ -235,9 +252,11 @@ export function RepositoriesPage() {
             setSearch("");
             void setStatus(null);
           }}
+          create={connect}
           labels={{
             emptyTitle: "No repositories yet",
-            emptyDescription: "Repositories appear once a session in them is recorded.",
+            emptyDescription:
+              "An owner connects a repository here, or it appears once a session in it is recorded.",
             filteredTitle: "No repository matches",
             filteredDescription: "No repository matches the search and filters.",
             clearFilters: CLEAR_FILTERS_LABEL,
@@ -292,6 +311,13 @@ export function RepositoriesPage() {
             </TableBody>
           </Table>
         </>
+      )}
+      {connect !== null && (
+        <ConnectRepositoryDialog
+          key={connectRun}
+          open={connectOpen}
+          onOpenChange={setConnectOpen}
+        />
       )}
     </div>
   );
