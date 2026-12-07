@@ -517,8 +517,10 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     }
 
     /**
-     * The RECURRENCE evidence of each lesson recorded after its last decision, counted in one query; a
-     * lesson without any reads as absent, so callers default it to 0.
+     * The RECURRENCE evidence of each lesson recorded after its last decision, or since its creation
+     * when nobody decided on it, counted in one query by
+     * {@link LessonEvidenceRepository#countSinceDecision}; a lesson without any reads as absent, so
+     * callers default it to 0.
      */
     private Map<UUID, Long> recurrencesOf(List<UUID> lessonIds) {
         if (lessonIds.isEmpty()) {

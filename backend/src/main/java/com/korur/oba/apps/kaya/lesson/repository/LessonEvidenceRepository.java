@@ -43,9 +43,11 @@ public interface LessonEvidenceRepository extends JpaRepository<LessonEvidence, 
      * Counts, per lesson, the evidence of the given kind recorded after the lesson's last decision,
      * so that a new approval starts the count again: an
      * {@link com.korur.oba.apps.kaya.lesson.enums.LessonDecision#APPROVE} of an approved lesson moves
-     * decidedAt. A lesson nobody decided on, or with no such evidence, is left out and reads as 0. It
-     * counts every row, also those past the 50 that
-     * {@link #findTop50ByLessonIdOrderByCreatedAtDescIdDesc} loads.
+     * decidedAt. A lesson nobody decided on counts every row since its creation, because the lessons
+     * that existed before the review and the ones an ADMIN or OWNER writes on the web are APPROVED
+     * without a decision, and counting nothing for them would hide that such a lesson does not help. A
+     * lesson without such evidence is left out and reads as 0. It counts every row, also those past
+     * the 50 that {@link #findTop50ByLessonIdOrderByCreatedAtDescIdDesc} loads.
      *
      * @param lessonIds the lessons of one page, not empty
      * @param kind      the kind to count, RECURRENCE for the recurrence count
@@ -56,8 +58,7 @@ public interface LessonEvidenceRepository extends JpaRepository<LessonEvidence, 
             FROM LessonEvidence e JOIN Lesson l ON l.id = e.lessonId
             WHERE e.lessonId IN :lessonIds
               AND e.kind = :kind
-              AND l.decidedAt IS NOT NULL
-              AND e.createdAt > l.decidedAt
+              AND (l.decidedAt IS NULL OR e.createdAt > l.decidedAt)
             GROUP BY e.lessonId
             """)
     List<LessonRecurrenceCountProjection> countSinceDecision(@Param("lessonIds") Collection<UUID> lessonIds,

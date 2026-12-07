@@ -62,7 +62,7 @@ public record LessonDetailResponse(
         @Schema(description = "Why, as the reviewer wrote it", nullable = true, example = "The rule already lives in the contributing guide")
         String decisionReason,
 
-        @Schema(description = "How often the lesson was needed again since the last decision; 0 while nobody decided",
+        @Schema(description = "How often the lesson was needed again since the last decision, or since its creation while nobody decided",
                 example = "3")
         long recurrences,
 
