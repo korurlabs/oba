@@ -134,7 +134,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         evidenceValidator.validateValidity(request.collectedAt(), request.validUntil());
         ComplianceEvidence evidence = evidenceMapper.toEntity(request);
         normalizeTexts(evidence);
-        applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
+        applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
 
         // 2. Take the next number and build the key
@@ -157,7 +157,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_CREATED, evidence.getId(), organizationId, key,
                 evidence.getType());
 
-        return evidenceQueryService.toDetailResponse(organizationId, evidence);
+        return evidenceQueryService.toDetailResponse(user, organizationId, evidence);
     }
 
     /**
@@ -215,7 +215,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // 3. Copy the fields, the source and the controls
         evidenceMapper.updateEntity(evidence, request);
         normalizeTexts(evidence);
-        applySource(organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
+        applySource(user, organizationId, evidence, request.type(), request.pullRequestId(), request.ticketId(),
                 request.backupRunId());
         ComplianceLinkReplacementInternal<ComplianceControl> controls = evidenceMapperHelper.replaceControls(
                 organizationId, evidence, request.controlIds());
@@ -227,7 +227,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_UPDATED, evidenceId, organizationId,
                 evidence.getType(), controls.linked().size(), controls.added(), controls.removed());
 
-        return evidenceQueryService.toDetailResponse(organizationId, evidence);
+        return evidenceQueryService.toDetailResponse(user, organizationId, evidence);
     }
 
     /**
@@ -267,12 +267,14 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * Bigger picture:
      * An evidence item has exactly one source, as the table check asks, so the other two
      * are cleared first; a FILE item has none, its files live in shrine. Takes the
-     * fields rather than a request, so a create and an update share it.
+     * fields rather than a request, so a create and an update share it. A ticket must
+     * also be on a board the user can see.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user           the admin who saves the item, whose board memberships decide which tickets they may cite
      * @param organizationId the organization of the request
      * @param evidence       the evidence item to set the source on
      * @param type           the evidence type, which names the one source
@@ -280,7 +282,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @param ticketId       the ticket of a TICKET item, or null
      * @param backupRunId    the backup run of a BACKUP_RUN item, or null
      */
-    private void applySource(UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
+    private void applySource(User user, UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
                              UUID pullRequestId, UUID ticketId, UUID backupRunId) {
         evidence.setPullRequestShareId(null);
         evidence.setTicketId(null);
@@ -293,8 +295,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
             PullRequestShare share = evidenceValidator.ensurePullRequestShare(organizationId, pullRequestId);
             evidence.setPullRequestShareId(share.getId());
         } else if (type == ComplianceEvidenceType.TICKET) {
-            // A TICKET item cites a ticket on a board of this organization.
-            Ticket ticket = evidenceValidator.ensureTicket(organizationId, ticketId);
+            // A TICKET item cites a ticket on a board of this organization that the admin can see.
+            Ticket ticket = evidenceValidator.ensureTicket(user.getId(), organizationId, ticketId);
             evidence.setTicketId(ticket.getId());
         } else if (type == ComplianceEvidenceType.BACKUP_RUN) {
             // A BACKUP_RUN item cites a run of a backup source of this organization.

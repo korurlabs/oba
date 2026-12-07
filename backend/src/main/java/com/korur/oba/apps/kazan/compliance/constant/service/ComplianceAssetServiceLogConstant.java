@@ -39,4 +39,10 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after an asset and its control links are removed.
     public static final String ASSET_DELETED = "Asset deleted: id={}, organizationId={}";
+
+    // Logged when a page of the asset inventory is asked for.
+    public static final String ASSETS_LISTING = "Listing assets: organizationId={}, page={}, amount={}";
+
+    // Logged after a page of the asset inventory is read, with its size and the total that matched.
+    public static final String ASSETS_LISTED = "Assets listed: organizationId={}, count={}, total={}";
 }

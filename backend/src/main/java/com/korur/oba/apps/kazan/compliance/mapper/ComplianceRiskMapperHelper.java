@@ -7,32 +7,21 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
-import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -46,13 +35,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskServiceImpl}, so the
  * service makes one call per link set. The IDs are checked against the organization
  * by {@link ComplianceAssetValidator}, {@link ComplianceRiskValidator} and, for
- * vulnerabilities, {@link #ensureVulnerabilitiesExist}, which refuse the whole replace
+ * vulnerabilities, {@link ComplianceRiskLinkValidator}, which refuse the whole replace
  * when one ID is foreign; the helper only changes the managed sets in place, never
  * replaces them, so Hibernate writes only the join rows that differ.
- *
- * The vulnerability check lives here and not in {@link ComplianceRiskValidator}
- * because the vulnerability domain reads risks through the risk query service, which
- * uses that validator: a validator reading vulnerabilities would close a bean cycle.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -63,20 +48,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 @RequiredArgsConstructor
 public class ComplianceRiskMapperHelper {
 
-    // Prefix that tags every log line of this helper.
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskMapperHelper.class);
-
     // Resolves asset IDs to assets of the organization and refuses foreign ones.
     private final ComplianceAssetValidator assetValidator;
 
     // Resolves requirement IDs in the catalogue.
     private final ComplianceRiskValidator riskValidator;
 
-    // Reads live vulnerabilities of the organization across the domain boundary, never its repository.
-    private final VulnerabilityQueryService vulnerabilityQueryService;
-
-    // Logs a refused vulnerability replace before it is thrown.
-    private final LoggingService loggingService;
+    // Resolves vulnerability IDs to live vulnerabilities of the organization and refuses the others.
+    private final ComplianceRiskLinkValidator riskLinkValidator;
 
     /**
      * Purpose:
@@ -163,7 +142,7 @@ public class ComplianceRiskMapperHelper {
      *
      * Bigger picture:
      * The vulnerability call of a risk update. The IDs are resolved by
-     * {@link #ensureVulnerabilitiesExist}, which collapses
+     * {@link ComplianceRiskLinkValidator#ensureVulnerabilitiesExist}, which collapses
      * duplicates and refuses the whole replace naming the IDs that are no live
      * vulnerability of the organization, so a risk never points at a deleted or foreign
      * vulnerability.
@@ -171,7 +150,7 @@ public class ComplianceRiskMapperHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request, which every vulnerability must belong to
      * @param risk the risk whose managed vulnerability set is changed in place
      * @param vulnerabilityIds the requested vulnerability IDs, possibly with duplicates
@@ -184,7 +163,8 @@ public class ComplianceRiskMapperHelper {
                                                                                    ComplianceRisk risk,
                                                                                    List<UUID> vulnerabilityIds) {
         // 1. Resolve the requested vulnerabilities in the organization
-        List<Vulnerability> vulnerabilities = ensureVulnerabilitiesExist(organizationId, vulnerabilityIds);
+        List<Vulnerability> vulnerabilities = riskLinkValidator.ensureVulnerabilitiesExist(organizationId,
+                vulnerabilityIds);
 
         // 2. Remove the links that are not wanted
         int removed = removeUnwantedVulnerabilities(risk, vulnerabilities);
@@ -193,53 +173,6 @@ public class ComplianceRiskMapperHelper {
         int added = addMissingVulnerabilities(risk, vulnerabilities);
 
         return new ComplianceLinkReplacementInternal<>(vulnerabilities, added, removed);
-    }
-
-    /**
-     * Purpose:
-     * Ensures every ID is a live vulnerability of the organization and returns those vulnerabilities by number.
-     * Duplicate IDs count once.
-     *
-     * Bigger picture:
-     * First step of {@link #replaceVulnerabilities}, so a link never points at a vulnerability of another
-     * organization or a deleted one; the join table carries no organization column, so this check is the only guard
-     * against a cross-organization link. The vulnerabilities are read through
-     * {@link VulnerabilityQueryService#getEntitiesByIds}, and the missing IDs travel in the error values, so the
-     * client can mark the wrong ones.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-07
-     * @param organizationId organization of the request
-     * @param vulnerabilityIds the vulnerability IDs
-     * @return the vulnerabilities, by number; empty for no IDs
-     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND}
-     *         if an ID is no live vulnerability of the organization, naming the IDs
-     */
-    private List<Vulnerability> ensureVulnerabilitiesExist(UUID organizationId, Collection<UUID> vulnerabilityIds) {
-        Set<UUID> wanted = new LinkedHashSet<>(vulnerabilityIds);
-        List<Vulnerability> vulnerabilities = new ArrayList<>();
-        // No IDs means the admin unlinked every vulnerability, so there is nothing to read.
-        if (wanted.isEmpty()) {
-            return vulnerabilities;
-        }
-        vulnerabilities = vulnerabilityQueryService.getEntitiesByIds(organizationId, wanted);
-        // Every wanted ID was found, so the whole replace may go ahead.
-        if (vulnerabilities.size() == wanted.size()) {
-            return vulnerabilities;
-        }
-
-        // Goal: the refusal names exactly the IDs that are no live vulnerability of the organization, so the client
-        // can fix its list. Every ID that was found is taken out of the wanted set; what stays is unknown.
-        for (Vulnerability vulnerability : vulnerabilities) {
-            // Remove the found ID, since it is not part of the refusal.
-            wanted.remove(vulnerability.getId());
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.HELPER,
-                ComplianceRiskExceptionLogConstant.RISK_VULNERABILITIES_NOT_FOUND, wanted, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND,
-                Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, new ArrayList<>(wanted)));
     }
 
     /**

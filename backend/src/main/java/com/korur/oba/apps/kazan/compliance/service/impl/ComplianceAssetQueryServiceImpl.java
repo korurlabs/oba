@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
@@ -36,6 +39,9 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -57,6 +63,9 @@ import com.korur.oba.shrine.identity.entity.User;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceAssetQueryServiceImpl.class);
 
     // Reads the organization's assets by the list filters.
     private final ComplianceAssetRepository assetRepository;
@@ -82,34 +91,51 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     // Loads the last editors of all listed assets in one call.
     private final ComplianceUserLookup userLookup;
 
-    // Turns the sortBy and direction of the request into a Spring sort.
+    // Turns the page, amount, sortBy and direction of the request into a Spring page request.
     private final SortResolver sortResolver;
+
+    // Records each list request and its outcome with the caller's context.
+    private final LoggingService loggingService;
 
     // Scopes the single read of an asset to the organization of the request.
     private final ComplianceAssetValidator assetValidator;
 
     /**
      * Purpose:
-     * Lists the organization's assets that match the filters, in the requested order,
-     * with their criticality, risks and controls.
+     * Lists one page of the organization's assets that match the filters, in the requested
+     * order, with their criticality, risks and controls.
      *
      * Bigger picture:
-     * Feeds the asset inventory screen. Not paged, since an inventory holds tens of
-     * assets; the links are read in one query each for the whole list.
+     * Feeds the asset inventory screen. Paged, since a discovery sync can bring hundreds of
+     * assets; the links are read in one query each for the assets of the page only, and the
+     * page keeps the total that matched, so the screen can offer the next pages.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
-     * @param query the optional search, key, category and status filters and the sort
-     * @return the matching assets
+     * @param query the page, the optional search, key, category and status filters and the sort
+     * @return the page of matching assets, with the total that matched
      */
     @Override
-    public List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
-        List<ComplianceAsset> assets = assetRepository.findAll(
-                ComplianceAssetSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toListResponses(organizationId, assets);
+    public Page<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
+        // Record which organization asks for which page of its inventory.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_LISTING,
+                organizationId, query.getPage(), query.getAmount());
+        // Read one page of the organization's assets that match the filters, in the requested order.
+        Page<ComplianceAsset> pageOfMatchingAssets = assetRepository.findAll(
+                ComplianceAssetSpecification.filterBy(organizationId, query), sortResolver.toPageable(query));
+        // Put together what the inventory shows for each asset on the page: its criticality, risks and controls.
+        List<ComplianceAssetListResponse> inventoryRows = buildInventoryRows(organizationId,
+                pageOfMatchingAssets.getContent());
+        // Keep the page position and the total that matched, so the screen can offer the other pages.
+        Page<ComplianceAssetListResponse> inventoryPage = new PageImpl<>(inventoryRows,
+                pageOfMatchingAssets.getPageable(), pageOfMatchingAssets.getTotalElements());
+        // Record how many assets the page holds and how many matched, to explain a page that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_LISTED,
+                organizationId, inventoryRows.size(), inventoryPage.getTotalElements());
+        return inventoryPage;
     }
 
     /**
@@ -186,7 +212,7 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, in the order of the answer
      * @return one response per asset
      */
-    private List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets) {
+    private List<ComplianceAssetListResponse> buildInventoryRows(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Answer an empty list at once
         List<ComplianceAssetListResponse> responses = new ArrayList<>();
         // No assets means nothing to show, so no link query runs for nothing.

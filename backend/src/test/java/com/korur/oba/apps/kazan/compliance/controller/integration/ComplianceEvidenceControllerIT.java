@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -32,7 +34,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
@@ -424,5 +426,102 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    /**
+     * Purpose:
+     * Pins that ticket evidence accepts only a ticket on a board the caller is on, and that a ticket on another
+     * board is refused exactly like a ticket that does not exist.
+     *
+     * Bigger picture:
+     * Organization admins are not members of every board, so evidence must not reveal a ticket, or even that it
+     * exists, to an admin the board would refuse.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Creating ticket evidence")
+    class CreateEvidence {
+
+        /**
+         * Purpose:
+         * Pins that an admin who is not on the ticket's board gets the same 422 KAZ_VAL_074 with the same error
+         * values as for an unknown ticket, and that the refused create takes no number.
+         *
+         * Bigger picture:
+         * Two different answers would let an admin probe which ticket IDs exist on boards they cannot see.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("An admin who is not on the board is refused like for an unknown ticket")
+        void ticketOnABoardTheAdminIsNotOn_isRefusedLikeAnUnknownTicket() throws Exception {
+            // Arrange
+            Tenant tenant = newTenant();
+            UUID hiddenTicketId = createTicketOnTheMembersBoard(tenant);
+            UUID unknownTicketId = UUID.randomUUID();
+
+            // Act and Assert: the ticket on the hidden board answers 422 KAZ_VAL_074 naming the type and the ID.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", "ticketId", hiddenTicketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("TICKET"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(hiddenTicketId.toString()));
+
+            // Act and Assert: an unknown ticket gets the same answer.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", "ticketId", unknownTicketId))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"))
+                    .andExpect(jsonPath("$.error.errorValues.type").value("TICKET"))
+                    .andExpect(jsonPath("$.error.errorValues.sourceId").value(unknownTicketId.toString()));
+
+            // Assert: the refused creates left no evidence and took no number.
+            postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                    .andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        }
+
+        /**
+         * Purpose:
+         * Pins that an admin on the ticket's board creates the evidence with the ticket's key and title, and that the
+         * owner, who is not on the board, reads the item with the ticket ID only.
+         *
+         * Bigger picture:
+         * The evidence register is open to every member, but the ticket's key and title stay with its board.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("An admin on the board is accepted, and a reader off the board sees only the ticket ID")
+        void ticketOnTheAdminsBoard_isAcceptedWithItsKeyAndTitle() throws Exception {
+            // Arrange
+            Tenant tenant = newTenant();
+            UUID ticketId = createTicketOnTheMembersBoard(tenant);
+            joinBoardOfTicket(ticketId, tenant.admin().getUser().getId());
+
+            // Act: the board member admin creates the ticket evidence.
+            String evidenceId = createdId(postAsAdmin(tenant, EVIDENCE, evidenceBody("TICKET", "ticketId", ticketId))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.ticketId").value(ticketId.toString()))
+                    .andExpect(jsonPath("$.data.ticketKey").exists())
+                    .andExpect(jsonPath("$.data.ticketTitle").value("Rotate keys")));
+
+            // Assert: the owner, who is not on the board, reads the item without the ticket's key and title.
+            mockMvc.perform(in(tenant, get(EVIDENCE + "/" + evidenceId), jwtOf(tenant.owner().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.ticketId").value(ticketId.toString()))
+                    .andExpect(jsonPath("$.data.ticketKey").doesNotExist())
+                    .andExpect(jsonPath("$.data.ticketTitle").doesNotExist());
+        }
     }
 }

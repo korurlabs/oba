@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -10,10 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -28,12 +26,11 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -43,8 +40,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * The risk create and the risk update rely on this helper to keep the links
  * that stay, to replace the requirement links of every framework, to pass every validator
- * refusal on unchanged, to refuse a vulnerability that is no live one of the organization,
- * and to report how many links it added and removed, which the services log for the audit trail.
+ * refusal on unchanged, and to report how many links it added and removed, which the services log for the audit trail.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -68,15 +64,11 @@ class ComplianceRiskMapperHelperUnitTest {
     @Mock
     private ComplianceRiskValidator riskValidator;
 
-    // Answers which live vulnerabilities of the organization exist.
+    // Loads the requested vulnerabilities and refuses unknown, deleted or foreign IDs.
     @Mock
-    private VulnerabilityQueryService vulnerabilityQueryService;
+    private ComplianceRiskLinkValidator riskLinkValidator;
 
-    // Takes the refusal log, which the tests do not check.
-    @Mock
-    private LoggingService loggingService;
-
-    // The helper under test, over the mocked validators and the mocked vulnerability reads.
+    // The helper under test, over the mocked validators.
     @InjectMocks
     private ComplianceRiskMapperHelper helper;
 
@@ -255,119 +247,141 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Checks that a vulnerability replace drops the unwanted one, keeps the wanted one matched by ID and adds the new
-     * one, with both counts.
+     * Pins how a risk update replaces the vulnerabilities the risk cites.
      *
      * Bigger picture:
-     * A vulnerability is what makes a risk scenario possible, so the links must follow what the admin chose.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void replaceVulnerabilities_swapsTheVulnerabilitiesAndCountsBoth() {
-        Vulnerability dropped = Vulnerability.builder().id(UUID.randomUUID()).build();
-        Vulnerability kept = Vulnerability.builder().id(UUID.randomUUID()).build();
-        Vulnerability keptCopy = Vulnerability.builder().id(kept.getId()).build();
-        Vulnerability added = Vulnerability.builder().id(UUID.randomUUID()).build();
-        risk.getVulnerabilities().add(dropped);
-        risk.getVulnerabilities().add(kept);
-        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
-                .thenReturn(List.of(keptCopy, added));
-
-        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
-                List.of(kept.getId(), added.getId()));
-
-        assertThat(change.linked()).containsExactly(keptCopy, added);
-        assertThat(change.added()).isEqualTo(1);
-        assertThat(change.removed()).isEqualTo(1);
-        assertThat(risk.getVulnerabilities()).containsExactlyInAnyOrder(kept, added);
-    }
-
-    /**
-     * Purpose:
-     * Checks that a deleted or foreign vulnerability ID fails with KAZ_VAL_071 naming it in the error values, and no
-     * link changes.
-     *
-     * Bigger picture:
-     * A risk must never cite a vulnerability another organization owns or one that is gone, and the client can point
-     * the user at the one wrong vulnerability.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-07
-     */
-    @Test
-    void replaceVulnerabilities_unknownVulnerability_throwsValidationNamingItAndChangesNothing() {
-        Vulnerability linked = Vulnerability.builder().id(UUID.randomUUID()).build();
-        risk.getVulnerabilities().add(linked);
-        UUID unknown = UUID.randomUUID();
-        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection())).thenReturn(List.of());
-
-        assertThatThrownBy(() -> helper.replaceVulnerabilities(organizationId, risk, List.of(unknown)))
-                .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                    assertThat(exception.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND.getCode());
-                    assertThat(exception.getErrorValues()).isEqualTo(
-                            Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, List.of(unknown)));
-                });
-
-        assertThat(risk.getVulnerabilities()).containsExactly(linked);
-    }
-
-    /**
-     * Purpose:
-     * Checks that an empty vulnerability list unlinks every vulnerability without reading any.
-     *
-     * Bigger picture:
-     * An empty list is the full set the admin wants, so it is valid and clears the links.
+     * A vulnerability is what makes a risk scenario possible, so the links must follow what the admin chose, and a
+     * refused list must leave the risk as it was.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
      */
-    @Test
-    void replaceVulnerabilities_noIds_unlinksAllWithoutReading() {
-        Vulnerability linked = Vulnerability.builder().id(UUID.randomUUID()).build();
-        risk.getVulnerabilities().add(linked);
+    @Nested
+    @DisplayName("Replacing the vulnerabilities a risk cites")
+    class ReplaceVulnerabilities {
 
-        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
-                List.of());
+        /**
+         * Purpose:
+         * Pins that the links end up exactly the checked vulnerabilities, with both counts.
+         *
+         * Bigger picture:
+         * A kept link is matched by ID and stays, so its join row is not rewritten.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("The risk then cites exactly the checked vulnerabilities, keeping a link it already had")
+        void checkedVulnerabilities_becomeTheLinksAndKeepAnExistingOne() {
+            // Arrange
+            // The risk cites one vulnerability the admin drops and one the admin keeps.
+            Vulnerability dropped = aVulnerability();
+            Vulnerability kept = aVulnerability();
+            risk.getVulnerabilities().add(dropped);
+            risk.getVulnerabilities().add(kept);
+            // The admin asks for the kept one and a new one, and both are live vulnerabilities of the organization.
+            Vulnerability keptAsRead = Vulnerability.builder().id(kept.getId()).build();
+            Vulnerability added = aVulnerability();
+            List<UUID> requestedVulnerabilities = List.of(kept.getId(), added.getId());
+            when(riskLinkValidator.ensureVulnerabilitiesExist(organizationId, requestedVulnerabilities))
+                    .thenReturn(List.of(keptAsRead, added));
 
-        assertThat(change.linked()).isEmpty();
-        assertThat(change.removed()).isEqualTo(1);
-        assertThat(risk.getVulnerabilities()).isEmpty();
-        verify(vulnerabilityQueryService, never()).getEntitiesByIds(eq(organizationId), anyCollection());
+            // Act: the admin saves the risk with the new vulnerability list.
+            ComplianceLinkReplacementInternal<Vulnerability> vulnerabilityChange = helper.replaceVulnerabilities(
+                    organizationId, risk, requestedVulnerabilities);
+
+            // Assert: one link was added and one removed, and the risk cites the kept and the new vulnerability.
+            assertThat(vulnerabilityChange.linked()).containsExactly(keptAsRead, added);
+            assertThat(vulnerabilityChange.added()).isEqualTo(1);
+            assertThat(vulnerabilityChange.removed()).isEqualTo(1);
+            assertThat(risk.getVulnerabilities()).containsExactlyInAnyOrder(kept, added);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an empty list unlinks every vulnerability.
+         *
+         * Bigger picture:
+         * An empty list is the full set the admin wants, so it is valid and clears the links.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("An empty list unlinks every vulnerability the risk cited")
+        void emptyList_unlinksEveryVulnerability() {
+            // Arrange
+            // The risk cites one vulnerability, and the checked list is empty.
+            risk.getVulnerabilities().add(aVulnerability());
+            when(riskLinkValidator.ensureVulnerabilitiesExist(organizationId, List.of())).thenReturn(List.of());
+
+            // Act: the admin saves the risk with no vulnerability.
+            ComplianceLinkReplacementInternal<Vulnerability> vulnerabilityChange = helper.replaceVulnerabilities(
+                    organizationId, risk, List.of());
+
+            // Assert: the one link was removed and the risk cites nothing.
+            assertThat(vulnerabilityChange.linked()).isEmpty();
+            assertThat(vulnerabilityChange.removed()).isEqualTo(1);
+            assertThat(risk.getVulnerabilities()).isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a refusal of the check passes on unchanged and leaves the links as they were.
+         *
+         * Bigger picture:
+         * A risk must never cite a vulnerability another organization owns or one that is gone, and a refused save
+         * must not change half of the links.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("A list with an unknown vulnerability is refused with the check's error and changes no link")
+        void unknownVulnerability_isRefusedAndChangesNoLink() {
+            // Arrange
+            // The risk cites one vulnerability.
+            Vulnerability linked = aVulnerability();
+            risk.getVulnerabilities().add(linked);
+            // The check refuses the requested vulnerability as unknown.
+            List<UUID> requestedVulnerabilities = List.of(UUID.randomUUID());
+            ValidationException refusal = new ValidationException(
+                    ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND,
+                    Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, requestedVulnerabilities));
+            when(riskLinkValidator.ensureVulnerabilitiesExist(organizationId, requestedVulnerabilities))
+                    .thenThrow(refusal);
+
+            // Act and Assert: the save fails with the check's own error.
+            assertThatThrownBy(() -> helper.replaceVulnerabilities(organizationId, risk, requestedVulnerabilities))
+                    .isSameAs(refusal);
+
+            // Assert: the risk still cites the vulnerability it had.
+            assertThat(risk.getVulnerabilities()).containsExactly(linked);
+        }
     }
 
     /**
      * Purpose:
-     * Checks that a list naming a live vulnerability of the organization twice links it once.
+     * Builds a vulnerability with its own ID.
      *
      * Bigger picture:
-     * A repeated ID in a request is harmless, so it must not count as a missing vulnerability.
+     * The helper matches links by ID only, so an ID is all a vulnerability needs here.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
+     * @return the vulnerability
      */
-    @Test
-    void replaceVulnerabilities_duplicateId_linksItOnce() {
-        UUID id = UUID.randomUUID();
-        Vulnerability vulnerability = Vulnerability.builder().id(id).build();
-        when(vulnerabilityQueryService.getEntitiesByIds(eq(organizationId), anyCollection()))
-                .thenReturn(List.of(vulnerability));
-
-        ComplianceLinkReplacementInternal<Vulnerability> change = helper.replaceVulnerabilities(organizationId, risk,
-                List.of(id, id));
-
-        assertThat(change.linked()).containsExactly(vulnerability);
-        assertThat(change.added()).isEqualTo(1);
-        assertThat(risk.getVulnerabilities()).containsExactly(vulnerability);
+    private static Vulnerability aVulnerability() {
+        return Vulnerability.builder().id(UUID.randomUUID()).build();
     }
 }

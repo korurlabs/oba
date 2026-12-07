@@ -43,6 +43,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
@@ -132,8 +133,8 @@ class ComplianceRiskServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskServiceImpl(riskRepository, Mappers.getMapper(ComplianceRiskMapper.class),
-                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator, vulnerabilityQueryService,
-                        loggingService), riskQueryService, settingService, settingQueryService, loggingService);
+                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator,
+                        new ComplianceRiskLinkValidator(vulnerabilityQueryService, loggingService)), riskQueryService, settingService, settingQueryService, loggingService);
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }

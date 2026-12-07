@@ -262,7 +262,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             order.verify(evidenceValidator).ensurePullRequestShare(organizationId, sourceId);
             order.verify(settingService).nextEvidenceNumber(organizationId);
             order.verify(evidenceRepository).saveAndFlush(evidence);
-            order.verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
+            order.verify(evidenceQueryService).toDetailResponse(user, organizationId, evidence);
         }
 
         /**
@@ -280,7 +280,7 @@ class ComplianceEvidenceServiceImplUnitTest {
         @Test
         void ticketEvidence_setsTheTicket() {
             Ticket ticket = Ticket.builder().id(sourceId).build();
-            when(evidenceValidator.ensureTicket(organizationId, sourceId)).thenReturn(ticket);
+            when(evidenceValidator.ensureTicket(user.getId(), organizationId, sourceId)).thenReturn(ticket);
             when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
 
             service.createEvidence(user, organizationId,
@@ -312,7 +312,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(evidence.getTicketId()).isNull();
             assertThat(evidence.getBackupRunId()).isNull();
             verify(evidenceValidator, never()).ensurePullRequestShare(any(), any());
-            verify(evidenceValidator, never()).ensureTicket(any(), any());
+            verify(evidenceValidator, never()).ensureTicket(any(), any(), any());
             verify(evidenceValidator, never()).ensureBackupRun(any(), any());
         }
 
@@ -455,7 +455,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             assertThat(saved().getControls()).containsExactly(control);
             assertThat(evidence.getUpdatedById()).isEqualTo(user.getId());
             verify(evidenceValidator).ensureVersion(organizationId, evidence, 0L);
-            verify(evidenceQueryService).toDetailResponse(organizationId, evidence);
+            verify(evidenceQueryService).toDetailResponse(user, organizationId, evidence);
         }
     }
 

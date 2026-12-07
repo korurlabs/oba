@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.validator;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +34,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
-import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
@@ -446,71 +446,6 @@ class ComplianceEvidenceValidatorUnitTest {
 
         /**
          * Purpose:
-         * Checks that a ticket on a board of the organization is returned.
-         *
-         * Bigger picture:
-         * A ticket has no organization column, so its board decides.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void ticketOnABoardOfTheOrganization_returnsIt() {
-            Ticket ticket = Ticket.builder().id(sourceId)
-                    .board(Board.builder().organizationId(organizationId).build()).build();
-            when(ticketQueryService.findEntityById(sourceId)).thenReturn(Optional.of(ticket));
-
-            assertThat(validator.ensureTicket(organizationId, sourceId)).isSameAs(ticket);
-        }
-
-        /**
-         * Purpose:
-         * Checks that a ticket on a board of another organization fails with KAZ_VAL_074.
-         *
-         * Bigger picture:
-         * Evidence must not cite work done in another organization.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void ticketOnABoardOfAnotherOrganization_throwsValidation() {
-            Ticket ticket = Ticket.builder().id(sourceId)
-                    .board(Board.builder().organizationId(UUID.randomUUID()).build()).build();
-            when(ticketQueryService.findEntityById(sourceId)).thenReturn(Optional.of(ticket));
-
-            assertThatThrownBy(() -> validator.ensureTicket(organizationId, sourceId))
-                    .isInstanceOf(ValidationException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
-        }
-
-        /**
-         * Purpose:
-         * Checks that an unknown ticket fails validation.
-         *
-         * Bigger picture:
-         * A missing source is a wrong request, not a missing evidence item.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
-        @Test
-        void missingTicket_throwsValidation() {
-            when(ticketQueryService.findEntityById(sourceId)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> validator.ensureTicket(organizationId, sourceId))
-                    .isInstanceOf(ValidationException.class);
-        }
-
-        /**
-         * Purpose:
          * Checks the order find run, lock its backup source, find the run again, and that the run is returned.
          *
          * Bigger picture:
@@ -610,6 +545,87 @@ class ComplianceEvidenceValidatorUnitTest {
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
             verify(backupRunQueryService, never()).lockLiveSource(any(), any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the rules of {@link ComplianceEvidenceValidator#ensureTicket}.
+     *
+     * Bigger picture:
+     * Evidence shows a cited ticket's key and title to every member, so an admin may cite only a ticket they could
+     * open in Kazan, and a hidden ticket must be refused exactly like a missing one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Checking the ticket a TICKET evidence item cites")
+    class EnsureTicket {
+
+        // The admin who cites the ticket.
+        private final UUID userId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Pins that a ticket the admin can see is returned.
+         *
+         * Bigger picture:
+         * The ticket API's rule decides which tickets the admin can see.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("A ticket on a board the admin can see is accepted")
+        void ticketTheAdminCanSee_isAccepted() {
+            // Arrange
+            // The ticket is live, of the organization and on a board the admin is a member of.
+            Ticket ticket = Ticket.builder().id(sourceId).build();
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of(ticket));
+
+            // Act: the admin cites the ticket.
+            Ticket citedTicket = validator.ensureTicket(userId, organizationId, sourceId);
+
+            // Assert: the ticket is the one that was read.
+            assertThat(citedTicket).isSameAs(ticket);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a ticket the admin cannot see is refused with KAZ_VAL_074 naming the type and the ticket, the
+         * same answer an unknown, deleted or foreign ticket gets.
+         *
+         * Bigger picture:
+         * The ticket lookup answers nothing for all four cases, so the refusal cannot tell them apart and the
+         * existence of a ticket on a hidden board does not leak.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("A ticket the admin cannot see is refused like an unknown ticket, with KAZ_VAL_074")
+        void ticketTheAdminCannotSee_isRefusedLikeAnUnknownTicket() {
+            // Arrange
+            // The ticket lookup finds nothing the admin may see: unknown, deleted, foreign or on a hidden board.
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of());
+
+            // Act and Assert: the citation is refused with the source code, naming the type and the ticket.
+            assertThatThrownBy(() -> validator.ensureTicket(userId, organizationId, sourceId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.TICKET,
+                                ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
+                    });
         }
     }
 

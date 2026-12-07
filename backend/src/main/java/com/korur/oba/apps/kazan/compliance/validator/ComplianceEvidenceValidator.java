@@ -266,28 +266,34 @@ public class ComplianceEvidenceValidator {
 
     /**
      * Purpose:
-     * Ensures the ticket is a live ticket on a board of the organization and returns it. A ticket has no organization
-     * column, so its board decides.
+     * Ensures the ticket is a live ticket on a board of the organization that the user can see, and returns it.
      *
      * Bigger picture:
-     * Used when a TICKET item is created or updated, so the evidence never cites work of another organization. A ticket
-     * of another organization reads as missing, so its existence does not leak.
+     * Used when a TICKET item is created or updated. Evidence shows the ticket's key and title to every member, so an
+     * admin may only cite work they could open in Kazan themselves. Visibility is the rule of the ticket API: a
+     * member of the ticket's board in any role, whatever the organization role, applied by
+     * {@link TicketQueryService#getAccessibleTickets}. An unknown, deleted or foreign ticket and one on a board the
+     * user cannot see all answer the same 422, so the answer does not reveal that a hidden ticket exists.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param userId the user who cites the ticket, whose board memberships decide
      * @param organizationId organization of the request
      * @param ticketId ID of the ticket
      * @return the ticket
-     * @throws ValidationException if the organization has no live ticket with the ID
+     * @throws ValidationException if the organization has no live ticket with the ID on a board the user can see
      */
-    public Ticket ensureTicket(UUID organizationId, UUID ticketId) {
-        Optional<Ticket> ticket = ticketQueryService.findEntityById(ticketId);
-        if (ticket.isEmpty() || !organizationId.equals(ticket.get().getBoard().getOrganizationId())) {
+    public Ticket ensureTicket(UUID userId, UUID organizationId, UUID ticketId) {
+        // Read the ticket only when it is live, of the organization and on a board the user is a member of.
+        List<Ticket> ticketsTheUserMaySee = ticketQueryService.getAccessibleTickets(userId, organizationId,
+                List.of(ticketId));
+        // A ticket the user cannot open is refused exactly like a missing one, so its existence does not leak.
+        if (ticketsTheUserMaySee.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.TICKET, ticketId, organizationId);
         }
-        return ticket.get();
+        return ticketsTheUserMaySee.getFirst();
     }
 
     /**

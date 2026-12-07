@@ -94,7 +94,8 @@ public class ComplianceEvidenceController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, who sees a cited ticket's key and title only when they can see its board
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param query the optional filters and the sort
      * @return the evidence, wrapped in the standard response
@@ -116,12 +117,14 @@ public class ComplianceEvidenceController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceEvidenceListResponse>>> listEvidence(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceEvidenceQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_REQUEST);
 
-        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(organizationId, query);
+        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(user, organizationId,
+                query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_COMPLETED);
@@ -142,7 +145,8 @@ public class ComplianceEvidenceController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, who sees a cited ticket's key and title only when they can see its board
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence item to read
      * @return the evidence item as a {@link ComplianceEvidenceDetailResponse}, wrapped in the standard response
@@ -162,12 +166,14 @@ public class ComplianceEvidenceController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> getEvidence(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID evidenceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_REQUEST);
 
-        ComplianceEvidenceDetailResponse response = evidenceQueryService.getEvidence(organizationId, evidenceId);
+        ComplianceEvidenceDetailResponse response = evidenceQueryService.getEvidence(user, organizationId,
+                evidenceId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_COMPLETED);
@@ -181,7 +187,7 @@ public class ComplianceEvidenceController {
      *
      * Bigger picture:
      * The source must match the type and belong to the organization, so evidence never points at another
-     * tenant's data.
+     * tenant's data; a ticket must also be on a board the caller can see, as in Kazan.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -204,7 +210,8 @@ public class ComplianceEvidenceController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a source that does "
-                    + "not match the type or is not of the organization (KAZ_VAL_074), or valid until before "
+                    + "not match the type or is not of the organization, or a ticket on a board the caller is no "
+                    + "member of (KAZ_VAL_074), or valid until before "
                     + "collected at (KAZ_VAL_075)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

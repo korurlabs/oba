@@ -13,6 +13,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -38,16 +39,20 @@ public interface ComplianceEvidenceQueryService {
      *
      * Bigger picture:
      * Feeds the evidence register, where an auditor sees which controls each item proves.
+     * A ticket shows its key and title only to a reader who can see its board, as in Kazan; for anyone else
+     * the item shows only the stored ticket ID.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, whose board memberships decide which cited tickets show their key and title
      * @param organizationId the organization of the request
      * @param query the optional search, key, type and control filters and the sort
      * @return the matching evidence
      */
-    List<ComplianceEvidenceListResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query);
+    List<ComplianceEvidenceListResponse> listEvidence(User user, UUID organizationId,
+                                                      ComplianceEvidenceQueryRequest query);
 
     /**
      * Purpose:
@@ -58,16 +63,19 @@ public interface ComplianceEvidenceQueryService {
      * Lets a write answer with everything the edit screen needs: the fields of a list row plus
      * the sorted IDs of the controls it proves, so the client can send its next update without
      * reading the evidence again.
+     * A ticket shows its key and title only to a reader who can see its board, as in Kazan; for anyone else
+     * the item shows only the stored ticket ID.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, whose board memberships decide whether a cited ticket shows its key and title
      * @param organizationId the organization of the request
      * @param evidence the evidence
      * @return the detail response
      */
-    ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence);
+    ComplianceEvidenceDetailResponse toDetailResponse(User user, UUID organizationId, ComplianceEvidence evidence);
 
     /**
      * Purpose:
@@ -78,18 +86,21 @@ public interface ComplianceEvidenceQueryService {
      * Feeds the edit screen of an evidence item, which sends the version and the control
      * IDs of the {@link ComplianceEvidenceDetailResponse} back with its update. An item of
      * another organization or a deleted one reads as missing.
+     * A ticket shows its key and title only to a reader who can see its board, as in Kazan; for anyone else
+     * the item shows only the stored ticket ID.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, whose board memberships decide whether a cited ticket shows its key and title
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
      * @return the evidence item's detail
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no live evidence item with the ID
      */
-    ComplianceEvidenceDetailResponse getEvidence(UUID organizationId, UUID evidenceId);
+    ComplianceEvidenceDetailResponse getEvidence(User user, UUID organizationId, UUID evidenceId);
 
     /**
      * Purpose:

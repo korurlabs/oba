@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
@@ -72,6 +74,9 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
 
     // The organization whose evidence every test reads.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The member who reads the register; their board memberships decide which cited tickets show.
+    private final User reader = User.builder().id(UUID.randomUUID()).build();
 
     // Answers the evidence items, their control links and the backup source check.
     @Mock
@@ -147,7 +152,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findControlLinksByEvidenceIds(organizationId, List.of(linked.getId(), bare.getId())))
                 .thenReturn(List.of(link));
 
-        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(reader, organizationId,
                 new ComplianceEvidenceQueryRequest());
 
         assertThat(responses.get(0).controls()).extracting(ComplianceRequirementControlResponse::key)
@@ -172,7 +177,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
     void listEvidence_noItems_readsNoControls() {
         when(evidenceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 
-        assertThat(service.listEvidence(organizationId, new ComplianceEvidenceQueryRequest())).isEmpty();
+        assertThat(service.listEvidence(reader, organizationId, new ComplianceEvidenceQueryRequest())).isEmpty();
 
         verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
     }
@@ -198,7 +203,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         evidence.getControls().add(control);
         when(evidenceValidator.ensureEvidenceExists(organizationId, evidence.getId())).thenReturn(evidence);
 
-        ComplianceEvidenceDetailResponse response = service.getEvidence(organizationId, evidence.getId());
+        ComplianceEvidenceDetailResponse response = service.getEvidence(reader, organizationId, evidence.getId());
 
         assertThat(response.id()).isEqualTo(evidence.getId());
         assertThat(response.key()).isEqualTo("KEVD-04");
@@ -230,7 +235,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         evidence.getControls().add(ComplianceControl.builder().id(high).build());
         evidence.getControls().add(ComplianceControl.builder().id(low).build());
 
-        ComplianceEvidenceDetailResponse response = service.toDetailResponse(organizationId, evidence);
+        ComplianceEvidenceDetailResponse response = service.toDetailResponse(reader, organizationId, evidence);
 
         assertThat(response.controlIds()).containsExactly(low, high);
     }
@@ -256,8 +261,8 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
                 .type(ComplianceEvidenceType.FILE).build();
         unloaded.setControls(null);
 
-        assertThat(service.toDetailResponse(organizationId, unlinked).controlIds()).isNotNull().isEmpty();
-        assertThat(service.toDetailResponse(organizationId, unloaded).controlIds()).isNotNull().isEmpty();
+        assertThat(service.toDetailResponse(reader, organizationId, unlinked).controlIds()).isNotNull().isEmpty();
+        assertThat(service.toDetailResponse(reader, organizationId, unloaded).controlIds()).isNotNull().isEmpty();
     }
 
     /**
@@ -279,7 +284,7 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenThrow(new NotFoundException(
                 ExceptionDomainKazanError.NOT_COMPLIANCE_EVIDENCE_FOUND, Map.of("evidenceId", evidenceId)));
 
-        assertThatThrownBy(() -> service.getEvidence(organizationId, evidenceId))
+        assertThatThrownBy(() -> service.getEvidence(reader, organizationId, evidenceId))
                 .isInstanceOf(NotFoundException.class);
 
         verify(evidenceRepository, never()).findControlLinksByEvidenceIds(any(), anyCollection());
@@ -355,12 +360,13 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         when(evidenceRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(ticketItem, runItem));
         when(userQueryService.getUserEntitiesByIds(List.of(collector.getId()))).thenReturn(List.of(collector));
-        when(ticketQueryService.findEntitiesByIds(anyCollection())).thenReturn(List.of(ticket));
+        when(ticketQueryService.getAccessibleTickets(reader.getId(), organizationId, List.of(ticket.getId())))
+                .thenReturn(List.of(ticket));
         when(backupRunQueryService.findRunsByIds(eq(organizationId), anyCollection())).thenReturn(List.of(run));
         when(pullRequestShareQueryService.findSharesByIds(eq(organizationId), anyCollection()))
                 .thenReturn(List.<PullRequestShare>of());
 
-        List<ComplianceEvidenceListResponse> responses = service.listEvidence(organizationId,
+        List<ComplianceEvidenceListResponse> responses = service.listEvidence(reader, organizationId,
                 new ComplianceEvidenceQueryRequest());
 
         assertThat(responses.get(0).ticketKey()).isEqualTo("OPS-42");
@@ -370,7 +376,62 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
         assertThat(responses).extracting(ComplianceEvidenceListResponse::collectedById)
                 .containsExactly(collector.getId(), collector.getId());
         verify(userQueryService).getUserEntitiesByIds(List.of(collector.getId()));
-        verify(ticketQueryService).findEntitiesByIds(anyCollection());
+        verify(ticketQueryService).getAccessibleTickets(reader.getId(), organizationId, List.of(ticket.getId()));
         verify(backupRunQueryService).findRunsByIds(eq(organizationId), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Pins how {@link ComplianceEvidenceQueryServiceImpl#listEvidence} shows a cited ticket to a reader who cannot see
+     * its board.
+     *
+     * Bigger picture:
+     * A ticket's key and title are Kazan data only its board's members may read, so the register must not reveal
+     * them to anyone else.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     */
+    @Nested
+    @DisplayName("Listing the evidence register")
+    class ListEvidence {
+
+        /**
+         * Purpose:
+         * Pins that a TICKET item whose ticket the reader cannot see shows the stored ticket ID without key or title.
+         *
+         * Bigger picture:
+         * The item stays in the register, since it is the organization's evidence, but the ticket's own data stays
+         * on its board.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-07
+         * @updated 2026-12-07
+         */
+        @SuppressWarnings("unchecked")
+        @Test
+        @DisplayName("A ticket the reader cannot see shows only its ID, without key or title")
+        void ticketTheReaderCannotSee_showsOnlyItsId() {
+            // Arrange
+            // The register holds one TICKET item, citing a ticket on a board the reader is no member of.
+            UUID hiddenTicket = UUID.randomUUID();
+            ComplianceEvidence ticketItem = ComplianceEvidence.builder().id(UUID.randomUUID())
+                    .type(ComplianceEvidenceType.TICKET).ticketId(hiddenTicket).build();
+            when(evidenceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(ticketItem));
+            when(ticketQueryService.getAccessibleTickets(reader.getId(), organizationId, List.of(hiddenTicket)))
+                    .thenReturn(List.of());
+
+            // Act: the reader opens the evidence register.
+            List<ComplianceEvidenceListResponse> evidenceRows = service.listEvidence(reader, organizationId,
+                    new ComplianceEvidenceQueryRequest());
+
+            // Assert: the item is listed with the ticket's ID, but neither its key nor its title.
+            assertThat(evidenceRows).extracting(ComplianceEvidenceListResponse::ticketId).containsExactly(hiddenTicket);
+            assertThat(evidenceRows.getFirst().ticketKey()).isNull();
+            assertThat(evidenceRows.getFirst().ticketTitle()).isNull();
+        }
     }
 }

@@ -103,16 +103,17 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
+     * @param user the reader, whose board memberships decide which cited tickets show their key and title
      * @param organizationId the organization of the request
      * @param query the optional search, key, type and control filters and the sort
      * @return the matching evidence
      */
     @Override
-    public List<ComplianceEvidenceListResponse> listEvidence(UUID organizationId,
+    public List<ComplianceEvidenceListResponse> listEvidence(User user, UUID organizationId,
                                                              ComplianceEvidenceQueryRequest query) {
         List<ComplianceEvidence> evidence = evidenceRepository.findAll(
                 ComplianceEvidenceSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        return toListResponses(organizationId, evidence);
+        return toListResponses(user.getId(), organizationId, evidence);
     }
 
     /**
@@ -131,13 +132,15 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-07
+     * @param user the reader, whose board memberships decide whether a cited ticket shows its key and title
      * @param organizationId the organization of the request
      * @param evidence the evidence item
      * @return the detail response
      */
     @Override
-    public ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence) {
-        ComplianceEvidenceLinksInternal links = readLinks(organizationId, List.of(evidence));
+    public ComplianceEvidenceDetailResponse toDetailResponse(User user, UUID organizationId,
+                                                             ComplianceEvidence evidence) {
+        ComplianceEvidenceLinksInternal links = readLinks(user.getId(), organizationId, List.of(evidence));
         return evidenceMapper.toDetailResponse(evidence, links.users().get(evidence.getCollectedById()),
                 links.users().get(evidence.getUpdatedById()), links.shares().get(evidence.getPullRequestShareId()),
                 links.tickets().get(evidence.getTicketId()), links.runs().get(evidence.getBackupRunId()),
@@ -159,6 +162,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
+     * @param user           the reader, whose board memberships decide whether a cited ticket shows its key and title
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
      * @return the item's {@link ComplianceEvidenceDetailResponse}
@@ -166,9 +170,9 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      *         no live evidence item with the ID
      */
     @Override
-    public ComplianceEvidenceDetailResponse getEvidence(UUID organizationId, UUID evidenceId) {
+    public ComplianceEvidenceDetailResponse getEvidence(User user, UUID organizationId, UUID evidenceId) {
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
-        return toDetailResponse(organizationId, evidence);
+        return toDetailResponse(user, organizationId, evidence);
     }
 
     /**
@@ -232,11 +236,12 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-07
+     * @param readerId the user who reads the items, whose board memberships decide which tickets show
      * @param organizationId the organization of the request
      * @param evidence the evidence items, in the order of the answer
      * @return one response per item
      */
-    private List<ComplianceEvidenceListResponse> toListResponses(UUID organizationId,
+    private List<ComplianceEvidenceListResponse> toListResponses(UUID readerId, UUID organizationId,
                                                                  List<ComplianceEvidence> evidence) {
         // 1. Answer an empty list at once
         List<ComplianceEvidenceListResponse> responses = new ArrayList<>();
@@ -246,7 +251,7 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         }
 
         // 2. Read the links, users and sources
-        ComplianceEvidenceLinksInternal links = readLinks(organizationId, evidence);
+        ComplianceEvidenceLinksInternal links = readLinks(readerId, organizationId, evidence);
 
         // 3. Build one response per item
         // Goal: one response per item in the order of the input, each with its controls, users and source.
@@ -273,19 +278,22 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * The collectors and last editors come in one call through
      * {@link ComplianceUserLookup#usersByIds}; the shares, tickets and runs in one call
      * each through {@link PullRequestShareQueryService#findSharesByIds},
-     * {@link TicketQueryService#findEntitiesByIds} and
+     * {@link TicketQueryService#getAccessibleTickets} and
      * {@link BackupRunQueryService#findRunsByIds}. A source deleted since is absent, so
-     * its item shows only the stored ID.
+     * its item shows only the stored ID; so is a ticket on a board the reader cannot see,
+     * because its key and title are Kazan data only the board's members may read.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-07
      * @updated 2026-12-07
+     * @param readerId the user who reads the items, whose board memberships decide which tickets show
      * @param organizationId the organization of the request
      * @param evidence the evidence items, never empty
      * @return the links, users and sources of the items
      */
-    private ComplianceEvidenceLinksInternal readLinks(UUID organizationId, List<ComplianceEvidence> evidence) {
+    private ComplianceEvidenceLinksInternal readLinks(UUID readerId, UUID organizationId,
+                                                      List<ComplianceEvidence> evidence) {
         // 1. Collect the IDs
         List<UUID> evidenceIds = new ArrayList<>();
         List<UUID> userIds = new ArrayList<>();
@@ -327,8 +335,10 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
             shares.put(share.getId(), share);
         }
         Map<UUID, Ticket> tickets = new HashMap<>();
-        // Goal: the register shows the ticket each TICKET item cites. We key every found ticket by its ID.
-        for (Ticket ticket : ticketQueryService.findEntitiesByIds(ticketIds)) {
+        // Goal: the register shows the ticket each TICKET item cites, but only to a reader who can see its board, as
+        // in Kazan. We key every ticket the reader may see by its ID; the others stay absent.
+        for (Ticket ticket : ticketQueryService.getAccessibleTickets(readerId, organizationId,
+                new ArrayList<>(ticketIds))) {
             tickets.put(ticket.getId(), ticket);
         }
         Map<UUID, BackupRun> runs = new HashMap<>();

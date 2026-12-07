@@ -45,7 +45,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Holds the business rules of the risk register, so the risk and risk link services ask one place. It reads no
  * other domain, so the risk query service can use {@link #ensureRiskExists} while the vulnerability domain reads
  * risks through that query service; the vulnerability links of a risk are checked by
- * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper} instead.
+ * {@link ComplianceRiskLinkValidator} instead.
  *
  * @docType STANDARD
  * @author Merthan Tukus
