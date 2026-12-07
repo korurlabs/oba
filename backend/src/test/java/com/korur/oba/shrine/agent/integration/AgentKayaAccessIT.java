@@ -162,7 +162,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         for (String path : paths) {
             mockMvc.perform(bearer(get(path), token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_GITHUB_ACCESS"));
         }
     }
 
@@ -191,7 +192,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         for (MockHttpServletRequestBuilder request : requests) {
             mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAZAN_PULL_REQUEST_SHARE_ACCESS"));
         }
     }
 
