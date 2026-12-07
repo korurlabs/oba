@@ -148,7 +148,7 @@ type RiskImportData struct {
 	FrameworkKey    string
 	Risks           []client.ComplianceRisk
 	Assets          []client.ComplianceAsset
-	Requirements    []client.ComplianceRequirement
+	Requirements    []client.ComplianceRequirementListItem
 	Vulnerabilities map[string]client.Vulnerability
 }
 
@@ -172,7 +172,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		titles.add(r.Title, r.Key)
 	}
 	assetLinks := newAssetLinkMap(d.Assets)
-	requirementByCode := map[string]client.ComplianceRequirement{}
+	requirementByCode := map[string]client.ComplianceRequirementListItem{}
 	for _, r := range d.Requirements {
 		requirementByCode[strings.ToUpper(r.Code)] = r
 	}
@@ -261,7 +261,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 				continue
 			}
 		}
-		var currentRequirements, currentVulnerabilities []string
+		var currentRequirements []string
 		if exists {
 			it.ID = current.ID
 			it.Key = current.Key
@@ -269,9 +269,6 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			it.fieldsChanged = len(it.Changed) > 0
 			for _, r := range current.Requirements {
 				currentRequirements = append(currentRequirements, r.ID)
-			}
-			for _, v := range current.Vulnerabilities {
-				currentVulnerabilities = append(currentVulnerabilities, v.ID)
 			}
 		}
 		if row.HasRequirements {
@@ -311,7 +308,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 // requirementChanges compares the wanted requirement ids of the framework with the current links
 // and returns the ids to send, in the catalogue's order, and the codes added and removed. Links to
 // other frameworks are not touched.
-func requirementChanges(catalogue []client.ComplianceRequirement, current, wanted []string) ([]string, []string, []string) {
+func requirementChanges(catalogue []client.ComplianceRequirementListItem, current, wanted []string) ([]string, []string, []string) {
 	have, want := setOf(current), setOf(wanted)
 	ids, added, removed := []string{}, []string{}, []string{}
 	for _, r := range catalogue {
@@ -455,7 +452,7 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 			}
 		}
 		if it.setRequirements {
-			if _, err := c.SetComplianceRiskRequirements(it.ID, client.ComplianceControlRequirementsRequest{
+			if _, err := c.SetComplianceRiskRequirements(it.ID, client.ComplianceRiskRequirementsRequest{
 				FrameworkKey: plan.FrameworkKey, RequirementIDs: it.requirementIDs}); err != nil {
 				return applied, fmt.Errorf("requirements of risk %s: %w", it.Key, err)
 			}

@@ -40,9 +40,11 @@ public class GuardrailServiceImpl implements GuardrailService {
         // The old rows are deleted and flushed first, so a guardrail saved again under the same name does
         // not collide with the old row on the version and name unique key.
         int removed = guardrailRepository.deleteByVersion(organizationId, versionId);
-        List<Guardrail> entities = guardrails.stream()
-                .map(index -> toEntity(organizationId, versionId, index))
-                .toList();
+        List<Guardrail> entities = new ArrayList<>();
+        // Build one row per extracted guardrail, in the given order.
+        for (GuardrailIndex index : guardrails) {
+            entities.add(toEntity(organizationId, versionId, index));
+        }
         List<Guardrail> saved = guardrailRepository.saveAll(entities);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, GuardrailServiceLogConstant.GUARDRAILS_REPLACED,
                 versionId, organizationId, removed, saved.size());
@@ -71,6 +73,11 @@ public class GuardrailServiceImpl implements GuardrailService {
     }
 
     private Guardrail toEntity(UUID organizationId, UUID versionId, GuardrailIndex index) {
+        // A HOOK has no patterns; the column is never null, so it gets an empty list.
+        List<String> patterns = new ArrayList<>();
+        if (index.patterns() != null) {
+            patterns.addAll(index.patterns());
+        }
         return Guardrail.builder()
                 .organizationId(organizationId)
                 .versionId(versionId)
@@ -78,7 +85,13 @@ public class GuardrailServiceImpl implements GuardrailService {
                 .name(index.name())
                 .category(index.category())
                 .description(index.description())
-                .deny(index.deny() == null ? new ArrayList<>() : new ArrayList<>(index.deny()))
+                .type(index.type())
+                .guardType(index.guardType())
+                .decision(index.decision())
+                .patterns(patterns)
+                .event(index.event())
+                .matcher(index.matcher())
+                .script(index.script())
                 .build();
     }
 }

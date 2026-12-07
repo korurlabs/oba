@@ -30,28 +30,37 @@ import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposerCandidateInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
+import com.korur.oba.apps.kaya.render.dto.internal.GuardrailSourceInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
+import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
-import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
+import com.korur.oba.apps.kaya.render.helper.ProviderShortcuts;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.dto.internal.HookRegistrationInternal;
+import com.korur.oba.apps.kaya.validation.dto.internal.MountCandidateInternal;
 import com.korur.oba.apps.kaya.validation.enums.PatternClass;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
-import com.korur.oba.apps.kaya.validation.helper.HookRegistration;
-import com.korur.oba.apps.kaya.validation.helper.MountCandidate;
 import com.korur.oba.apps.kaya.validation.helper.MountPaths;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
- * Builds the {@link Composition} a repository delivers from its packs at the root, its mounted
+ * Builds the {@link CompositionInternal} a repository delivers from its packs at the root, its mounted
  * packs and the organization's required packs.
  *
  * The packs at the root are the chains of the repository's root packs and of the required packs,
@@ -66,9 +75,16 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * Each pack is composed at its current version, the newest approved one, unless the caller
  * replaces it for a preview; nothing pins an older version. Every version is rendered through
  * {@link VersionQueryService}, so the composed bytes are the stored file bytes. A rule's
- * frontmatter decides whether it is always-on and how a mounted pack's override narrows it, a
- * guardrail's frontmatter gives the deny rules its manifest entry carries, and the settings decide
- * whether the hook dispatcher is registered.
+ * frontmatter decides whether it is always-on and how a mounted pack's override narrows it.
+ *
+ * Once every pack is composed, the composition gets the provider shortcuts of {@link ProviderShortcuts#derivable},
+ * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
+ * stores a link, and deriving it for the whole release gives one link even when several packs
+ * deliver rules. Then every guardrail the release delivers, read as a {@link GuardrailSourceInternal}, is rendered
+ * per provider: {@link ClaudeSettingsFile} writes its permissions and hooks into .claude/settings.json over the
+ * pack's settings source, and {@link CodexFiles} into .codex/hooks.json and .codex/rules/permissions.rules, so
+ * both providers enforce what the guardrails say. The generated files are owned by the settings source's pack,
+ * or by the first guardrail's pack when no pack delivers a settings source.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService} and
@@ -82,11 +98,8 @@ public class Composer {
     private final RepositoryQueryService repositoryQueryService;
     private final PackQueryService packQueryService;
     private final VersionQueryService versionQueryService;
-    private final SettingsParser settingsParser;
-
-    // One file a pack at the root gives, before the deepest pack of its path is chosen.
-    private record Candidate(UUID packId, UUID versionId, RenderedFile file) {
-    }
+    private final ClaudeSettingsFile claudeSettingsFile;
+    private final CodexFiles codexFiles;
 
     /**
      * Composes a repository from its stored packs.
@@ -99,9 +112,9 @@ public class Composer {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository or a replaced version
      */
-    public Composition compose(UUID organizationId, UUID repositoryId, Map<UUID, UUID> replaced) {
-        List<PackMount> mounts = repositoryPackRepository.findByRepositoryIdOrderByPositionAsc(repositoryId).stream()
-                .map(row -> new PackMount(row.getPackId(), row.getRootPath()))
+    public CompositionInternal compose(UUID organizationId, UUID repositoryId, Map<UUID, UUID> replaced) {
+        List<PackMountInternal> mounts = repositoryPackRepository.findByRepositoryIdOrderByPositionAsc(repositoryId).stream()
+                .map(row -> new PackMountInternal(row.getPackId(), row.getRootPath()))
                 .toList();
         return compose(organizationId, repositoryId, mounts, replaced);
     }
@@ -120,7 +133,7 @@ public class Composer {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository or a replaced version
      */
-    public Composition compose(UUID organizationId, UUID repositoryId, List<PackMount> mounts, Map<UUID, UUID> replaced) {
+    public CompositionInternal compose(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts, Map<UUID, UUID> replaced) {
         // Refuses a repository the organization does not have before any pack is read.
         repositoryQueryService.getEntityById(organizationId, repositoryId);
         Set<UUID> listed = new LinkedHashSet<>(packQueryService.getRequiredPackIds(organizationId));
@@ -137,8 +150,8 @@ public class Composer {
                 tree.addAtRoot(packQueryService.getChain(organizationId, packId));
             }
         }
-        List<PackMount> folders = new ArrayList<>();
-        for (PackMount mount : mounts) {
+        List<PackMountInternal> folders = new ArrayList<>();
+        for (PackMountInternal mount : mounts) {
             if (!known.contains(mount.packId())) {
                 continue;
             }
@@ -153,25 +166,25 @@ public class Composer {
         }
 
         List<Violation> mountViolations = new ArrayList<>();
-        Map<UUID, MountCandidate> mounted = new LinkedHashMap<>();
-        for (PackMount mount : folders.stream().sorted(Comparator.comparing(PackMount::rootPath)).toList()) {
+        Map<UUID, MountCandidateInternal> mounted = new LinkedHashMap<>();
+        for (PackMountInternal mount : folders.stream().sorted(Comparator.comparing(PackMountInternal::rootPath)).toList()) {
             if (tree.isAtRoot(mount.packId())) {
                 mountViolations.add(new Violation(null, ViolationRule.PACK_MOUNT_INHERITED,
                         ReleaseConstant.PACK_MOUNT_INHERITED_MESSAGE, repositoryId, List.of(mount.packId())));
                 continue;
             }
             mounted.putIfAbsent(mount.packId(),
-                    new MountCandidate(mount.packId(), tree.pack(mount.packId()).getName(), mount.rootPath()));
+                    new MountCandidateInternal(mount.packId(), tree.pack(mount.packId()).getName(), mount.rootPath()));
         }
-        List<MountCandidate> mountList = List.copyOf(mounted.values());
+        List<MountCandidateInternal> mountList = List.copyOf(mounted.values());
 
-        Map<String, ComposedFile> byPath = new LinkedHashMap<>();
+        Map<String, ComposedFileInternal> byPath = new LinkedHashMap<>();
         Map<String, Set<UUID>> conflictOwners = new LinkedHashMap<>();
         Map<String, byte[]> contents = new LinkedHashMap<>();
         List<Version> versions = new ArrayList<>();
         List<PackVersionEntry> packVersions = new ArrayList<>();
 
-        Map<String, List<Candidate>> candidates = new LinkedHashMap<>();
+        Map<String, List<ComposerCandidateInternal>> candidates = new LinkedHashMap<>();
         for (Pack pack : tree.rootOrder()) {
             UUID versionId = replaced.getOrDefault(pack.getId(), pack.getCurrentVersionId());
             packVersions.add(new PackVersionEntry(pack.getId(), versionId, null));
@@ -181,24 +194,24 @@ public class Composer {
             Version version = versionQueryService.getEntityById(organizationId, versionId);
             versions.add(version);
             for (RenderedFile file : versionQueryService.render(organizationId, version)) {
-                candidates.computeIfAbsent(file.path(), path -> new ArrayList<>()).add(new Candidate(pack.getId(), version.getId(), file));
+                candidates.computeIfAbsent(file.path(), path -> new ArrayList<>()).add(new ComposerCandidateInternal(pack.getId(), version.getId(), file));
                 keepContent(file, contents);
             }
         }
         mountViolations.addAll(lockViolations(repositoryId, tree, candidates));
-        for (Map.Entry<String, List<Candidate>> entry : candidates.entrySet()) {
-            List<Candidate> givers = entry.getValue();
+        for (Map.Entry<String, List<ComposerCandidateInternal>> entry : candidates.entrySet()) {
+            List<ComposerCandidateInternal> givers = entry.getValue();
             // Packs are composed by depth, so the last giver is the deepest; every other giver must
             // be one of its ancestors for it to be the more specific file.
-            Candidate deepest = givers.get(givers.size() - 1);
+            ComposerCandidateInternal deepest = givers.get(givers.size() - 1);
             Set<UUID> ancestors = tree.ancestors(deepest.packId());
             if (givers.stream().anyMatch(giver -> giver != deepest && !ancestors.contains(giver.packId()))) {
-                conflictOwners.put(entry.getKey(), givers.stream().map(Candidate::packId).collect(Collectors.toCollection(HashSet::new)));
+                conflictOwners.put(entry.getKey(), givers.stream().map(ComposerCandidateInternal::packId).collect(Collectors.toCollection(HashSet::new)));
             }
             byPath.put(entry.getKey(), composed(entry.getKey(), deepest.file(), deepest.packId(), deepest.versionId()));
         }
 
-        for (MountCandidate mount : mountList) {
+        for (MountCandidateInternal mount : mountList) {
             Pack pack = tree.pack(mount.packId());
             UUID versionId = replaced.getOrDefault(pack.getId(), pack.getCurrentVersionId());
             packVersions.add(new PackVersionEntry(pack.getId(), versionId, mount.rootPath()));
@@ -209,7 +222,7 @@ public class Composer {
             versions.add(version);
             for (RenderedFile file : versionQueryService.render(organizationId, version)) {
                 String path = mountedPath(file, mount.rootPath());
-                ComposedFile first = byPath.get(path);
+                ComposedFileInternal first = byPath.get(path);
                 if (first != null) {
                     conflictOwners.computeIfAbsent(path, key -> new HashSet<>(List.of(first.ownerId()))).add(pack.getId());
                     continue;
@@ -223,27 +236,23 @@ public class Composer {
         Map<String, byte[]> narrowedContents = new LinkedHashMap<>();
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
+        addProviderShortcuts(byPath, mountList);
+        List<GuardrailSourceInternal> guardrails = guardrailSources(byPath, contents);
+        addGuardrailFiles(byPath, contents, guardrails);
 
-        List<ComposedFile> files = byPath.values().stream()
+        List<ComposedFileInternal> files = byPath.values().stream()
                 .map(file -> withAlwaysOn(file, contents))
-                .map(file -> withDeny(file, contents))
-                .sorted(Comparator.comparing(ComposedFile::path))
+                .sorted(Comparator.comparing(ComposedFileInternal::path))
                 .toList();
         List<Violation> conflicts = conflictOwners.entrySet().stream()
                 .map(entry -> new Violation(entry.getKey(), ViolationRule.PATH_IN_TWO_SETS,
                         ReleaseConstant.PATH_IN_TWO_OWNERS_MESSAGE, repositoryId,
                         entry.getValue().stream().sorted().toList()))
                 .toList();
-        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
-        byte[] settingsContent = settings == null || settings.sha256() == null ? null : contents.get(settings.sha256());
-        List<HookRegistration> settingsHooks = settingsContent == null ? null : settingsParser.parse(settingsContent)
-                .map(document -> document.hooks().stream()
-                        .map(hook -> new HookRegistration(hook.event(), hook.command()))
-                        .toList())
-                .orElse(null);
-        Set<String> delivered = files.stream().map(ComposedFile::sha256).collect(Collectors.toSet());
+        List<HookRegistrationInternal> hookGuardrails = hookRegistrations(guardrails, byPath);
+        Set<String> delivered = files.stream().map(ComposedFileInternal::sha256).collect(Collectors.toSet());
         contents.keySet().retainAll(delivered);
-        return new Composition(repositoryId, files, conflicts, versions, settingsHooks, mountList,
+        return new CompositionInternal(repositoryId, files, conflicts, versions, hookGuardrails, mountList,
                 mountViolations, List.copyOf(packVersions), contents);
     }
 
@@ -253,9 +262,9 @@ public class Composer {
      * compared whole, so a file added to a locked skill replaces it too. Givers on two branches
      * are a conflict, not an override, and are left to PATH_IN_TWO_SETS.
      */
-    private static List<Violation> lockViolations(UUID repositoryId, Tree tree, Map<String, List<Candidate>> candidates) {
+    private static List<Violation> lockViolations(UUID repositoryId, Tree tree, Map<String, List<ComposerCandidateInternal>> candidates) {
         Map<String, Set<UUID>> giversByItem = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Candidate>> entry : candidates.entrySet()) {
+        for (Map.Entry<String, List<ComposerCandidateInternal>> entry : candidates.entrySet()) {
             Set<UUID> givers = giversByItem.computeIfAbsent(PathRules.itemOf(entry.getKey()), item -> new LinkedHashSet<>());
             entry.getValue().forEach(candidate -> givers.add(candidate.packId()));
         }
@@ -296,8 +305,9 @@ public class Composer {
 
     /**
      * The path a mounted pack's file is delivered at: its AGENTS.md in the mount folder, where a
-     * session working there loads it, and every other file at its stored path. A link stored at
-     * AGENTS.md is a tool link and stays where it is, so the namespace check refuses it.
+     * session working there loads it, and every other file at its stored path. A symlink at
+     * AGENTS.md would be the root provider shortcut, which only the release derives and
+     * {@link DeliveryPaths#requireDeliverable} refuses to store, so it stays where it is.
      */
     private static String mountedPath(RenderedFile file, String rootPath) {
         if (file.mode() == FileMode.SYMLINK || !file.path().equals(RenderConstant.AGENTS_FILE)) {
@@ -306,10 +316,182 @@ public class Composer {
         return DeliveryPaths.agentsFile(AgentsFilePlacement.MOUNT_ROOT, rootPath).orElse(file.path());
     }
 
-    private static ComposedFile composed(String path, RenderedFile file, UUID packId, UUID versionId) {
+    /**
+     * Adds the provider shortcuts of {@link ProviderShortcuts#derivable} to the composition, once for the whole
+     * release: no pack stores a link, so a provider that needs one to find a source under .agents/ gets it
+     * whenever the release delivers that source. Deriving here and not per pack version is what lets
+     * two sibling packs that both deliver rules give one .claude/rules link instead of a conflict, and
+     * a pack's own root AGENTS.md file keeps its place because {@link ProviderShortcuts#derivable} skips a
+     * taken path. Each link is owned by the pack and version of its source, so the release names the
+     * pack that made the link necessary; {@link #withAlwaysOn} later marks the root AGENTS.md link as
+     * always loaded, like the file it points at.
+     *
+     * @param byPath the composed files by path, after the mounted packs and their overrides; the
+     *               links are added to it
+     * @param mounts the packs mounted in a folder, whose sources own a link only when no pack at the
+     *               root delivers one
+     */
+    private static void addProviderShortcuts(Map<String, ComposedFileInternal> byPath, List<MountCandidateInternal> mounts) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        Set<UUID> mountedPackIds = new HashSet<>();
+        // Collect the mounted packs, so a source of a pack at the root can be preferred as owner.
+        for (MountCandidateInternal mount : mounts) {
+            mountedPackIds.add(mount.packId());
+        }
+        // Add each link whose source the release delivers and whose path is free, so every provider finds
+        // its entry point without a pack maintaining the link by hand.
+        for (ProviderShortcutName link : ProviderShortcuts.derivable(byPath.keySet())) {
+            ComposedFileInternal source = firstSource(link, paths, byPath, mountedPackIds);
+            // derivable only returns a link with a delivered source, so a missing one means the two
+            // checks disagree; fail loudly rather than deliver a link without an owner.
+            if (source == null) {
+                throw new IllegalStateException(link.name());
+            }
+            String linkPath = DeliveryPaths.providerShortcutPath(link);
+            byPath.put(linkPath, new ComposedFileInternal(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.providerShortcutTarget(link),
+                    false, source.ownerId(), source.versionId(), null, null));
+        }
+    }
+
+    /**
+     * Adds the files the guardrails are rendered into, once for the whole release and after the provider
+     * shortcuts, as regular files: .claude/settings.json from {@link ClaudeSettingsFile#render} in place of the
+     * settings source, and the Codex files of {@link CodexFiles#render}, which Codex skips when they are
+     * symlinks. Each file is owned by the pack and version of the settings source, whose other keys it
+     * carries, or of the first guardrail when no pack delivers a settings source, and its bytes join the
+     * composed contents as a narrowed rule's do, so the release stores and signs them like any other file.
+     * A release without a guardrail keeps its settings source as written and gets no Codex file.
+     *
+     * @param byPath     the composed files by path; the generated files are added to it
+     * @param contents   the composed bytes by sha256; the generated files' bytes are added to it
+     * @param guardrails every guardrail the release delivers, in path order
+     */
+    private void addGuardrailFiles(Map<String, ComposedFileInternal> byPath, Map<String, byte[]> contents,
+                                   List<GuardrailSourceInternal> guardrails) {
+        if (guardrails.isEmpty()) {
+            return;
+        }
+        ComposedFileInternal settings = byPath.get(ValidationConstant.SETTINGS_PATH);
+        ComposedFileInternal owner = settings;
+        byte[] source = null;
+        // The settings source owns the generated files and gives the keys Kaya does not generate.
+        if (settings != null) {
+            source = contents.get(settings.sha256());
+        } else {
+            // Without a settings source the pack of the first guardrail owns them.
+            owner = byPath.get(guardrails.getFirst().path());
+        }
+        Map<String, byte[]> generated = new LinkedHashMap<>();
+        generated.put(ValidationConstant.SETTINGS_PATH, claudeSettingsFile.render(source, guardrails));
+        generated.putAll(codexFiles.render(guardrails));
+        // Add each generated file under its fixed path, so the CLI writes it where each provider looks.
+        for (Map.Entry<String, byte[]> file : generated.entrySet()) {
+            byte[] bytes = file.getValue();
+            String sha256 = sha256Of(bytes);
+            contents.put(sha256, bytes);
+            byPath.put(file.getKey(), new ComposedFileInternal(file.getKey(), FileMode.FILE, sha256, bytes.length, null, false,
+                    owner.ownerId(), owner.versionId(), null, null));
+        }
+    }
+
+    /**
+     * Every guardrail the composition delivers, read from its frontmatter, in path order so the generated
+     * files come out the same from one release to the next. The files passed the guardrail parse when they
+     * were saved, so {@link GuardrailSourceInternal#of} takes their values as written.
+     *
+     * @throws IllegalStateException when a stored guardrail has no content or no readable frontmatter,
+     *         which its parse refuses
+     */
+    private static List<GuardrailSourceInternal> guardrailSources(Map<String, ComposedFileInternal> byPath, Map<String, byte[]> contents) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        List<GuardrailSourceInternal> sources = new ArrayList<>();
+        // Visit every composed path in sorted order and keep the guardrail files.
+        for (String path : paths) {
+            ComposedFileInternal file = byPath.get(path);
+            // Any other file, or a link, which the file rules refuse in the guardrail folder, is no guardrail.
+            if (file.symlink() || !PathRules.isGuardrailPath(path) || !path.endsWith(ValidationConstant.MARKDOWN_SUFFIX)) {
+                continue;
+            }
+            byte[] content = contents.get(file.sha256());
+            // A stored guardrail always has content; without it the composition cannot say what it enforces.
+            if (content == null) {
+                throw new IllegalStateException(path);
+            }
+            FrontmatterInternal frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
+            // The parse refused an unreadable frontmatter when the file was saved, so this is a defect.
+            if (frontmatter.error() != null) {
+                throw new IllegalStateException(path);
+            }
+            sources.add(GuardrailSourceInternal.of(path, frontmatter));
+        }
+        return sources;
+    }
+
+    /**
+     * The HOOK guardrails the composition rules check, in path order, each with whether the composition
+     * delivers its script as an executable file, as both providers run it directly.
+     */
+    private static List<HookRegistrationInternal> hookRegistrations(List<GuardrailSourceInternal> guardrails, Map<String, ComposedFileInternal> byPath) {
+        List<HookRegistrationInternal> registrations = new ArrayList<>();
+        // Turn every HOOK guardrail into the script check the composition rules read.
+        for (GuardrailSourceInternal guardrail : guardrails) {
+            // A PERMISSION runs no script.
+            if (guardrail.type() != GuardrailType.HOOK) {
+                continue;
+            }
+            String script = RenderConstant.HOOKS_FOLDER + guardrail.script();
+            ComposedFileInternal delivered = byPath.get(script);
+            boolean executable = delivered != null && delivered.mode() == FileMode.EXECUTABLE;
+            registrations.add(new HookRegistrationInternal(guardrail.path(), script, executable));
+        }
+        return registrations;
+    }
+
+    /**
+     * The composed file whose pack owns a derived link: the first source of the link in path order that
+     * a pack at the root delivers, and the first source of a mounted pack only when no pack at the root
+     * delivers one. For the root AGENTS.md link that is .agents/AGENTS.md itself; for .claude/rules it is
+     * the first rule under .agents/rules/, so the owner stays the same from one release to the next while
+     * the rules do not change. A pack at the root goes first because the link lies outside every mounted
+     * pack's namespace; a link owned by a mounted pack is accepted by
+     * {@link com.korur.oba.apps.kaya.validation.helper.CompositionRules} only because it is derived.
+     *
+     * @param link           the derived link
+     * @param paths          every composed path, sorted
+     * @param byPath         the composed files by path
+     * @param mountedPackIds the ids of the packs mounted in a folder
+     * @return the first source; null when the composition delivers none
+     */
+    private static ComposedFileInternal firstSource(ProviderShortcutName link, List<String> paths, Map<String, ComposedFileInternal> byPath,
+                                            Set<UUID> mountedPackIds) {
+        ComposedFileInternal firstMounted = null;
+        // Walk the paths in sorted order, so the owner of the link does not depend on the order in
+        // which the packs were composed.
+        for (String path : paths) {
+            // A path that is no source of the link cannot own it, so look at the next one.
+            if (!ProviderShortcuts.isSource(link, path)) {
+                continue;
+            }
+            ComposedFileInternal source = byPath.get(path);
+            // The first source a pack at the root delivers decides the owner, so stop here.
+            if (!mountedPackIds.contains(source.ownerId())) {
+                return source;
+            }
+            // Keep the first mounted source as the fallback for a release whose only sources come
+            // from mounted packs.
+            if (firstMounted == null) {
+                firstMounted = source;
+            }
+        }
+        return firstMounted;
+    }
+
+    private static ComposedFileInternal composed(String path, RenderedFile file, UUID packId, UUID versionId) {
         Integer size = file.content() == null ? null : file.content().length;
-        return new ComposedFile(path, file.mode(), file.sha256(), size, file.symlinkTarget(), false, packId, versionId,
-                file.overridesPath(), null, null);
+        return new ComposedFileInternal(path, file.mode(), file.sha256(), size, file.symlinkTarget(), false, packId, versionId,
+                file.overridesPath(), null);
     }
 
     private static void keepContent(RenderedFile file, Map<String, byte[]> contents) {
@@ -368,12 +550,12 @@ public class Composer {
      * expansion on its own, lies under the folder. A rule loaded for files elsewhere, or at every
      * start, would change sessions that never touch the folder.
      */
-    private static List<Violation> ruleScopeViolations(UUID repositoryId, List<MountCandidate> mounts,
-                                                       Map<String, ComposedFile> byPath, Map<String, byte[]> contents) {
-        Map<UUID, MountCandidate> byId = mountsById(mounts);
+    private static List<Violation> ruleScopeViolations(UUID repositoryId, List<MountCandidateInternal> mounts,
+                                                       Map<String, ComposedFileInternal> byPath, Map<String, byte[]> contents) {
+        Map<UUID, MountCandidateInternal> byId = mountsById(mounts);
         List<Violation> violations = new ArrayList<>();
-        for (ComposedFile file : byPath.values()) {
-            MountCandidate mount = byId.get(file.ownerId());
+        for (ComposedFileInternal file : byPath.values()) {
+            MountCandidateInternal mount = byId.get(file.ownerId());
             if (mount == null) {
                 continue;
             }
@@ -395,7 +577,7 @@ public class Composer {
      * @param content      the file bytes; null for a symlink
      * @return the MOUNT_RULE_SCOPE violation, or empty when the file is no rule of the namespace or is scoped
      */
-    public static Optional<Violation> ruleScopeViolation(UUID repositoryId, MountCandidate mount, String path, FileMode mode,
+    public static Optional<Violation> ruleScopeViolation(UUID repositoryId, MountCandidateInternal mount, String path, FileMode mode,
                                                          byte[] content) {
         // A guardrail of a pack named guardrails lies in that pack's rule namespace, but it is no
         // path-scoped rule: GUARDRAIL_SCOPE refuses it in a mounted pack instead.
@@ -422,18 +604,18 @@ public class Composer {
      * @param narrowedContents receives the content of each narrowed copy, by sha256
      * @return the violations of the markers
      */
-    private static List<Violation> applyOverrides(UUID repositoryId, List<MountCandidate> mounts,
-                                                  Map<String, ComposedFile> byPath, Map<String, byte[]> contents,
+    private static List<Violation> applyOverrides(UUID repositoryId, List<MountCandidateInternal> mounts,
+                                                  Map<String, ComposedFileInternal> byPath, Map<String, byte[]> contents,
                                                   Map<String, byte[]> narrowedContents) {
-        Map<UUID, MountCandidate> byId = mountsById(mounts);
+        Map<UUID, MountCandidateInternal> byId = mountsById(mounts);
         List<Violation> violations = new ArrayList<>();
-        Map<String, List<ComposedFile>> overridesByTarget = new LinkedHashMap<>();
-        for (ComposedFile file : byPath.values()) {
+        Map<String, List<ComposedFileInternal>> overridesByTarget = new LinkedHashMap<>();
+        for (ComposedFileInternal file : byPath.values()) {
             if (file.overridesPath() == null) {
                 continue;
             }
-            MountCandidate mount = byId.get(file.ownerId());
-            ComposedFile target = byPath.get(file.overridesPath());
+            MountCandidateInternal mount = byId.get(file.ownerId());
+            ComposedFileInternal target = byPath.get(file.overridesPath());
             if (mount != null && target == null) {
                 continue;
             }
@@ -449,7 +631,7 @@ public class Composer {
                         ReleaseConstant.OVERRIDE_NOT_ALLOWED_MESSAGE));
             }
         }
-        for (Map.Entry<String, List<ComposedFile>> entry : overridesByTarget.entrySet()) {
+        for (Map.Entry<String, List<ComposedFileInternal>> entry : overridesByTarget.entrySet()) {
             narrowTarget(repositoryId, byPath.get(entry.getKey()), entry.getValue(), byId, byPath, contents, narrowedContents)
                     .forEach(violations::add);
         }
@@ -461,9 +643,9 @@ public class Composer {
      * and classified against each overriding mount folder; an expansion inside one of them is dropped, and a
      * pattern none of whose expansions is dropped stays as written.
      */
-    private static List<Violation> narrowTarget(UUID repositoryId, ComposedFile target, List<ComposedFile> overriding,
-                                                Map<UUID, MountCandidate> byId,
-                                                Map<String, ComposedFile> byPath, Map<String, byte[]> contents,
+    private static List<Violation> narrowTarget(UUID repositoryId, ComposedFileInternal target, List<ComposedFileInternal> overriding,
+                                                Map<UUID, MountCandidateInternal> byId,
+                                                Map<String, ComposedFileInternal> byPath, Map<String, byte[]> contents,
                                                 Map<String, byte[]> narrowedContents) {
         byte[] content = target.mode() == FileMode.SYMLINK || target.sha256() == null
                 ? null
@@ -474,7 +656,7 @@ public class Composer {
                             String.format(ReleaseConstant.OVERRIDE_NOT_NARROWABLE_MESSAGE, target.path())))
                     .toList();
         }
-        Frontmatter frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
+        FrontmatterInternal frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
         if (frontmatter.error() != null || !frontmatter.has(ReleaseConstant.FRONTMATTER_PATHS)) {
             return overriding.stream()
                     .map(file -> Violation.ofRepository(repositoryId, file.path(), ViolationRule.RULE_OVERRIDE_ALWAYS_ON,
@@ -487,8 +669,8 @@ public class Composer {
         List<String> kept = new ArrayList<>();
         for (String pattern : patterns) {
             Map<String, Boolean> dropped = new LinkedHashMap<>();
-            for (ComposedFile file : overriding) {
-                MountCandidate mount = byId.get(file.ownerId());
+            for (ComposedFileInternal file : overriding) {
+                MountCandidateInternal mount = byId.get(file.ownerId());
                 for (Map.Entry<String, PatternClass> expansion
                         : MountPaths.classify(pattern, mount.rootPath()).entrySet()) {
                     if (expansion.getValue() == PatternClass.SPANNING) {
@@ -524,8 +706,8 @@ public class Composer {
         byte[] bytes = narrowed.get();
         String sha256 = sha256Of(bytes);
         narrowedContents.put(sha256, bytes);
-        byPath.put(target.path(), new ComposedFile(target.path(), target.mode(), sha256, bytes.length, null, false, target.ownerId(),
-                target.versionId(), target.overridesPath(), overriding.get(0).ownerId(), null));
+        byPath.put(target.path(), new ComposedFileInternal(target.path(), target.mode(), sha256, bytes.length, null, false, target.ownerId(),
+                target.versionId(), target.overridesPath(), overriding.get(0).ownerId()));
         return violations;
     }
 
@@ -533,12 +715,12 @@ public class Composer {
         if (content == null) {
             return List.of();
         }
-        Frontmatter frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
+        FrontmatterInternal frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
         return frontmatter.error() != null ? List.of() : RuleNarrower.patterns(frontmatter);
     }
 
-    private static Map<UUID, MountCandidate> mountsById(List<MountCandidate> mounts) {
-        return mounts.stream().collect(Collectors.toMap(MountCandidate::packId, Function.identity()));
+    private static Map<UUID, MountCandidateInternal> mountsById(List<MountCandidateInternal> mounts) {
+        return mounts.stream().collect(Collectors.toMap(MountCandidateInternal::packId, Function.identity()));
     }
 
     private static String sha256Of(byte[] bytes) {
@@ -555,7 +737,7 @@ public class Composer {
      * frontmatter has paths. A rule that is a symlink, or whose frontmatter cannot be read, counts
      * as always-on, so a change to it is never mistaken for one a running session can take.
      */
-    private static ComposedFile withAlwaysOn(ComposedFile file, Map<String, byte[]> contents) {
+    private static ComposedFileInternal withAlwaysOn(ComposedFileInternal file, Map<String, byte[]> contents) {
         boolean alwaysOn;
         if (PathRules.isAgentsFile(file.path())) {
             alwaysOn = true;
@@ -568,29 +750,7 @@ public class Composer {
         } else {
             alwaysOn = false;
         }
-        return alwaysOn == file.alwaysOn() ? file : new ComposedFile(file.path(), file.mode(), file.sha256(), file.size(),
-                file.symlinkTarget(), alwaysOn, file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy(),
-                file.deny());
-    }
-
-    /**
-     * A guardrail carries the deny rules of its frontmatter, which the CLI merges into the delivered
-     * settings. A guardrail without deny rules, and every other file, carries none, so its manifest
-     * entry is signed as it was before guardrails existed. The rules were checked when the file was
-     * saved, so they are taken as written.
-     */
-    private static ComposedFile withDeny(ComposedFile file, Map<String, byte[]> contents) {
-        if (file.symlink() || !PathRules.isGuardrailPath(file.path()) || !file.path().endsWith(ValidationConstant.MARKDOWN_SUFFIX)) {
-            return file;
-        }
-        List<String> deny = Optional.ofNullable(contents.get(file.sha256()))
-                .map(content -> FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8)))
-                .filter(frontmatter -> frontmatter.error() == null)
-                .map(frontmatter -> frontmatter.textList(ReleaseConstant.FRONTMATTER_DENY))
-                .filter(rules -> !rules.isEmpty())
-                .map(List::copyOf)
-                .orElse(null);
-        return deny == null ? file : new ComposedFile(file.path(), file.mode(), file.sha256(), file.size(), file.symlinkTarget(),
-                file.alwaysOn(), file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy(), deny);
+        return alwaysOn == file.alwaysOn() ? file : new ComposedFileInternal(file.path(), file.mode(), file.sha256(), file.size(),
+                file.symlinkTarget(), alwaysOn, file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy());
     }
 }

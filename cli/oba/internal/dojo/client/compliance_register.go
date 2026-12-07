@@ -223,6 +223,13 @@ type ComplianceRiskVulnerabilitiesRequest struct {
 	VulnerabilityIDs []string `json:"vulnerabilityIds"`
 }
 
+// ComplianceRiskRequirementsRequest is the body of PUT /risks/{id}/requirements: the risk's links
+// to requirements of FrameworkKey become exactly RequirementIDs.
+type ComplianceRiskRequirementsRequest struct {
+	FrameworkKey   string   `json:"frameworkKey"`
+	RequirementIDs []string `json:"requirementIds"`
+}
+
 // ComplianceEvidenceControl is a control an evidence item is linked to.
 type ComplianceEvidenceControl struct {
 	ID      string `json:"id"`
@@ -374,7 +381,7 @@ func (c *Client) SetComplianceRiskAssets(id string, req ComplianceRiskAssetsRequ
 
 // SetComplianceRiskRequirements replaces the links of risk id to the requirements of one framework
 // and returns the risk.
-func (c *Client) SetComplianceRiskRequirements(id string, req ComplianceControlRequirementsRequest) (ComplianceRisk, error) {
+func (c *Client) SetComplianceRiskRequirements(id string, req ComplianceRiskRequirementsRequest) (ComplianceRisk, error) {
 	body, err := c.Put(complianceRiskPath(id)+"/requirements", req)
 	if err != nil {
 		return ComplianceRisk{}, err

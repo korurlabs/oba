@@ -13,7 +13,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 /**
  * Domain-specific error codes of Kaya (KAY), shared by every Kaya domain.
  *
- * The middle part of a code (SEC, VAL, NF, CFG, PLN, PIP, AGW) groups the codes for clients; the CFG
+ * The middle part of a code (SEC, VAL, NF, CFG, PLN, LSN, PIP, AGW) groups the codes for clients; the CFG
  * codes keep their numbers across the domains that version and deliver agent files, and their
  * constant names carry the domain that raises them. The
  * category decides the HTTP status and the exception that may carry the code, so a
@@ -44,6 +44,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     VAL_LINK_REFERENCE_INVALID("KAY_VAL_015", "A Kazan ticket must be a key such as SEN-42, a pull request a https://github.com/ URL.", ExceptionCategory.VAL),
     VAL_ACCOUNT_LEARNED_CONCURRENTLY("KAY_VAL_016", "The account was recorded by a concurrent batch; send the batch again.", ExceptionCategory.STA),
     VAL_LESSONS_CHANGED("KAY_VAL_017", "The lessons changed while they were read page by page; read them again from page 1.", ExceptionCategory.STA),
+    VAL_LESSON_EVIDENCE_URL_INVALID("KAY_VAL_018", "Evidence must link with https to github.com or to the ticket host of a repository of the organization, in at most 500 characters.", ExceptionCategory.VAL),
 
     // ── Not Found (KAY_NF) ───────────────────────────────────────────────────
     NOT_RESOURCE_FOUND("KAY_NF_001", "The session, machine, user or repository was not found.", ExceptionCategory.NOT),
@@ -97,6 +98,11 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     PLN_DELIVERY_QUERY_INVALID("KAY_PLN_004", "Give either session ids, or a remote URL and a branch.", ExceptionCategory.API),
     PLN_AGENT_PLAN_DECIDED("KAY_PLN_005", "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.", ExceptionCategory.STA),
     PLN_AGENT_DECISION_FINAL("KAY_PLN_006", "A decision on an agent plan queued a run, so it cannot be withdrawn.", ExceptionCategory.STA),
+
+    // ── Lessons (KAY_LSN): the review of lessons ─────────────────────────────
+    // KAY_LSN_003 stays unused: agent workflows already read it as "the proposal limit is reached".
+    LSN_NOT_DECIDABLE("KAY_LSN_001", "This decision does not apply to the lesson in its current status.", ExceptionCategory.STA),
+    LSN_OWN_DECISION("KAY_LSN_002", "A lesson is decided by someone other than its author or the owner of the agent that wrote it.", ExceptionCategory.SEC),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

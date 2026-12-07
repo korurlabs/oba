@@ -27,6 +27,10 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.apps.kaya.guardrail.entity.Guardrail;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
@@ -110,28 +114,33 @@ class RenderServiceImplUnitTest {
         assertEquals("protect-secrets", guardrail.getName());
         assertEquals(GuardrailCategory.SECURITY, guardrail.getCategory());
         assertEquals("Keep secrets out of sessions", guardrail.getDescription());
-        assertEquals(List.of("Read(./.env)", "Read(./secrets/**)"), guardrail.getDeny());
+        assertEquals(GuardrailType.PERMISSION, guardrail.getType());
+        assertEquals(PermissionGuardType.FILE, guardrail.getGuardType());
+        assertEquals(GuardrailDecision.DENY, guardrail.getDecision());
+        assertEquals(List.of("./.env", "./secrets/**"), guardrail.getPatterns());
+        assertNull(guardrail.getEvent());
         assertTrue(store.rules.stream().noneMatch(rule -> rule.getRelativePath().contains("guardrails")));
     }
 
     @Test
     void parseOne_invalidGuardrail_throwsInvalidFileAndStoresNothing() {
         // Arrange
-        String head = "---\ncategory: SECURITY\n";
+        String head = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\ndecision: DENY\n";
         Map<SourceFile, String> files = Map.of(
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8("---\ncategory: SPEED\n---\nBe fast.\n")),
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8("---\ntype: PERMISSION\ncategory: SPEED\n---\nBe fast.\n")),
                 "the category SPEED is not one of [SECURITY, LANGUAGE, QUALITY, DATA, OTHER]",
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "paths:\n  - \"src/**\"\n---\nText.\n")),
-                String.format(RenderConstant.GUARDRAIL_KEY_UNKNOWN_REASON, "paths"),
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "---\n  \n")),
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "paths:\n  - \"src/**\"\npatterns:\n  - git push\n---\nText.\n")),
+                String.format(RenderConstant.GUARDRAIL_KEY_UNKNOWN_REASON, "paths", "PERMISSION",
+                        String.join(RenderConstant.GUARDRAIL_KEYS_SEPARATOR, RenderConstant.GUARDRAIL_PERMISSION_KEYS)),
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "patterns:\n  - git push\n---\n  \n")),
                 RenderConstant.GUARDRAIL_BODY_EMPTY_REASON,
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "---\n" + "x".repeat(4001) + "\n")),
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "patterns:\n  - git push\n---\n" + "x".repeat(4001) + "\n")),
                 "the instruction text has 4001 characters; a guardrail holds at most 4000",
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "deny:\n" + "  - Read(./a)\n".repeat(21) + "---\nText.\n")),
-                "the guardrail has 21 deny rules; it holds at most 20",
-                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "deny:\n  - Read(./a)\n  - Read(./a)\n---\nText.\n")),
-                "the deny rule Read(./a) is refused: " + ValidationConstant.RULE_PROBLEM_DUPLICATE,
-                SourceFile.of(".agents/rules/guardrails/Bad_Name.md", FileMode.FILE, utf8(head + "---\nText.\n")),
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "patterns:\n" + "  - git a\n".repeat(21) + "---\nText.\n")),
+                "the guardrail has 21 patterns; it holds at most 20",
+                SourceFile.of(GUARDRAIL, FileMode.FILE, utf8(head + "patterns:\n  - git push\n  - git push\n---\nText.\n")),
+                "the pattern git push appears twice",
+                SourceFile.of(".agents/rules/guardrails/Bad_Name.md", FileMode.FILE, utf8(head + "patterns:\n  - git push\n---\nText.\n")),
                 RenderConstant.GUARDRAIL_NAME_REASON);
 
         // Act and Assert
@@ -148,11 +157,12 @@ class RenderServiceImplUnitTest {
     void parseOne_guardrailSavedAndRemoved_replacesThenDeletesItsRow() {
         // Arrange
         store.renderService.parse(store.organizationId, store.versionId, tree());
-        SourceFile saved = SourceFile.of(GUARDRAIL, FileMode.FILE, utf8("---\ncategory: DATA\n---\nNo customer data.\n"));
+        SourceFile saved = SourceFile.of(GUARDRAIL, FileMode.FILE, utf8("---\ncategory: DATA\ntype: HOOK\nevent: PRE_TOOL_USE\nmatcher: Bash\nscript: pre-bash.sh\n---\nNo customer data.\n"));
 
         // Act
         store.renderService.parseOne(store.organizationId, store.versionId, saved);
-        List<String> savedDeny = List.copyOf(store.guardrails.get(0).getDeny());
+        List<String> savedPatterns = List.copyOf(store.guardrails.get(0).getPatterns());
+        GuardrailHookEvent savedEvent = store.guardrails.get(0).getEvent();
         GuardrailCategory savedCategory = store.guardrails.get(0).getCategory();
         int savedRows = store.guardrails.size();
         store.renderService.parseOne(store.organizationId, store.versionId, SourceFile.removal(GUARDRAIL));
@@ -160,7 +170,8 @@ class RenderServiceImplUnitTest {
         // Assert
         assertEquals(1, savedRows);
         assertEquals(GuardrailCategory.DATA, savedCategory);
-        assertEquals(List.of(), savedDeny);
+        assertEquals(List.of(), savedPatterns);
+        assertEquals(GuardrailHookEvent.PRE_TOOL_USE, savedEvent);
         assertTrue(store.guardrails.isEmpty());
         assertNull(byPath(render()).get(GUARDRAIL));
     }
@@ -408,11 +419,11 @@ class RenderServiceImplUnitTest {
     // A comment and odd spacing in the frontmatter, so a byte-exact render is told apart from a re-serialised one.
     private static byte[] guardrailBytes() {
         return utf8("---\ncategory: SECURITY   # what it protects\ndescription: Keep secrets out of sessions\n"
-                + "deny:\n  - \"Read(./.env)\"\n  - Read(./secrets/**)\n---\n\nNever read or print secret files.\n");
+                + "type: PERMISSION\nguardType: FILE\ndecision: DENY\npatterns:\n  - \"./.env\"\n  - ./secrets/**\n---\n\nNever read or print secret files.\n");
     }
 
     private static byte[] settingsBytes() {
-        return utf8("{\n    \"permissions\" : { \"allow\": [ \"Bash(ls)\" ] },\n  \"env\":{}\n}\n");
+        return utf8("{\n    \"model\" : \"opus\",\n  \"env\":{}\n}\n");
     }
 
     private static SourceFile skillFile(String name) {

@@ -12,10 +12,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
-import com.korur.oba.apps.kaya.render.dto.embedded.PathMappingCount;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolMapping;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 
 /**
@@ -33,8 +32,7 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
  * {@link com.korur.oba.apps.kaya.version.entity.Version}, by
  * {@link com.korur.oba.apps.kaya.seed.service.SeedService} to screen and count the files of a seed,
  * and by {@link RenderService} for the base of a change. The history of one file renders only that
- * path through {@link #renderPath}. The path mapping page reads {@link #getPathMappings} and
- * {@link #getToolMappings}.
+ * path through {@link #renderPath}. The path mapping page reads {@link #getProviderComparison}.
  */
 public interface RenderQueryService {
 
@@ -88,33 +86,17 @@ public interface RenderQueryService {
     Map<EntityKind, Integer> countEntities(List<SourceFile> files);
 
     /**
-     * Lists where every kind lives, the rows of
-     * {@link com.korur.oba.apps.kaya.render.helper.DeliveryPaths#mappings}, each with the number of
-     * files the given versions deliver at it. It reads the kind rows {@link #render} reads, without
-     * a blob, and counts a row per agents file placement, per folder and, for a skill, per link: a
-     * part two skills share counts once per skill, as it is delivered once per skill, and the skill
-     * link row counts the skills. Counts are taken before composition, so a rule two owners deliver
-     * counts in both.
+     * Lists the rows of the path mapping page, those of
+     * {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons#rows}: every provider-neutral source under
+     * .agents/ with how it reaches each provider, and the number of its files the given versions deliver.
+     * It reads the kind rows {@link #render} reads, without a blob, once for all rows: a part two skills
+     * share counts once per skill, as it is delivered once per skill. Counts are taken before
+     * composition, so a rule two owners deliver counts in both.
      *
      * @param organizationId the organization of the versions
      * @param versionIds     the versions of the scope; empty for no scope
-     * @return one {@link PathMappingCount} per row, in the order of the rows; the counts are null
-     *         when no version is given, and an unknown version or one of another organization adds 0
+     * @return one {@link ProviderComparisonCount} per row, in the order of the rows; the counts are null when
+     *         no version is given, and an unknown version or one of another organization adds 0
      */
-    List<PathMappingCount> getPathMappings(UUID organizationId, Collection<UUID> versionIds);
-
-    /**
-     * Lists, per AI tool, every path it reads as
-     * {@link com.korur.oba.apps.kaya.render.helper.ToolPaths} describes it, each with what the given
-     * versions deliver of it. The counts are those of {@link #getPathMappings}, read once for every
-     * tool, and the state of a read follows from the counts of its link, its source and a regular
-     * file at the read path.
-     *
-     * @param organizationId the organization of the versions
-     * @param versionIds     the versions of the scope; empty for no scope
-     * @return one {@link ToolMapping} per {@link com.korur.oba.apps.kaya.render.enums.AgentTool}, in
-     *         the enum's order; state and count are null when no version is given, and an unknown
-     *         version or one of another organization adds 0
-     */
-    List<ToolMapping> getToolMappings(UUID organizationId, Collection<UUID> versionIds);
+    List<ProviderComparisonCount> getProviderComparison(UUID organizationId, Collection<UUID> versionIds);
 }

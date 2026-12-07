@@ -19,6 +19,7 @@ import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
+import com.korur.oba.apps.otak.outreach.dto.internal.RenderedMailBodyInternal;
 import com.korur.oba.connect.notification.dto.AttachmentEmail;
 
 /**
@@ -59,7 +60,7 @@ public class MailHtmlRenderer {
      * @return the HTML body and the inline pictures it refers to
      * @throws IllegalArgumentException if a data URL picture of the signature is not valid base64
      */
-    public RenderedMailBody render(String body, String signatureHtml) {
+    public RenderedMailBodyInternal render(String body, String signatureHtml) {
         List<String> paragraphs = paragraphs(body);
         String footer = null;
         // Only the last paragraph can be the footer: the same words earlier are body text.
@@ -81,7 +82,7 @@ public class MailHtmlRenderer {
         if (footer != null) {
             appendFooter(html, footer);
         }
-        return new RenderedMailBody(html.toString(), inlineImages);
+        return new RenderedMailBodyInternal(html.toString(), inlineImages);
     }
 
     /**

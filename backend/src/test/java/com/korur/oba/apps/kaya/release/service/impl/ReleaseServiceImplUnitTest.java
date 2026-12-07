@@ -29,9 +29,9 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.blob.service.BlobQueryService;
 import com.korur.oba.apps.kaya.blob.service.BlobService;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.helper.Composer;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
@@ -102,8 +102,8 @@ class ReleaseServiceImplUnitTest {
                 .when(validationQueryService).requireValid(argThat(violations -> violations != null && !violations.isEmpty()));
     }
 
-    private Composition composition(UUID repositoryId, List<Version> versions, Map<String, byte[]> contents) {
-        return new Composition(repositoryId, List.of(), List.of(), versions, null, List.of(), List.of(), List.of(), contents);
+    private CompositionInternal composition(UUID repositoryId, List<Version> versions, Map<String, byte[]> contents) {
+        return new CompositionInternal(repositoryId, List.of(), List.of(), versions, null, List.of(), List.of(), List.of(), contents);
     }
 
     private Version version() {
@@ -205,7 +205,7 @@ class ReleaseServiceImplUnitTest {
             Version base = version();
             Version approved = Version.builder().id(UUID.randomUUID()).packId(base.getPackId()).baseVersion(base).build();
             UUID repositoryId = UUID.randomUUID();
-            Composition after = composition(repositoryId, List.of(approved), Map.of());
+            CompositionInternal after = composition(repositoryId, List.of(approved), Map.of());
             when(releaseQueryService.getComposingRepositoryIds(organizationId, approved)).thenReturn(List.of(repositoryId));
             when(composer.compose(organizationId, repositoryId, Map.of())).thenReturn(after);
             when(validationQueryService.validateComposition(after.toCandidate())).thenReturn(List.of());
@@ -225,7 +225,7 @@ class ReleaseServiceImplUnitTest {
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
             when(releaseQueryService.getComposingRepositoryIds(organizationId, approved)).thenReturn(List.of(first, second));
-            Composition broken = composition(second, List.of(approved), Map.of());
+            CompositionInternal broken = composition(second, List.of(approved), Map.of());
             when(composer.compose(organizationId, first, Map.of())).thenReturn(composition(first, List.of(approved), Map.of()));
             when(composer.compose(organizationId, second, Map.of())).thenReturn(broken);
             when(validationQueryService.validateComposition(any())).thenReturn(List.of())

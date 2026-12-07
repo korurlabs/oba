@@ -180,7 +180,7 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 		wrote(updated, "assets", res.Assets)
 	}
 	if requirementsChanged {
-		updated, err := c.SetComplianceRiskRequirements(risk.ID, client.ComplianceControlRequirementsRequest{
+		updated, err := c.SetComplianceRiskRequirements(risk.ID, client.ComplianceRiskRequirementsRequest{
 			FrameworkKey: framework, RequirementIDs: requirementIDs})
 		if err != nil {
 			return res, err

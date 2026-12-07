@@ -65,11 +65,12 @@ func TestControlUpdateAssetWritesNothingWhenTheSetIsTheSame(t *testing.T) {
 
 func TestControlUpdateFieldsAndAssetsTogether(t *testing.T) {
 	api := controlAssetsAPI(t)
-	api.ServeDocs("testdata/api-docs-compliance.json")
-	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, `{"data":`+mfaJSON+`}`)
+	api.ServeDocs("testdata/api-docs-control-update.json")
+	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
 	api.Respond(controlRoute("PUT", idMFA, "/assets"), http.StatusOK, `{"data":[]}`)
-	out, _, err := runCLI(t, `{"weight": 20}`, "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03")
-	if err != nil || out != "Updated control "+mfaLabel+"\nSet the assets of control "+mfaLabel+": KAST-03\n" {
+	out, _, err := runCLI(t, `{"version": 3, "weight": 20}`, "kazan", "compliance", "control", "update", "KCTL-01",
+		"--asset", "KAST-03")
+	if err != nil || out != "Updated control "+mfaLabel+" (version 4)\nSet the assets of control "+mfaLabel+": KAST-03\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	if body := api.Request(controlRoute("PUT", idMFA, "/assets")).Body; body != `{"assetIds":["`+idAKS+`"]}` {

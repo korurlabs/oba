@@ -4,6 +4,7 @@ package com.korur.oba.dojo.security.token.helper;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.dojo.security.token.TestTokenKinds;
@@ -58,6 +59,20 @@ class ApiTokenKindRegistryUnitTest {
         assertEquals("TST_SEC_001", registry.findRefusal(ApiTokenKind.AGENT, "/kaya/lessons/1")
                 .orElseThrow().refusedError().getCode());
         assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/kaya").isPresent());
+    }
+
+    @Test
+    void findRefusal_pathOfTheSecondRefusedGroup_findsThatGroup() {
+        Map<String, Object> githubValues = registry.findRefusal(ApiTokenKind.AGENT, "/kazan/github/repositories")
+                .orElseThrow().errorValues();
+        Map<String, Object> secondPatternValues = registry.findRefusal(ApiTokenKind.AGENT,
+                "/kazan/pull-request-shares/1").orElseThrow().errorValues();
+        Map<String, Object> kayaValues = registry.findRefusal(ApiTokenKind.AGENT, "/kaya/lessons/1")
+                .orElseThrow().errorValues();
+
+        assertEquals(Map.of("action", "KAZAN_GITHUB_ACCESS"), githubValues);
+        assertEquals(Map.of("action", "KAZAN_GITHUB_ACCESS"), secondPatternValues);
+        assertEquals(Map.of("action", "KAYA_ACCESS"), kayaValues);
     }
 
     @Test

@@ -155,7 +155,7 @@ func (p EvidenceImportPlan) Report(dryRun bool, applied int) EvidenceImportRepor
 // tickets the rows name, found by exact key (a key absent from the map was not found).
 type EvidenceImportData struct {
 	Evidence     []client.ComplianceEvidence
-	Controls     []client.ComplianceControl
+	Controls     []client.ComplianceControlListItem
 	PullRequests []client.PullRequestShare
 	Tickets      map[string]client.Ticket
 }
@@ -178,7 +178,7 @@ func ValidateEvidenceImport(rows []EvidenceRow, d EvidenceImportData) (EvidenceI
 	for _, e := range d.Evidence {
 		titles.add(e.Title, e.Key)
 	}
-	controlByKey := map[string]client.ComplianceControl{}
+	controlByKey := map[string]client.ComplianceControlListItem{}
 	for _, ct := range d.Controls {
 		controlByKey[strings.ToUpper(ct.Key)] = ct
 	}

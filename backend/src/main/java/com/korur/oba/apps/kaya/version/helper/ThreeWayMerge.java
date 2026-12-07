@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.version.dto.internal.MergeOutcomeInternal;
 import com.korur.oba.apps.kaya.version.enums.FileChange;
 
 /**
@@ -26,15 +27,6 @@ public final class ThreeWayMerge {
     }
 
     /**
-     * The result of a merge; a path in neither set keeps the draft's state.
-     *
-     * @param takeCurrent the paths that take the current version's state, its deletion included
-     * @param conflicts   the paths both sides changed differently, by path
-     */
-    public record Outcome(Set<String> takeCurrent, Set<String> conflicts) {
-    }
-
-    /**
      * Merges by path.
      *
      * @param base    the state of each path in the draft's base; a path it lacks is absent
@@ -43,7 +35,7 @@ public final class ThreeWayMerge {
      * @param <K>     a state that is equal exactly when the files are the same
      * @return which paths take the current version's state and which conflict
      */
-    public static <K> Outcome merge(Map<String, K> base, Map<String, K> draft, Map<String, K> current) {
+    public static <K> MergeOutcomeInternal merge(Map<String, K> base, Map<String, K> draft, Map<String, K> current) {
         Set<String> paths = new TreeSet<>();
         paths.addAll(base.keySet());
         paths.addAll(draft.keySet());
@@ -63,7 +55,7 @@ public final class ThreeWayMerge {
                 conflicts.add(path);
             }
         }
-        return new Outcome(takeCurrent, conflicts);
+        return new MergeOutcomeInternal(takeCurrent, conflicts);
     }
 
     /**

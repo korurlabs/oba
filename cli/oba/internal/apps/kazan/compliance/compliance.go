@@ -7,7 +7,6 @@ package compliance
 import (
 	"fmt"
 
-	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
@@ -35,14 +34,15 @@ const (
 	maxSearchLen  = 255
 )
 
-// Label names a control in command output with its key, when it has one, its name and its id.
-func Label(ch client.ComplianceControl) string {
-	label := ch.ID
-	if ch.Name != "" {
-		label = fmt.Sprintf("%q (%s)", guardrail.OneLine(ch.Name), ch.ID)
+// Label names a control in command output with its key, when it has one, its name and its id. It
+// takes the parts rather than a control, since both the list row and the detail are labelled.
+func Label(key, name, id string) string {
+	label := id
+	if name != "" {
+		label = fmt.Sprintf("%q (%s)", guardrail.OneLine(name), id)
 	}
-	if ch.Key != "" {
-		label = guardrail.OneLine(ch.Key) + " " + label
+	if key != "" {
+		label = guardrail.OneLine(key) + " " + label
 	}
 	return label
 }

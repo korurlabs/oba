@@ -14,10 +14,6 @@ func complianceRequirementApplicabilityPath(id string) string {
 	return complianceRequirementsPath + "/" + url.PathEscape(id) + "/applicability"
 }
 
-func complianceControlRequirementsPath(id string) string {
-	return complianceControlPath(id) + "/requirements"
-}
-
 // ComplianceReadiness is the readiness of the organization against a framework
 // (ComplianceReadinessResponse), derived by the API on every read. ReadinessPercentage is 0 when
 // ApplicableCount is 0; the CLI shows "-" for that case.
@@ -31,9 +27,9 @@ type ComplianceReadiness struct {
 	ReadinessPercentage       int `json:"readinessPercentage"`
 }
 
-// ComplianceFramework is one framework of the catalogue with the organization's readiness
-// (ComplianceFrameworkResponse). Description is nil when the framework has none.
-type ComplianceFramework struct {
+// ComplianceFrameworkListItem is one framework of the catalogue with the organization's readiness
+// (ComplianceFrameworkListResponse); the API has no framework detail. Description is nil when the framework has none.
+type ComplianceFrameworkListItem struct {
 	ID          string              `json:"id"`
 	Key         string              `json:"key"`
 	Name        string              `json:"name"`
@@ -51,7 +47,8 @@ type ComplianceRequirementControl struct {
 	Outcome string `json:"outcome"`
 }
 
-// ComplianceRequirement is one row of the Statement of Applicability (ComplianceRequirementResponse):
+// ComplianceRequirementListItem is one row of the Statement of Applicability
+// (ComplianceRequirementListResponse):
 // a requirement of a framework with the organization's applicability, the status derived from its
 // linked controls, and those controls. Key is the framework key, a slash and the code, such as
 // ISO27001:2022/A.8.13. Theme is ORGANIZATIONAL, PEOPLE, PHYSICAL or TECHNOLOGICAL, nil for a
@@ -60,7 +57,7 @@ type ComplianceRequirementControl struct {
 // Guidance (what it means in practice) are Korur's own words, never the standard's text; they,
 // like Justification, are nil when there is none. Raw keeps the row as the API sent it, for the
 // --json result of a requirement picked from the list.
-type ComplianceRequirement struct {
+type ComplianceRequirementListItem struct {
 	ID            string                         `json:"id"`
 	Key           string                         `json:"key"`
 	FrameworkKey  string                         `json:"frameworkKey"`
@@ -77,15 +74,22 @@ type ComplianceRequirement struct {
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
-func (r *ComplianceRequirement) UnmarshalJSON(data []byte) error {
-	type plain ComplianceRequirement
+func (r *ComplianceRequirementListItem) UnmarshalJSON(data []byte) error {
+	type plain ComplianceRequirementListItem
 	var typed plain
 	if err := json.Unmarshal(data, &typed); err != nil {
 		return err
 	}
 	typed.Raw = append(json.RawMessage(nil), data...)
-	*r = ComplianceRequirement(typed)
+	*r = ComplianceRequirementListItem(typed)
 	return nil
+}
+
+// ComplianceRequirementDetail is one requirement as a write answers it
+// (ComplianceRequirementDetailResponse). It has exactly the fields of the list row, with the same
+// values, so it replaces that row in place; Raw is the requirement as the API sent it.
+type ComplianceRequirementDetail struct {
+	ComplianceRequirementListItem
 }
 
 // CodeComplianceRequirementNotFound is the API's code for a requirement that is not in the catalogue.
@@ -101,30 +105,17 @@ type ComplianceFrameworkQuery struct {
 }
 
 // ComplianceRequirementQuery is the query of the requirement list; an empty field is not sent.
-// FrameworkKey matches exactly, case ignored; Search matches the code or the title in part; a nil
-// Applicable filters nothing.
+// FrameworkKey and Key (such as ISO27001:2022/A.8.13) match exactly, case ignored; Search matches
+// the key, code, title or description in part; a nil Applicable filters nothing.
 type ComplianceRequirementQuery struct {
 	FrameworkKey string
+	Key          string
 	Search       string
 	Applicable   *bool
 }
 
-// ComplianceApplicabilityRequest is the body of PUT /kazan/compliance/requirements/{id}/applicability.
-// Justification is required by the API when Applicable is false.
-type ComplianceApplicabilityRequest struct {
-	Applicable    bool    `json:"applicable"`
-	Justification *string `json:"justification,omitempty"`
-}
-
-// ComplianceControlRequirementsRequest is the body of PUT /kazan/compliance/controls/{id}/requirements:
-// the control's links to requirements of FrameworkKey become exactly RequirementIDs.
-type ComplianceControlRequirementsRequest struct {
-	FrameworkKey   string   `json:"frameworkKey"`
-	RequirementIDs []string `json:"requirementIds"`
-}
-
 // ListComplianceFrameworks reads the frameworks that match q, each with the organization's readiness.
-func (c *Client) ListComplianceFrameworks(q ComplianceFrameworkQuery) ([]ComplianceFramework, error) {
+func (c *Client) ListComplianceFrameworks(q ComplianceFrameworkQuery) ([]ComplianceFrameworkListItem, error) {
 	query := url.Values{}
 	if q.Key != "" {
 		query.Set("key", q.Key)
@@ -133,15 +124,18 @@ func (c *Client) ListComplianceFrameworks(q ComplianceFrameworkQuery) ([]Complia
 	if err != nil {
 		return nil, err
 	}
-	return parseData[[]ComplianceFramework](body, "the compliance frameworks")
+	return parseData[[]ComplianceFrameworkListItem](body, "the compliance frameworks")
 }
 
 // ListComplianceRequirements reads the SoA rows that match q, in the API's order. The list is not
 // paged.
-func (c *Client) ListComplianceRequirements(q ComplianceRequirementQuery) ([]ComplianceRequirement, error) {
+func (c *Client) ListComplianceRequirements(q ComplianceRequirementQuery) ([]ComplianceRequirementListItem, error) {
 	query := url.Values{}
 	if q.FrameworkKey != "" {
 		query.Set("frameworkKey", q.FrameworkKey)
+	}
+	if q.Key != "" {
+		query.Set("key", q.Key)
 	}
 	if q.Search != "" {
 		query.Set("search", q.Search)
@@ -153,25 +147,16 @@ func (c *Client) ListComplianceRequirements(q ComplianceRequirementQuery) ([]Com
 	if err != nil {
 		return nil, err
 	}
-	return parseData[[]ComplianceRequirement](body, "the compliance requirements")
+	return parseData[[]ComplianceRequirementListItem](body, "the compliance requirements")
 }
 
-// SetComplianceRequirementApplicability sets whether requirement id applies to the organization and
-// returns its recomputed SoA row. It needs the ADMIN role.
-func (c *Client) SetComplianceRequirementApplicability(id string, req ComplianceApplicabilityRequest) (ComplianceRequirement, error) {
+// SetComplianceRequirementApplicability sends a ComplianceApplicabilityUpdateRequest body (applicable, and a
+// justification the API requires when applicable is false and accepts as the reason for inclusion
+// otherwise) for requirement id and returns the recomputed requirement. It needs the ADMIN role.
+func (c *Client) SetComplianceRequirementApplicability(id string, req any) (ComplianceRequirementDetail, error) {
 	body, err := c.Put(complianceRequirementApplicabilityPath(id), req)
 	if err != nil {
-		return ComplianceRequirement{}, err
+		return ComplianceRequirementDetail{}, err
 	}
-	return parseData[ComplianceRequirement](body, "requirement "+id)
-}
-
-// SetComplianceControlRequirements replaces the links of control id to the requirements of one
-// framework and returns the answer as the API sent it. It needs the ADMIN role.
-func (c *Client) SetComplianceControlRequirements(id string, req ComplianceControlRequirementsRequest) (json.RawMessage, error) {
-	body, err := c.Put(complianceControlRequirementsPath(id), req)
-	if err != nil {
-		return nil, err
-	}
-	return parseData[json.RawMessage](body, "the requirements of control "+id)
+	return parseData[ComplianceRequirementDetail](body, "requirement "+id)
 }

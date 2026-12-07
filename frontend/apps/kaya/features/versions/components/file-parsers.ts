@@ -1,10 +1,7 @@
 /**
- * Readers for the two file kinds a page interprets itself while it edits
- * them, before the server lists them: the frontmatter of a `SKILL.md` and
- * the permissions and hooks of `.claude/settings.json`.
+ * The reader for the frontmatter a page interprets itself while it edits a
+ * file, before the server lists it, such as that of a `SKILL.md`.
  */
-
-import type { SettingsResponse, SettingsHookResponse } from "@/features/allowlist/schemas";
 
 export type Frontmatter = Record<string, string | string[]>;
 
@@ -110,55 +107,4 @@ export function frontmatterList(frontmatter: Frontmatter, key: string): string[]
   const value = frontmatter[key];
   if (Array.isArray(value)) return value;
   return typeof value === "string" && value !== "" ? [value] : null;
-}
-
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item: unknown): item is string => typeof item === "string")
-    : [];
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function optionalText(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-/**
- * The permission lists and registered hooks of a settings file, in the shape
- * the settings endpoint answers.
- *
- * @throws SyntaxError when the content is not JSON; the page shows that.
- */
-export function parseSettings(
-  content: string
-): Pick<SettingsResponse, "allow" | "ask" | "deny" | "hooks"> {
-  const settings = record(JSON.parse(content));
-  const permissions = record(settings.permissions);
-  const hooks: SettingsHookResponse[] = Object.entries(record(settings.hooks)).flatMap(
-    ([event, groups]: [string, unknown]) =>
-      (Array.isArray(groups) ? groups : []).flatMap((group: unknown) => {
-        const entry = record(group);
-        const matcher = optionalText(entry.matcher);
-        return (Array.isArray(entry.hooks) ? entry.hooks : []).map((hook: unknown) => {
-          const fields = record(hook);
-          return {
-            event,
-            matcher,
-            type: optionalText(fields.type),
-            command: optionalText(fields.command),
-          };
-        });
-      })
-  );
-  return {
-    allow: stringList(permissions.allow),
-    ask: stringList(permissions.ask),
-    deny: stringList(permissions.deny),
-    hooks,
-  };
 }

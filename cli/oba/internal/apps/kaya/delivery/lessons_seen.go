@@ -65,7 +65,7 @@ func (c *Checkout) LessonsMark() (LessonsMark, error) {
 // lesson counts as changed, a first contact above all: the session's context is the only place
 // such a checkout gets the titles, since no file is written into it.
 func FetchLessonTitles(ctx context.Context, src LessonSource, remote string, mark LessonsMark) (*LessonsUpdate, error) {
-	return fetchLessons(ctx, src, remote, mark.ETag, mark.SeenAt, true)
+	return fetchLessons(ctx, src, remote, mark.ETag, mark.SeenAt)
 }
 
 // StoreLessonsMark remembers update as the checkout's mark, under a lock and by rename, so that

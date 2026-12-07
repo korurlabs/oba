@@ -9,10 +9,11 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// The request schemas of the compliance records: each is the body of the record's POST and of its
-// PUT, which replaces every field.
+// The request schemas of the compliance records: the body of each record's POST, and for assets,
+// risks and evidence also of its PUT, which replaces every field. A control update carries the
+// version and the requirement links on top, so it has a schema of its own (controlUpdateSchema).
 const (
-	controlRequestSchema  = "ComplianceControlRequest"
+	controlCreateSchema   = "ComplianceControlCreateRequest"
 	assetRequestSchema    = "ComplianceAssetRequest"
 	riskRequestSchema     = "ComplianceRiskRequest"
 	evidenceRequestSchema = "ComplianceEvidenceRequest"
@@ -27,13 +28,13 @@ func schemaFields(schema string) FieldSource {
 	}
 }
 
-// The fields of each record, in the order of the backend record. Create and update take the same
-// body, so one source serves both.
+// The fields of each record, in the order of the backend record. Asset, risk and evidence create
+// and update take the same body, so one source serves both.
 var (
-	ControlFields  = schemaFields(controlRequestSchema)
-	AssetFields    = schemaFields(assetRequestSchema)
-	RiskFields     = schemaFields(riskRequestSchema)
-	EvidenceFields = schemaFields(evidenceRequestSchema)
+	ControlCreateFields = schemaFields(controlCreateSchema)
+	AssetFields         = schemaFields(assetRequestSchema)
+	RiskFields          = schemaFields(riskRequestSchema)
+	EvidenceFields      = schemaFields(evidenceRequestSchema)
 )
 
 // LoadFields reads the fields of source from the API, through c; a failure is a FieldListError.

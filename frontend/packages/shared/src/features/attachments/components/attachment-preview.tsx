@@ -3,20 +3,8 @@
 import { Download, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/components/button";
+import { isPdfContentType, isPreviewableImageType } from "../lib/content-type";
 import type { AttachmentResponse } from "../schemas";
-
-function isImageContentType(contentType: string | null | undefined): boolean {
-  if (!contentType) return false;
-  return (
-    contentType === "image/png" ||
-    contentType === "image/jpeg" ||
-    contentType === "image/jpg"
-  );
-}
-
-function isPdfContentType(contentType: string | null | undefined): boolean {
-  return contentType === "application/pdf";
-}
 
 interface AttachmentPreviewProps {
   attachment: AttachmentResponse;
@@ -25,7 +13,7 @@ interface AttachmentPreviewProps {
 export function AttachmentPreview({ attachment }: AttachmentPreviewProps) {
   const t = useTranslations("attachments");
 
-  if (isImageContentType(attachment.contentType)) {
+  if (isPreviewableImageType(attachment.contentType)) {
     return (
       <div className="overflow-hidden rounded-lg border">
         {/* eslint-disable-next-line @next/next/no-img-element */}

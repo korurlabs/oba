@@ -13,10 +13,12 @@ import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.dto.internal.DeliveryPathInternal;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ProviderGeneratedFileName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * The delivery path of every kind, in both directions: {@link #classify} maps a delivered path to its
@@ -41,35 +43,41 @@ public final class DeliveryPaths {
     }
 
     /**
-     * Classifies a file and holds it to what its kind stores: only the link of a skill and the tool
-     * links are symlinks, a link is never a file, a skill's link points at its own directory and a tool
-     * link at its fixed target.
+     * Classifies a file and holds it to what its kind stores: only the link of a skill is a symlink, a
+     * link is never a file, and a skill's link points at its own directory. A provider shortcut is refused in
+     * every form, a removal included, because {@link ProviderShortcuts#derivable} adds it to each release that
+     * delivers its source and no pack stores it. A generated provider file is refused the same way, because
+     * {@link CodexFiles} generates it in each release from the settings and the guardrails.
      *
      * @param file            the {@link SourceFile}, or a removal, which is only classified
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
      *                        version, whose files keep their repository paths
      * @return the delivery path of the file
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_028
-     *         NOT_DELIVERABLE for a path no kind accepts or a symlink where a file belongs, and
-     *         KAY_CFG_027 INVALID_FILE for a skill link or a tool link with another target
+     *         NOT_DELIVERABLE for a path no kind accepts, a provider shortcut, a generated provider file or a symlink where a file belongs,
+     *         and KAY_CFG_027 INVALID_FILE for a skill link with another target
      */
-    public static DeliveryPath requireDeliverable(SourceFile file, String mountRootPath) {
-        DeliveryPath delivery = classify(file.path(), mountRootPath, file.isSymlink())
+    public static DeliveryPathInternal requireDeliverable(SourceFile file, String mountRootPath) {
+        DeliveryPathInternal delivery = classify(file.path(), mountRootPath, file.isSymlink())
                 .orElseThrow(() -> RenderRefusals.notDeliverable(String.valueOf(file.path()), RenderConstant.NOT_DELIVERABLE_REASON));
+        if (delivery.kind() == FileKind.PROVIDER_SHORTCUT) {
+            throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.PROVIDER_SHORTCUT_DERIVED_REASON,
+                    providerShortcutPath(delivery.providerShortcut()), RenderConstant.PROVIDER_SHORTCUT_SOURCES.get(delivery.providerShortcut())));
+        }
+        if (delivery.kind() == FileKind.PROVIDER_GENERATED_FILE) {
+            ProviderGeneratedFileName providerGeneratedFile = providerGeneratedFileOf(file.path()).orElseThrow(() -> new IllegalStateException(file.path()));
+            throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.PROVIDER_GENERATED_FILE_GENERATED_REASON,
+                    providerGeneratedFilePath(providerGeneratedFile), RenderConstant.PROVIDER_GENERATED_FILE_SOURCES.get(providerGeneratedFile)));
+        }
         if (file.isRemoval()) {
             return delivery;
         }
-        boolean link = delivery.kind() == FileKind.SKILL_LINK || delivery.kind() == FileKind.TOOL_LINK;
+        boolean link = delivery.kind() == FileKind.SKILL_LINK;
         if (link != file.isSymlink()) {
             throw RenderRefusals.notDeliverable(file.path(), RenderConstant.SYMLINK_NOT_STORED_REASON);
         }
         if (delivery.kind() == FileKind.SKILL_LINK && !skillLinkTarget(delivery.skillName()).equals(file.symlinkTarget())) {
             throw RenderRefusals.invalidFile(file.path(), String.format(RenderConstant.SKILL_LINK_TARGET_REASON, delivery.skillName()));
-        }
-        String toolLinkTarget = delivery.kind() == FileKind.TOOL_LINK ? toolLinkTarget(delivery.toolLink()) : null;
-        if (toolLinkTarget != null && !toolLinkTarget.equals(file.symlinkTarget())) {
-            throw RenderRefusals.invalidFile(file.path(), String.format(RenderConstant.TOOL_LINK_TARGET_REASON, file.path(),
-                    toolLinkTarget));
         }
         return delivery;
     }
@@ -83,15 +91,16 @@ public final class DeliveryPaths {
      *                        version, whose files keep their repository paths
      * @return the kind and the path inside its folder; empty when no kind is delivered there
      */
-    public static Optional<DeliveryPath> classify(String path, String mountRootPath) {
+    public static Optional<DeliveryPathInternal> classify(String path, String mountRootPath) {
         return classify(path, mountRootPath, false);
     }
 
     /**
      * Classifies a delivered path. AGENTS.md is the only path two kinds share: as a symlink it is the
-     * tool link to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules and
-     * .claude/templates are tool links whatever the mode, so a regular file there is refused as a file
-     * where a link belongs.
+     * provider shortcut to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules is a provider shortcut
+     * whatever the mode. Both links are still recognised, although {@link #requireDeliverable} refuses
+     * them, so that the refusal names the link and its source; the same holds for the generated provider files
+     * .codex/hooks.json and .codex/rules/permissions.rules, which {@link CodexFiles} generates.
      *
      * @param path            the path relative to the repository root
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
@@ -99,13 +108,16 @@ public final class DeliveryPaths {
      * @param symlink         whether the path is delivered as a symlink
      * @return the kind and the path inside its folder; empty when no kind is delivered there
      */
-    public static Optional<DeliveryPath> classify(String path, String mountRootPath, boolean symlink) {
+    public static Optional<DeliveryPathInternal> classify(String path, String mountRootPath, boolean symlink) {
         if (path == null || path.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ToolLinkName> toolLink = toolLinkOf(path);
-        if (toolLink.isPresent() && (symlink || toolLink.get() != ToolLinkName.ROOT_AGENTS_FILE)) {
-            return Optional.of(new DeliveryPath(path, FileKind.TOOL_LINK, null, null, null, toolLink.get()));
+        Optional<ProviderShortcutName> providerShortcut = providerShortcutOf(path);
+        if (providerShortcut.isPresent() && (symlink || providerShortcut.get() != ProviderShortcutName.ROOT_AGENTS_FILE)) {
+            return Optional.of(new DeliveryPathInternal(path, FileKind.PROVIDER_SHORTCUT, null, null, null, providerShortcut.get()));
+        }
+        if (providerGeneratedFileOf(path).isPresent()) {
+            return Optional.of(new DeliveryPathInternal(path, FileKind.PROVIDER_GENERATED_FILE, null, null, null, null));
         }
         if (path.equals(RenderConstant.AGENTS_FILE)) {
             return Optional.of(agents(path, AgentsFilePlacement.ROOT));
@@ -117,7 +129,7 @@ public final class DeliveryPaths {
             return Optional.of(agents(path, AgentsFilePlacement.MOUNT_ROOT));
         }
         if (path.equals(RenderConstant.SETTINGS_FILE)) {
-            return Optional.of(new DeliveryPath(path, FileKind.SETTINGS, null, null, null, null));
+            return Optional.of(new DeliveryPathInternal(path, FileKind.SETTINGS, null, null, null, null));
         }
         if (path.startsWith(RenderConstant.SKILLS_FOLDER)) {
             return skillFile(path);
@@ -126,7 +138,7 @@ public final class DeliveryPaths {
             String name = path.substring(RenderConstant.CLAUDE_SKILLS_FOLDER.length());
             return name.isEmpty() || name.contains(RenderConstant.PATH_SEPARATOR)
                     ? Optional.empty()
-                    : Optional.of(new DeliveryPath(path, FileKind.SKILL_LINK, null, name, null, null));
+                    : Optional.of(new DeliveryPathInternal(path, FileKind.SKILL_LINK, null, name, null, null));
         }
         if (path.startsWith(RenderConstant.HOOKS_FOLDER)) {
             return inFolder(path, FileKind.HOOK, null);
@@ -143,25 +155,25 @@ public final class DeliveryPaths {
         return Optional.empty();
     }
 
-    private static DeliveryPath agents(String path, AgentsFilePlacement placement) {
-        return new DeliveryPath(path, FileKind.AGENTS_FILE, null, null, placement, null);
+    private static DeliveryPathInternal agents(String path, AgentsFilePlacement placement) {
+        return new DeliveryPathInternal(path, FileKind.AGENTS_FILE, null, null, placement, null);
     }
 
-    private static Optional<DeliveryPath> inFolder(String path, FileKind kind, String requiredSuffix) {
+    private static Optional<DeliveryPathInternal> inFolder(String path, FileKind kind, String requiredSuffix) {
         String relativePath = path.substring(folderOf(kind).length());
         if (relativePath.isEmpty() || (requiredSuffix != null && !relativePath.endsWith(requiredSuffix))) {
             return Optional.empty();
         }
-        return Optional.of(new DeliveryPath(path, kind, relativePath, null, null, null));
+        return Optional.of(new DeliveryPathInternal(path, kind, relativePath, null, null, null));
     }
 
-    private static Optional<DeliveryPath> skillFile(String path) {
+    private static Optional<DeliveryPathInternal> skillFile(String path) {
         String rest = path.substring(RenderConstant.SKILLS_FOLDER.length());
         int separator = rest.indexOf(RenderConstant.PATH_SEPARATOR);
         if (separator <= 0 || separator == rest.length() - 1) {
             return Optional.empty();
         }
-        return Optional.of(new DeliveryPath(path, FileKind.SKILL, rest.substring(separator + 1),
+        return Optional.of(new DeliveryPathInternal(path, FileKind.SKILL, rest.substring(separator + 1),
                 rest.substring(0, separator), null, null));
     }
 
@@ -183,7 +195,7 @@ public final class DeliveryPaths {
             case TEMPLATE -> RenderConstant.TEMPLATES_FOLDER;
             case HOOK -> RenderConstant.HOOKS_FOLDER;
             case SUBAGENT -> RenderConstant.SUBAGENTS_FOLDER;
-            case AGENTS_FILE, SETTINGS, SKILL, SKILL_LINK, TOOL_LINK -> throw new IllegalArgumentException(kind.name());
+            case AGENTS_FILE, SETTINGS, SKILL, SKILL_LINK, PROVIDER_SHORTCUT, PROVIDER_GENERATED_FILE -> throw new IllegalArgumentException(kind.name());
         };
     }
 
@@ -217,25 +229,47 @@ public final class DeliveryPaths {
         return RenderConstant.SKILL_LINK_TARGET_PREFIX + name;
     }
 
-    /** The path a tool link lies at, such as .claude/rules. */
-    public static String toolLinkPath(ToolLinkName name) {
-        return RenderConstant.TOOL_LINK_PATHS.get(name);
+    /** The path a provider shortcut lies at, such as .claude/rules. */
+    public static String providerShortcutPath(ProviderShortcutName name) {
+        return RenderConstant.PROVIDER_SHORTCUT_PATHS.get(name);
     }
 
-    /** The target of a tool link, relative to the link's directory, such as ../.agents/rules. */
-    public static String toolLinkTarget(ToolLinkName name) {
-        return RenderConstant.TOOL_LINK_TARGETS.get(name);
+    /** The target of a provider shortcut, relative to the link's directory, such as ../.agents/rules. */
+    public static String providerShortcutTarget(ProviderShortcutName name) {
+        return RenderConstant.PROVIDER_SHORTCUT_TARGETS.get(name);
+    }
+
+    /** The path Kaya writes a generated provider file at, such as .codex/hooks.json. */
+    public static String providerGeneratedFilePath(ProviderGeneratedFileName name) {
+        return RenderConstant.PROVIDER_GENERATED_FILE_PATHS.get(name);
     }
 
     /**
-     * The tool link that lies at a path.
+     * The generated provider file that lies at a path.
      *
      * @param path the path relative to the repository root
-     * @return the link; empty when no tool link lies there
+     * @return the {@link ProviderGeneratedFileName}; empty when no generated provider file lies there
      */
-    public static Optional<ToolLinkName> toolLinkOf(String path) {
-        for (ToolLinkName name : ToolLinkName.values()) {
-            if (toolLinkPath(name).equals(path)) {
+    public static Optional<ProviderGeneratedFileName> providerGeneratedFileOf(String path) {
+        // Compare the path with each generated provider file's fixed path; there are only two, so a loop is enough.
+        for (ProviderGeneratedFileName name : ProviderGeneratedFileName.values()) {
+            // The first match is the only one, because every generated provider file has its own path.
+            if (providerGeneratedFilePath(name).equals(path)) {
+                return Optional.of(name);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The provider shortcut that lies at a path.
+     *
+     * @param path the path relative to the repository root
+     * @return the link; empty when no provider shortcut lies there
+     */
+    public static Optional<ProviderShortcutName> providerShortcutOf(String path) {
+        for (ProviderShortcutName name : ProviderShortcutName.values()) {
+            if (providerShortcutPath(name).equals(path)) {
                 return Optional.of(name);
             }
         }
@@ -245,7 +279,8 @@ public final class DeliveryPaths {
     /**
      * Where every kind lives in a repository: one row per agents file placement, per kind with a
      * folder or a fixed file, for SKILL.md, per part of a skill directory, for the skill link and per
-     * tool link, in the order a reader looks for them. The rows sit beside {@link #classify} and are built from the
+     * provider shortcut of {@link ProviderShortcutName} and per generated provider file of {@link ProviderGeneratedFileName}, in the order a reader
+     * looks for them. The rows sit beside {@link #classify} and are built from the
      * same {@link RenderConstant} folders and file names, so the path mapping page and the delivery
      * share one source; a test classifies an example path of every row and expects that row back.
      *
@@ -261,11 +296,11 @@ public final class DeliveryPaths {
      * @param kind      the kind of the file
      * @param part      the part of a skill directory for a file of a skill other than its SKILL.md; null otherwise
      * @param placement the placement of an agents file; null otherwise
-     * @param link      the name of a tool link; null otherwise
-     * @return the row
+     * @param link      the name of a provider shortcut; null otherwise
+     * @return the row; for {@link FileKind#PROVIDER_GENERATED_FILE} the first of its two rows, since both share the kind
      * @throws IllegalArgumentException when no row has that kind, part, placement and link
      */
-    public static PathMapping mappingOf(FileKind kind, SkillPartKind part, AgentsFilePlacement placement, ToolLinkName link) {
+    public static PathMapping mappingOf(FileKind kind, SkillPartKind part, AgentsFilePlacement placement, ProviderShortcutName link) {
         return MAPPINGS.stream()
                 .filter(mapping -> mapping.kind() == kind && mapping.part() == part && mapping.placement() == placement
                         && mapping.link() == link)
@@ -318,9 +353,10 @@ public final class DeliveryPaths {
                 partMapping(SkillPartKind.REFERENCE, RenderConstant.PATTERN_PATH, any, false, RenderConstant.NOTE_SKILL_REFERENCE),
                 kindMapping(FileKind.SKILL_LINK, skillLink(RenderConstant.PATTERN_NAME), skillLink(packPrefix + RenderConstant.PATTERN_NAME),
                         List.of(FileFormat.SYMLINK), false, RenderConstant.NOTE_SKILL_LINK),
-                toolLinkMapping(ToolLinkName.ROOT_AGENTS_FILE),
-                toolLinkMapping(ToolLinkName.CLAUDE_RULES),
-                toolLinkMapping(ToolLinkName.CLAUDE_TEMPLATES)
+                providerShortcutMapping(ProviderShortcutName.ROOT_AGENTS_FILE),
+                providerShortcutMapping(ProviderShortcutName.CLAUDE_RULES),
+                providerGeneratedFileRow(ProviderGeneratedFileName.CODEX_HOOKS, json),
+                providerGeneratedFileRow(ProviderGeneratedFileName.CODEX_RULES, any)
         );
     }
 
@@ -331,10 +367,18 @@ public final class DeliveryPaths {
                 false, note);
     }
 
-    // A mounted pack delivers no tool link: the links lead every tool to the root's sources.
-    private static PathMapping toolLinkMapping(ToolLinkName link) {
-        return new PathMapping(FileKind.TOOL_LINK, null, null, link, toolLinkPath(link), null, List.of(FileFormat.SYMLINK), false,
-                String.format(RenderConstant.NOTE_TOOL_LINK, toolLinkTarget(link)));
+    // A mounted pack delivers no provider shortcut: the links lead every provider to the root's sources. A release
+    // gets the link from its source, so the row describes a derived link, never a stored one.
+    private static PathMapping providerShortcutMapping(ProviderShortcutName link) {
+        return new PathMapping(FileKind.PROVIDER_SHORTCUT, null, null, link, providerShortcutPath(link), null, List.of(FileFormat.SYMLINK), false,
+                String.format(RenderConstant.NOTE_PROVIDER_SHORTCUT, providerShortcutTarget(link)));
+    }
+
+    // A generated provider file is generated for the whole release, like a provider shortcut, so a mounted pack has none and
+    // the row describes a generated file, never a stored one.
+    private static PathMapping providerGeneratedFileRow(ProviderGeneratedFileName name, List<FileFormat> formats) {
+        return new PathMapping(FileKind.PROVIDER_GENERATED_FILE, null, null, null, providerGeneratedFilePath(name), null, formats, false,
+                String.format(RenderConstant.NOTE_PROVIDER_GENERATED_FILE, RenderConstant.PROVIDER_GENERATED_FILE_SOURCES.get(name)));
     }
 
     private static PathMapping kindMapping(FileKind kind, String pathPattern, String mountedPattern, List<FileFormat> formats,

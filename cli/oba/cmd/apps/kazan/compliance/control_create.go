@@ -36,7 +36,7 @@ func newControlCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  runControlCreate,
 	}
-	cmd.SetHelpFunc(fieldHelp(controlCreateHelp, compliance.ControlFields, true))
+	cmd.SetHelpFunc(fieldHelp(controlCreateHelp, compliance.ControlCreateFields, true))
 	return cmd
 }
 
@@ -49,7 +49,7 @@ func runControlCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := compliance.LoadFields(c, compliance.ControlFields)
+	fields, err := compliance.LoadFields(c, compliance.ControlCreateFields)
 	if err != nil {
 		return err
 	}
@@ -57,6 +57,6 @@ func runControlCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created control %s\n", compliance.Label(created))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created control %s\n", compliance.Label(created.Key, created.Name, created.ID))
 	return nil
 }

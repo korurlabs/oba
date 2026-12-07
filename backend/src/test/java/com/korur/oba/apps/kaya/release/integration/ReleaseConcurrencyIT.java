@@ -112,7 +112,7 @@ class ReleaseConcurrencyIT extends AbstractVersionIT {
         UUID finalPack = jdbcTemplate.queryForObject("SELECT pack_id FROM kaya.repository_packs WHERE repository_id = ?", UUID.class,
                 repository.getId());
         assertEquals(1, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
-        assertEquals(1, count("SELECT jsonb_array_length(manifest) FROM kaya.releases WHERE repository_id = ? AND number = ?",
+        assertEquals(2, count("SELECT jsonb_array_length(manifest) FROM kaya.releases WHERE repository_id = ? AND number = ?",
                 repository.getId(), PACKS), "the newest release holds the final pack " + finalPack);
     }
 

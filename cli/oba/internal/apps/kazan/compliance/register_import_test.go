@@ -207,7 +207,7 @@ func riskData() RiskImportData {
 			{ID: "a4", Key: "KAST-04", Description: strPtr("Cloud\n\nKalkan: BM-04")},
 			{ID: "a5", Key: "KAST-05"},
 		},
-		Requirements: []client.ComplianceRequirement{
+		Requirements: []client.ComplianceRequirementListItem{
 			{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}, {ID: "r813", Code: "A.8.13"},
 		},
 	}

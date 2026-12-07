@@ -14,6 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.FileScopeOverlapInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -45,14 +46,14 @@ public class FileScopeOverlap {
      * @param plan the approved plan
      * @return the ticket and the plan's entries it shares, empty when none
      */
-    public Optional<Overlap> findOverlap(AgentPlanVersion plan) {
+    public Optional<FileScopeOverlapInternal> findOverlap(AgentPlanVersion plan) {
         List<AgentPlanVersion> building = agentPlanVersionRepository.findPlansInBuild(plan.getOrganizationId(), plan.getTicketId(),
                 plan.getRepositoryFullName(), AgentRunKind.BUILD, AgentRunConstant.OPEN_STATES,
                 AgentPullRequestState.OPEN);
         for (AgentPlanVersion other : building) {
             List<String> shared = sharedPaths(plan.getFileScope(), other.getFileScope());
             if (!shared.isEmpty()) {
-                return Optional.of(new Overlap(other.getTicketId(), shared));
+                return Optional.of(new FileScopeOverlapInternal(other.getTicketId(), shared));
             }
         }
         return Optional.empty();
@@ -117,14 +118,5 @@ public class FileScopeOverlap {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
         return trimmed;
-    }
-
-    /**
-     * Another ticket that builds on files an approved plan names.
-     *
-     * @param ticketId the ticket that builds
-     * @param paths    the entries of the approved plan it shares
-     */
-    public record Overlap(UUID ticketId, List<String> paths) {
     }
 }

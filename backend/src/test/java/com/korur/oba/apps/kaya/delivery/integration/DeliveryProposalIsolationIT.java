@@ -216,7 +216,7 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
 
         MvcResult detail = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/2"), member, null))
                 .andExpect(status().isOk()).andReturn();
-        assertEquals(List.of(HOOK, ".agents/rules/style.md", "AGENTS.md"), list(detail, "$.data.files[*].path"));
+        assertEquals(List.of(HOOK, ".agents/rules/style.md", ".claude/rules", "AGENTS.md"), list(detail, "$.data.files[*].path"));
         assertEquals(sha256("# Agents v2\n"), list(detail, "$.data.files[?(@.path == 'AGENTS.md')].sha256").get(0));
         assertEquals(UUID.fromString(proposalId), current());
     }

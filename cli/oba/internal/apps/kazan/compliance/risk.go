@@ -44,7 +44,7 @@ func ResolveVulnerability(c *client.Client, key string) (client.Vulnerability, e
 
 // frameworkRequirements reads the requirements of framework once, out of --json. A framework with
 // no requirements is refused as not found (exit 2).
-func frameworkRequirements(c *client.Client, framework string) ([]client.ComplianceRequirement, error) {
+func frameworkRequirements(c *client.Client, framework string) ([]client.ComplianceRequirementListItem, error) {
 	framework = strings.TrimSpace(framework)
 	if framework == "" {
 		return nil, errors.New("--framework cannot be empty")

@@ -33,6 +33,8 @@ function file(path: string): ScopeFile {
   };
 }
 
+const FLYWAY = ".agents/skills/backend-persistence/references/62-flyway-migration-convention.md";
+const DEEP = ".agents/skills/backend-persistence/references/sub/y.md";
 const INDEX = "docs/private/conventions/_index.md";
 const CQRS = "docs/private/conventions/backend/03-service-cqrs-convention.md";
 const NESTED = "docs/private/conventions/backend/sub/x.md";
@@ -40,7 +42,15 @@ const LOGGING = "docs/private/conventions/backend/40-logging.md";
 
 function scopeOf(extra: Record<string, unknown> = {}): ReadyScope {
   return {
-    files: [file(NESTED), file(LOGGING), file(".agents/rules/a.md"), file(CQRS), file(INDEX)],
+    files: [
+      file(NESTED),
+      file(DEEP),
+      file(LOGGING),
+      file(".agents/rules/a.md"),
+      file(CQRS),
+      file(INDEX),
+      file(FLYWAY),
+    ],
     edit: null,
     origins: new Map(),
     effective: new Map(),
@@ -180,12 +190,28 @@ describe("ConventionDetail", () => {
     expect(html).toContain('data-slot="page-heading"');
     expect(html).toContain(`<h1 class="min-w-0 font-mono text-base break-all">${CQRS}</h1>`);
     expect(html).toContain(">CQRS</p>");
-    // Back to Conventions opens the doc's folder.
-    expect(html).toContain('href="/conventions?scope=pack%3Ap-1&amp;open=backend"');
+    // Back to Conventions opens the doc's folder and the old location above it.
+    expect(html).toContain(
+      'href="/conventions?scope=pack%3Ap-1&amp;open=docs%2Fprivate%2Fconventions%2Cdocs%2Fprivate%2Fconventions%2Fbackend"'
+    );
     expect(html).toContain("Back to Conventions");
     expect(html).toContain("Edit");
     for (const tab of ["Content", "Links", "History", "Checks"]) expect(html).toContain(`>${tab}<`);
     expect(html).toContain(`Viewer of ${CQRS}`);
+  });
+
+  test("a reference shows the title of its file name, and its back link opens its skill", () => {
+    const html = render(FLYWAY);
+    expect(html).toContain(">Flyway migration convention</p>");
+    expect(html).toContain(
+      'href="/conventions?scope=pack%3Ap-1&amp;open=.agents%2Fskills%2Fbackend-persistence%2Freferences"'
+    );
+  });
+
+  test("the arrows cross from the last reference to the old location", () => {
+    const html = render(DEEP);
+    expect(html).toContain(`aria-label="Previous file: ${FLYWAY}"`);
+    expect(html).toContain(`aria-label="Next file: ${INDEX}"`);
   });
 
   test("the arrows follow the list: a folder's own docs before its nested folder", () => {
@@ -197,11 +223,11 @@ describe("ConventionDetail", () => {
   });
 
   test("the first doc has no previous one", () => {
-    const html = render(INDEX);
+    const html = render(FLYWAY);
     expect(html).toMatch(
       /<button[^>]*disabled=""[^>]*aria-label="Previous file"|<button[^>]*aria-label="Previous file"[^>]*disabled=""/
     );
-    expect(html).toContain(`href="${href(CQRS)}"`);
+    expect(html).toContain(`href="${href(DEEP)}"`);
   });
 
   test("a path the scope does not deliver says so under the back link", () => {
@@ -210,12 +236,28 @@ describe("ConventionDetail", () => {
     expect(html).toContain("This scope does not deliver");
   });
 
-  test("a new doc starts in the folder the address names, with a one-edit source", () => {
-    render(null, "scope=pack%3Ap-1&folder=docs%2Fprivate%2Fconventions%2Fbackend%2F");
-    expect(newEditor?.initialPath).toBe("docs/private/conventions/backend/");
+  test("a new doc starts in the skill folder the address names, with a one-edit source", () => {
+    render(
+      null,
+      "scope=pack%3Ap-1&folder=.agents%2Fskills%2Fbackend-persistence%2Freferences%2Fsub%2F"
+    );
+    expect(newEditor?.initialPath).toBe(".agents/skills/backend-persistence/references/sub/");
     expect(newEditor?.source).toBe(source);
-    render(null, "scope=pack%3Ap-1&folder=docs%2Fprivate%2Fconventions%2Fgone%2F");
-    expect(newEditor?.initialPath).toBe("docs/private/conventions/");
+  });
+
+  test("a new doc named in the old location or a folder without docs starts at the skills folder", () => {
+    render(null, "scope=pack%3Ap-1&folder=docs%2Fprivate%2Fconventions%2Fbackend%2F");
+    expect(newEditor?.initialPath).toBe(".agents/skills/");
+    render(null, "scope=pack%3Ap-1&folder=.agents%2Fskills%2Fgone%2Freferences%2F");
+    expect(newEditor?.initialPath).toBe(".agents/skills/");
+    render(null, "scope=pack%3Ap-1");
+    expect(newEditor?.initialPath).toBe(".agents/skills/");
+  });
+
+  test("a new doc in a pack mounted in a folder starts at the pack's skill namespace", () => {
+    ready = scopeOf({ owners: [{ ...VILLAGE, mountPaths: ["apps/web"] }] });
+    render(null, "scope=pack%3Ap-1");
+    expect(newEditor?.initialPath).toBe(".agents/skills/village-");
   });
 
   test("a new doc inside the open change is saved into it", () => {

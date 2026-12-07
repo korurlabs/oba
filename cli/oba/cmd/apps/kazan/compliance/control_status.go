@@ -31,7 +31,7 @@ func newControlStatusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Control %s: status %s\n", compliance.Label(ch), ch.Status)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Control %s: status %s\n", compliance.Label(ch.Key, ch.Name, ch.ID), ch.Status)
 			return nil
 		},
 	}

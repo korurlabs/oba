@@ -45,12 +45,12 @@ func (f ControlFilter) Query() (client.ComplianceControlQuery, error) {
 
 // ListControls reads the controls of the organization in the API's order (category, then number),
 // only those that match every field of q.
-func ListControls(c *client.Client, q client.ComplianceControlQuery) ([]client.ComplianceControl, error) {
+func ListControls(c *client.Client, q client.ComplianceControlQuery) ([]client.ComplianceControlListItem, error) {
 	return c.ListComplianceControls(q)
 }
 
 // PrintControls writes the controls as a table, or "No controls found." when there are none.
-func PrintControls(out io.Writer, controls []client.ComplianceControl) error {
+func PrintControls(out io.Writer, controls []client.ComplianceControlListItem) error {
 	if len(controls) == 0 {
 		_, _ = fmt.Fprintln(out, "No controls found.")
 		return nil

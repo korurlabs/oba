@@ -63,6 +63,7 @@ import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.constant.VersionConstant;
 import com.korur.oba.apps.kaya.version.constant.service.VersionServiceLogConstant;
 import com.korur.oba.apps.kaya.version.dto.embedded.DeliveredFile;
+import com.korur.oba.apps.kaya.version.dto.internal.MergeOutcomeInternal;
 import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
 import com.korur.oba.apps.kaya.version.dto.embedded.RebaseConflict;
 import com.korur.oba.apps.kaya.version.dto.request.DraftCreateRequest;
@@ -161,6 +162,17 @@ public class VersionServiceImpl implements VersionService {
 
         boolean link() {
             return request.mode() == FileMode.SYMLINK;
+        }
+
+        /** The file as a pack would store it, or the removal of its path, for the path rules. */
+        SourceFile source() {
+            if (request.removes()) {
+                return SourceFile.removal(request.path());
+            }
+            if (link()) {
+                return new SourceFile(request.path(), request.mode(), request.symlinkTarget(), null, null);
+            }
+            return new SourceFile(request.path(), request.mode(), null, content, null);
         }
 
         DeliveredFile state() {
@@ -306,7 +318,7 @@ public class VersionServiceImpl implements VersionService {
         Map<String, FileState> baseStates = statesOf(byPath(versionQueryService.render(organizationId, base)));
         Map<String, FileState> draftStates = statesOf(draftFiles);
         Map<String, FileState> currentStates = statesOf(currentFiles);
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(baseStates, draftStates, currentStates);
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(baseStates, draftStates, currentStates);
 
         List<RebaseConflict> unresolved = outcome.conflicts().stream()
                 .filter(path -> !keepDraft.contains(path) && !takeCurrent.contains(path))
@@ -417,6 +429,12 @@ public class VersionServiceImpl implements VersionService {
     public VersionResponse propose(UUID proposerId, UUID organizationId, UUID packId,
                                    Map<String, DeliveredFile> delivered, List<ProposalFileRequest> files, String reason) {
         List<ProposedFile> proposed = files.stream().map(VersionServiceImpl::toProposed).toList();
+        // A path no pack stores, such as a generated provider file or a provider shortcut, is refused for
+        // what it is before the staleness check: the owner never stores it, so that check would report the
+        // release's copy as a change someone else made, and a removal would read as no change at all.
+        for (ProposedFile file : proposed) {
+            DeliveryPaths.requireDeliverable(file.source(), null);
+        }
         Owner owner = lockOwner(organizationId, packId);
         requireNoneInReview(owner, VersionServiceLogConstant.PROPOSAL_IN_REVIEW, proposerId);
 

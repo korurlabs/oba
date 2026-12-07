@@ -11,7 +11,7 @@ import (
 // control's response carries no assets, so the current links are read from the asset list, where
 // each asset names its controls; when they already are the wanted set nothing is written and the
 // bool is false.
-func SetControlAssets(c *client.Client, control client.ComplianceControl, keys []string) ([]string, bool, error) {
+func SetControlAssets(c *client.Client, control client.ComplianceControlDetail, keys []string) ([]string, bool, error) {
 	wanted, err := assets(c).resolveAll(keys)
 	if err != nil {
 		return nil, false, err

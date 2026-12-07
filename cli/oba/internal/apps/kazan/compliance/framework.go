@@ -10,12 +10,12 @@ import (
 )
 
 // ListFrameworks reads every framework of the catalogue with the organization's readiness.
-func ListFrameworks(c *client.Client) ([]client.ComplianceFramework, error) {
+func ListFrameworks(c *client.Client) ([]client.ComplianceFrameworkListItem, error) {
 	return c.ListComplianceFrameworks(client.ComplianceFrameworkQuery{})
 }
 
 // PrintFrameworks writes the frameworks as a table, or "No frameworks found." when there are none.
-func PrintFrameworks(out io.Writer, frameworks []client.ComplianceFramework) error {
+func PrintFrameworks(out io.Writer, frameworks []client.ComplianceFrameworkListItem) error {
 	if len(frameworks) == 0 {
 		_, _ = fmt.Fprintln(out, "No frameworks found.")
 		return nil

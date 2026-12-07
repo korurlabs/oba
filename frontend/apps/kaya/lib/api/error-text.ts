@@ -45,6 +45,10 @@ const REFUSALS: Readonly<Record<string, string>> = {
   KAY_CFG_028: "No file kind is delivered at this path, so Kaya does not take it.",
   KAY_CFG_020: "This change was reviewed, so it is kept with its reviews and cannot be deleted.",
   KAY_VAL_002: "The repository is archived and takes no changes.",
+  KAY_LSN_001:
+    "The lesson's status changed in the meantime, so this decision no longer applies. Reload the page.",
+  KAY_LSN_002:
+    "You wrote this lesson, or own the agent that did, so another admin or owner must decide on it.",
 };
 
 /** A GEN_SEC_002 naming a proposer refuses a write to another member's change. */

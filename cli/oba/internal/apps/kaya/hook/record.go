@@ -81,7 +81,7 @@ func recordedCheckout(ctx context.Context, in map[string]any) (*delivery.Checkou
 	if err != nil {
 		return nil, err
 	}
-	checkout, err := findCheckout(ctx, dir)
+	checkout, err := findCheckout(ctx, dir, delivery.OnlineTimeout)
 	if err != nil {
 		return nil, err
 	}

@@ -24,9 +24,9 @@ import com.korur.oba.apps.kaya.link.dto.response.LinkResponse;
 import com.korur.oba.apps.kaya.link.enums.LinkStatus;
 import com.korur.oba.apps.kaya.link.mapper.LinkMapperImpl;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.ComposedFileInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.helper.ComposedFile;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
@@ -148,10 +148,10 @@ class LinkQueryServiceImplUnitTest {
     void getLinks_openVersionInRepository_composesItInPlaceOfItsOwner() {
         Version version = version(VersionStatus.DRAFT);
         when(releaseQueryService.getComposingRepositoryIds(organizationId, version)).thenReturn(List.of(repositoryId));
-        Composition composition = new Composition(repositoryId, List.of(
-                new ComposedFile(RULE, FileMode.FILE, "r", 10, null, true, version.getPackId(), version.getId(), null, null, null),
-                new ComposedFile(DOC, FileMode.FILE, "d", 4, null, false, UUID.randomUUID(), UUID.randomUUID(), null, null, null)),
-                List.of(), List.of(version), null, List.of(), List.of(), List.of(), Map.of("r", bytes(RULE_TEXT), "d", bytes("# A\n")));
+        CompositionInternal composition = new CompositionInternal(repositoryId, List.of(
+                new ComposedFileInternal(RULE, FileMode.FILE, "r", 10, null, true, version.getPackId(), version.getId(), null, null),
+                new ComposedFileInternal(DOC, FileMode.FILE, "d", 4, null, false, UUID.randomUUID(), UUID.randomUUID(), null, null)),
+                List.of(), List.of(version), List.of(), List.of(), List.of(), List.of(), Map.of("r", bytes(RULE_TEXT), "d", bytes("# A\n")));
         when(releaseQueryService.previewComposition(organizationId, repositoryId, Map.of(version.getPackId(), version.getId())))
                 .thenReturn(composition);
 

@@ -172,7 +172,8 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
         Optional<ApiTokenRefusedPaths> refusal = apiTokenKindRegistry.findRefusal(handler.kind(), path);
         if (refusal.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.API_TOKEN_ON_REFUSED_PATH,
-                    handler.kind(), principal.tokenId(), principal.userId(), request.getMethod(), path);
+                    handler.kind(), principal.tokenId(), principal.userId(), request.getMethod(), path,
+                    refusal.get().errorValues());
             writeError(request, response, HttpStatus.FORBIDDEN, refusal.get().refusedError(),
                     refusal.get().errorValues());
             return;
