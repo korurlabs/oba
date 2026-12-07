@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -166,6 +167,26 @@ class PackQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getChain(organizationId, child.getId()))
                     .isInstanceOf(ArithmeticException.class);
             verify(packRepository, never()).findByIdAndOrganizationId(child.getParentPackId(), organizationId);
+        }
+    }
+
+    @Nested
+    class GetRequiredPackIds {
+
+        @Test
+        void requiredPacks_areReadAsIdsWithoutLoadingThePacks() {
+            // Arrange
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            when(packRepository.findRequiredIdsByOrganizationId(organizationId)).thenReturn(List.of(first, second));
+
+            // Act
+            List<UUID> result = service.getRequiredPackIds(organizationId);
+
+            // Assert
+            assertThat(result).containsExactly(first, second);
+            verify(packRepository).findRequiredIdsByOrganizationId(organizationId);
+            verifyNoMoreInteractions(packRepository);
         }
     }
 }

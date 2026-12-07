@@ -87,9 +87,7 @@ public class PackQueryServiceImpl implements PackQueryService {
 
     @Override
     public List<UUID> getRequiredPackIds(UUID organizationId) {
-        return packRepository.findByOrganizationIdAndRequiredTrueOrderByNameAsc(organizationId).stream()
-                .map(Pack::getId)
-                .toList();
+        return packRepository.findRequiredIdsByOrganizationId(organizationId);
     }
 
     @Override

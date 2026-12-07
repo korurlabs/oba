@@ -10,7 +10,6 @@ import org.springframework.test.web.servlet.ResultActions;
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -61,7 +60,8 @@ class RepositoryCreateIT extends AbstractVersionIT {
     }
 
     private long releaseCount() {
-        return count("SELECT count(*) FROM kaya.releases WHERE organization_id = ?", tenant.organization().getId());
+        return count("SELECT count(*) FROM kaya.releases r JOIN kaya.repositories p ON p.id = r.repository_id "
+                + "WHERE p.organization_id = ?", tenant.organization().getId());
     }
 
     private void assertNothingWritten() {
@@ -128,11 +128,11 @@ class RepositoryCreateIT extends AbstractVersionIT {
         UUID pack = insertPack(tenant.organization(), "later-" + uniqueSuffix());
         jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
         String remote = remote();
-        create(owner, body(remote)).andExpect(status().isConflict());
+        create(owner, body("https://" + remote)).andExpect(status().isConflict());
         assertNothingWritten();
 
         insertFiles(tenant.organization(), approvedVersion(pack, 1), "AGENTS.md", "# Agents\n");
-        create(owner, body(remote))
+        create(owner, body("https://" + remote))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.release.number").value(1));
 
@@ -235,10 +235,11 @@ class RepositoryCreateIT extends AbstractVersionIT {
 
         mockMvc.perform(get("/kaya/delivery/repositories").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.repositories[*].remoteUrl").value(List.of(remote)));
+                .andExpect(jsonPath("$.data.repositories.length()").value(1))
+                .andExpect(jsonPath("$.data.repositories[0].remoteUrl").value(remote));
 
         String session = "sess-" + uniqueSuffix();
-        String machineName = jdbcTemplate.queryForObject("SELECT name FROM kaya.machines WHERE organization_id = ?",
+        String machineName = jdbcTemplate.queryForObject("SELECT machine_name FROM kaya.machines WHERE organization_id = ?",
                 String.class, tenant.organization().getId());
         String batch = "{\"sessionId\":\"" + session + "\",\"repository\":{\"remoteUrl\":\"git@" + remote.replaceFirst("/", ":")
                 + ".git\",\"name\":\"scratch\"},\"machine\":{\"machineName\":\"" + machineName + "\"},\"summary\":{},"
