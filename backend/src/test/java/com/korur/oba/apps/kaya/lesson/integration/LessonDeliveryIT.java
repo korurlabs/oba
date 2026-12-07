@@ -536,6 +536,35 @@ class LessonDeliveryIT extends AbstractLessonIT {
                     .andExpect(jsonPath("$.data.recurrences").value(0));
         }
 
+        /** A lesson approved without a decision counts every recurrence on its page and list row until an approval. */
+        @Test
+        void addEvidence_toALessonApprovedWithoutADecision_countsEveryRecurrenceUntilAnApproval() throws Exception {
+            // Arrange: an ADMIN's lesson is APPROVED at once, without a decision.
+            Fixture fixture = newFixture();
+            String token = fixture.adaMachine().token();
+            String id = createLesson(fixture, fixture.adminJwt(), "Flyway first", fixture.repositoryId());
+            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND status = 'APPROVED' "
+                    + "AND decided_at IS NULL", id));
+
+            // Act
+            recur(token, id, GITHUB_URL).andExpect(status().isCreated());
+            recur(fixture.boMachine().token(), id, GITHUB_URL).andExpect(status().isCreated());
+
+            // Assert
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/lessons/" + id), fixture.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.recurrences").value(2));
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/lessons"), fixture.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(id))
+                    .andExpect(jsonPath("$.data[0].recurrences").value(2));
+            // The first decision starts the count, so the recurrences before it no longer count.
+            decide(fixture, fixture.ownerJwt(), id, "APPROVE", null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.recurrences").value(0));
+        }
+
         @Test
         void getLesson_moreThan50Recurrences_showsTheNewest50AndCountsThemAll() throws Exception {
             // Arrange: 55 recurrences, one second apart after the approval, as a busy token would add them.

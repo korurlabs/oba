@@ -136,7 +136,7 @@ export const lessonListResponseSchema = z.object({
   decidedBy: lessonReferenceResponseSchema.nullish(),
   decidedAt: z.string().nullish(),
   decisionReason: z.string().nullish(),
-  /** The cases of the same mistake recorded since the last decision; 0 when never decided. */
+  /** The cases of the same mistake recorded since the last decision, or since its creation when nobody decided. */
   recurrences: z.number().int(),
   /** The caller may make at least one decision on it now: an ADMIN or OWNER who did not write it, nor owns the agent that did. */
   canDecide: z.boolean(),
