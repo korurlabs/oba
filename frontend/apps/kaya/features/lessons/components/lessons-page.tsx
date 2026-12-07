@@ -33,7 +33,7 @@ import {
 } from "./lesson-data";
 import { NO_LESSON_FILTERS, lessonFilterCategories } from "./lesson-filters";
 import { LessonFormDialog } from "./lesson-form-dialog";
-import { LessonSessionLink, ReloadWarning } from "./lesson-parts";
+import { LessonSessionLink, LessonStatusBadge, ReloadWarning } from "./lesson-parts";
 
 export type LessonRowsProps = {
   lessons: readonly LessonListResponse[];
@@ -47,6 +47,7 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
       <TableHeader>
         <TableRow>
           <TableHead>Title</TableHead>
+          <TableHead>Status</TableHead>
           <TableHead>Repository</TableHead>
           <TableHead>Session</TableHead>
           <TableHead>User</TableHead>
@@ -63,6 +64,9 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
               <div className="text-muted-foreground truncate text-xs font-normal">
                 {firstLine(lesson.body)}
               </div>
+            </TableCell>
+            <TableCell>
+              <LessonStatusBadge status={lesson.status} />
             </TableCell>
             <TableCell className="whitespace-nowrap">{repositoryText(lesson.repository)}</TableCell>
             <TableCell>
@@ -102,7 +106,7 @@ export function LessonsPage() {
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Lessons"
-        description="Shared rules: agents see new ones by title at session start. Delete one that is wrong or obsolete."
+        description="Shared rules: agents see approved ones by title at session start. Retire or delete one that is wrong or obsolete."
       />
       <ListToolbar
         search={
