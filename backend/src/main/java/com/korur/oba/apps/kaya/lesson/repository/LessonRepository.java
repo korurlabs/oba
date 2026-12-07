@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjection;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 
 @Repository
 public interface LessonRepository extends JpaRepository<Lesson, UUID>, JpaSpecificationExecutor<Lesson> {
@@ -52,8 +53,12 @@ public interface LessonRepository extends JpaRepository<Lesson, UUID>, JpaSpecif
      * its body, so that the text of each lesson never travels at session start. The order is part of
      * the query, so the pageable passed in carries only the page and its size.
      *
+     * It filters on the status exactly as {@link #findDeliveryState} does, so the count and the ETag
+     * always describe the lessons the pages hold.
+     *
      * @param organizationId the organization of the machine token
      * @param repositoryId   the repository of the checkout, or null when the remote is unknown
+     * @param status         the status delivered, always {@link LessonStatus#APPROVED}
      * @param page           the page and its size, unsorted
      * @return the page of the lessons of the repository and the organization-wide ones
      */
@@ -62,20 +67,25 @@ public interface LessonRepository extends JpaRepository<Lesson, UUID>, JpaSpecif
             FROM Lesson l
             WHERE l.organizationId = :organizationId
               AND (l.repositoryId = :repositoryId OR l.repositoryId IS NULL)
+              AND l.status = :status
             ORDER BY l.createdAt DESC, l.id DESC
             """)
     List<LessonDeliveryProjection> findDeliveryLessons(@Param("organizationId") UUID organizationId,
-            @Param("repositoryId") UUID repositoryId, Pageable page);
+            @Param("repositoryId") UUID repositoryId, @Param("status") LessonStatus status, Pageable page);
 
     /**
      * Counts the lessons a checkout reads and digests them in the database, so that the ETag of
      * every page costs one row on the wire instead of every lesson. The digest is the SHA-256 of one
      * line per lesson, its id and the epoch of its updatedAt, ordered by id: an add or a delete
      * changes the lines, and an edit or a move changes updatedAt. The epoch keeps the text the same
-     * whatever time zone the connection uses.
+     * whatever time zone the connection uses. An approval or a retirement adds or removes a line, so
+     * it changes the digest like an add or a delete.
+     *
+     * It filters on the status exactly as {@link #findDeliveryLessons} does.
      *
      * @param organizationId the organization of the machine token
      * @param repositoryId   the repository of the checkout, or null when the remote is unknown
+     * @param status         the name of the status delivered, always {@link LessonStatus#APPROVED}
      * @return the count and the 64 lower-case hex digest; an empty set digests the empty text
      */
     @Query(value = """
@@ -86,7 +96,8 @@ public interface LessonRepository extends JpaRepository<Lesson, UUID>, JpaSpecif
             FROM kaya.lessons l
             WHERE l.organization_id = :organizationId
               AND (l.repository_id = :repositoryId OR l.repository_id IS NULL)
+              AND l.status = CAST(:status AS lesson_lesson_status_enum)
             """, nativeQuery = true)
     LessonDeliveryStateProjection findDeliveryState(@Param("organizationId") UUID organizationId,
-            @Param("repositoryId") UUID repositoryId);
+            @Param("repositoryId") UUID repositoryId, @Param("status") String status);
 }

@@ -59,6 +59,10 @@ const LESSON: LessonDetailResponse = {
   createdAt: "2026-10-25T09:00:00Z",
   updatedAt: "2026-10-25T09:00:00Z",
   canEdit: true,
+  status: "PROPOSED",
+  recurrences: 0,
+  canDecide: false,
+  evidence: [],
 };
 
 const trigger = <button type="button">Open</button>;

@@ -150,13 +150,13 @@ const (
 	absentListFailedFile = "repositories.fetch-failed"
 )
 
-// FetchAbsentRepositoryList fetches the repository list, within onlineTimeout, in a cloud run
+// FetchAbsentRepositoryList fetches the repository list, within timeout, in a cloud run
 // that has none cached. A cloud VM starts without the list, and without it no checkout is
 // recognised, so its hooks would neither record nor deliver anything. fetched is true when the
 // list was fetched and saved. A cached list, even one with no remotes, is never fetched here, and
 // a laptop never fetches here: its list comes from the launcher and oba kaya sync. After a failed
 // fetch the next ones wait absentListRetry, and until then the error says so.
-func FetchAbsentRepositoryList(ctx context.Context) (fetched bool, err error) {
+func FetchAbsentRepositoryList(ctx context.Context, timeout time.Duration) (fetched bool, err error) {
 	if !machine.Cloud() {
 		return false, nil
 	}
@@ -180,7 +180,7 @@ func FetchAbsentRepositoryList(ctx context.Context) (fetched bool, err error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return false, fmt.Errorf("inspect %s: %w", failed, err)
 	}
-	if _, err := RefreshRepositories(ctx, onlineTimeout); err != nil {
+	if _, err := RefreshRepositories(ctx, timeout); err != nil {
 		if markErr := markFetchFailed(failed); markErr != nil {
 			return false, fmt.Errorf("%w; %w", err, markErr)
 		}

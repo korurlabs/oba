@@ -321,7 +321,7 @@ func compare(src Source, path string, base *delivery.ManifestFile) (*Change, err
 		if err != nil {
 			return nil, fmt.Errorf("%s: the delivered copy is not in the cache; run `oba kaya sync`: %w", path, err)
 		}
-		st.content, err = withoutMergedDeny(st.content, baseContent, src.Release.GuardrailDeny())
+		st.content, err = asDelivered(st.content, baseContent, src.Release.GuardrailDeny())
 		if err != nil {
 			return nil, err
 		}

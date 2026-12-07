@@ -1,7 +1,8 @@
 /**
  * The page that opens a link's target: convention docs on the Conventions page,
- * skills on the Skills page, settings on the Allowlist page, and rule and
- * agent files on their Rules detail page.
+ * skills on the Skills page, and rule and agent files on their Rules detail
+ * page. The settings file opens no page, as its permissions and hooks come
+ * from the guardrails.
  */
 
 import { ruleDetailHref } from "@/features/rules/components/rule-links";
@@ -10,7 +11,6 @@ import { ruleTabOf, type ScopeFile } from "@/features/scope/components/scope-fil
 export const CONVENTIONS_PREFIX = "docs/private/conventions/";
 
 const SKILL_DIRECTORY = /^(\.(agents|claude)\/skills\/[^/]+)(\/|$)/;
-const SETTINGS = ".claude/settings.json";
 
 /** The query parameters a link keeps, so the target opens in the same scope and release. */
 const KEPT_PARAMS = ["scope", "release"] as const;
@@ -107,7 +107,6 @@ export function linkHref(
   if (file.startsWith(CONVENTIONS_PREFIX)) {
     return withKept("/conventions", [["file", file]], current);
   }
-  if (file === SETTINGS) return withKept("/allowlist", [], current);
   const tab = ruleTabOf(file);
   // The Rules detail page also keeps the inherited setting, since an inherited file is listed only with it.
   return tab === null ? null : ruleDetailHref(tab, file, current);

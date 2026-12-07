@@ -23,7 +23,7 @@ import { conventionNewHref } from "./convention-links";
 import { ConventionsTable } from "./conventions-table";
 
 export const CONVENTIONS_DESCRIPTION =
-  "The convention docs under docs/private/conventions/ that a repository's release or a pack delivers, with the links between them and the rules.";
+  "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/.";
 
 /**
  * Opens the new-doc page, in a folder when one is named. Nothing is written
@@ -57,7 +57,8 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
   const versionIds = conventionVersionIds(docs);
   const conventions = useConventions(versionIds);
   const rows = conventions.data?.data;
-  const titles = rows ? conventionTitles(docs, rows) : undefined;
+  // References take their title from the file name; old docs get their frontmatter title once the list loads.
+  const titles = conventionTitles(docs, rows ?? undefined);
   const [search, setSearch] = useState("");
   const searching = search.trim() !== "";
   const visible = filterDocs(docs, titles, search);
@@ -98,8 +99,8 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
       )}
       {versionIds.length > CONVENTION_VERSIONS_MAX && (
         <p className="text-muted-foreground text-sm">
-          These docs come from more than {CONVENTION_VERSIONS_MAX} versions, more than Kaya
-          describes at once, so the list shows their paths only.
+          The docs in the old location come from more than {CONVENTION_VERSIONS_MAX} versions, more
+          than Kaya describes at once, so they show titles from their file names.
         </p>
       )}
       {visible.length === 0 ? (
@@ -128,7 +129,11 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
   );
 }
 
-/** The Markdown convention docs a repository's release or a pack delivers, grouped by folder. */
+/**
+ * The convention docs a repository's release or a pack delivers, grouped by
+ * folder: each skill's references, then the old location while a pack still
+ * delivers it.
+ */
 export function ConventionsPage() {
   return (
     <ScopePage title="Conventions" description={CONVENTIONS_DESCRIPTION}>

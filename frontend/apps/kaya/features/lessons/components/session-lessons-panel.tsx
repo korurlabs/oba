@@ -8,7 +8,7 @@ import { dateTimeText } from "@/lib/format-time";
 import { useLessons } from "../hooks/use-lessons";
 import { LESSON_LIMITS, type LessonListResponse } from "../schemas";
 import { repositoryText } from "./lesson-data";
-import { ReloadWarning } from "./lesson-parts";
+import { LessonStatusBadge, ReloadWarning } from "./lesson-parts";
 
 /** The lessons a session recorded, newest first, each linking to its page. */
 export function SessionLessonsPanel({ sessionId }: { sessionId: string }) {
@@ -39,6 +39,7 @@ export function SessionLessonsPanel({ sessionId }: { sessionId: string }) {
             >
               {lesson.title}
             </Link>
+            <LessonStatusBadge status={lesson.status} />
             <span className="text-muted-foreground text-xs">
               {repositoryText(lesson.repository)}
             </span>

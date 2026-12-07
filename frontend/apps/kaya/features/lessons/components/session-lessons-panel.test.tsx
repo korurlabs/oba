@@ -19,6 +19,9 @@ const ROW: LessonListResponse = {
   createdAt: "2026-10-25T09:00:00Z",
   updatedAt: "2026-10-25T09:00:00Z",
   canEdit: false,
+  status: "APPROVED",
+  recurrences: 0,
+  canDecide: false,
 };
 
 const actualLessons = { ...(await import("../hooks/use-lessons")) };
@@ -47,14 +50,16 @@ describe("SessionLessonsPanel", () => {
     expect(asked[0]).toEqual({ sessionId: "sess-1", page: 1, amount: 100 });
   });
 
-  test("lists each lesson as a link with its repository", () => {
+  test("lists each lesson as a link with its status and repository", () => {
     state = {
       data: {
-        data: [ROW, { ...ROW, id: "l/2", title: "Second", repository: null }],
+        data: [ROW, { ...ROW, id: "l/2", title: "Second", repository: null, status: "PROPOSED" }],
       },
       error: null,
     };
     const html = render();
+    expect(html).toContain("Approved");
+    expect(html).toContain("To approve");
     expect(html).toContain('href="/lessons/l-1"');
     expect(html).toContain("Run Flyway first");
     expect(html).toContain('href="/lessons/l%2F2"');

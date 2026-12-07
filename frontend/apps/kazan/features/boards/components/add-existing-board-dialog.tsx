@@ -74,7 +74,7 @@ export function AddExistingBoardDialog({
 
   const { data: boardsResponse } = useBoards({
     includeChildren: true,
-    amount: 100,
+    amount: 50,
   });
   const { data: existingChildren } = useCachedChildBoards(parentBoardId);
   const addChildBoardsMutation = useAddChildBoards();

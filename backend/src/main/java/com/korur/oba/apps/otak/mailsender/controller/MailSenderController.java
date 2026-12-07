@@ -136,6 +136,7 @@ public class MailSenderController {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_MAILBOX_NOT_IN_TENANT}, {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ACCOUNT_WITHOUT_MAILBOX}
      *         or {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND} if the tenant has no such mailbox
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} if Oba's Graph app lacks the permission to look up mailboxes, or
      *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft Graph cannot answer
      */
     @PostMapping
@@ -156,7 +157,9 @@ public class MailSenderController {
                     + "the tenant (OTK_VAL_002) or an account with this address but no mailbox (OTK_VAL_003); for "
                     + "SHARED, no member account with this mail address in the tenant (OTK_VAL_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),
-            @ApiResponse(responseCode = "502", description = "Microsoft Graph could not be reached (NTF_UPS_001)")
+            @ApiResponse(responseCode = "502", description = "Microsoft Graph could not be reached (NTF_UPS_001), "
+                    + "or Oba's Graph app lacks the application permission User.Read.All to look up the mailbox "
+                    + "(NTF_UPS_003)")
     })
     public ResponseEntity<CustomResponse<MailSenderListResponse>> createMailSender(
             @Parameter(hidden = true) @GetUser User user,

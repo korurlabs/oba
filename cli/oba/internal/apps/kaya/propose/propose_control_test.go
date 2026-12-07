@@ -294,7 +294,7 @@ func TestCheck_listingAndLineWaiversForASkillAlreadyOverTheLimit(t *testing.T) {
 	}
 }
 
-func TestCompare_guardrailDenyRulesAreNeverProposed(t *testing.T) {
+func TestCompare_olderReleaseMergedDenyIsNoChangeAndAnEditIsRefused(t *testing.T) {
 	files := append(baseFiles(), file{path: ".agents/rules/guardrails/no-secrets.md", content: "# No secrets\n"})
 	src := checkout(t, files)
 	root := src.Checkout.Root
@@ -309,79 +309,56 @@ func TestCompare_guardrailDenyRulesAreNeverProposed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The settings as delivered, guardrail rules merged in, are no change.
+	// The settings as an older release placed them, guardrail rules merged in, are no change.
 	replace(t, root, ".claude/settings.json", string(merged))
 	changes, err := Collect(src, nil, nil)
 	if err != nil || len(changes) != 0 {
 		t.Fatalf("the merged settings are a change: %q, %v", describe(changes), err)
 	}
 
-	// An unrelated edit is proposed without the guardrail rules, and keeps the
-	// rule the delivered settings deny themselves although a guardrail denies it too.
+	// An edit is sent as written, merged rules included, and refused for its deny list.
 	edited := strings.Replace(string(merged), "\"permissions\"", "\"model\": \"opus\",\n  \"permissions\"", 1)
 	replace(t, root, ".claude/settings.json", edited)
 	changes, err = Collect(src, nil, nil)
-	if err != nil || len(changes) != 1 {
+	if err != nil || len(changes) != 1 || string(changes[0].Content) != edited {
 		t.Fatalf("changes = %q, err = %v", describe(changes), err)
 	}
-	sent := string(changes[0].Content)
-	if strings.Contains(sent, ".env") || !strings.Contains(sent, "Bash(rm:*)") || !strings.Contains(sent, `"model": "opus"`) {
-		t.Fatalf("proposed settings = %s", sent)
-	}
-	if err := Check(src, changes); err != nil {
+	err = Check(src, changes)
+	if err == nil || !strings.Contains(err.Error(), ".claude/settings.json: permissions.deny comes from the guardrails") {
 		t.Fatalf("check: %v", err)
 	}
 }
 
-func TestWithoutMergedDeny_stripsGuardrailRules(t *testing.T) {
-	base := []byte("{\n  \"model\": \"sonnet\"\n}\n")
-	guardrails := []string{"Read(./.env)", "Bash(rm:*)", "Read(./.env)"}
-	merged, err := delivery.MergeDeny(base, guardrails...)
+func TestCheck_settingsWithGeneratedKeysAreRefusedAndOtherKeysPass(t *testing.T) {
+	src := checkout(t, baseFiles())
+	root := src.Checkout.Root
+
+	replace(t, root, ".claude/settings.json", "{\n  \"hooks\": {\"PreToolUse\": []},\n  \"permissions\": {\"allow\": [], \"ask\": [\"Bash(git push *)\"]}\n}\n")
+	changes, err := Collect(src, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	got, err := withoutMergedDeny(merged, base, guardrails)
-	if err != nil || string(got) != string(base) {
-		t.Fatalf("unchanged settings = %q, %v", got, err)
+	err = Check(src, changes)
+	if err == nil {
+		t.Fatal("settings with hooks and permission lists were accepted")
+	}
+	for _, line := range []string{
+		".claude/settings.json: hooks comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba kaya guardrail --help)",
+		".claude/settings.json: permissions.allow comes from the guardrails",
+		".claude/settings.json: permissions.ask comes from the guardrails",
+	} {
+		if !strings.Contains(err.Error(), line) {
+			t.Errorf("missing %q in:\n%v", line, err)
+		}
 	}
 
-	edited := strings.Replace(string(merged), "sonnet", "opus", 1)
-	got, err = withoutMergedDeny([]byte(edited), base, guardrails)
-	if err != nil || string(got) != "{\n  \"model\": \"opus\"\n}\n" {
-		t.Fatalf("edited settings = %q, %v", got, err)
+	replace(t, root, ".claude/settings.json", "{\n  \"model\": \"opus\",\n  \"permissions\": {\"defaultMode\": \"plan\"}\n}\n")
+	changes, err = Collect(src, nil, nil)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("changes = %q, err = %v", describe(changes), err)
 	}
-
-	// A rule the proposer adds next to the guardrail rules is proposed.
-	added := []byte("{\n  \"permissions\": {\n    \"deny\": [\"Read(./.env)\", \"Bash(rm:*)\", \"Bash(ls:*)\"]\n  }\n}\n")
-	got, err = withoutMergedDeny(added, base, guardrails)
-	if err != nil || !strings.Contains(string(got), "Bash(ls:*)") || strings.Contains(string(got), ".env") || strings.Contains(string(got), "Bash(rm:*)") {
-		t.Fatalf("a mixed deny list = %q, %v", got, err)
-	}
-}
-
-func TestWithoutMergedDeny_keepsARuleTheReleaseAlreadyDeniesAndPassesOtherShapesThrough(t *testing.T) {
-	base := []byte("{\n  \"permissions\": {\n    \"deny\": [\"Bash(rm:*)\"]\n  }\n}\n")
-	guardrails := []string{"Bash(rm:*)", "Bash(curl:*)"}
-
-	got, err := withoutMergedDeny(base, base, nil)
-	if err != nil || string(got) != string(base) {
-		t.Fatalf("no guardrails: %q, %v", got, err)
-	}
-	notObject := []byte("[1]\n")
-	got, err = withoutMergedDeny(notObject, base, guardrails)
-	if err != nil || string(got) != string(notObject) {
-		t.Fatalf("not an object: %q, %v", got, err)
-	}
-	other := []byte("{\"permissions\": {\"deny\": \"Bash(curl:*)\"}}\n")
-	got, err = withoutMergedDeny(other, base, guardrails)
-	if err != nil || string(got) != string(other) {
-		t.Fatalf("deny of another shape: %q, %v", got, err)
-	}
-	proposed := []byte("{\n  \"permissions\": {\n    \"deny\": [\"Bash(rm:*)\", \"Bash(curl:*)\", \"Bash(ls:*)\"]\n  }\n}\n")
-	got, err = withoutMergedDeny(proposed, base, guardrails)
-	if err != nil || !strings.Contains(string(got), "Bash(rm:*)") || !strings.Contains(string(got), "Bash(ls:*)") || strings.Contains(string(got), "curl") {
-		t.Fatalf("a mixed deny list: %q, %v", got, err)
+	if err := Check(src, changes); err != nil {
+		t.Fatalf("settings without generated keys: %v", err)
 	}
 }
 

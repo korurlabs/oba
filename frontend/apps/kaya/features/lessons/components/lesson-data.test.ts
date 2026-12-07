@@ -4,6 +4,7 @@ import type { RepositoryResponse } from "@/features/sessions/schemas";
 
 import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-filter-params";
 import {
+  decisionChoices,
   emptyLessonsText,
   firstLine,
   hasActiveFilter,
@@ -15,7 +16,13 @@ import {
   toLessonQuery,
 } from "./lesson-data";
 
-const DEFAULTS: LessonFilterParams = { search: null, repositoryId: null, userId: null, page: 1 };
+const DEFAULTS: LessonFilterParams = {
+  search: null,
+  status: null,
+  repositoryId: null,
+  userId: null,
+  page: 1,
+};
 
 describe("toLessonQuery", () => {
   test("the default list is the first page of 25", () => {
@@ -30,12 +37,27 @@ describe("toLessonQuery", () => {
 
   test("a repository, a user and a trimmed search are passed on", () => {
     expect(
-      toLessonQuery({ search: " flyway ", repositoryId: "r-1", userId: "u-1", page: 3 })
-    ).toEqual({ page: 3, amount: 25, repositoryId: "r-1", userId: "u-1", search: "flyway" });
+      toLessonQuery({
+        search: " flyway ",
+        status: "PROPOSED",
+        repositoryId: "r-1",
+        userId: "u-1",
+        page: 3,
+      })
+    ).toEqual({
+      page: 3,
+      amount: 25,
+      repositoryId: "r-1",
+      userId: "u-1",
+      status: "PROPOSED",
+      search: "flyway",
+    });
   });
 
   test("empty and blank filters are left out; a page below 1 falls back to 1", () => {
-    expect(toLessonQuery({ search: "  ", repositoryId: "", userId: "", page: 0 })).toEqual({
+    expect(
+      toLessonQuery({ ...DEFAULTS, search: "  ", repositoryId: "", userId: "", page: 0 })
+    ).toEqual({
       page: 1,
       amount: 25,
     });
@@ -46,6 +68,7 @@ describe("empty list text", () => {
   test("a filter, a later page and a fresh organization each have their own text", () => {
     expect(hasActiveFilter(DEFAULTS)).toBe(false);
     expect(hasActiveFilter({ ...DEFAULTS, userId: "u-1" })).toBe(true);
+    expect(hasActiveFilter({ ...DEFAULTS, status: "PROPOSED" })).toBe(true);
     expect(emptyLessonsText({ ...DEFAULTS, search: "x" })).toBe("No lesson matches these filters.");
     expect(emptyLessonsText({ ...DEFAULTS, page: 2 })).toBe("This page holds no lesson.");
     expect(emptyLessonsText(DEFAULTS)).toBe("No lesson recorded yet.");
@@ -79,6 +102,18 @@ describe("names and texts", () => {
 
   test("the organization-wide label", () => {
     expect(ORGANIZATION_WIDE_LABEL).toBe("Organization-wide");
+  });
+});
+
+describe("decisionChoices", () => {
+  test("a proposed lesson is approved or rejected, an approved one approved again or retired", () => {
+    expect(decisionChoices("PROPOSED")).toEqual(["APPROVE", "REJECT"]);
+    expect(decisionChoices("APPROVED")).toEqual(["APPROVE", "RETIRE"]);
+  });
+
+  test("a rejected or retired lesson takes no decision", () => {
+    expect(decisionChoices("REJECTED")).toEqual([]);
+    expect(decisionChoices("RETIRED")).toEqual([]);
   });
 });
 

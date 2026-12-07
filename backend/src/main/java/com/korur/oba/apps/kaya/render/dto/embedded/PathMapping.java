@@ -11,8 +11,8 @@ import java.util.List;
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * Where one kind lives in a repository, as {@link com.korur.oba.apps.kaya.render.helper.DeliveryPaths#mappings}
@@ -23,7 +23,7 @@ import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
  * @param part        the part of a skill directory for a {@link FileKind#SKILL} file other than its
  *                    SKILL.md; null otherwise
  * @param placement   the placement of an {@link FileKind#AGENTS_FILE}; null otherwise
- * @param link        the name of a {@link FileKind#TOOL_LINK}; null otherwise
+ * @param link        the name of a {@link FileKind#PROVIDER_SHORTCUT}; null otherwise
  * @param pathPattern the path from the repository root, with a placeholder in angle brackets where
  *                    the skill name, the mount folder or the path inside the folder goes
  * @param mountedPattern the path a pack mounted in a folder stores the kind at, inside its namespace,
@@ -37,7 +37,7 @@ public record PathMapping(
         FileKind kind,
         SkillPartKind part,
         AgentsFilePlacement placement,
-        ToolLinkName link,
+        ProviderShortcutName link,
         String pathPattern,
         String mountedPattern,
         List<FileFormat> formats,

@@ -19,6 +19,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateCreateRequest;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateUpdateRequest;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateDetailResponse;
@@ -26,7 +27,6 @@ import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
-import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
 import com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapper;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
@@ -250,7 +250,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
         String oldHtmlUrl = template.getHtmlBlobUrl();
         String oldPdfUrl = template.getPdfBlobUrl();
         // Uploads under fresh names; a failure here leaves no blob and no row change behind.
-        StoredDocumentFiles stored = storeFiles(template, html, pdf);
+        StoredDocumentFilesInternal stored = storeFiles(template, html, pdf);
 
         template.setHtmlBlobUrl(stored.htmlUrl());
         template.setPdfBlobUrl(stored.pdfUrl());
@@ -360,7 +360,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @param pdf      the PDF part; null or empty is allowed only for a SIGNATURE template
      * @return the unsigned URLs of the new blobs
      */
-    private StoredDocumentFiles storeFiles(DocumentTemplate template, MultipartFile html, MultipartFile pdf) {
+    private StoredDocumentFilesInternal storeFiles(DocumentTemplate template, MultipartFile html, MultipartFile pdf) {
         if (template.getType() != DocumentType.SIGNATURE) {
             return documentFileStorage.store(html, pdf);
         }

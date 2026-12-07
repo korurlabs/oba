@@ -19,6 +19,8 @@ const CONTENT = `**Goal**: Show plans.
 **Verification**: \`bun test\` passes.
 `;
 
+let content = CONTENT;
+
 const FEEDBACK: PlanFeedbackResponse[] = [
   {
     id: "f-1",
@@ -109,7 +111,7 @@ mock.module("@/lib/identity/identity-context", () => ({
 mock.module("../hooks/use-plans", () => ({
   ...actualPlans,
   usePlan: () => answer(plan),
-  usePlanVersion: () => answer({ number: 2, content: CONTENT }),
+  usePlanVersion: () => answer({ number: 2, content }),
   usePlanDiff: () => answer({ number: 2, diff: "" }),
   useGiveFeedback: () => mutation,
   useWithdrawFeedback: () => mutation,
@@ -121,6 +123,7 @@ afterAll(() => {
 });
 
 const { PlanDetail, planningHandoff } = await import("./plan-detail");
+const { PlanDocument } = await import("./plan-document");
 const { PlanFeedbackForm } = await import("./plan-feedback-form");
 const { agentDecisionNote, feedbackDecisions, mayWithdraw, planRefusalText } =
   await import("./plan-detail-data");
@@ -200,6 +203,20 @@ describe("PlanDetail", () => {
     const html = render(PLAN);
     expect(html).toContain("&lt;b&gt;not markup&lt;/b&gt;");
     expect(html).not.toContain("<b>not markup</b>");
+  });
+
+  test("bidi, tag, zero-width and control characters in the plan show as markers", () => {
+    content = "**Goal**: Show\u202E plans\u{E0041}\u200B now\u001B.\n**Steps**:\n1. Edit it.\n";
+    try {
+      const markers = "Show⟨U+202E⟩ plans⟨U+E0041⟩⟨U+200B⟩ now⟨U+001B⟩.";
+      expect(render(PLAN)).toContain(markers);
+      const document = renderToStaticMarkup(
+        <PlanDocument content={content} renderForm={() => null} />
+      );
+      expect(document).toContain(`**Goal**: ${markers}`);
+    } finally {
+      content = CONTENT;
+    }
   });
 
   test("a spec names its planning handoff in the side panel", () => {
