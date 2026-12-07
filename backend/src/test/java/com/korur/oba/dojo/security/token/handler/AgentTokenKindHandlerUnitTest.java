@@ -105,13 +105,22 @@ class AgentTokenKindHandlerUnitTest {
     }
 
     @Test
-    void refusedPaths_agentToken_refusesKayaKazanGithubAndPullRequestSharesWithAgentActionRefused() {
-        ApiTokenRefusedPaths refused = handler.refusedPaths().orElseThrow();
+    void refusedPaths_agentToken_givesKayaKazanGithubAndPullRequestSharesTheirOwnAction() {
+        List<ApiTokenRefusedPaths> refused = handler.refusedPaths();
 
-        assertEquals(List.of("/kaya/**", "/kazan/github/**", "/kazan/pull-request-shares/**"),
-                refused.pathPatterns());
-        assertEquals("AGT_SEC_002", refused.refusedError().getCode());
-        assertEquals(Map.of("action", "KAYA_ACCESS"), refused.errorValues());
+        assertEquals(3, refused.size());
+        assertRefusedGroup(refused.get(0), "/kaya/**", "KAYA_ACCESS");
+        assertRefusedGroup(refused.get(1), "/kazan/github/**", "KAZAN_GITHUB_ACCESS");
+        assertRefusedGroup(refused.get(2), "/kazan/pull-request-shares/**", "KAZAN_PULL_REQUEST_SHARE_ACCESS");
+    }
+
+    @Test
+    void refusedPaths_agentToken_refusesExactlyTheKayaKazanGithubAndPullRequestSharePaths() {
+        List<String> patterns = handler.refusedPaths().stream()
+                .flatMap((ApiTokenRefusedPaths group) -> group.pathPatterns().stream())
+                .toList();
+
+        assertEquals(List.of("/kaya/**", "/kazan/github/**", "/kazan/pull-request-shares/**"), patterns);
     }
 
     @Test
@@ -195,6 +204,12 @@ class AgentTokenKindHandlerUnitTest {
         when(organizationMemberQueryService.findMember(organizationId, agentId)).thenReturn(Optional.of(member));
 
         assertRefused();
+    }
+
+    private static void assertRefusedGroup(ApiTokenRefusedPaths group, String pattern, String action) {
+        assertEquals(List.of(pattern), group.pathPatterns());
+        assertEquals("AGT_SEC_002", group.refusedError().getCode());
+        assertEquals(Map.of("action", action), group.errorValues());
     }
 
     private void assertRefused() {

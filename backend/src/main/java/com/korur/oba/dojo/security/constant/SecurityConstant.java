@@ -131,10 +131,6 @@ public class SecurityConstant {
     // GitHub read of a pull request in any repository of the organization, and the list and get show every
     // pull request shared in the organization. Only people share pull requests; no agent flow needs them.
     public static final String AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH = "/kazan/pull-request-shares/**";
-    public static final List<String> AGENT_TOKEN_REFUSED_PATHS = List.of(
-            AGENT_TOKEN_REFUSED_KAYA_PATH,
-            AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH,
-            AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH);
     // Requests one agent token may send per minute, as many as a machine token may send batches. A run
     // calls the API from the steps of its hosted session, each of which waits on the model, so two a
     // second leaves room for a burst of reads, while a run stuck in a loop or steered into flooding the
