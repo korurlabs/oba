@@ -80,7 +80,7 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not write it\\n' /etc/oba-kaya/cloud >&2; exit 2; }; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook session-start",
-            "timeout": 10
+            "timeout": 90
           }
         ]
       },

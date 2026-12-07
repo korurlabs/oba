@@ -119,7 +119,7 @@ func TestPackRequired_aRefusalListsEveryViolation(t *testing.T) {
 				"code": "KAY_CFG_031", "message": "A pack below overrides an item",
 				"errorValues": map[string]any{"violations": []any{
 					map[string]any{"path": ".agents/rules/style.md", "rule": "LOCKED_ITEM_OVERRIDDEN", "message": "web overrides it"},
-					map[string]any{"rule": "GUARDRAIL_SETTINGS_MISSING", "message": "no settings\x1b[31m"},
+					map[string]any{"rule": "HOOK_SCRIPT_MISSING", "message": "no hook script\x1b[31m"},
 				}},
 			}}
 		}
@@ -129,7 +129,7 @@ func TestPackRequired_aRefusalListsEveryViolation(t *testing.T) {
 
 	want := "Kaya API answered 422 KAY_CFG_031: A pack below overrides an item\n" +
 		"  .agents/rules/style.md: LOCKED_ITEM_OVERRIDDEN: web overrides it\n" +
-		"  GUARDRAIL_SETTINGS_MISSING: no settings"
+		"  HOOK_SCRIPT_MISSING: no hook script"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %q, want %q", err, want)
 	}

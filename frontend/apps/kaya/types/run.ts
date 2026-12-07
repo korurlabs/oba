@@ -1,8 +1,7 @@
 /**
  * The recorder's data model: the hook events Kaya's API returns for a session
- * (RunEvent), the status of a handoff snapshot, the skills catalogue the
- * timeline names preloaded skills from, and the permission rules the
- * allowlist lists.
+ * (RunEvent), the status of a handoff snapshot, and the skills catalogue the
+ * timeline names preloaded skills from.
  *
  * Field names are snake_case because they are the recorder's JSON keys, read
  * as they are.
@@ -119,21 +118,4 @@ export type SkillEntry = {
 export type SkillsCatalogue = {
   generated_at: string;
   skills: SkillEntry[];
-};
-
-export type PermissionEffect = "allow" | "ask" | "deny";
-
-/** One permission rule of a settings file. */
-export type AllowRule = {
-  /** The part before the parenthesis, for example "Bash". */
-  tool: string;
-  /** The part inside the parenthesis; null for a bare tool name. */
-  pattern: string | null;
-  /** First word of a Bash pattern; null for other tools. */
-  program: string | null;
-  effect: PermissionEffect;
-  /** The settings file of the rule: "user", "project" or "local". */
-  source: string;
-  file: string;
-  line: number;
 };

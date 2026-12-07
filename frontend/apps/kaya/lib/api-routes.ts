@@ -54,6 +54,7 @@ export const API_ROUTES = {
     list: "/kaya/lessons",
     filters: "/kaya/lessons/filters",
     detail: (lessonId: string) => `/kaya/lessons/${encodeURIComponent(lessonId)}`,
+    decision: (lessonId: string) => `/kaya/lessons/${encodeURIComponent(lessonId)}/decision`,
   },
   stream: "/kaya/stream",
   repositories: {
@@ -129,17 +130,17 @@ export const API_ROUTES = {
   hooks: {
     list: "/kaya/hooks",
   },
+  guardrails: {
+    list: "/kaya/guardrails",
+    detail: (id: string) => `/kaya/guardrails/${encodeURIComponent(id)}`,
+  },
   conventions: {
     list: "/kaya/conventions",
   },
   skills: {
     list: "/kaya/skills",
   },
-  settings: {
-    list: "/kaya/settings",
-  },
   pathMappings: {
-    list: "/kaya/path-mappings",
-    tools: "/kaya/path-mappings/tools",
+    comparison: "/kaya/path-mappings/comparison",
   },
 } as const;

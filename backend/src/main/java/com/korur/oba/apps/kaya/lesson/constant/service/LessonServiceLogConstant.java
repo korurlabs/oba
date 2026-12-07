@@ -37,6 +37,9 @@ public final class LessonServiceLogConstant {
     public static final String LESSON_DELETED = "User {} deleted lesson {} in organization {}";
     public static final String REPOSITORY_NOT_IN_ORGANIZATION = "Repository {} of a lesson is not in organization {}";
     public static final String REPOSITORY_ARCHIVED = "Refused archived repository {} of organization {} for a lesson";
+    public static final String LESSON_DECIDED = "User {} decided {} on lesson {} in organization {}: it is now {}";
+    public static final String EVIDENCE_ADDED = "User {} added {} evidence {} to lesson {} in organization {}";
+    public static final String LESSON_NOT_DELIVERED = "Lesson {} of organization {} is {} and not delivered to machine {}";
 
     // --- Machine delivery ---
     public static final String READING_DELIVERY = "Reading the lessons of repository {} of organization {} for delivery";

@@ -79,7 +79,7 @@ public class PackParentController {
                     + "errorValues.violations lists them"),
             @ApiResponse(responseCode = "422", description = "KAY_CFG_031: an item of the pack or a pack below it is "
                     + "locked by the new chain; KAY_CFG_001: an override has no matching item in the new chain "
-                    + "(OVERRIDE_BASE_MISSING) or a changed composition breaks a rule, such as DISPATCHER_SETTINGS_MISSING; "
+                    + "(OVERRIDE_BASE_MISSING) or a changed composition breaks a rule, such as HOOK_SCRIPT_MISSING; "
                     + "errorValues.violations lists every violation"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

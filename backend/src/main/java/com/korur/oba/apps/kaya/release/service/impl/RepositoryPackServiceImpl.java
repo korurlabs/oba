@@ -37,6 +37,8 @@ import com.korur.oba.apps.kaya.pack.service.PackService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
 import com.korur.oba.apps.kaya.release.constant.service.ReleaseServiceLogConstant;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.request.PackParentRequest;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
@@ -46,8 +48,6 @@ import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.helper.Composer;
-import com.korur.oba.apps.kaya.release.helper.Composition;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
 import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
@@ -92,14 +92,14 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     @Transactional
     public RepositoryPackResponse replacePacks(User actor, UUID organizationId, UUID repositoryId,
                                                RepositoryPackUpdateRequest request) {
-        List<PackMount> mounts = request.packs().stream()
-                .map(item -> new PackMount(item.packId(), item.rootPath()))
+        List<PackMountInternal> mounts = request.packs().stream()
+                .map(item -> new PackMountInternal(item.packId(), item.rootPath()))
                 .toList();
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPLACING_PACKS,
                 actor.getId(), repositoryId, organizationId, mounts);
         repositoryQueryService.getEntityById(organizationId, repositoryId);
         requireValidFolders(organizationId, repositoryId, mounts);
-        List<UUID> packIds = mounts.stream().map(PackMount::packId).toList();
+        List<UUID> packIds = mounts.stream().map(PackMountInternal::packId).toList();
         // The packs this change adds or removes are locked first, in id order, with the lock an
         // approval of their versions takes before it reads the repositories that compose them: the
         // approval then sees this repository among the pack's either before or after the change,
@@ -118,7 +118,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
                     latestRelease(repositoryId));
         }
 
-        Composition composition = composer.compose(organizationId, repositoryId, mounts, Map.of());
+        CompositionInternal composition = composer.compose(organizationId, repositoryId, mounts, Map.of());
         validationQueryService.requireValid(validationQueryService.validateComposition(composition.toCandidate()));
 
         List<RepositoryPack> rows = writeRows(repositoryId, mounts);
@@ -133,9 +133,9 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
 
     @Override
     @Transactional
-    public boolean writePacks(UUID organizationId, UUID repositoryId, List<PackMount> mounts) {
+    public boolean writePacks(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts) {
         requireValidFolders(organizationId, repositoryId, mounts);
-        List<UUID> packIds = mounts.stream().map(PackMount::packId).toList();
+        List<UUID> packIds = mounts.stream().map(PackMountInternal::packId).toList();
         Set<UUID> touched = new TreeSet<>(packIds);
         touched.addAll(currentPackIds(repositoryId));
         touched.forEach(releaseService::lockOwner);
@@ -180,7 +180,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         List<UUID> repositoryIds = releaseQueryService.getActiveRepositoryIds(organizationId);
         repositoryIds.forEach(releaseService::lockReleases);
 
-        Map<UUID, Composition> before = new LinkedHashMap<>();
+        Map<UUID, CompositionInternal> before = new LinkedHashMap<>();
         for (UUID repositoryId : repositoryIds) {
             before.put(repositoryId, composer.compose(organizationId, repositoryId, Map.of()));
         }
@@ -191,8 +191,8 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         List<UUID> changed = new ArrayList<>();
         List<Violation> violations = new ArrayList<>();
         for (UUID repositoryId : repositoryIds) {
-            Composition old = before.get(repositoryId);
-            Composition next = composer.compose(organizationId, repositoryId, Map.of());
+            CompositionInternal old = before.get(repositoryId);
+            CompositionInternal next = composer.compose(organizationId, repositoryId, Map.of());
             if (next.files().equals(old.files()) && next.conflicts().equals(old.conflicts())) {
                 continue;
             }
@@ -250,7 +250,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         // them, and before any composition is read.
         List<UUID> repositoryIds = releaseQueryService.getComposingRepositoryIds(organizationId, packId);
         repositoryIds.forEach(releaseService::lockReleases);
-        Map<UUID, Composition> before = new LinkedHashMap<>();
+        Map<UUID, CompositionInternal> before = new LinkedHashMap<>();
         for (UUID repositoryId : repositoryIds) {
             before.put(repositoryId, composer.compose(organizationId, repositoryId, Map.of()));
         }
@@ -259,10 +259,10 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         packService.setParent(organizationId, packId, parentId);
 
         List<Violation> violations = new ArrayList<>(releaseQueryService.getChainViolations(organizationId, packId));
-        Map<UUID, Composition> changed = new LinkedHashMap<>();
+        Map<UUID, CompositionInternal> changed = new LinkedHashMap<>();
         for (UUID repositoryId : repositoryIds) {
-            Composition old = before.get(repositoryId);
-            Composition next = composer.compose(organizationId, repositoryId, Map.of());
+            CompositionInternal old = before.get(repositoryId);
+            CompositionInternal next = composer.compose(organizationId, repositoryId, Map.of());
             if (next.files().equals(old.files()) && next.conflicts().equals(old.conflicts())) {
                 continue;
             }
@@ -272,7 +272,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         validationQueryService.requireValid(violations);
 
         int releaseCount = 0;
-        for (Map.Entry<UUID, Composition> entry : changed.entrySet()) {
+        for (Map.Entry<UUID, CompositionInternal> entry : changed.entrySet()) {
             Optional<Release> release = causeOf(entry.getValue())
                     .flatMap(causeVersionId -> releaseService.releaseRepository(organizationId, entry.getKey(), causeVersionId));
             if (release.isPresent()) {
@@ -284,20 +284,20 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         return releaseMapper.toPackParentResponse(packId, parentId, releaseCount);
     }
 
-    private List<RepositoryPack> writeRows(UUID repositoryId, List<PackMount> mounts) {
+    private List<RepositoryPack> writeRows(UUID repositoryId, List<PackMountInternal> mounts) {
         repositoryPackRepository.deleteByRepositoryId(repositoryId);
         List<RepositoryPack> rows = new ArrayList<>();
         for (int position = 0; position < mounts.size(); position++) {
-            PackMount mount = mounts.get(position);
+            PackMountInternal mount = mounts.get(position);
             rows.add(RepositoryPack.builder().repositoryId(repositoryId).packId(mount.packId()).rootPath(mount.rootPath())
                     .position(position).build());
         }
         return repositoryPackRepository.saveAll(rows);
     }
 
-    private List<PackMount> currentMounts(UUID repositoryId) {
+    private List<PackMountInternal> currentMounts(UUID repositoryId) {
         return repositoryPackRepository.findByRepositoryIdOrderByPositionAsc(repositoryId).stream()
-                .map(row -> new PackMount(row.getPackId(), row.getRootPath()))
+                .map(row -> new PackMountInternal(row.getPackId(), row.getRootPath()))
                 .toList();
     }
 
@@ -306,9 +306,9 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
      * given to two packs, or lies inside or around another mount's folder: a session in the inner
      * folder would load both packs' AGENTS.md and rules meant for one folder only.
      */
-    private void requireValidFolders(UUID organizationId, UUID repositoryId, List<PackMount> mounts) {
+    private void requireValidFolders(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts) {
         List<String> folders = new ArrayList<>();
-        for (PackMount mount : mounts) {
+        for (PackMountInternal mount : mounts) {
             String root = mount.rootPath();
             if (root == null) {
                 continue;
@@ -383,7 +383,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
      * deepest pack at the root, the most specific one the composition rests on, else the first
      * composed version.
      */
-    private Optional<UUID> causeOf(Composition composition) {
+    private Optional<UUID> causeOf(CompositionInternal composition) {
         Optional<UUID> deepest = composition.packVersions().reversed().stream()
                 .filter(entry -> entry.rootPath() == null && entry.versionId() != null)
                 .map(PackVersionEntry::versionId)

@@ -24,4 +24,6 @@ public final class LessonControllerResponseConstant {
     public static final String RESPONSE_LESSON_CREATED = "Lesson created successfully";
     public static final String RESPONSE_LESSON_UPDATED = "Lesson updated successfully";
     public static final String RESPONSE_LESSON_DELETED = "Lesson deleted successfully";
+    public static final String RESPONSE_LESSON_DECIDED = "Lesson decision saved successfully";
+    public static final String RESPONSE_EVIDENCE_CREATED = "Lesson evidence added successfully";
 }

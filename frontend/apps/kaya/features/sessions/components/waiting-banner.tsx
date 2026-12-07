@@ -1,6 +1,6 @@
 import { Hand } from "lucide-react";
 
-import { Markdown } from "./markdown";
+import { Markdown } from "@/components/common/markdown";
 
 export type WaitingBannerProps = {
   /** The session's last assistant message, which usually holds the question. */

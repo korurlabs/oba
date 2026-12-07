@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,8 +169,9 @@ class ApprovalReleaseIT extends AbstractVersionIT {
 
         for (Repository repository : List.of(repoA, repoB)) {
             MvcResult detail = releaseDetail(repository, 2);
-            assertEquals(List.of(".agents/rules/style.md", "AGENTS.md"), list(detail, "$.data.files[*].path"));
-            assertEquals(List.of(sha256(STYLE_V2), sha256("# Agents of " + (repository == repoA ? "A" : "B") + "\n")),
+            assertEquals(List.of(".agents/rules/style.md", ".claude/rules", "AGENTS.md"), list(detail, "$.data.files[*].path"));
+            // The derived .claude/rules link has no content hash.
+            assertEquals(Arrays.asList(sha256(STYLE_V2), null, sha256("# Agents of " + (repository == repoA ? "A" : "B") + "\n")),
                     list(detail, "$.data.files[*].sha256"));
             assertVerifiable(repository, 2);
             // The previous release is untouched and still verifies.
@@ -291,16 +293,16 @@ class ApprovalReleaseIT extends AbstractVersionIT {
     @Test
     void approve_ruleBrokenSinceTheSubmit_answers422AndKeepsEverythingUnreleased() throws Exception {
         UUID draft = inReview(rootA, owner, ".agents/rules/loud.md", "Always on and loud\n");
-        // A guardrail that denies a read reaches the composed pack after the submit, and repository A
-        // has no settings file to enforce it.
+        // A hook guardrail reaches the composed pack after the submit, and repository A delivers
+        // no script for it to run.
         insertFile(tenant.organization(), packV1, ".agents/rules/guardrails/no-secrets.md",
-                "---\ncategory: SECURITY\ndescription: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\n"
+                "---\ntype: HOOK\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nevent: PRE_TOOL_USE\nmatcher: Read\nscript: block-env.sh\n---\n"
                         + "Never read secret files.\n");
 
         review(admin, draft, "APPROVE", null)
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
-                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'GUARDRAIL_SETTINGS_MISSING')]").exists());
+                .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'HOOK_SCRIPT_MISSING')]").exists());
 
         assertEquals("IN_REVIEW", statusOf(draft));
         assertEquals(1, count(RELEASES, repoA.getId()));

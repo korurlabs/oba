@@ -4,10 +4,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ScopeContent } from "@/features/scope/hooks/use-scope-content";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
-import { PATH_MAPPING_ROWS } from "../schemas/path-mapping-rows.fixture";
+import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
+import { PROVIDER_COMPARISON_ROWS, withCounts } from "../schemas/provider-comparison.fixture";
 import { countedVersions, PathMappingBody, requestedVersionIds } from "./path-mapping-page";
 
 const noop = () => undefined;
+
+const NO_FILTERS: PathMappingFilterParams = {
+  providers: [],
+  kinds: [],
+  delivery: [],
+  diff: false,
+  search: "",
+};
 
 function file(path: string, versionId: string): ScopeFile {
   return {
@@ -22,71 +31,70 @@ function file(path: string, versionId: string): ScopeFile {
   };
 }
 
+function body(props: Partial<Parameters<typeof PathMappingBody>[0]>): string {
+  return renderToStaticMarkup(
+    <PathMappingBody
+      rows={PROVIDER_COMPARISON_ROWS}
+      loading={false}
+      error={null}
+      onRetry={noop}
+      scope={null}
+      versionCount={0}
+      filters={NO_FILTERS}
+      onClearFilters={noop}
+      {...props}
+    />
+  );
+}
+
 describe("PathMappingBody", () => {
   test("a failed load shows the error with a retry", () => {
-    const html = renderToStaticMarkup(
-      <PathMappingBody
-        rows={undefined}
-        loading={false}
-        error={new Error("Network Error")}
-        onRetry={noop}
-        scope={null}
-        versionCount={0}
-      />
-    );
+    const html = body({ rows: undefined, error: new Error("Network Error") });
     expect(html).toContain('role="alert"');
     expect(html).toContain("Could not load the path mapping");
     expect(html).toContain("Try again");
   });
 
   test("shows the loading outline while the rows load", () => {
-    const html = renderToStaticMarkup(
-      <PathMappingBody
-        rows={undefined}
-        loading
-        error={null}
-        onRetry={noop}
-        scope={null}
-        versionCount={0}
-      />
-    );
-    expect(html).toContain('aria-busy="true"');
+    expect(body({ rows: undefined, loading: true })).toContain('aria-busy="true"');
   });
 
-  test("with no scope the patterns show and the page says how to get counts", () => {
-    const html = renderToStaticMarkup(
-      <PathMappingBody
-        rows={PATH_MAPPING_ROWS}
-        loading={false}
-        error={null}
-        onRetry={noop}
-        scope={null}
-        versionCount={0}
-      />
-    );
+  test("with no scope the sources show and the page says how to get counts", () => {
+    const html = body({});
     expect(html).toContain("Choose a repository or pack");
-    expect(html).toContain(".agents/rules/&lt;path&gt;.md");
+    expect(html).toContain("In .agents/ (source)");
+    expect(html).toContain("Claude Code");
+    expect(html).toContain("Codex");
+    expect(html).not.toContain("Cursor");
+    expect(html).not.toContain('role="tab"');
   });
 
   test("above 20 versions the page says why the counts are missing", () => {
-    const html = renderToStaticMarkup(
-      <PathMappingBody
-        rows={PATH_MAPPING_ROWS}
-        loading={false}
-        error={null}
-        onRetry={noop}
-        scope="repository:r-1"
-        versionCount={21}
-      />
-    );
-    expect(html).toContain("more than 20 versions");
+    expect(body({ scope: "repository:r-1", versionCount: 21 })).toContain("more than 20 versions");
+  });
+
+  test("a count shows beside its source, a null count shows nothing", () => {
+    const html = body({ rows: withCounts([1, 3]), scope: "pack:p-1", versionCount: 1 });
+    expect(html).toContain("(3)");
+    expect(html).toContain("3 files");
+    expect(html).not.toContain("(0)");
+  });
+
+  test("a filter that keeps nothing offers to clear it", () => {
+    const html = body({ filters: { ...NO_FILTERS, search: "no-such-source" } });
+    expect(html).toContain("No source matches");
+    expect(html).toContain("Clear filters");
   });
 });
 
 describe("countedVersions", () => {
   const ready: ScopeContent = {
     status: "ready",
-    files: [file("AGENTS.md", "v-1"), file(".agents/rules/a.md", "v-1"), file(".claude/settings.json", "v-2")],
+    files: [
+      file("AGENTS.md", "v-1"),
+      file(".agents/rules/a.md", "v-1"),
+      file(".claude/settings.json", "v-2"),
+    ],
     owners: [],
     release: null,
     newestReleaseNumber: null,

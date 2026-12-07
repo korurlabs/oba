@@ -25,6 +25,7 @@ import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
@@ -32,7 +33,6 @@ import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
-import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentService;
@@ -98,7 +98,7 @@ public class DocumentServiceImpl implements DocumentService {
         }
 
         // A template without files gives a document without files; it receives them by upload.
-        StoredDocumentFiles copied = template != null && template.isReady()
+        StoredDocumentFilesInternal copied = template != null && template.isReady()
                 ? documentFileStorage.copy(template.getHtmlBlobUrl(), template.getPdfBlobUrl())
                 : null;
 
@@ -167,7 +167,7 @@ public class DocumentServiceImpl implements DocumentService {
 
         String oldHtmlUrl = document.getHtmlBlobUrl();
         String oldPdfUrl = document.getPdfBlobUrl();
-        StoredDocumentFiles stored = documentFileStorage.store(html, pdf);
+        StoredDocumentFilesInternal stored = documentFileStorage.store(html, pdf);
 
         document.setHtmlBlobUrl(stored.htmlUrl());
         document.setPdfBlobUrl(stored.pdfUrl());
@@ -278,7 +278,7 @@ public class DocumentServiceImpl implements DocumentService {
      * @param newFiles the blobs uploaded for it in this request, or null when none were
      * @return the saved row
      */
-    private Document saveOrRemoveNewBlobs(Document document, StoredDocumentFiles newFiles) {
+    private Document saveOrRemoveNewBlobs(Document document, StoredDocumentFilesInternal newFiles) {
         try {
             return documentRepository.saveAndFlush(document);
         } catch (RuntimeException e) {

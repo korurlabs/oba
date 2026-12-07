@@ -28,6 +28,7 @@ import com.korur.oba.connect.azure.service.AzureBlobStorageQueryService;
 import com.korur.oba.connect.azure.service.AzureBlobStorageService;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 
 @ExtendWith(MockitoExtension.class)
@@ -76,7 +77,7 @@ class DocumentFileStorageUnitTest {
                     .thenAnswer(invocation -> "https://blob/" + invocation.getArgument(0));
 
             // Act
-            StoredDocumentFiles stored = storage.store(html(), pdf());
+            StoredDocumentFilesInternal stored = storage.store(html(), pdf());
 
             // Assert
             ArgumentCaptor<String> names = ArgumentCaptor.forClass(String.class);

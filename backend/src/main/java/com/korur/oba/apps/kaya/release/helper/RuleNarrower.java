@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
-import com.korur.oba.apps.kaya.render.helper.Frontmatter;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
 
 /**
@@ -55,7 +55,7 @@ public final class RuleNarrower {
      * @param frontmatter the rule's frontmatter
      * @return the patterns, trimmed; empty when the key is absent or empty
      */
-    public static List<String> patterns(Frontmatter frontmatter) {
+    public static List<String> patterns(FrontmatterInternal frontmatter) {
         Object value = frontmatter.values().get(ReleaseConstant.FRONTMATTER_PATHS);
         List<String> patterns = new ArrayList<>();
         if (value instanceof Collection<?> collection) {
@@ -78,7 +78,7 @@ public final class RuleNarrower {
      */
     public static boolean isNarrowable(byte[] rule) {
         String text = new String(rule, StandardCharsets.UTF_8);
-        Frontmatter before = FrontmatterParser.parse(text);
+        FrontmatterInternal before = FrontmatterParser.parse(text);
         if (before.error() != null || !before.has(ReleaseConstant.FRONTMATTER_PATHS)) {
             return false;
         }
@@ -90,7 +90,7 @@ public final class RuleNarrower {
         if (rewritten.isEmpty()) {
             return false;
         }
-        Frontmatter after = FrontmatterParser.parse(rewritten.get());
+        FrontmatterInternal after = FrontmatterParser.parse(rewritten.get());
         Map<String, Object> otherBefore = new LinkedHashMap<>(before.values());
         Map<String, Object> otherAfter = new LinkedHashMap<>(after.values());
         otherBefore.remove(ReleaseConstant.FRONTMATTER_PATHS);

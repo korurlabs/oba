@@ -45,10 +45,17 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * It reserves no path: the agent may call what its MEMBER role and app grants allow, which the request
  * access check applies to every annotated handler. Kaya is the exception
- * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_PATHS}), refused with 403 AGT_SEC_002 whatever the grants:
+ * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAYA_PATH}), refused with 403 AGT_SEC_002 whatever the grants:
  * its web API holds every member's transcripts and the lessons and plan feedback that reach people's
  * sessions, so a run steered by text it read must not change or read them. An agent reaches Kaya only
- * through a machine token an admin registered for it. The only unannotated handler it may call is reading
+ * through a machine token an admin registered for it. Kazan's GitHub pull request reads are refused the same
+ * way ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH}): they list the pull requests of every
+ * repository of the organization, and no agent flow needs them. So are Kazan's pull request shares
+ * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH}): a preview or a new share runs
+ * the same GitHub read, the list and get show every pull request shared in the organization, and only people
+ * share pull requests. Each of the three refusals names its own action, so the caller and the log tell which
+ * area was refused.
+ * The only unannotated handler it may call is reading
  * its own user ({@link SecurityConstant#AGENT_TOKEN_EXEMPT_ENDPOINTS}), which skips that check, so the
  * principal is built only after this handler has found the user to be an ACTIVE agent of the token's
  * organization, with an ACTIVE membership in an ACTIVE organization. A disabled or deleted agent's token
@@ -64,9 +71,16 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentTokenKindHandler.class);
 
-    private static final ApiTokenRefusedPaths REFUSED_PATHS = new ApiTokenRefusedPaths(
-            SecurityConstant.AGENT_TOKEN_REFUSED_PATHS, ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
-            Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_ACCESS));
+    private static final List<ApiTokenRefusedPaths> REFUSED_PATHS = List.of(
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAYA_PATH),
+                    ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_ACCESS)),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH),
+                    ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_GITHUB_ACCESS)),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH),
+                    ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS)));
 
     private static final ApiTokenRateLimit RATE_LIMIT = new ApiTokenRateLimit(
             SecurityConstant.AGENT_TOKEN_REQUESTS_PER_MINUTE, ExceptionDomainAgentError.SEC_RATE_LIMITED);
@@ -86,8 +100,8 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
     }
 
     @Override
-    public Optional<ApiTokenRefusedPaths> refusedPaths() {
-        return Optional.of(REFUSED_PATHS);
+    public List<ApiTokenRefusedPaths> refusedPaths() {
+        return REFUSED_PATHS;
     }
 
     @Override

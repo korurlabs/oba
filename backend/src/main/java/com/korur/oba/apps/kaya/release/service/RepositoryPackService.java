@@ -9,13 +9,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.request.PackParentRequest;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
 import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -72,7 +72,7 @@ public interface RepositoryPackService {
      *         pack is listed twice, KAY_CFG_026 when a mount folder is malformed, below a delivered
      *         config folder, given twice, or inside or around another
      */
-    boolean writePacks(UUID organizationId, UUID repositoryId, List<PackMount> mounts);
+    boolean writePacks(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts);
 
     /**
      * Moves a pack under another parent, or to the root, so the pack and every pack below it take the

@@ -13,12 +13,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.release.dto.internal.CompositionInternal;
 import com.korur.oba.apps.kaya.release.dto.request.ReleaseQueryRequest;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseDetailResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.version.entity.Version;
@@ -145,7 +145,7 @@ public interface ReleaseQueryService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository or version
      */
-    Composition previewComposition(UUID organizationId, UUID repositoryId, Map<UUID, UUID> versionIdsByOwner);
+    CompositionInternal previewComposition(UUID organizationId, UUID repositoryId, Map<UUID, UUID> versionIdsByOwner);
 
     /**
      * The repositories that compose a version's pack, at the root or as an ancestor of a pack they

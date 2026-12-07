@@ -17,9 +17,9 @@ import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 import com.korur.oba.apps.kaya.render.mock_data.PathMappingRows;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.validation.helper.MountPaths;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,13 +63,14 @@ class PathMappingsUnitTest {
             new Example(".claude/skills/kazan", FileMode.SYMLINK, null),
             new Example("AGENTS.md", FileMode.SYMLINK, null),
             new Example(".claude/rules", FileMode.SYMLINK, null),
-            new Example(".claude/templates", FileMode.SYMLINK, null));
+            new Example(".codex/hooks.json", FileMode.FILE, null),
+            new Example(".codex/rules/permissions.rules", FileMode.FILE, null));
 
     @Test
     void mappings_examplePathOfEveryRow_classifiesToThatRow() {
         List<PathMapping> mappings = DeliveryPaths.mappings();
 
-        assertEquals(22, mappings.size());
+        assertEquals(23, mappings.size());
         assertEquals(EXAMPLES.size(), mappings.size());
         for (int i = 0; i < mappings.size(); i++) {
             Example example = EXAMPLES.get(i);
@@ -91,7 +92,7 @@ class PathMappingsUnitTest {
         Set<FileKind> kinds = new HashSet<>();
         Set<SkillPartKind> parts = new HashSet<>();
         Set<AgentsFilePlacement> placements = new HashSet<>();
-        Set<ToolLinkName> links = new HashSet<>();
+        Set<ProviderShortcutName> links = new HashSet<>();
         for (PathMapping mapping : DeliveryPaths.mappings()) {
             if (mapping.link() != null) {
                 links.add(mapping.link());
@@ -108,24 +109,24 @@ class PathMappingsUnitTest {
         assertEquals(Set.of(FileKind.values()), kinds);
         assertEquals(Set.of(SkillPartKind.values()), parts);
         assertEquals(Set.copyOf(Arrays.asList(AgentsFilePlacement.values())), placements);
-        assertEquals(Set.of(ToolLinkName.values()), links);
+        assertEquals(Set.of(ProviderShortcutName.values()), links);
     }
 
     @Test
-    void mappings_toolLinkRows_holdTheirPathAndTargetAsLinks() {
+    void mappings_providerShortcutRows_holdTheirPathAndTargetAsLinks() {
         // Act
-        List<PathMapping> rows = DeliveryPaths.mappings().stream().filter(mapping -> mapping.kind() == FileKind.TOOL_LINK).toList();
+        List<PathMapping> rows = DeliveryPaths.mappings().stream().filter(mapping -> mapping.kind() == FileKind.PROVIDER_SHORTCUT).toList();
 
         // Assert
-        assertEquals(List.of("AGENTS.md", ".claude/rules", ".claude/templates"), rows.stream().map(PathMapping::pathPattern).toList());
+        assertEquals(List.of("AGENTS.md", ".claude/rules"), rows.stream().map(PathMapping::pathPattern).toList());
         for (PathMapping row : rows) {
             assertEquals(List.of(FileFormat.SYMLINK), row.formats(), row.pathPattern());
             assertFalse(row.executable(), row.pathPattern());
-            assertTrue(row.note().contains(DeliveryPaths.toolLinkTarget(row.link())), row.note());
-            assertEquals(row, DeliveryPaths.mappingOf(FileKind.TOOL_LINK, null, null, row.link()));
+            assertTrue(row.note().contains(DeliveryPaths.providerShortcutTarget(row.link())), row.note());
+            assertEquals(row, DeliveryPaths.mappingOf(FileKind.PROVIDER_SHORTCUT, null, null, row.link()));
         }
         // Each other row carries no link.
-        assertTrue(DeliveryPaths.mappings().stream().filter(mapping -> mapping.kind() != FileKind.TOOL_LINK)
+        assertTrue(DeliveryPaths.mappings().stream().filter(mapping -> mapping.kind() != FileKind.PROVIDER_SHORTCUT)
                 .allMatch(mapping -> mapping.link() == null));
     }
 

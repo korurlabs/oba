@@ -43,15 +43,15 @@ func (c *Checkout) FetchLessons(ctx context.Context, src LessonSource, remote st
 		// A 304 would leave the checkout without a file until the next lesson changes.
 		sentETag = ""
 	}
-	// An ETag without a seen time means the last answer was an empty list, so everything in this
-	// list is new to the checkout. A first answer names nothing: .kaya/lessons.md lists it whole.
-	return fetchLessons(ctx, src, remote, sentETag, state.LessonsSeenAt, state.LessonsETag != "")
+	return fetchLessons(ctx, src, remote, sentETag, state.LessonsSeenAt)
 }
 
 // fetchLessons asks src for the lessons of remote, with etag as If-None-Match and seenAt as the
 // since time, and answers nil when they did not change. Kaya marks nothing changed without a
-// since time, so unseenAreNew says whether such an answer names every lesson as changed.
-func fetchLessons(ctx context.Context, src LessonSource, remote, etag, seenAt string, unseenAreNew bool) (*LessonsUpdate, error) {
+// since time, so such an answer names every lesson as changed: on a first contact, a new cloud
+// VM above all, the session's context is where an agent learns the approved lessons, and after
+// an empty list every lesson is new.
+func fetchLessons(ctx context.Context, src LessonSource, remote, etag, seenAt string) (*LessonsUpdate, error) {
 	lessons, newETag, notModified, err := src.LessonsSince(ctx, remote, etag, seenAt)
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func fetchLessons(ctx context.Context, src LessonSource, remote, etag, seenAt st
 	if err != nil {
 		return nil, fmt.Errorf("read the lessons of %s: %w", remote, err)
 	}
-	allNew := seenAt == "" && unseenAreNew
+	allNew := seenAt == ""
 	var changed []string
 	for _, lesson := range lessons {
 		if lesson.Changed || allNew {

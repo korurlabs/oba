@@ -12,11 +12,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.Option;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
+import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
@@ -39,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PackParentIT extends AbstractVersionIT {
 
     private static final String RULE = "---\npaths: \"src/**\"\n---\nRule\n";
+    private static final String HOOK_GUARDRAIL = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
+            + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
     private static final String OTHER_RULE = "---\npaths: \"src/**\"\n---\nOther rule\n";
 
     @BeforeEach
@@ -53,10 +58,9 @@ class PackParentIT extends AbstractVersionIT {
         return pack;
     }
 
-    /** The organization pack: always-on AGENTS.md, the settings and the dispatcher they register. */
+    /** The organization pack: always-on AGENTS.md and the settings. */
     private UUID korur() {
-        return packWith("korur", "AGENTS.md", "# Korur\n", ".claude/settings.json", SETTINGS,
-                ".agents/hooks/dispatch.sh", "#!/bin/sh\n");
+        return packWith("korur", "AGENTS.md", "# Korur\n", ".claude/settings.json", SETTINGS);
     }
 
     private void recordOverride(UUID packId, String item, UUID basePackId) {
@@ -161,7 +165,7 @@ class PackParentIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.releaseCount").value(1));
 
         assertNull(parentOf(kagi));
-        assertEquals(List.of(".agents/rules/kagi.md"), releasedPaths(repository, 2));
+        assertEquals(List.of(".agents/rules/kagi.md", ".claude/rules"), releasedPaths(repository, 2));
     }
 
     @Test
@@ -233,9 +237,11 @@ class PackParentIT extends AbstractVersionIT {
     }
 
     @Test
-    void setParent_compositionThatLosesItsSettings_answers422AndReleasesNothing() throws Exception {
-        UUID korur = packWith("korur", "AGENTS.md", "# Korur\n", ".claude/settings.json", SETTINGS);
-        UUID hooks = childPackWith("hooks", korur, ".agents/hooks/dispatch.sh", "#!/bin/sh\n");
+    void setParent_compositionThatLosesTheScriptOfAHookGuardrail_answers422AndReleasesNothing() throws Exception {
+        UUID korur = insertPack(tenant.organization(), "korur");
+        renderService.parse(tenant.organization().getId(), approvedVersion(korur, 1), List.of(
+                SourceFile.of(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8))));
+        UUID hooks = childPackWith("hooks", korur, ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL);
         Repository repository = composing(hooks);
 
         MvcResult result = mockMvc.perform(in(tenant, put(parentPath(hooks)), owner, parentBody(null)))
@@ -243,7 +249,7 @@ class PackParentIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
                 .andReturn();
 
-        assertEquals(List.of("DISPATCHER_SETTINGS_MISSING@.agents/hooks/dispatch.sh:"), violations(result));
+        assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md:"), violations(result));
         assertEquals(korur, parentOf(hooks));
         assertEquals(1, releasesOf(repository));
     }
