@@ -41,6 +41,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.entity.document.Document;
@@ -50,7 +51,6 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
-import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
@@ -165,7 +165,7 @@ class DocumentServiceImplUnitTest {
                     .build();
             when(documentTemplateQueryService.getEntity(organizationId, templateId)).thenReturn(template);
             when(documentFileStorage.copy("https://blob/template.html", "https://blob/template.pdf"))
-                    .thenReturn(new StoredDocumentFiles("https://blob/copy.html", "https://blob/copy.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/copy.html", "https://blob/copy.pdf"));
             savesWhatItIsGiven();
 
             // Act
@@ -213,7 +213,7 @@ class DocumentServiceImplUnitTest {
                     .builder().id(templateId).legalEntityId(legalEntityId)
                     .htmlBlobUrl("https://blob/t.html").pdfBlobUrl("https://blob/t.pdf").build());
             when(documentFileStorage.copy("https://blob/t.html", "https://blob/t.pdf"))
-                    .thenReturn(new StoredDocumentFiles("https://blob/copy.html", "https://blob/copy.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/copy.html", "https://blob/copy.pdf"));
             savesWhatItIsGiven();
 
             // Act
@@ -277,7 +277,7 @@ class DocumentServiceImplUnitTest {
             when(documentTemplateQueryService.getEntity(organizationId, templateId)).thenReturn(DocumentTemplate
                     .builder().id(templateId).htmlBlobUrl("https://blob/t.html").pdfBlobUrl("https://blob/t.pdf").build());
             when(documentFileStorage.copy(anyString(), anyString()))
-                    .thenReturn(new StoredDocumentFiles("https://blob/copy.html", "https://blob/copy.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/copy.html", "https://blob/copy.pdf"));
             when(documentRepository.saveAndFlush(any(Document.class)))
                     .thenThrow(new DataIntegrityViolationException("boom"));
 
@@ -337,7 +337,7 @@ class DocumentServiceImplUnitTest {
             // Arrange
             Document document = stored("https://blob/old.html", "https://blob/old.pdf");
             when(documentFileStorage.store(html, pdf))
-                    .thenReturn(new StoredDocumentFiles("https://blob/new.html", "https://blob/new.pdf"));
+                    .thenReturn(new StoredDocumentFilesInternal("https://blob/new.html", "https://blob/new.pdf"));
             savesWhatItIsGiven();
 
             // Act

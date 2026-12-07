@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -93,13 +96,32 @@ func answer(w http.ResponseWriter, status int, data any, failure *errorBody) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": failure == nil, "message": "", "data": data, "error": failure})
 }
 
-// releaseOf is the release the server would compose from the plan: every set's files.
+// releaseOf is the release the server would compose from the plan: every set's files and the
+// provider links it derives from them.
 func releaseOf(plan Plan) client.Release {
 	release := client.Release{Number: 1, RepositoryID: "repo-1"}
 	for _, set := range plan.Request.Sets {
 		for _, file := range set.Files {
 			release.Files = append(release.Files, client.ReleaseEntry{Path: file.Path, SHA256: file.SHA256, Mode: file.Mode, Target: file.SymlinkTarget})
 		}
+	}
+	return withDerivedLinks(release)
+}
+
+// withDerivedLinks adds the provider links the server derives: AGENTS.md when the release delivers
+// .agents/AGENTS.md and no root AGENTS.md, .claude/rules when it delivers a rule.
+func withDerivedLinks(release client.Release) client.Release {
+	agentsFile, rootFile, rules := false, false, false
+	for _, file := range release.Files {
+		agentsFile = agentsFile || file.Path == ".agents/AGENTS.md"
+		rootFile = rootFile || file.Path == RootAgentsLink
+		rules = rules || strings.HasPrefix(file.Path, ".agents/rules/")
+	}
+	if agentsFile && !rootFile {
+		release.Files = append(release.Files, client.ReleaseEntry{Path: RootAgentsLink, Mode: client.ModeSymlink, Target: ".agents/AGENTS.md"})
+	}
+	if rules {
+		release.Files = append(release.Files, client.ReleaseEntry{Path: ClaudeRulesLink, Mode: client.ModeSymlink, Target: "../.agents/rules"})
 	}
 	return release
 }
@@ -322,7 +344,7 @@ func TestCheck_mountedAgentsFileIsComparedInItsFolder(t *testing.T) {
 			release.Files = append(release.Files, client.ReleaseEntry{Path: path, SHA256: file.SHA256, Mode: file.Mode, Target: file.SymlinkTarget})
 		}
 	}
-	fake := &fakeKaya{blobs: map[string]bool{}, release: release}
+	fake := &fakeKaya{blobs: map[string]bool{}, release: withDerivedLinks(release)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
@@ -336,5 +358,56 @@ func TestCheck_mountedAgentsFileIsComparedInItsFolder(t *testing.T) {
 	}
 	if len(checks) != 1 || len(checks[0].Mismatches) != 0 || checks[0].Skipped != "" || !Passed(run, checks) {
 		t.Fatalf("checks = %+v, want the release equal to the disk", checks)
+	}
+}
+
+func TestCheck_missingDerivedLinksAreListedAsDifferencesOnPurpose(t *testing.T) {
+	agents, repo := fixture(t)
+	for _, name := range []string{"AGENTS.md", ".claude/rules"} {
+		if err := os.Remove(filepath.Join(repo, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The server adds the root AGENTS.md link and .claude/rules; the checkout holds neither yet.
+	fake := &fakeKaya{blobs: map[string]bool{}, release: releaseOf(plan)}
+	server := httptest.NewServer(fake.handler(t))
+	defer server.Close()
+	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
+	run, _, err := Send(context.Background(), api, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks, err := Check(context.Background(), api, plan, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks) != 1 {
+		t.Fatalf("checks = %+v", checks)
+	}
+	found := map[string]bool{}
+	for _, mismatch := range checks[0].OnPurpose {
+		if !mismatch.ByDesign {
+			t.Errorf("%s on purpose but not by design", mismatch.Path)
+		}
+		found[mismatch.Path] = true
+	}
+	if !found[RootAgentsLink] || !found[ClaudeRulesLink] {
+		t.Errorf("OnPurpose = %+v, want %s and %s", checks[0].OnPurpose, RootAgentsLink, ClaudeRulesLink)
+	}
+	for _, mismatch := range checks[0].Mismatches {
+		if mismatch.Path == RootAgentsLink || mismatch.Path == ClaudeRulesLink {
+			t.Errorf("%s listed as a failing mismatch", mismatch.Path)
+		}
+	}
+	var out bytes.Buffer
+	PrintRun(&out, run, plan, checks)
+	for _, want := range []string{RootAgentsLink + ": in the release, not on disk: " + ReasonDerivedLink, "changed on purpose"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
 	}
 }

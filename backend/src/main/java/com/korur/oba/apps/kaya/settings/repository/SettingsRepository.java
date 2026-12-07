@@ -2,7 +2,6 @@ package com.korur.oba.apps.kaya.settings.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,9 +20,7 @@ import com.korur.oba.apps.kaya.settings.entity.Settings;
  * Reads and writes the {@link Settings} rows of the settings domain.
  */
 @Repository
-public interface SettingsRepository extends JpaRepository<Settings, UUID>, JpaSpecificationExecutor<Settings> {
-
-    Optional<Settings> findByIdAndOrganizationId(UUID id, UUID organizationId);
+public interface SettingsRepository extends JpaRepository<Settings, UUID> {
 
     Optional<Settings> findByOrganizationIdAndVersionId(UUID organizationId, UUID versionId);
 

@@ -177,14 +177,12 @@ function summary(overrides: Partial<NonNullable<RuleTabRow["summary"]>> = {}) {
 }
 
 describe("rowField", () => {
-  const NONE: readonly string[] = [];
-
   test("an always-on rule reads Always on with its size", () => {
     const row: RuleTabRow = {
       file: file(".agents/rules/a.md"),
       summary: summary({ alwaysOn: true }),
     };
-    expect(rowField("rules", row, NONE)).toBe("Always on, 2,150 bytes");
+    expect(rowField("rules", row)).toBe("Always on, 2,150 bytes");
   });
 
   test("a scoped rule reads the paths it applies to", () => {
@@ -192,58 +190,49 @@ describe("rowField", () => {
       file: file(".agents/rules/a.md"),
       summary: summary({ alwaysOn: false, paths: ["a/**", "b/**"] }),
     };
-    expect(rowField("rules", row, NONE)).toBe("Applies to a/**, b/**");
+    expect(rowField("rules", row)).toBe("Applies to a/**, b/**");
   });
 
   test("a rule without a summary falls back to the file's flag and size", () => {
     const base = file(".agents/rules/a.md");
-    expect(rowField("rules", { file: base, summary: null }, NONE)).toBeNull();
-    expect(rowField("rules", { file: { ...base, size: 10 }, summary: null }, NONE)).toBe(
-      "10 bytes"
-    );
-    expect(rowField("rules", { file: { ...base, alwaysOn: true }, summary: null }, NONE)).toBe(
+    expect(rowField("rules", { file: base, summary: null })).toBeNull();
+    expect(rowField("rules", { file: { ...base, size: 10 }, summary: null })).toBe("10 bytes");
+    expect(rowField("rules", { file: { ...base, alwaysOn: true }, summary: null })).toBe(
       "Always on"
     );
-    expect(
-      rowField("rules", { file: { ...base, alwaysOn: true, size: 4 }, summary: null }, NONE)
-    ).toBe("Always on, 4 bytes");
+    expect(rowField("rules", { file: { ...base, alwaysOn: true, size: 4 }, summary: null })).toBe(
+      "Always on, 4 bytes"
+    );
   });
 
   test("an AGENTS.md file is always on, with its size when known", () => {
-    expect(rowField("agents-md", { file: file("AGENTS.md"), summary: summary() }, NONE)).toBe(
+    expect(rowField("agents-md", { file: file("AGENTS.md"), summary: summary() })).toBe(
       "Always on, 2,150 bytes"
     );
-    expect(rowField("agents-md", { file: file("AGENTS.md"), summary: null }, NONE)).toBe(
-      "Always on"
-    );
+    expect(rowField("agents-md", { file: file("AGENTS.md"), summary: null })).toBe("Always on");
   });
 
   test("a subagent shows its description, or nothing before its list loads", () => {
     const base = file(".claude/agents/a.md");
     expect(
-      rowField("subagents", { file: base, summary: summary({ description: "Writes code" }) }, NONE)
+      rowField("subagents", { file: base, summary: summary({ description: "Writes code" }) })
     ).toBe("Writes code");
-    expect(rowField("subagents", { file: base, summary: null }, NONE)).toBeNull();
-  });
-
-  test("a hook shows its events, or Not registered", () => {
-    const row: RuleTabRow = { file: file(".agents/hooks/a.sh"), summary: summary() };
-    expect(rowField("hooks", row, ["PreToolUse", "Stop"])).toBe("PreToolUse, Stop");
-    expect(rowField("hooks", row, NONE)).toBe("Not registered");
+    expect(rowField("subagents", { file: base, summary: null })).toBeNull();
   });
 
   test("roles, workflows and templates show their size, nothing when unknown", () => {
     for (const tab of ["roles", "workflows", "templates"] as const) {
       const base = file(`.agents/${tab}/a.md`);
-      expect(rowField(tab, { file: base, summary: summary() }, NONE)).toBe("2,150 bytes");
-      expect(rowField(tab, { file: base, summary: null }, NONE)).toBeNull();
-      expect(rowField(tab, { file: { ...base, size: 1 }, summary: null }, NONE)).toBe("1 bytes");
+      expect(rowField(tab, { file: base, summary: summary() })).toBe("2,150 bytes");
+      expect(rowField(tab, { file: base, summary: null })).toBeNull();
+      expect(rowField(tab, { file: { ...base, size: 1 }, summary: null })).toBe("1 bytes");
     }
   });
 
-  test("every tab has a column header", () => {
-    expect(ROW_FIELD_LABELS.hooks).toBe("Events");
-    expect(Object.keys(ROW_FIELD_LABELS)).toHaveLength(7);
+  test("every tab listed as files has a column header; Hooks lists guardrails instead", () => {
+    expect(ROW_FIELD_LABELS.subagents).toBe("Description");
+    expect(Object.keys(ROW_FIELD_LABELS)).toHaveLength(6);
+    expect(Object.keys(ROW_FIELD_LABELS)).not.toContain("hooks");
   });
 });
 

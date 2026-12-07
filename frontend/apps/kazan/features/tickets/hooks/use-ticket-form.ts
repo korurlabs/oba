@@ -406,7 +406,7 @@ export function useTicketForm({
 
   // Always use the full hierarchical board tree (cached by the sidebar).
   // This ensures proper parent→child nesting regardless of which board the user is on.
-  const boardTreeParams = { includeChildren: true, amount: 100 };
+  const boardTreeParams = { includeChildren: true, amount: 50 };
   const { data: boardTreeResponse, isLoading: isBoardTreeLoading } = useBoards(boardTreeParams);
 
   /** Hierarchical board list for SearchSelect / useBoardSelect */

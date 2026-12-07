@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,6 +36,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 // 4. Internal
+import com.korur.oba.connect.notification.constant.client.MsGraphClientLogConstant;
 import com.korur.oba.connect.notification.dto.AttachmentEmail;
 import com.korur.oba.connect.notification.dto.GraphMailbox;
 import com.korur.oba.connect.notification.dto.GraphMailboxLookup;
@@ -126,10 +128,25 @@ class MsGraphClientUnitTest {
         }
 
         @Test
-        void graphAnswersAnotherError_throwsUpstreamError() {
+        void graphAnswers403_throwsPermissionMissingErrorAndLogsGraphStatus() {
             // Arrange
             ODataError forbidden = graphError(403);
             when(userItemRequestBuilder.get(any())).thenThrow(forbidden);
+
+            // Act and assert
+            assertThatThrownBy(() -> client.findMailbox(MAIL_ADDRESS))
+                    .isInstanceOfSatisfying(BadGatewayException.class, (BadGatewayException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainNotificationError.UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN.getCode()));
+            verify(loggingService).error(any(), any(), eq(MsGraphClientLogConstant.MAILBOX_LOOKUP_FAILED),
+                    eq(forbidden), eq(403));
+        }
+
+        @Test
+        void graphAnswersAnotherError_throwsUpstreamError() {
+            // Arrange
+            ODataError serverError = graphError(500);
+            when(userItemRequestBuilder.get(any())).thenThrow(serverError);
 
             // Act and assert
             assertThatThrownBy(() -> client.findMailbox(MAIL_ADDRESS))
@@ -231,10 +248,23 @@ class MsGraphClientUnitTest {
         }
 
         @Test
-        void graphAnswersError_throwsUpstreamError() {
+        void graphAnswers403_throwsPermissionMissingError() {
             // Arrange
             ODataError forbidden = graphError(403);
             when(usersRequestBuilder.get(any())).thenThrow(forbidden);
+
+            // Act and assert
+            assertThatThrownBy(() -> client.findSharedMailbox(SHARED_ADDRESS))
+                    .isInstanceOfSatisfying(BadGatewayException.class, (BadGatewayException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainNotificationError.UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN.getCode()));
+        }
+
+        @Test
+        void graphAnswersError_throwsUpstreamError() {
+            // Arrange
+            ODataError serverError = graphError(500);
+            when(usersRequestBuilder.get(any())).thenThrow(serverError);
 
             // Act and assert
             assertThatThrownBy(() -> client.findSharedMailbox(SHARED_ADDRESS))

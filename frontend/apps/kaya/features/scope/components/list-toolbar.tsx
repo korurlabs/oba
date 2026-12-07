@@ -104,7 +104,7 @@ export type ListToolbarProps = {
   filter?: InheritedFilter | null;
   /** The list's search, first on the left; left out when the list has none. */
   search?: ListSearch;
-  /** Other actions before the filter, such as the Allowlist's Edit. */
+  /** Other actions before the filter. */
   actions?: ReactNode;
   /** The create button, usually a `NewButton`; null or left out on a read only scope. */
   create?: ReactNode;

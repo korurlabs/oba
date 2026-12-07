@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.version.dto.internal.MergeOutcomeInternal;
 import com.korur.oba.apps.kaya.version.enums.FileChange;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,7 +20,7 @@ class ThreeWayMergeUnitTest {
 
     @Test
     void merge_onlyCurrentChanged_takesCurrent() {
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(
                 Map.of("a", "1", "b", "1"), Map.of("a", "1", "b", "1"), Map.of("a", "2", "c", "1"));
 
         assertEquals(Set.of("a", "b", "c"), outcome.takeCurrent());
@@ -28,7 +29,7 @@ class ThreeWayMergeUnitTest {
 
     @Test
     void merge_onlyDraftChanged_keepsDraft() {
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(
                 Map.of("a", "1"), Map.of("a", "2", "n", "1"), Map.of("a", "1"));
 
         assertEquals(Set.of(), outcome.takeCurrent());
@@ -37,7 +38,7 @@ class ThreeWayMergeUnitTest {
 
     @Test
     void merge_bothChangedTheSameWay_isNoConflict() {
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(
                 Map.of("a", "1"), Map.of("a", "2"), Map.of("a", "2"));
 
         assertEquals(Set.of(), outcome.takeCurrent());
@@ -46,7 +47,7 @@ class ThreeWayMergeUnitTest {
 
     @Test
     void merge_bothChangedDifferently_conflicts() {
-        ThreeWayMerge.Outcome outcome = ThreeWayMerge.merge(
+        MergeOutcomeInternal outcome = ThreeWayMerge.merge(
                 Map.of("a", "1", "d", "1"), Map.of("a", "2", "n", "x"), Map.of("a", "3", "d", "2", "n", "y"));
 
         assertEquals(Set.of("a", "d", "n"), outcome.conflicts());

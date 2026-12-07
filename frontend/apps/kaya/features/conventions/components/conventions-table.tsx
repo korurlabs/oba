@@ -7,15 +7,7 @@ import { createParser, useQueryStates } from "nuqs";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 
 import { Button } from "@oba/ui/sky/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oba/ui/sky/table";
-import { CONVENTIONS_PREFIX } from "@/features/links/components/links";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import type { ReadyScope } from "@/features/scope/components";
 import { effectiveOf } from "@/features/scope/components/effective-items";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -68,9 +60,9 @@ function fromText(file: ScopeFile, ready: ReadyScope): string | null {
 export type ConventionsTableProps = {
   groups: readonly ConventionGroup[];
   ready: ReadyScope;
-  /** Each doc's frontmatter title, by path. */
+  /** Each doc's title, by path. */
   titles?: ReadonlyMap<string, string>;
-  /** Starts a new doc in a folder; absent where the scope cannot be edited. */
+  /** Starts a new doc in a folder; absent where the scope cannot be edited. The old location never offers it. */
   onNew?: (folder: string) => void;
   /** Whether a new doc is being started, so the folder buttons wait. */
   starting?: boolean;
@@ -146,11 +138,11 @@ export function ConventionsTable({
                         <span className="sr-only"> {row.count === 1 ? "file" : "files"}</span>
                       </span>
                     </button>
-                    {onNew && (
+                    {onNew && !row.old && (
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={`New file in ${row.folder.slice(CONVENTIONS_PREFIX.length) || CONVENTIONS_PREFIX}`}
+                        aria-label={`New file in ${row.folder}`}
                         disabled={starting}
                         onClick={() => onNew(row.folder)}
                       >

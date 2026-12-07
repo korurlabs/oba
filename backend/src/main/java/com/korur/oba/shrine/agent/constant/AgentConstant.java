@@ -64,6 +64,11 @@ public final class AgentConstant {
     public static final String ACTION_KAYA_SESSION_DELETE = "KAYA_SESSION_DELETE";
     public static final String ACTION_KAYA_TOKEN_REVOKE = "KAYA_TOKEN_REVOKE";
     public static final String ACTION_KAYA_MACHINE_RETIRE = "KAYA_MACHINE_RETIRE";
+    // Nor does an agent read the pull requests of the organization's repositories through Kazan's GitHub
+    // reads, or list, preview or create pull request shares: only people share pull requests, and a steered
+    // run must not read the pull requests of every repository.
+    public static final String ACTION_KAZAN_GITHUB_ACCESS = "KAZAN_GITHUB_ACCESS";
+    public static final String ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS = "KAZAN_PULL_REQUEST_SHARE_ACCESS";
     // Nor does an agent propose configuration: an approved version releases hooks and settings that
     // run on every machine of the organization, so only a person drafts and proposes one.
     public static final String ACTION_KAYA_CONFIG_DRAFT = "KAYA_CONFIG_DRAFT";

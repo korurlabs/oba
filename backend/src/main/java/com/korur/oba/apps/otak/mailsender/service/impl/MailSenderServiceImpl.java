@@ -101,6 +101,7 @@ public class MailSenderServiceImpl implements MailSenderService {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_MAILBOX_NOT_IN_TENANT}, {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ACCOUNT_WITHOUT_MAILBOX}
      *         or {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND} if the tenant has no such mailbox
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} if Oba's Graph app lacks the permission to look up mailboxes, or
      *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft Graph cannot answer the lookup
      * @see MailSenderService#create
      */

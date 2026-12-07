@@ -24,4 +24,4 @@ export const BOARD_KEYS = {
  * The canonical params used by the sidebar to fetch the full board tree.
  * Exported so server prefetch can reproduce the cached-board tree query key.
  */
-export const BOARD_TREE_PARAMS = { includeChildren: true, amount: 100 } as const;
+export const BOARD_TREE_PARAMS = { includeChildren: true, amount: 50 } as const;

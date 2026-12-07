@@ -22,16 +22,12 @@ import {
 } from "@oba/ui/components/alert-dialog";
 import { Skeleton } from "@oba/ui/components/skeleton";
 import { useTranslations } from "next-intl";
+import { isImageContentType } from "../lib/content-type";
 import type { AttachmentResponse, StorageEntityType } from "../schemas";
 import {
   useAttachments,
   useDeleteAttachment,
 } from "../hooks/use-attachments";
-
-function isImageContentType(contentType: string | null | undefined): boolean {
-  if (!contentType) return false;
-  return contentType.startsWith("image/");
-}
 
 function formatFileSize(bytes: number | null | undefined): string {
   if (!bytes) return "";

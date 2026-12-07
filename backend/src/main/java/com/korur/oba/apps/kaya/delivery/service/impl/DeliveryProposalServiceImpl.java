@@ -44,6 +44,9 @@ import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
+import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
@@ -106,6 +109,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
                 .collect(Collectors.toMap(Pack::getId, Function.identity()));
         Map<UUID, List<String>> pathsByOwner = new LinkedHashMap<>();
         Map<String, DeliveredFile> delivered = new HashMap<>();
+        Map<UUID, Map<String, RenderedFile>> storedByVersion = new HashMap<>();
         List<ProposalFileRequest> stored = new ArrayList<>();
         for (ProposalFileRequest file : request.files()) {
             ReleaseEntry entry = manifest.get(file.path());
@@ -115,7 +119,10 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
                             .orElseGet(() -> deepestRootPack(organizationId, repository.id(), release));
             String storedPath = storedPathOf(file.path(), mounts.get(ownerId));
             if (entry != null) {
-                delivered.put(storedPath, deliveryMapper.toDeliveredFile(entry));
+                DeliveredFile base = baseOf(organizationId, entry, storedPath, storedByVersion);
+                if (base != null) {
+                    delivered.put(storedPath, base);
+                }
             }
             stored.add(deliveryMapper.toStoredFile(file, storedPath));
             pathsByOwner.computeIfAbsent(ownerId, ignored -> new ArrayList<>()).add(file.path());
@@ -147,6 +154,51 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         }
         validationQueryService.requireValid(violations);
         return deliveryMapper.toProposalResponse(version, name, release.getNumber(), reviewUrlOf(version.id()));
+    }
+
+    /**
+     * The state a proposed path is checked for staleness against: the state the owner stored at the
+     * version the release took it from. For most paths that is the manifest entry itself. A file the
+     * release renders is not stored as delivered: .claude/settings.json carries the permissions and
+     * hooks spelled from the guardrails over the pack's settings source, and the Codex files and the
+     * provider shortcuts exist only in the release. A proposal of such a path is stored as source, so
+     * its base must be the stored source too, or the rendered part alone would read as a change
+     * someone else made. Null when that version stores nothing at the path.
+     */
+    private DeliveredFile baseOf(UUID organizationId, ReleaseEntry entry, String storedPath,
+                                 Map<UUID, Map<String, RenderedFile>> storedByVersion) {
+        if (!isRenderedByRelease(entry)) {
+            return deliveryMapper.toDeliveredFile(entry);
+        }
+        Map<String, RenderedFile> storedFiles = storedByVersion.get(entry.versionId());
+        if (storedFiles == null) {
+            storedFiles = new HashMap<>();
+            Version version = versionQueryService.getEntityById(organizationId, entry.versionId());
+            for (RenderedFile file : versionQueryService.render(organizationId, version)) {
+                storedFiles.put(file.path(), file);
+            }
+            storedByVersion.put(entry.versionId(), storedFiles);
+        }
+        RenderedFile source = storedFiles.get(storedPath);
+        if (source == null) {
+            return null;
+        }
+        return deliveryMapper.toDeliveredFile(source);
+    }
+
+    /**
+     * Whether the release writes the path itself rather than delivering a stored file as it is: the
+     * settings, which a release with guardrails renders over the stored source, a provider file
+     * generated from the guardrails, or a provider shortcut derived from its source.
+     */
+    private static boolean isRenderedByRelease(ReleaseEntry entry) {
+        if (entry.path().equals(ValidationConstant.SETTINGS_PATH)) {
+            return true;
+        }
+        if (DeliveryPaths.providerGeneratedFileOf(entry.path()).isPresent()) {
+            return true;
+        }
+        return entry.mode() == FileMode.SYMLINK && DeliveryPaths.providerShortcutOf(entry.path()).isPresent();
     }
 
     private void requireDistinctPaths(MachinePrincipal principal, List<ProposalFileRequest> files) {

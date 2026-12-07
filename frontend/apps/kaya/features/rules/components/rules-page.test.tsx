@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { GuardrailListResponse } from "@/features/guardrails/schemas";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
@@ -86,6 +87,13 @@ let kindRows: unknown = null;
 let kindError: Error | null = null;
 let url = "scope=pack%3Ap-1&inherited=true";
 let source: EditSource | null = { kind: "single", packId: "p-1", current: null };
+type GuardrailsQuery = {
+  data?: { data: GuardrailListResponse[] };
+  error: Error | null;
+  isPending: boolean;
+};
+let hookGuardrails: GuardrailsQuery = { data: { data: [] }, error: null, isPending: false };
+let guardrailVersionIds: readonly string[] = [];
 const owners = (READY as unknown as { owners: ReturnType<typeof owner>[] }).owners;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
@@ -94,7 +102,7 @@ const actualScope = { ...(await import("@/features/scope/components")) };
 const actualNavigation = { ...(await import("next/navigation")) };
 const actualSession = { ...(await import("@/features/versions/hooks/use-draft-session")) };
 const actualWrite = { ...(await import("@/features/versions/hooks/use-change-write")) };
-const actualSettings = { ...(await import("@/features/allowlist/hooks/use-settings")) };
+const actualGuardrails = { ...(await import("@/features/guardrails/hooks/use-guardrails")) };
 const actualKinds = { ...(await import("../hooks/use-rule-kinds")) };
 mock.module("@/features/scope/components", () => ({
   ...actualScope,
@@ -113,9 +121,12 @@ mock.module("@/features/versions/hooks/use-change-write", () => ({
   ...actualWrite,
   useEditSource: () => source,
 }));
-mock.module("@/features/allowlist/hooks/use-settings", () => ({
-  ...actualSettings,
-  useSettings: () => ({ data: undefined }),
+mock.module("@/features/guardrails/hooks/use-guardrails", () => ({
+  ...actualGuardrails,
+  useGuardrails: (versionIds: readonly string[]) => {
+    guardrailVersionIds = versionIds;
+    return { ...hookGuardrails, refetch: () => undefined };
+  },
 }));
 mock.module("../hooks/use-rule-kinds", () => ({
   ...actualKinds,
@@ -126,7 +137,7 @@ afterAll(() => {
   mock.module("next/navigation", () => actualNavigation);
   mock.module("@/features/versions/hooks/use-draft-session", () => actualSession);
   mock.module("@/features/versions/hooks/use-change-write", () => actualWrite);
-  mock.module("@/features/allowlist/hooks/use-settings", () => actualSettings);
+  mock.module("@/features/guardrails/hooks/use-guardrails", () => actualGuardrails);
   mock.module("../hooks/use-rule-kinds", () => actualKinds);
 });
 
@@ -147,6 +158,8 @@ function reset() {
   kindError = null;
   url = "scope=pack%3Ap-1&inherited=true";
   source = { kind: "single", packId: "p-1", current: null };
+  hookGuardrails = { data: { data: [] }, error: null, isPending: false };
+  guardrailVersionIds = [];
 }
 
 describe("RulesPage", () => {
@@ -375,15 +388,169 @@ describe("RulesPage", () => {
     reset();
   });
 
-  test("the Hooks tab says Not registered for a script no settings run", () => {
-    reset();
-    ready = {
-      ...READY,
-      files: [{ ...RULE, path: ".agents/hooks/notify.sh", mode: "EXECUTABLE" }],
-    } as unknown as ReadyScope;
-    const html = render("scope=pack%3Ap-1&tab=hooks");
-    expect(html).toContain(">Events</th>");
-    expect(html).toContain("Not registered");
-    reset();
+  describe("the Hooks tab", () => {
+    const SCRIPT = (name: string): ScopeFile => ({
+      ...RULE,
+      path: `.agents/hooks/${name}`,
+      mode: "EXECUTABLE",
+    });
+    const GUARD = (name: string, versionId = "v-1"): ScopeFile => ({
+      ...RULE,
+      path: `.agents/rules/guardrails/${name}.md`,
+      versionId,
+    });
+    const hook = (
+      name: string,
+      overrides: Partial<GuardrailListResponse> = {}
+    ): GuardrailListResponse => ({
+      id: `g-${name}`,
+      versionId: "v-1",
+      path: `${name}.md`,
+      name,
+      category: "SECURITY",
+      description: null,
+      type: "HOOK",
+      guardType: null,
+      decision: null,
+      patterns: [],
+      event: "PRE_TOOL_USE",
+      matcher: "Bash",
+      script: `${name}.sh`,
+      providers: ["CLAUDE_CODE", "CODEX"],
+      sizeBytes: 10,
+      ...overrides,
+    });
+    const HOOKS_URL = "scope=pack%3Ap-1&tab=hooks";
+
+    function withHooks(files: ScopeFile[], guardrails: GuardrailListResponse[]): string {
+      ready = { ...READY, files } as unknown as ReadyScope;
+      hookGuardrails = { data: { data: guardrails }, error: null, isPending: false };
+      return render(HOOKS_URL);
+    }
+
+    test("lists the hook guardrails in the four columns, in session order", () => {
+      reset();
+      const html = withHooks(
+        [GUARD("attribution"), GUARD("greet"), GUARD("no-push"), SCRIPT("attribution.sh")],
+        [
+          hook("attribution"),
+          hook("greet", { event: "SESSION_START", matcher: null, providers: ["CLAUDE_CODE"] }),
+          hook("no-push", {
+            type: "PERMISSION",
+            guardType: "COMMAND",
+            decision: "DENY",
+            patterns: ["git push *"],
+            event: null,
+            matcher: null,
+            script: null,
+            providers: [],
+          }),
+        ]
+      );
+      reset();
+      const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
+      expect(headers).toEqual(["Technical name", "When this happens", "Kaya runs", "Provider"]);
+      expect(html).toContain(">SessionStart<");
+      expect(html).toContain(">PreToolUse: Bash<");
+      expect(html.indexOf(">SessionStart<")).toBeLessThan(html.indexOf(">PreToolUse: Bash<"));
+      expect(html).toContain(">When a session starts<");
+      expect(html).toContain(">Before the agent runs a shell command<");
+      expect(html).toContain(">Claude Code only<");
+      expect(html).toContain(">Claude Code, Codex<");
+      expect(html).not.toContain("no-push");
+      expect(html).not.toContain(">Events</th>");
+      expect(html).not.toContain("Not registered");
+    });
+
+    test("a row opens the guardrail below Hooks; Kaya runs links the script the scope holds", () => {
+      reset();
+      const html = withHooks(
+        [GUARD("attribution"), GUARD("greet"), SCRIPT("attribution.sh")],
+        [hook("attribution"), hook("greet", { event: "STOP", matcher: null })]
+      );
+      reset();
+      expect(html).toContain(
+        `href="/guardrails/hooks/${encodeURIComponent(".agents/rules/guardrails/attribution.md")}?scope=pack%3Ap-1"`
+      );
+      expect(html).toContain(
+        `href="/rules/hooks/${encodeURIComponent(".agents/hooks/attribution.sh")}?scope=pack%3Ap-1"`
+      );
+      expect(html).toContain(">greet.sh</span>");
+      expect(html).not.toContain(encodeURIComponent(".agents/hooks/greet.sh"));
+    });
+
+    test("an overridden parent guardrail of another version is not listed", () => {
+      reset();
+      const html = withHooks(
+        [GUARD("attribution", "v-1")],
+        [hook("attribution", { versionId: "v-org", matcher: "Read" })]
+      );
+      reset();
+      expect(html).not.toContain("PreToolUse: Read");
+      expect(html).toContain("No hooks yet");
+    });
+
+    test("scripts no hook guardrail runs are listed under the table, hidden when none", () => {
+      reset();
+      const listed = withHooks(
+        [GUARD("attribution"), SCRIPT("attribution.sh"), SCRIPT("notify.sh")],
+        [hook("attribution")]
+      );
+      const none = withHooks(
+        [GUARD("attribution"), SCRIPT("attribution.sh")],
+        [hook("attribution")]
+      );
+      reset();
+      expect(listed).toContain("Scripts no hook guardrail runs:");
+      expect(listed).toContain(">.agents/hooks/notify.sh</a>");
+      expect(listed).not.toContain(">.agents/hooks/attribution.sh</a>");
+      expect(none).not.toContain("Scripts no hook guardrail runs:");
+    });
+
+    test("reads the guardrails of the versions of the scope's guardrail files", () => {
+      reset();
+      withHooks([GUARD("a", "v-1"), GUARD("b", "v-org"), SCRIPT("a.sh")], []);
+      const read = [...guardrailVersionIds];
+      reset();
+      expect(read).toEqual(["v-1", "v-org"]);
+    });
+
+    test("loading shows a skeleton, a failed load says so with a retry, none says No hooks yet", () => {
+      reset();
+      ready = { ...READY, files: [GUARD("a"), SCRIPT("a.sh")] } as unknown as ReadyScope;
+      hookGuardrails = { error: null, isPending: true };
+      const loading = render(HOOKS_URL);
+      hookGuardrails = { error: new Error("boom"), isPending: false };
+      const failed = render(HOOKS_URL);
+      const empty = withHooks([SCRIPT("a.sh")], []);
+      reset();
+      expect(loading).toContain('aria-label="Loading hook guardrails"');
+      expect(failed).toContain("Could not load the hook guardrails");
+      expect(failed).toContain("Try again");
+      expect(empty).toContain("No hooks yet");
+      expect(empty).toContain(">.agents/hooks/a.sh</a>");
+    });
+
+    test("over 20 versions shows the paths-only note and the scripts", () => {
+      reset();
+      const files = Array.from({ length: 21 }, (_, index: number) =>
+        GUARD(`g${index}`, `v-${index}`)
+      );
+      const html = withHooks([...files, SCRIPT("a.sh")], []);
+      reset();
+      expect(html).toContain("more than 20 versions");
+      expect(html).toContain(">.agents/hooks/a.sh</a>");
+      expect(html).not.toContain("<table");
+    });
+
+    test("the tab count stays the number of hook scripts", () => {
+      reset();
+      const html = withHooks(
+        [GUARD("a"), GUARD("b"), SCRIPT("a.sh")],
+        [hook("a"), hook("b", { script: "a.sh" })]
+      );
+      reset();
+      expect(html).toMatch(/Hooks<span[^>]*>1<\/span>/);
+    });
   });
 });

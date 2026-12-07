@@ -41,6 +41,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.lesson.constant.controller.LessonControllerLogConstant;
 import com.korur.oba.apps.kaya.lesson.constant.controller.LessonControllerResponseConstant;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
@@ -53,7 +54,8 @@ import com.korur.oba.apps.kaya.lesson.service.LessonService;
 /**
  * Lessons of the organization named by the X-Organization-ID header. Every member reads and
  * creates; editing and deleting are open to "the author, ADMIN or OWNER", so they take MEMBER here
- * and the service checks the rest.
+ * and the service checks the rest. Deciding on a lesson takes ADMIN here, and the service refuses
+ * the author and the owner of the agent that wrote it.
  */
 @RestController
 @RequiredArgsConstructor
@@ -76,7 +78,8 @@ public class LessonController {
     @Operation(summary = "List the lessons of the organization",
             description = "Paged, 25 by default and 100 at most; newest first. search matches the title or the text; "
                     + "organizationWide=true lists the lessons of no repository; sessionId lists the lessons a Claude Code "
-                    + "session recorded, and a session Kaya has not seen gives an empty page")
+                    + "session recorded, and a session Kaya has not seen gives an empty page; status lists the lessons in "
+                    + "that status, PROPOSED those waiting for a decision")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -154,7 +157,8 @@ public class LessonController {
     @GetMapping("/{lessonId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Read a lesson",
-            description = "With the session that recorded it, and whether the signed-in user may edit and delete it")
+            description = "With the session that recorded it, its evidence newest first, and whether the signed-in user "
+                    + "may edit and delete it and decide on it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the lesson id is "
@@ -182,12 +186,14 @@ public class LessonController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Create a lesson",
-            description = "Without a repository the lesson applies to the whole organization")
+            description = "Without a repository the lesson applies to the whole organization. It is APPROVED when "
+                    + "the author is ADMIN or OWNER and PROPOSED otherwise; only APPROVED lessons reach sessions")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Lesson created"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
+            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; AGT_SEC_002: "
+                    + "the user is an agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such repository in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_VAL_002: the repository is "
                     + "archived"),
@@ -217,14 +223,15 @@ public class LessonController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Update a lesson",
             description = "Open to the author, ADMIN and OWNER. Replaces every field: a null repository moves the lesson "
-                    + "to the whole organization")
+                    + "to the whole organization. An edit by ADMIN or OWNER keeps the status; an edit by anyone else puts "
+                    + "the lesson back to PROPOSED")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the lesson id is not "
                     + "a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
-                    + "neither the author nor ADMIN or OWNER"),
+                    + "neither the author nor ADMIN or OWNER; AGT_SEC_002: the user is an agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson or repository in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_VAL_002: the lesson moves "
                     + "to an archived repository"),
@@ -244,6 +251,42 @@ public class LessonController {
     }
 
     /**
+     * Approves, rejects or retires a lesson.
+     */
+    @PostMapping("/{lessonId}/decision")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Decide on a lesson",
+            description = "APPROVE a PROPOSED lesson, or an APPROVED one again, which restarts its recurrence count; "
+                    + "REJECT a PROPOSED one; RETIRE an APPROVED one. REJECT and RETIRE need a reason. Only APPROVED "
+                    + "lessons reach sessions. Neither the author nor the owner of the agent that wrote the lesson decides")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Decision saved, with the lesson"),
+            @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the lesson id is not "
+                    + "a UUID, or a malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "Below ADMIN; AGT_SEC_002: the user is an agent; KAY_LSN_002: "
+                    + "the user wrote the lesson or owns the agent that did"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson in the organization"),
+            @ApiResponse(responseCode = "409", description = "KAY_LSN_001: the decision does not apply to the lesson's "
+                    + "status"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: no decision, a REJECT or RETIRE without a reason, "
+                    + "or a reason longer than 500 characters"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<LessonDetailResponse>> decideLesson(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID lessonId,
+            @Valid @RequestBody LessonDecisionRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.LESSON_DECISION_REQUEST,
+                user.getId(), request.decision(), lessonId, organizationId);
+        LessonDetailResponse response = lessonService.decide(user, organizationId, lessonId, request);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.LESSON_DECISION_COMPLETED,
+                lessonId, organizationId, response.status());
+        return ResponseUtil.ok(LessonControllerResponseConstant.RESPONSE_LESSON_DECIDED, response);
+    }
+
+    /**
      * Deletes a lesson for good.
      */
     @DeleteMapping("/{lessonId}")
@@ -255,7 +298,7 @@ public class LessonController {
                     + "not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
-                    + "neither the author nor ADMIN or OWNER"),
+                    + "neither the author nor ADMIN or OWNER; AGT_SEC_002: the user is an agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

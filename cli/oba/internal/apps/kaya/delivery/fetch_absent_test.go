@@ -61,7 +61,7 @@ func TestFetchAbsentRepositoryList_aCloudRunFetchesAnAbsentListOnce(t *testing.T
 			mode(t)
 			requests := countingKaya(t, http.StatusOK, "github.com/example/app")
 
-			fetched, err := FetchAbsentRepositoryList(context.Background())
+			fetched, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 			if err != nil || !fetched {
 				t.Fatalf("first fetch = %v, %v; want the list fetched", fetched, err)
 			}
@@ -72,7 +72,7 @@ func TestFetchAbsentRepositoryList_aCloudRunFetchesAnAbsentListOnce(t *testing.T
 
 			// The list is cached now, so no later hook fetches it again.
 			for range 3 {
-				fetched, err = FetchAbsentRepositoryList(context.Background())
+				fetched, err = FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 				if err != nil || fetched {
 					t.Fatalf("a later fetch = %v, %v; want nothing fetched", fetched, err)
 				}
@@ -89,7 +89,7 @@ func TestFetchAbsentRepositoryList_aCachedListIsNeverFetchedEvenWithoutRemotes(t
 	t.Setenv(machine.EnvRemote, "true")
 	listRemotes(t, testOrg)
 	requests := countingKaya(t, http.StatusOK, "github.com/example/app")
-	fetched, err := FetchAbsentRepositoryList(context.Background())
+	fetched, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 	if err != nil || fetched || requests.Load() != 0 {
 		t.Fatalf("fetch = %v, %v after %d requests; want nothing fetched", fetched, err, requests.Load())
 	}
@@ -100,7 +100,7 @@ func TestFetchAbsentRepositoryList_aFailedFetchIsTriedAgainOnlyAfterTheWait(t *t
 	t.Setenv(machine.EnvRemote, "true")
 	requests := countingKaya(t, http.StatusServiceUnavailable)
 
-	fetched, err := FetchAbsentRepositoryList(context.Background())
+	fetched, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 	if err == nil || fetched || !strings.Contains(err.Error(), "the repository list was not refreshed") {
 		t.Fatalf("fetch = %v, %v; want the failure of the fetch", fetched, err)
 	}
@@ -109,7 +109,7 @@ func TestFetchAbsentRepositoryList_aFailedFetchIsTriedAgainOnlyAfterTheWait(t *t
 	}
 
 	// The hooks right after it do not wait for Kaya again, and say why nothing is recognised.
-	fetched, err = FetchAbsentRepositoryList(context.Background())
+	fetched, err = FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 	if err == nil || fetched || !strings.Contains(err.Error(), "no repository list is cached yet: fetching it failed") {
 		t.Fatalf("fetch right after the failure = %v, %v; want the earlier failure named", fetched, err)
 	}
@@ -126,7 +126,7 @@ func TestFetchAbsentRepositoryList_aFailedFetchIsTriedAgainOnlyAfterTheWait(t *t
 	if err := os.Chtimes(filepath.Join(filepath.Dir(path), absentListFailedFile), old, old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FetchAbsentRepositoryList(context.Background()); err == nil {
+	if _, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout); err == nil {
 		t.Fatal("the fetch after the wait succeeded against a failing Kaya")
 	}
 	if n := requests.Load(); n != 2 {
@@ -139,7 +139,7 @@ func TestFetchAbsentRepositoryList_aLaptopNeverFetches(t *testing.T) {
 	// A token is at hand, so only the laptop itself keeps the list from being fetched.
 	t.Setenv(machine.EnvToken, "kyt_ok")
 	requests := countingKaya(t, http.StatusOK, "github.com/example/app")
-	fetched, err := FetchAbsentRepositoryList(context.Background())
+	fetched, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout)
 	if err != nil || fetched {
 		t.Fatalf("fetch = %v, %v; want nothing fetched on a laptop", fetched, err)
 	}
@@ -173,7 +173,7 @@ func TestFetchAbsentRepositoryList_aLinkAtTheMarkerIsReplacedAndItsTargetKept(t 
 		t.Fatal(err)
 	}
 
-	if _, err := FetchAbsentRepositoryList(context.Background()); err == nil || !strings.Contains(err.Error(), "the repository list was not refreshed") {
+	if _, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout); err == nil || !strings.Contains(err.Error(), "the repository list was not refreshed") {
 		t.Fatalf("fetch = %v; want the failure of the fetch", err)
 	}
 	data, err := os.ReadFile(target)
@@ -184,7 +184,7 @@ func TestFetchAbsentRepositoryList_aLinkAtTheMarkerIsReplacedAndItsTargetKept(t 
 	if err != nil || !info.Mode().IsRegular() {
 		t.Fatalf("the marker = %v, %v; want a regular file in place of the link", info, err)
 	}
-	if _, err := FetchAbsentRepositoryList(context.Background()); err == nil || !strings.Contains(err.Error(), "fetching it failed") {
+	if _, err := FetchAbsentRepositoryList(context.Background(), OnlineTimeout); err == nil || !strings.Contains(err.Error(), "fetching it failed") {
 		t.Fatalf("fetch right after the failure = %v; want the new marker to hold it back", err)
 	}
 }

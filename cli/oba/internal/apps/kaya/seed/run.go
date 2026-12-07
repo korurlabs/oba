@@ -145,6 +145,10 @@ func Check(ctx context.Context, api *client.Client, plan Plan, run client.SeedRu
 				check.OnPurpose = append(check.OnPurpose, mismatch)
 				continue
 			}
+			if mismatch.ByDesign {
+				check.OnPurpose = append(check.OnPurpose, mismatch)
+				continue
+			}
 			check.Mismatches = append(check.Mismatches, mismatch)
 		}
 		checks = append(checks, check)

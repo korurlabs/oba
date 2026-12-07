@@ -46,9 +46,11 @@ the repository, read from that directory. --remove names a delivered path to rem
 
 The CLI refuses locally what Kaya would refuse: paths off the allow-list, links at a SKILL.md, a
 hook or the settings, links that leave the repository or end at nothing, paths that differ only
-in letter case, and files that break a size limit unless the release already held them over it
-and they do not grow. The deny rules the release's guardrails merge into the settings are never
-proposed. Without --reason it asks for one (10 to 1000 characters) when run in a terminal.`,
+in letter case, files that break a size limit (unless the release already held them over it and
+they do not grow), and settings that hold hooks or permissions.allow, ask or deny. Kaya generates
+those keys from the guardrails: to change one, write a guardrail with oba kaya guardrail new and
+propose its file (see oba kaya guardrail --help). Without --reason it asks for one (10 to 1000
+characters) when run in a terminal.`,
 		RunE: runPropose,
 	}
 

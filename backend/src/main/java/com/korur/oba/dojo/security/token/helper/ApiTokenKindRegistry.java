@@ -102,20 +102,18 @@ public class ApiTokenKindRegistry {
      *
      * @param kind the kind of the request's token
      * @param path the decoded, context-relative request path
-     * @return the kind's refused paths when one of them matches the path, or empty
+     * @return the first refused group of the kind whose pattern matches the path, or empty
      */
     public Optional<ApiTokenRefusedPaths> findRefusal(ApiTokenKind kind, String path) {
         ApiTokenKindHandler handler = handlers.get(kind);
         if (handler == null) {
             return Optional.empty();
         }
-        Optional<ApiTokenRefusedPaths> refusedPaths = handler.refusedPaths();
-        if (refusedPaths.isEmpty()) {
-            return Optional.empty();
-        }
-        for (String pattern : refusedPaths.get().pathPatterns()) {
-            if (PATH_MATCHER.match(pattern, path)) {
-                return refusedPaths;
+        for (ApiTokenRefusedPaths refusedPaths : handler.refusedPaths()) {
+            for (String pattern : refusedPaths.pathPatterns()) {
+                if (PATH_MATCHER.match(pattern, path)) {
+                    return Optional.of(refusedPaths);
+                }
             }
         }
         return Optional.empty();

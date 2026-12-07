@@ -29,7 +29,7 @@ public interface GuardrailQueryService {
      *
      * @param organizationId the organization of the request
      * @param request        the 1 to 20 version ids
-     * @return the guardrails with their enforcement and byte sizes, without content
+     * @return the guardrails with their type fields, what each provider enforces and byte sizes, without content
      */
     List<GuardrailListResponse> getGuardrails(UUID organizationId, GuardrailQueryRequest request);
 

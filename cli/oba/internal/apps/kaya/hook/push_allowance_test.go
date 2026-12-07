@@ -211,6 +211,30 @@ func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.
 	}
 }
 
+// TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksKaya checks that a git push in the
+// command of another shell tool meets the same check as one through Bash: Kaya is asked once and
+// its refusal stands.
+func TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksKaya(t *testing.T) {
+	for _, tool := range []string{"Monitor", "PowerShell"} {
+		t.Run(tool, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonPushesUsed, 10, 10))
+			t.Setenv(machine.EnvRemote, "true")
+			call := bashCall(repo, "git push origin HEAD")
+			call["tool_name"] = tool
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", call)
+
+			want := "Kaya refuses this push to main of someone/private with the code PUSHES_USED: "
+			if reason := refusalOf(t, stdout); err != nil || stderr != "" || !strings.HasPrefix(reason, want) {
+				t.Fatalf("err = %v, stderr = %q, reason = %q; want Kaya's refusal", err, stderr, reason)
+			}
+			if n := len(kaya.asked()); n != 1 {
+				t.Fatalf("Kaya was asked %d times, want once", n)
+			}
+		})
+	}
+}
+
 // TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotCheckedTheHead checks the
 // refusal Kaya gives while it has not read the newest head of the agent's pull request on GitHub:
 // the hook refuses the push with the code HEAD_NOT_CHECKED and a sentence that tells the session

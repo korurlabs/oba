@@ -24,6 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 
@@ -77,13 +78,13 @@ public final class LinkExtractor {
      * @param contentsByPath the content of each source, by its path
      * @return the links, by source path, line and target; a source that is not valid UTF-8 has none
      */
-    public static List<LinkCandidate> extractAll(Map<String, byte[]> contentsByPath) {
-        List<LinkCandidate> links = new ArrayList<>();
+    public static List<LinkCandidateInternal> extractAll(Map<String, byte[]> contentsByPath) {
+        List<LinkCandidateInternal> links = new ArrayList<>();
         contentsByPath.forEach((path, content) -> decodeUtf8(content)
                 .ifPresent(text -> links.addAll(extract(path, text))));
-        links.sort(Comparator.comparing(LinkCandidate::sourcePath)
-                .thenComparingInt(LinkCandidate::line)
-                .thenComparing(LinkCandidate::targetPath));
+        links.sort(Comparator.comparing(LinkCandidateInternal::sourcePath)
+                .thenComparingInt(LinkCandidateInternal::line)
+                .thenComparing(LinkCandidateInternal::targetPath));
         return links;
     }
 
@@ -95,13 +96,13 @@ public final class LinkExtractor {
      * @return the links in the order they appear, each target once per line; a link to the file
      *         itself is left out
      */
-    public static List<LinkCandidate> extract(String sourcePath, String markdown) {
+    public static List<LinkCandidateInternal> extract(String sourcePath, String markdown) {
         String sourceDirectory = sourcePath.contains(ValidationConstant.PATH_SEPARATOR)
                 ? sourcePath.substring(0, sourcePath.lastIndexOf(ValidationConstant.PATH_SEPARATOR))
                 : "";
         String text = markdown.startsWith(BYTE_ORDER_MARK) ? markdown.substring(1) : markdown;
         String[] lines = LINE_BREAK.split(text, -1);
-        Set<LinkCandidate> links = new LinkedHashSet<>();
+        Set<LinkCandidateInternal> links = new LinkedHashSet<>();
         String openFence = null;
         for (int index = 0; index < lines.length; index++) {
             String line = lines[index];
@@ -124,7 +125,7 @@ public final class LinkExtractor {
                 String content = codeSpan.group(2).strip();
                 if (PATH_TEXT.matcher(content).matches()) {
                     resolveCodeSpan(sourceDirectory, content)
-                            .ifPresent(target -> links.add(new LinkCandidate(sourcePath, target, lineNumber)));
+                            .ifPresent(target -> links.add(new LinkCandidateInternal(sourcePath, target, lineNumber)));
                 }
                 for (int position = codeSpan.start(); position < codeSpan.end(); position++) {
                     withoutCode.setCharAt(position, BLANK);
@@ -134,12 +135,12 @@ public final class LinkExtractor {
             Matcher reference = REFERENCE_DEFINITION.matcher(prose);
             if (reference.find()) {
                 resolve(sourceDirectory, reference.group(1), false)
-                        .ifPresent(target -> links.add(new LinkCandidate(sourcePath, target, lineNumber)));
+                        .ifPresent(target -> links.add(new LinkCandidateInternal(sourcePath, target, lineNumber)));
             }
             Matcher link = MARKDOWN_LINK.matcher(prose);
             while (link.find()) {
                 resolve(sourceDirectory, link.group(1), false)
-                        .ifPresent(target -> links.add(new LinkCandidate(sourcePath, target, lineNumber)));
+                        .ifPresent(target -> links.add(new LinkCandidateInternal(sourcePath, target, lineNumber)));
             }
         }
         return links.stream().filter(link -> !link.targetPath().equals(sourcePath)).toList();

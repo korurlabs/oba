@@ -83,13 +83,32 @@ type LessonDetail struct {
 
 // LessonRequest is the body of POST /kaya/delivery/lessons. RemoteURL is required even with RepoWide,
 // which stores the lesson without a repository. An empty ClaudeSessionID stays off the wire: the
-// server checks a sent id against the session id pattern.
+// server checks a sent id against the session id pattern. Source, URL and Excerpt name the
+// correction the lesson comes from, for the person who approves it; Kaya takes all three or none,
+// so empty ones stay off the wire.
 type LessonRequest struct {
 	RemoteURL       string `json:"remoteUrl"`
 	Title           string `json:"title"`
 	Body            string `json:"body"`
 	RepoWide        bool   `json:"repoWide"`
 	ClaudeSessionID string `json:"claudeSessionId,omitempty"`
+	Source          string `json:"source,omitempty"`
+	URL             string `json:"url,omitempty"`
+	Excerpt         string `json:"excerpt,omitempty"`
+}
+
+// LessonEvidence is the body of POST /kaya/delivery/lessons/{lessonId}/evidence: one more
+// correction that an approved lesson already states, which Kaya counts as a recurrence of it.
+type LessonEvidence struct {
+	Source          string `json:"source"`
+	URL             string `json:"url"`
+	Excerpt         string `json:"excerpt"`
+	ClaudeSessionID string `json:"claudeSessionId,omitempty"`
+}
+
+// LessonEvidenceCreated is the answer of a recorded recurrence.
+type LessonEvidenceCreated struct {
+	ID string `json:"id"`
 }
 
 // LessonCreated is the answer of a new lesson; URL opens it in the web app.
@@ -193,10 +212,18 @@ func (c *Client) LessonByID(ctx context.Context, lessonID string) (LessonDetail,
 	return lesson, c.doJSON(ctx, http.MethodGet, lessonsPath+"/"+url.PathEscape(lessonID), nil, &lesson)
 }
 
-// AddLesson records a lesson; the token's user is its author.
+// AddLesson records a lesson; the token's user is its author. Kaya keeps it PROPOSED, out of every
+// list, search and session, until a person approves it.
 func (c *Client) AddLesson(ctx context.Context, request LessonRequest) (LessonCreated, error) {
 	var created LessonCreated
 	return created, c.doJSON(ctx, http.MethodPost, lessonsPath, request, &created)
+}
+
+// AddLessonEvidence records a recurrence of an approved lesson of the token's organization; any
+// other lesson answers 404.
+func (c *Client) AddLessonEvidence(ctx context.Context, lessonID string, evidence LessonEvidence) (LessonEvidenceCreated, error) {
+	var created LessonEvidenceCreated
+	return created, c.doJSON(ctx, http.MethodPost, lessonsPath+"/"+url.PathEscape(lessonID)+"/evidence", evidence, &created)
 }
 
 // RemoveLesson deletes a lesson for good; only its author, an ADMIN or an OWNER may.

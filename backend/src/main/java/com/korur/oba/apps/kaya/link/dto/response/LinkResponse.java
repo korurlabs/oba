@@ -9,11 +9,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.link.enums.LinkStatus;
+import com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal;
 
 /**
  * One link of a Markdown file to a repository-relative path, built by
  * {@link com.korur.oba.apps.kaya.link.mapper.LinkMapper} from a
- * {@link com.korur.oba.apps.kaya.render.helper.LinkCandidate}.
+ * {@link com.korur.oba.apps.kaya.render.dto.internal.LinkCandidateInternal}.
  */
 @Schema(description = "A link from one delivered Markdown file to a path Kaya delivers")
 public record LinkResponse(

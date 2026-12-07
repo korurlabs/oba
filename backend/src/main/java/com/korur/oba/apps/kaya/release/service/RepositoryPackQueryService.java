@@ -11,9 +11,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.pack.dto.response.PackDetailResponse;
 import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
+import com.korur.oba.apps.kaya.release.dto.internal.PackMountInternal;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackEntryResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
-import com.korur.oba.apps.kaya.release.helper.PackMount;
 
 /**
  * Reads the packs each repository composes.
@@ -74,7 +74,7 @@ public interface RepositoryPackQueryService {
      * @param mounts         the packs a repository lists, in position order
      * @return the packs; an id the organization does not have is left out
      */
-    List<RepositoryPackEntryResponse> getComposedPacks(UUID organizationId, List<PackMount> mounts);
+    List<RepositoryPackEntryResponse> getComposedPacks(UUID organizationId, List<PackMountInternal> mounts);
 
     /**
      * The packs a repository lists, by position, with their mount folders; required packs it does
@@ -86,7 +86,7 @@ public interface RepositoryPackQueryService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository
      */
-    List<PackMount> getMounts(UUID organizationId, UUID repositoryId);
+    List<PackMountInternal> getMounts(UUID organizationId, UUID repositoryId);
 
     /**
      * The repositories that compose a pack, in id order: those that list it, or every active
