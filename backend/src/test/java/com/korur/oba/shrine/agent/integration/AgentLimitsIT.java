@@ -145,7 +145,7 @@ class AgentLimitsIT extends AbstractAgentIT {
     }
 
     @Test
-    void agentToken_overItsRequestBudget_answers429WithTheLimitAndRetryAfter() throws Exception {
+    void agentToken_overItsRequestBudget_answers429WithRetryAfterOnly() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
@@ -155,7 +155,7 @@ class AgentLimitsIT extends AbstractAgentIT {
         MvcResult refused = mockMvc.perform(bearer(get("/users/me"), token))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value(AGENT_RATE_LIMITED))
-                .andExpect(jsonPath("$.error.errorValues.limit").value(AGENT_REQUESTS_PER_MINUTE))
+                .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                 .andReturn();
 

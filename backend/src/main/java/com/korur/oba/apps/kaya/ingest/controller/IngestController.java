@@ -69,7 +69,8 @@ public class IngestController {
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
             @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: a field "
                     + "is invalid"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 120 batches in a minute"),
+            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 120 batches in a minute; "
+                    + "Retry-After gives the seconds until the token's window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<IngestBatchResponse>> ingestBatch(

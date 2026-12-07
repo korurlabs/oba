@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -83,11 +84,8 @@ public class IngestServiceImpl implements IngestService {
                     Map.of(IngestConstant.FIELD_SESSION_ID, sessionId));
         }
         validateEvents(principal, sessionId, receivedEvents);
-        if (!ingestRateLimiter.tryCharge(principal.tokenId())) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.RATE_LIMITED,
-                    sessionId, principal.tokenId(), IngestConstant.BATCHES_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED);
-        }
+        // A token over its batch budget is refused here, before anything is stored, and told when to retry.
+        chargeTheBatchToTheTokensBudget(principal, sessionId);
         // The text is made storable only within the token's budget, because that walk costs time and memory in
         // proportion to the batch. The checks above store nothing, and the sanitizer cannot change their outcome:
         // it keeps every event and the usage, its U+FFFD for U+0000 leaves every checked value as valid or invalid
@@ -161,6 +159,20 @@ public class IngestServiceImpl implements IngestService {
                     || text.length() > IngestConstant.EVENT_AGENT_ID_MAX_LENGTH)) {
                 throw invalidEvent(principal, sessionId, index, IngestConstant.EVENT_AGENT_ID);
             }
+        }
+    }
+
+    /**
+     * Charges the batch to its token and refuses it when the token exhausted its budget. The answer
+     * names the wait only in Retry-After; the budget stays in the log line.
+     */
+    private void chargeTheBatchToTheTokensBudget(MachinePrincipal principal, String sessionId) {
+        Optional<Duration> waitForTheNextWindow = ingestRateLimiter.tryCharge(principal.tokenId());
+        // Within the budget the batch goes on; over it, the recorder is told how long its window still runs.
+        if (waitForTheNextWindow.isPresent()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.RATE_LIMITED,
+                    sessionId, principal.tokenId(), IngestConstant.BATCHES_PER_MINUTE);
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, waitForTheNextWindow.get());
         }
     }
 
