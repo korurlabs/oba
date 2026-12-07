@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,7 +60,7 @@ class ComplianceEvidenceMapperUnitTest {
      * @param lastName the last name of the user
      * @return the user with a random id
      */
-    private static User user(String firstName, String lastName) {
+    private static User aNamedUser(String firstName, String lastName) {
         User user = User.builder().id(UUID.randomUUID()).build();
         user.getProfile().setFirstName(firstName);
         user.getProfile().setLastName(lastName);
@@ -67,167 +69,162 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the texts are copied as sent, the dates are copied, and source, organization, number, key,
-     * collector and controls stay unset.
+     * Mocks one row of the control link join of evidence, with the passing Backups control.
      *
      * Bigger picture:
-     * The service resolves the source within the organization and sets the collector and key, so the request can only
-     * name them. Stripping texts and storing a blank description as none is input normalisation the command service
-     * does after the mapping.
+     * The mapper reads control links as projections, so a mock stands in for the query row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param controlId the id of the linked control
+     * @return the mocked link row
      */
-    @Test
-    void toEntity_paddedTitleAndBlankDescription_copiesThemAndLeavesTheSourceToTheService() {
-        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceCreateRequest(
-                "  Restore test  ", "  ", ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null,
-                LocalDate.of(2026, 12, 1), LocalDate.of(2027, 12, 1)));
-
-        assertThat(evidence.getTitle()).isEqualTo("  Restore test  ");
-        assertThat(evidence.getDescription()).isEqualTo("  ");
-        assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
-        assertThat(evidence.getTicketId()).isNull();
-        assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(evidence.getValidUntil()).isEqualTo(LocalDate.of(2027, 12, 1));
-        assertThat(evidence.getOrganizationId()).isNull();
-        assertThat(evidence.getNumber()).isZero();
-        assertThat(evidence.getKey()).isNull();
-        assertThat(evidence.getCollectedById()).isNull();
-        assertThat(evidence.getControls()).isEmpty();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the list row carries the ticket source as an id, the collector's name and the linked controls, with
-     * the other sources and the editor empty.
-     *
-     * Bigger picture:
-     * One response shows where the evidence came from, who collected it and which controls it supports.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toListResponse_sourceUsersAndControls_mapsThemAll() {
-        UUID controlId = UUID.randomUUID();
-        UUID ticketId = UUID.randomUUID();
-        User collector = user("Grace", "Hopper");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
-                .title("Restore test").type(ComplianceEvidenceType.TICKET).ticketId(ticketId)
-                .collectedAt(LocalDate.of(2026, 12, 1)).collectedById(collector.getId()).build();
+    private static ComplianceControlLinkProjection aPassingBackupsControlLink(UUID controlId) {
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn("KCTL-04");
         when(link.getControlName()).thenReturn("Backups");
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
-
-        ComplianceEvidenceListResponse response = evidenceMapper.toListResponse(evidence, collector, null,
-                List.of(link));
-
-        assertThat(response.key()).isEqualTo("KEVD-02");
-        assertThat(response.ticketId()).isEqualTo(ticketId);
-        assertThat(response.pullRequestId()).isNull();
-        assertThat(response.backupRunId()).isNull();
-        assertThat(response.collectedById()).isEqualTo(collector.getId());
-        assertThat(response.collectedByFirstName()).isEqualTo("Grace");
-        assertThat(response.collectedByLastName()).isEqualTo("Hopper");
-        assertThat(response.updatedById()).isNull();
-        assertThat(response.controls()).hasSize(1);
-        assertThat(response.controls().get(0).id()).isEqualTo(controlId);
+        return link;
     }
 
-    /**
-     * Purpose:
-     * Checks that an update replaces the texts and dates, keeps the number, the key and the collector, and leaves the
-     * control links alone.
-     *
-     * Bigger picture:
-     * The key identifies the evidence for good, and the collector records who first gathered it, so an edit changes
-     * neither. The control links are replaced by the service against the organization's own controls, so the mapper
-     * must not touch them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void updateEntity_newFields_replaceTheTextsAndKeepNumberKeyAndCollector() {
-        User collector = user("Grace", "Hopper");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
-                .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
-                .collectedAt(LocalDate.of(2026, 11, 1)).collectedById(collector.getId()).build();
+    @Nested
+    @DisplayName("Turning a create request into new evidence")
+    class ToEntity {
 
-        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceUpdateRequest(" New ", " ",
-                ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null,
-                List.of(UUID.randomUUID())));
+        @Test
+        @DisplayName("Texts and dates are copied as sent, while the source, organization, number, key, collector and controls are left to the service, which checks them against the organization")
+        void paddedTitleAndBlankDescription_areCopiedAndTheSourceIsLeftToTheService() {
+            // Arrange: a ticket evidence request with a padded title, a blank description and a ticket id.
+            ComplianceEvidenceCreateRequest createRequest = new ComplianceEvidenceCreateRequest("  Restore test  ",
+                    "  ", ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null, LocalDate.of(2026, 12, 1),
+                    LocalDate.of(2027, 12, 1));
 
-        assertThat(evidence.getTitle()).isEqualTo(" New ");
-        assertThat(evidence.getDescription()).isEqualTo(" ");
-        assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(evidence.getValidUntil()).isNull();
-        assertThat(evidence.getNumber()).isEqualTo(2);
-        assertThat(evidence.getKey()).isEqualTo("KEVD-02");
-        assertThat(evidence.getCollectedById()).isEqualTo(collector.getId());
-        assertThat(evidence.getControls()).isEmpty();
+            // Act: the request is mapped to new evidence.
+            ComplianceEvidence newEvidence = evidenceMapper.toEntity(createRequest);
+
+            // Assert: the texts, type and dates are copied, and every field the service sets stays unset.
+            assertThat(newEvidence.getTitle()).isEqualTo("  Restore test  ");
+            assertThat(newEvidence.getDescription()).isEqualTo("  ");
+            assertThat(newEvidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
+            assertThat(newEvidence.getTicketId()).isNull();
+            assertThat(newEvidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
+            assertThat(newEvidence.getValidUntil()).isEqualTo(LocalDate.of(2027, 12, 1));
+            assertThat(newEvidence.getOrganizationId()).isNull();
+            assertThat(newEvidence.getNumber()).isZero();
+            assertThat(newEvidence.getKey()).isNull();
+            assertThat(newEvidence.getCollectedById()).isNull();
+            assertThat(newEvidence.getControls()).isEmpty();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail response carries the id and name of the last editor.
-     *
-     * Bigger picture:
-     * Auditors see who last changed a piece of evidence next to who collected it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_savedEditor_carriesTheEditorFields() {
-        User editor = user("Ada", "Lovelace");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .updatedById(editor.getId()).build();
+    @Nested
+    @DisplayName("Building a row of the evidence register")
+    class ToListResponse {
 
-        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, editor, List.of(),
-                List.of());
+        @Test
+        @DisplayName("A row shows where the evidence came from, who collected it and which controls it supports, with the other sources and the editor empty")
+        void ticketEvidenceWithCollectorAndControl_showsSourceCollectorAndControls() {
+            // Arrange: ticket evidence collected by Grace and linked to the passing Backups control.
+            UUID controlId = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            User collector = aNamedUser("Grace", "Hopper");
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
+                    .title("Restore test").type(ComplianceEvidenceType.TICKET).ticketId(ticketId)
+                    .collectedAt(LocalDate.of(2026, 12, 1)).collectedById(collector.getId()).build();
 
-        assertThat(response.updatedById()).isEqualTo(editor.getId());
-        assertThat(response.updatedByFirstName()).isEqualTo("Ada");
-        assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
-        assertThat(response.collectedById()).isNull();
-        assertThat(response.controlIds()).isEmpty();
+            // Act: the register row of the evidence is built.
+            ComplianceEvidenceListResponse evidenceRow = evidenceMapper.toListResponse(evidence, collector, null,
+                    List.of(aPassingBackupsControlLink(controlId)));
+
+            // Assert: the ticket source, the collector and the control are shown; the other sources and the editor
+            // are empty.
+            assertThat(evidenceRow.key()).isEqualTo("KEVD-02");
+            assertThat(evidenceRow.ticketId()).isEqualTo(ticketId);
+            assertThat(evidenceRow.pullRequestId()).isNull();
+            assertThat(evidenceRow.backupRunId()).isNull();
+            assertThat(evidenceRow.collectedById()).isEqualTo(collector.getId());
+            assertThat(evidenceRow.collectedByFirstName()).isEqualTo("Grace");
+            assertThat(evidenceRow.collectedByLastName()).isEqualTo("Hopper");
+            assertThat(evidenceRow.updatedById()).isNull();
+            assertThat(evidenceRow.controls()).hasSize(1);
+            assertThat(evidenceRow.controls().get(0).id()).isEqualTo(controlId);
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that the detail response copies the control IDs exactly in the order the caller passed them.
-     *
-     * Bigger picture:
-     * The caller sorts the IDs of the stored control links; the mapper only copies them, so the order the edit screen
-     * sends back is the one the caller chose.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toDetailResponse_givenControlIds_copiesThemInOrder() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .build();
+    @Nested
+    @DisplayName("Applying an edit to stored evidence")
+    class UpdateEntity {
 
-        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, null, List.of(),
-                List.of(first, second));
+        @Test
+        @DisplayName("An edit replaces the texts and dates but keeps the number, the key, the collector and the control links, which only the service replaces")
+        void newFields_replaceTheTextsAndKeepNumberKeyCollectorAndControls() {
+            // Arrange: stored file evidence collected by Grace, and an edit with new texts, a new date and
+            // a control id.
+            User collector = aNamedUser("Grace", "Hopper");
+            ComplianceEvidence storedEvidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2)
+                    .key("KEVD-02").title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
+                    .collectedAt(LocalDate.of(2026, 11, 1)).collectedById(collector.getId()).build();
+            ComplianceEvidenceUpdateRequest updateRequest = new ComplianceEvidenceUpdateRequest(" New ", " ",
+                    ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null,
+                    List.of(UUID.randomUUID()));
 
-        assertThat(response.controlIds()).containsExactly(first, second);
+            // Act: the edit is applied to the stored evidence.
+            evidenceMapper.updateEntity(storedEvidence, updateRequest);
+
+            // Assert: the texts and dates change; the number, key, collector and control links stay.
+            assertThat(storedEvidence.getTitle()).isEqualTo(" New ");
+            assertThat(storedEvidence.getDescription()).isEqualTo(" ");
+            assertThat(storedEvidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
+            assertThat(storedEvidence.getValidUntil()).isNull();
+            assertThat(storedEvidence.getNumber()).isEqualTo(2);
+            assertThat(storedEvidence.getKey()).isEqualTo("KEVD-02");
+            assertThat(storedEvidence.getCollectedById()).isEqualTo(collector.getId());
+            assertThat(storedEvidence.getControls()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the detail of evidence")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("The detail shows who last changed the evidence, so auditors see it next to who collected it")
+        void savedEditor_isShownWithIdAndName() {
+            // Arrange: file evidence last edited by Ada.
+            User editor = aNamedUser("Ada", "Lovelace");
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                    .type(ComplianceEvidenceType.FILE).updatedById(editor.getId()).build();
+
+            // Act: the detail of the evidence is built without a collector.
+            ComplianceEvidenceDetailResponse evidenceDetail = evidenceMapper.toDetailResponse(evidence, null, editor,
+                    List.of(), List.of());
+
+            // Assert: the editor is shown; the collector and the control IDs are empty.
+            assertThat(evidenceDetail.updatedById()).isEqualTo(editor.getId());
+            assertThat(evidenceDetail.updatedByFirstName()).isEqualTo("Ada");
+            assertThat(evidenceDetail.updatedByLastName()).isEqualTo("Lovelace");
+            assertThat(evidenceDetail.collectedById()).isNull();
+            assertThat(evidenceDetail.controlIds()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The control IDs keep the order the caller sorted them in, so the edit screen sends back the same list")
+        void givenControlIds_keepTheCallersOrder() {
+            // Arrange: the caller sorted two control IDs.
+            UUID firstControlId = UUID.randomUUID();
+            UUID secondControlId = UUID.randomUUID();
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                    .type(ComplianceEvidenceType.FILE).build();
+
+            // Act: the detail of the evidence is built with those IDs.
+            ComplianceEvidenceDetailResponse evidenceDetail = evidenceMapper.toDetailResponse(evidence, null, null,
+                    List.of(), List.of(firstControlId, secondControlId));
+
+            // Assert: the IDs keep the caller's order.
+            assertThat(evidenceDetail.controlIds()).containsExactly(firstControlId, secondControlId);
+        }
     }
 }

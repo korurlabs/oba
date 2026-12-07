@@ -94,7 +94,8 @@ public record ComplianceRiskDetailResponse(
         String category,
 
         // The description in Markdown, or null.
-        @Schema(description = "Description, Markdown", nullable = true)
+        @Schema(description = "Description, Markdown", nullable = true,
+                example = "Infrastructure is not listed in one inventory, so a change can go unnoticed.")
         String description,
 
         // The role that owns the risk.
@@ -122,7 +123,8 @@ public record ComplianceRiskDetailResponse(
         ComplianceRiskTreatment treatment,
 
         // The treatment plan in Markdown, or null.
-        @Schema(description = "Treatment plan, Markdown", nullable = true)
+        @Schema(description = "Treatment plan, Markdown", nullable = true,
+                example = "Describe every Azure resource in Terraform and review the drift report weekly.")
         String treatmentPlan,
 
         // The level left after treatment, or null until assessed.
@@ -147,28 +149,38 @@ public record ComplianceRiskDetailResponse(
         String approvedBy,
 
         // Why the risk is accepted, or null.
-        @Schema(description = "Acceptance justification", nullable = true)
+        @Schema(description = "Acceptance justification", nullable = true,
+                example = "The residual risk is low and a fix would cost more than the expected loss.")
         String acceptanceJustification,
 
         // The assets the risk is a scenario on.
-        @Schema(description = "Assets the risk is a scenario on, by asset number; never empty")
+        @Schema(description = "Assets the risk is a scenario on, by asset number; never empty",
+                example = "[{\"id\": \"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\", \"key\": \"KAST-03\", \"name\": \"AKS "
+                        + "production cluster (Azure Kubernetes Service)\", \"criticality\": \"HIGH\"}]")
         List<ComplianceAssetSummaryResponse> assets,
 
         // The requirements the risk relates to.
-        @Schema(description = "Linked requirements, in framework and document order")
+        @Schema(description = "Linked requirements, in framework and document order",
+                example = "[{\"id\": \"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\", \"key\": \"ISO27001:2022/A.8.13\", "
+                        + "\"code\": \"A.8.13\", \"title\": \"Information backup\"}]")
         List<ComplianceControlRequirementResponse> requirements,
 
         // The controls linked to those requirements.
         @Schema(description = "Controls linked to any of the risk's requirements, distinct, by control number; "
-                + "derived, read-only")
+                + "derived, read-only",
+                example = "[{\"id\": \"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\", \"key\": \"KCTL-51\", \"name\": "
+                        + "\"Immutable database backups\", \"outcome\": \"PASS\"}]")
         List<ComplianceRequirementControlResponse> controls,
 
         // The vulnerabilities that make the risk more likely.
-        @Schema(description = "Linked live vulnerabilities, by vulnerability number")
+        @Schema(description = "Linked live vulnerabilities, by vulnerability number",
+                example = "[{\"id\": \"5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d\", \"key\": \"KVE-07\", \"title\": "
+                        + "\"Outdated OpenSSL in the API image\", \"severity\": \"CRITICAL\", \"status\": \"OPEN\"}]")
         List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
 
         // The ID of the last editor, or null.
-        @Schema(description = "User id of the member who last saved it", nullable = true)
+        @Schema(description = "User id of the member who last saved it", nullable = true,
+                example = "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b")
         UUID updatedById,
 
         // The first name of the last editor, or null.
@@ -184,16 +196,18 @@ public record ComplianceRiskDetailResponse(
         Instant createdAt,
 
         // The risk's full asset set, sorted, never null; sent back as the update's assetIds.
-        @Schema(description = "IDs of every asset the risk is a scenario on, sorted")
+        @Schema(description = "IDs of every asset the risk is a scenario on, sorted",
+                example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
         List<UUID> assetIds,
 
         // The risk's full requirement set, sorted, never null; sent back as the update's requirementIds.
         @Schema(description = "IDs of every requirement the risk relates to, of every framework, sorted; "
-                + "empty when none")
+                + "empty when none", example = "[\"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\"]")
         List<UUID> requirementIds,
 
         // The risk's full vulnerability set, sorted, never null; sent back as the update's vulnerabilityIds.
-        @Schema(description = "IDs of every vulnerability linked to the risk, sorted; empty when none")
+        @Schema(description = "IDs of every vulnerability linked to the risk, sorted; empty when none",
+                example = "[\"5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d\"]")
         List<UUID> vulnerabilityIds,
 
         // The optimistic locking counter the client sends back with its next write.

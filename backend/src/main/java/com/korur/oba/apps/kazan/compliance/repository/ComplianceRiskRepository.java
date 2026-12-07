@@ -84,23 +84,6 @@ public interface ComplianceRiskRepository
 
     /**
      * Purpose:
-     * Finds the organization's live risks linked to a vulnerability.
-     *
-     * Bigger picture:
-     * Serves the risks of a vulnerability; deleted risks are left out.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param organizationId  ID of the organization of the request
-     * @param vulnerabilityId ID of the vulnerability
-     * @return the live risks linked to the vulnerability
-     */
-    List<ComplianceRisk> findByOrganizationIdAndVulnerabilities_Id(UUID organizationId, UUID vulnerabilityId);
-
-    /**
-     * Purpose:
      * Reads the asset links of these risks with both sides, ordered by asset number.
      *
      * Bigger picture:

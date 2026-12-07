@@ -118,7 +118,7 @@ public class ComplianceControlMapperHelper {
      */
     private void removeUnwantedRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
         // 1. Collect the wanted IDs
-        Set<UUID> wanted = toIds(requirements);
+        Set<UUID> wanted = requirementsTheAdminTicked(requirements);
 
         // 2. Walk the current links and drop the unwanted ones
         // Goal: after a save the control serves exactly the requirements the admin ticked, in every framework.
@@ -172,7 +172,7 @@ public class ComplianceControlMapperHelper {
 
     /**
      * Purpose:
-     * Collects the IDs of the given requirements.
+     * Notes which requirements the admin ticked, by ID.
      *
      * Bigger picture:
      * Links are compared by requirement ID, not by entity identity, because the
@@ -181,16 +181,16 @@ public class ComplianceControlMapperHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param requirements the requirements
      * @return their IDs
      */
-    private Set<UUID> toIds(List<ComplianceRequirement> requirements) {
-        Set<UUID> ids = new HashSet<>();
+    private Set<UUID> requirementsTheAdminTicked(List<ComplianceRequirement> requirements) {
+        Set<UUID> tickedRequirements = new HashSet<>();
         // Goal: compare links by ID. We note the ID of every given requirement so a lookup is quick.
         for (ComplianceRequirement requirement : requirements) {
-            ids.add(requirement.getId());
+            tickedRequirements.add(requirement.getId());
         }
-        return ids;
+        return tickedRequirements;
     }
 }

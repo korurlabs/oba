@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -32,6 +34,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkReposit
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -77,6 +80,10 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
     @Mock
     private SortResolver sortResolver;
 
+    // Receives the service's log lines; nothing is asserted on it.
+    @Mock
+    private LoggingService loggingService;
+
     // Built by hand so the real readiness calculator can be passed in.
     private ComplianceFrameworkQueryServiceImpl service;
 
@@ -96,66 +103,59 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
     void setUp() {
         // The real calculator, so the readiness checked here is the production arithmetic.
         service = new ComplianceFrameworkQueryServiceImpl(frameworkRepository, requirementRepository,
-                requirementQueryService, frameworkMapper, new ComplianceReadinessCalculator(), sortResolver);
+                requirementQueryService, frameworkMapper, new ComplianceReadinessCalculator(), sortResolver,
+                loggingService);
         when(sortResolver.toSort(query)).thenReturn(Sort.unsorted());
     }
 
-    /**
-     * Purpose:
-     * Checks that no framework yields an empty list and no requirement query.
-     *
-     * Bigger picture:
-     * An organization filter that matches nothing must not cost a second query.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    @SuppressWarnings("unchecked")
-    void noFramework_returnsEmptyWithoutLoadingRequirements() {
-        when(frameworkRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
+    @Nested
+    @DisplayName("Listing the frameworks with the readiness of each")
+    class ListFrameworks {
 
-        assertThat(service.listFrameworks(organizationId, query)).isEmpty();
+        @Test
+        @DisplayName("When no framework matches, the list is empty and no requirements are loaded")
+        @SuppressWarnings("unchecked")
+        void noFramework_isListedEmptyWithoutLoadingRequirements() {
+            // Arrange
+            // The query matches no framework.
+            when(frameworkRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 
-        verify(requirementRepository, never()).findByFrameworkIdIn(anyCollection());
-    }
+            // Act: the user opens the framework list.
+            List<?> frameworkList = service.listFrameworks(organizationId, query);
 
-    /**
-     * Purpose:
-     * Checks that requirement statuses are grouped per framework into that framework's
-     * readiness, including a framework without requirements.
-     *
-     * Bigger picture:
-     * One control can count for several frameworks, so each framework's readiness must be
-     * computed only from its own requirements.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    @SuppressWarnings("unchecked")
-    void statuses_areGroupedPerFrameworkIntoItsReadiness() {
-        ComplianceFramework iso = framework();
-        ComplianceFramework other = framework();
-        ComplianceFramework empty = framework();
-        List<ComplianceRequirement> requirements = List.of(requirement(iso), requirement(iso), requirement(other));
-        when(frameworkRepository.findAll(any(Specification.class), any(Sort.class)))
-                .thenReturn(List.of(iso, other, empty));
-        when(requirementRepository.findByFrameworkIdIn(List.of(iso.getId(), other.getId(), empty.getId())))
-                .thenReturn(requirements);
-        when(requirementQueryService.deriveStatuses(organizationId, requirements)).thenReturn(List.of(
-                ComplianceRequirementStatus.IMPLEMENTED, ComplianceRequirementStatus.NOT_IMPLEMENTED,
-                ComplianceRequirementStatus.NOT_APPLICABLE));
+            // Assert: nothing is listed and the requirements query never ran.
+            assertThat(frameworkList).isEmpty();
+            verify(requirementRepository, never()).findByFrameworkIdIn(anyCollection());
+        }
 
-        service.listFrameworks(organizationId, query);
+        @Test
+        @DisplayName("Each framework's readiness is computed from its own requirements only, and a framework without requirements shows zero")
+        @SuppressWarnings("unchecked")
+        void statuses_areGroupedPerFrameworkIntoItsOwnReadiness() {
+            // Arrange
+            // Three frameworks are listed: two requirements in the first, one in the second, none in the third.
+            ComplianceFramework iso = aFramework();
+            ComplianceFramework otherFramework = aFramework();
+            ComplianceFramework emptyFramework = aFramework();
+            List<ComplianceRequirement> requirements = List.of(aRequirementOf(iso), aRequirementOf(iso),
+                    aRequirementOf(otherFramework));
+            when(frameworkRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(iso, otherFramework, emptyFramework));
+            when(requirementRepository.findByFrameworkIdIn(List.of(iso.getId(), otherFramework.getId(), emptyFramework.getId())))
+                    .thenReturn(requirements);
+            // The requirements are implemented, not implemented and not applicable, in that order.
+            when(requirementQueryService.deriveStatuses(organizationId, requirements)).thenReturn(List.of(
+                    ComplianceRequirementStatus.IMPLEMENTED, ComplianceRequirementStatus.NOT_IMPLEMENTED,
+                    ComplianceRequirementStatus.NOT_APPLICABLE));
 
-        verify(frameworkMapper).toListResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
-        verify(frameworkMapper).toListResponse(other, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
-        verify(frameworkMapper).toListResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
+            // Act: the user opens the framework list.
+            service.listFrameworks(organizationId, query);
+
+            // Assert: each framework is mapped with the readiness of its own requirements.
+            verify(frameworkMapper).toListResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
+            verify(frameworkMapper).toListResponse(otherFramework, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
+            verify(frameworkMapper).toListResponse(emptyFramework, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
+        }
     }
 
     /**
@@ -171,7 +171,7 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
      * @updated 2026-12-06
      * @return a framework with only an id
      */
-    private static ComplianceFramework framework() {
+    private static ComplianceFramework aFramework() {
         return ComplianceFramework.builder().id(UUID.randomUUID()).build();
     }
 
@@ -189,7 +189,7 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
      * @param framework the framework the requirement belongs to
      * @return a requirement with an id and its framework
      */
-    private static ComplianceRequirement requirement(ComplianceFramework framework) {
+    private static ComplianceRequirement aRequirementOf(ComplianceFramework framework) {
         return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId()).build();
     }
 }

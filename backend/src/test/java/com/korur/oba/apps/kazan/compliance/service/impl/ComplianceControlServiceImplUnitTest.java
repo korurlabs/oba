@@ -104,7 +104,7 @@ class ComplianceControlServiceImplUnitTest {
         ComplianceControlMapperHelper mapperHelper = new ComplianceControlMapperHelper(frameworkValidator);
         ComplianceControlMapper mapper = Mappers.getMapper(ComplianceControlMapper.class);
         ComplianceControlQueryServiceImpl queryService = new ComplianceControlQueryServiceImpl(controlRepository, mapper,
-                validator, sortResolver);
+                validator, sortResolver, loggingService);
         service = new ComplianceControlServiceImpl(controlRepository, mapper, mapperHelper, validator, queryService,
                 complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();

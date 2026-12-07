@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.compliance.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,157 +73,133 @@ class ComplianceFrameworkMapperUnitTest {
                 .theme(ComplianceRequirementTheme.TECHNOLOGICAL).build();
     }
 
-    /**
-     * Purpose:
-     * Checks that a requirement without an applicability row maps with the applicable flag the
-     * service passed, no justification and no decider, and copies the requirement fields.
-     *
-     * Bigger picture:
-     * A missing row is the normal start state; the service decides that it applies, and the
-     * mapper must still read the missing row's fields as null instead of failing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementListResponse_noApplicabilityRow_copiesTheGivenFlagWithoutDecider() {
-        ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement,
-                "ISO27001:2022", null, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+    @Nested
+    @DisplayName("Mapping a requirement to a row of the Statement of Applicability")
+    class ToRequirementListResponse {
 
-        assertThat(response.id()).isEqualTo(requirement.getId());
-        assertThat(response.frameworkKey()).isEqualTo("ISO27001:2022");
-        assertThat(response.code()).isEqualTo("A.8.13");
-        assertThat(response.description()).isEqualTo("Backups are made and tested.");
-        assertThat(response.guidance()).isEqualTo("Automated backups and test restores.");
-        assertThat(response.theme()).isEqualTo(ComplianceRequirementTheme.TECHNOLOGICAL);
-        assertThat(response.applicable()).isTrue();
-        assertThat(response.justification()).isNull();
-        assertThat(response.applicabilityUpdatedAt()).isNull();
-        assertThat(response.applicabilityUpdatedById()).isNull();
-        assertThat(response.status()).isEqualTo(ComplianceRequirementStatus.NOT_IMPLEMENTED);
-        assertThat(response.controls()).isEmpty();
+        @Test
+        @DisplayName("A requirement without an applicability row shows the applicable flag the service passed, no justification and no decider")
+        void requirementWithoutApplicabilityRow_showsTheGivenFlagAndNoDecider() {
+            // Arrange
+            // The requirement has no applicability row yet, which is the normal start state.
+
+            // Act: the Statement of Applicability is loaded.
+            ComplianceRequirementListResponse requirementRow = frameworkMapper.toRequirementListResponse(requirement,
+                    "ISO27001:2022", null, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+
+            // Assert: the requirement fields are copied, the flag is the given one, and no decision data is shown.
+            assertThat(requirementRow.id()).isEqualTo(requirement.getId());
+            assertThat(requirementRow.frameworkKey()).isEqualTo("ISO27001:2022");
+            assertThat(requirementRow.code()).isEqualTo("A.8.13");
+            assertThat(requirementRow.description()).isEqualTo("Backups are made and tested.");
+            assertThat(requirementRow.guidance()).isEqualTo("Automated backups and test restores.");
+            assertThat(requirementRow.theme()).isEqualTo(ComplianceRequirementTheme.TECHNOLOGICAL);
+            assertThat(requirementRow.applicable()).isTrue();
+            assertThat(requirementRow.justification()).isNull();
+            assertThat(requirementRow.applicabilityUpdatedAt()).isNull();
+            assertThat(requirementRow.applicabilityUpdatedById()).isNull();
+            assertThat(requirementRow.status()).isEqualTo(ComplianceRequirementStatus.NOT_IMPLEMENTED);
+            assertThat(requirementRow.controls()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An auditor sees the decision, its justification, who decided and the control that serves the requirement")
+        void requirementWithDecider_showsTheDecisionTheDeciderAndTheControl() {
+            // Arrange
+            // An admin excluded the requirement with a justification, and one control serves it.
+            User decider = User.builder().id(UUID.randomUUID())
+                    .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+            ComplianceApplicability applicability = ComplianceApplicability.builder().applicable(false)
+                    .justification("No premises").updatedById(decider.getId()).build();
+            ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
+            UUID controlId = UUID.randomUUID();
+            when(link.getControlId()).thenReturn(controlId);
+            when(link.getControlKey()).thenReturn("KCTL-01");
+            when(link.getControlName()).thenReturn("Backups");
+            when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
+
+            // Act: the Statement of Applicability is loaded.
+            ComplianceRequirementListResponse requirementRow = frameworkMapper.toRequirementListResponse(requirement,
+                    "ISO27001:2022", applicability, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE,
+                    List.of(link));
+
+            // Assert: the decision, the justification, the decider's id and name and the control are all shown.
+            assertThat(requirementRow.applicable()).isFalse();
+            assertThat(requirementRow.justification()).isEqualTo("No premises");
+            assertThat(requirementRow.applicabilityUpdatedById()).isEqualTo(decider.getId());
+            assertThat(requirementRow.applicabilityUpdatedByFirstName()).isEqualTo("Ada");
+            assertThat(requirementRow.applicabilityUpdatedByLastName()).isEqualTo("Lovelace");
+            assertThat(requirementRow.controls()).hasSize(1);
+            assertThat(requirementRow.controls().getFirst().id()).isEqualTo(controlId);
+            assertThat(requirementRow.controls().getFirst().key()).isEqualTo("KCTL-01");
+            assertThat(requirementRow.controls().getFirst().name()).isEqualTo("Backups");
+            assertThat(requirementRow.controls().getFirst().outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+        }
+
+        @Test
+        @DisplayName("A decision whose decider was deleted still shows, with the decider fields empty")
+        void deletedDecider_stillShowsTheDecisionWithoutDeciderFields() {
+            // Arrange
+            // The applicability row exists, but the user who made it was deleted.
+            ComplianceApplicability applicability = ComplianceApplicability.builder().applicable(true).build();
+
+            // Act: the Statement of Applicability is loaded.
+            ComplianceRequirementListResponse requirementRow = frameworkMapper.toRequirementListResponse(requirement,
+                    "ISO27001:2022", applicability, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED,
+                    List.of());
+
+            // Assert: the decision shows and the decider fields are null.
+            assertThat(requirementRow.applicable()).isTrue();
+            assertThat(requirementRow.applicabilityUpdatedById()).isNull();
+            assertThat(requirementRow.applicabilityUpdatedByFirstName()).isNull();
+        }
+
+        @Test
+        @DisplayName("A decider who has no profile yet is shown by id only, with empty names")
+        void deciderWithoutProfile_isShownByIdOnly() {
+            // Arrange
+            // The decider has no profile.
+            User decider = User.builder().id(UUID.randomUUID()).profile(null).build();
+            ComplianceApplicability applicability = ComplianceApplicability.builder().applicable(true)
+                    .updatedById(decider.getId()).build();
+
+            // Act: the Statement of Applicability is loaded.
+            ComplianceRequirementListResponse requirementRow = frameworkMapper.toRequirementListResponse(requirement,
+                    "ISO27001:2022", applicability, decider, true, ComplianceRequirementStatus.NOT_IMPLEMENTED,
+                    List.of());
+
+            // Assert: the id is shown and both names are null.
+            assertThat(requirementRow.applicabilityUpdatedById()).isEqualTo(decider.getId());
+            assertThat(requirementRow.applicabilityUpdatedByFirstName()).isNull();
+            assertThat(requirementRow.applicabilityUpdatedByLastName()).isNull();
+        }
     }
 
-    /**
-     * Purpose:
-     * Checks that a row with a decider shows the decision, the justification, the decider's
-     * id and name, and the linked control.
-     *
-     * Bigger picture:
-     * An auditor reads who excluded a requirement and why, next to the controls that serve it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementListResponse_rowWithDecider_showsTheDecisionAndTheDecidersName() {
-        User decider = User.builder().id(UUID.randomUUID())
-                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
-        ComplianceApplicability row = ComplianceApplicability.builder().applicable(false)
-                .justification("No premises").updatedById(decider.getId()).build();
-        ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
-        UUID controlId = UUID.randomUUID();
-        when(link.getControlId()).thenReturn(controlId);
-        when(link.getControlKey()).thenReturn("KCTL-01");
-        when(link.getControlName()).thenReturn("Backups");
-        when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
+    @Nested
+    @DisplayName("Mapping a requirement row to the detail the applicability write answers with")
+    class ToRequirementDetailResponse {
 
-        ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link));
+        @Test
+        @DisplayName("The detail carries every value of the list row, so the table does not show a wrong row until reload")
+        void listRow_isCarriedOverInFull() {
+            // Arrange
+            // An excluded requirement has been mapped to its list row, with an admin as decider.
+            User decider = User.builder().id(UUID.randomUUID())
+                    .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+            ComplianceApplicability applicability = ComplianceApplicability.builder()
+                    .organizationId(UUID.randomUUID()).requirementId(requirement.getId()).applicable(false)
+                    .justification("Not in scope.").updatedById(decider.getId()).build();
+            ComplianceRequirementListResponse listRow = frameworkMapper.toRequirementListResponse(requirement,
+                    "ISO27001:2022", applicability, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE,
+                    List.of());
 
-        assertThat(response.applicable()).isFalse();
-        assertThat(response.justification()).isEqualTo("No premises");
-        assertThat(response.applicabilityUpdatedById()).isEqualTo(decider.getId());
-        assertThat(response.applicabilityUpdatedByFirstName()).isEqualTo("Ada");
-        assertThat(response.applicabilityUpdatedByLastName()).isEqualTo("Lovelace");
-        assertThat(response.controls()).hasSize(1);
-        assertThat(response.controls().getFirst().id()).isEqualTo(controlId);
-        assertThat(response.controls().getFirst().key()).isEqualTo("KCTL-01");
-        assertThat(response.controls().getFirst().name()).isEqualTo("Backups");
-        assertThat(response.controls().getFirst().outcome()).isEqualTo(ComplianceControlOutcome.PASS);
-    }
+            // Act: the applicability write answers with the detail.
+            ComplianceRequirementDetailResponse detail = frameworkMapper.toRequirementDetailResponse(listRow);
 
-    /**
-     * Purpose:
-     * Checks that a row whose decider is gone leaves the decider fields null.
-     *
-     * Bigger picture:
-     * Deleting a user sets the reference to null; the decision itself must still show.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementListResponse_deletedDecider_leavesTheDeciderFieldsNull() {
-        ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).build();
-
-        ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, null, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
-
-        assertThat(response.applicable()).isTrue();
-        assertThat(response.applicabilityUpdatedById()).isNull();
-        assertThat(response.applicabilityUpdatedByFirstName()).isNull();
-    }
-
-    /**
-     * Purpose:
-     * Checks that a decider without a profile shows only the id, with null names.
-     *
-     * Bigger picture:
-     * Some users have no profile yet; the row must not fail on them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementListResponse_deciderWithoutProfile_showsOnlyTheId() {
-        User decider = User.builder().id(UUID.randomUUID()).profile(null).build();
-        ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).updatedById(decider.getId())
-                .build();
-
-        ComplianceRequirementListResponse response = frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022",
-                row, decider, true, ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
-
-        assertThat(response.applicabilityUpdatedById()).isEqualTo(decider.getId());
-        assertThat(response.applicabilityUpdatedByFirstName()).isNull();
-        assertThat(response.applicabilityUpdatedByLastName()).isNull();
-    }
-
-    /**
-     * Purpose:
-     * Checks that the detail of a requirement carries every value of its list row.
-     *
-     * Bigger picture:
-     * The applicability write answers with the detail and the table replaces its row with
-     * it, so a value lost between the two records would show a wrong row until reload.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void toRequirementDetailResponse_copiesEveryValueOfTheListRow() {
-        User decider = User.builder().id(UUID.randomUUID())
-                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
-        ComplianceApplicability row = ComplianceApplicability.builder().organizationId(UUID.randomUUID())
-                .requirementId(requirement.getId()).applicable(false).justification("Not in scope.")
-                .updatedById(decider.getId()).build();
-        ComplianceRequirementListResponse listRow = frameworkMapper.toRequirementListResponse(requirement,
-                "ISO27001:2022", row, decider, false, ComplianceRequirementStatus.NOT_APPLICABLE, List.of());
-
-        ComplianceRequirementDetailResponse detail = frameworkMapper.toRequirementDetailResponse(listRow);
-
-        assertThat(detail).usingRecursiveComparison().isEqualTo(listRow);
-        assertThat(detail.applicabilityUpdatedByFirstName()).isEqualTo("Ada");
-        assertThat(detail.justification()).isEqualTo("Not in scope.");
+            // Assert: the detail equals the list row value by value.
+            assertThat(detail).usingRecursiveComparison().isEqualTo(listRow);
+            assertThat(detail.applicabilityUpdatedByFirstName()).isEqualTo("Ada");
+            assertThat(detail.justification()).isEqualTo("Not in scope.");
+        }
     }
 }

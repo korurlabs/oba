@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceFrameworkServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
@@ -29,6 +31,9 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceFrameworkQueryServi
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceFrameworkSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -45,12 +50,15 @@ import com.korur.oba.dojo.dto.SortResolver;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceFrameworkQueryServiceImpl.class);
 
     // Reads the frameworks that match the filters.
     private final ComplianceFrameworkRepository frameworkRepository;
@@ -69,6 +77,9 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
 
     // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
+
+    // Records each read, so a slow or surprising answer can be traced to its request.
+    private final LoggingService loggingService;
 
     /**
      * Lists the frameworks that match the query, each with the organization's readiness,
@@ -98,7 +109,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
      * @param query          the optional key filter, search and sort
      * @return the matching frameworks
@@ -106,56 +117,148 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
     @Override
     public List<ComplianceFrameworkListResponse> listFrameworks(UUID organizationId,
                                                                 ComplianceFrameworkQueryRequest query) {
-        // 1. Read the matching frameworks
-        List<ComplianceFramework> frameworks = frameworkRepository.findAll(
+        // Record which organization asks for its readiness per framework.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, FRAMEWORKS_LISTING, organizationId);
+        // Read the frameworks that match the search, in the requested order.
+        List<ComplianceFramework> matchingFrameworks = frameworkRepository.findAll(
                 ComplianceFrameworkSpecification.filterBy(query), sortResolver.toSort(query));
-        List<ComplianceFrameworkListResponse> responses = new ArrayList<>();
-        // No framework matches the search, so there is no readiness to compute and we skip the other queries.
-        if (frameworks.isEmpty()) {
-            return responses;
+        // Read every requirement of those frameworks at once, so the cost does not grow with the frameworks.
+        List<ComplianceRequirement> requirementsOfTheFrameworks = findRequirementsOfTheFrameworks(matchingFrameworks);
+        // Derive the organization's status of each requirement, one per requirement in the same order.
+        List<ComplianceRequirementStatus> requirementStatuses = deriveTheStatusesWhenAFrameworkMatched(organizationId,
+                matchingFrameworks, requirementsOfTheFrameworks);
+        // Each framework's readiness counts only its own requirements, so the statuses are filed by framework.
+        Map<UUID, List<ComplianceRequirementStatus>> statusesOfEachFramework = groupTheStatusesByFramework(
+                requirementsOfTheFrameworks, requirementStatuses);
+        // Build the readiness row of every framework, in the requested order.
+        List<ComplianceFrameworkListResponse> frameworkList = buildFrameworkList(matchingFrameworks,
+                statusesOfEachFramework);
+        // Record how many frameworks matched, to explain a page that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, FRAMEWORKS_LISTED, organizationId, frameworkList.size());
+        return frameworkList;
+    }
+
+    /**
+     * Purpose:
+     * Reads every requirement of the given frameworks in one query.
+     *
+     * Bigger picture:
+     * {@link #listFrameworks} derives the readiness of all frameworks from one batch of
+     * requirements; when no framework matched, nothing is read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param matchingFrameworks the frameworks of the list
+     * @return their requirements; empty when no framework matched
+     */
+    private List<ComplianceRequirement> findRequirementsOfTheFrameworks(List<ComplianceFramework> matchingFrameworks) {
+        // No framework matches the search, so there is no requirement to read and the query is skipped.
+        if (matchingFrameworks.isEmpty()) {
+            return new ArrayList<>();
         }
-
-        // 2. Derive the status of every requirement of those frameworks
-        List<UUID> frameworkIds = new ArrayList<>();
-        // Collect the framework IDs, so one query reads all their requirements instead of one query per framework.
-        for (ComplianceFramework framework : frameworks) {
-            frameworkIds.add(framework.getId());
+        List<UUID> frameworksToRead = new ArrayList<>();
+        // Collect the frameworks, so one query reads all their requirements instead of one query per framework.
+        for (ComplianceFramework framework : matchingFrameworks) {
+            frameworksToRead.add(framework.getId());
         }
-        List<ComplianceRequirement> requirements = requirementRepository.findByFrameworkIdIn(frameworkIds);
-        List<ComplianceRequirementStatus> statuses = requirementQueryService.deriveStatuses(organizationId,
-                requirements);
+        return requirementRepository.findByFrameworkIdIn(frameworksToRead);
+    }
 
-        // 3. Group the statuses by framework
+    /**
+     * Purpose:
+     * Derives the organization's status of each requirement of the listed frameworks.
+     *
+     * Bigger picture:
+     * {@link ComplianceRequirementQueryService#deriveStatuses} reads the organization's
+     * decisions and links; when no framework matched, there is no readiness to compute
+     * and it is not asked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId              the organization of the request
+     * @param matchingFrameworks          the frameworks of the list
+     * @param requirementsOfTheFrameworks their requirements
+     * @return one status per requirement, in the same order
+     */
+    private List<ComplianceRequirementStatus> deriveTheStatusesWhenAFrameworkMatched(UUID organizationId,
+            List<ComplianceFramework> matchingFrameworks, List<ComplianceRequirement> requirementsOfTheFrameworks) {
+        // No framework matches the search, so no status is needed and the lookups are skipped.
+        if (matchingFrameworks.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return requirementQueryService.deriveStatuses(organizationId, requirementsOfTheFrameworks);
+    }
 
-        // deriveStatuses returns one status per requirement, in the same order.
-        Map<UUID, List<ComplianceRequirementStatus>> statusesByFramework = new HashMap<>();
+    /**
+     * Purpose:
+     * Files each requirement's status under the requirement's framework.
+     *
+     * Bigger picture:
+     * {@link ComplianceRequirementQueryService#deriveStatuses} returns one status per
+     * requirement in the order of the requirements, so index i of both lists belongs
+     * together.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param requirementsOfTheFrameworks the requirements
+     * @param requirementStatuses         their statuses, in the same order
+     * @return the statuses keyed by framework ID
+     */
+    private static Map<UUID, List<ComplianceRequirementStatus>> groupTheStatusesByFramework(
+            List<ComplianceRequirement> requirementsOfTheFrameworks, List<ComplianceRequirementStatus> requirementStatuses) {
+        Map<UUID, List<ComplianceRequirementStatus>> statusesOfEachFramework = new HashMap<>();
         // Goal: each framework's readiness counts only its own requirements. We walk the requirements by index,
         // because index i of the requirement list and of the status list belong to the same requirement.
-        for (int i = 0; i < requirements.size(); i++) {
-            UUID frameworkId = requirements.get(i).getFrameworkId();
-            List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(frameworkId);
+        for (int i = 0; i < requirementsOfTheFrameworks.size(); i++) {
+            UUID frameworkId = requirementsOfTheFrameworks.get(i).getFrameworkId();
+            List<ComplianceRequirementStatus> frameworkStatuses = statusesOfEachFramework.get(frameworkId);
             // The first requirement of a framework we meet has no list yet, so we start one and file it in the map.
             if (frameworkStatuses == null) {
                 frameworkStatuses = new ArrayList<>();
-                statusesByFramework.put(frameworkId, frameworkStatuses);
+                statusesOfEachFramework.put(frameworkId, frameworkStatuses);
             }
-            frameworkStatuses.add(statuses.get(i));
+            frameworkStatuses.add(requirementStatuses.get(i));
         }
+        return statusesOfEachFramework;
+    }
 
-        // 4. Compute each framework's readiness and map the responses
-
+    /**
+     * Purpose:
+     * Builds the readiness row of every framework, in the requested order.
+     *
+     * Bigger picture:
+     * The Compliance Score page shows one readiness percentage per framework, computed
+     * by {@link ComplianceReadinessCalculator#readiness}; a framework without
+     * requirements shows 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param matchingFrameworks      the frameworks, in the requested order
+     * @param statusesOfEachFramework the statuses keyed by framework ID
+     * @return one row per framework, in the same order
+     */
+    private List<ComplianceFrameworkListResponse> buildFrameworkList(List<ComplianceFramework> matchingFrameworks,
+            Map<UUID, List<ComplianceRequirementStatus>> statusesOfEachFramework) {
+        List<ComplianceFrameworkListResponse> frameworkList = new ArrayList<>();
         // Goal: the Compliance Score page shows one readiness percentage per framework (ISO 27001, NIS2...).
         // We walk every framework in the requested order and build its row for that page.
-        for (ComplianceFramework framework : frameworks) {
-            // Take the requirement statuses we grouped by framework above.
-            List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(framework.getId());
+        for (ComplianceFramework framework : matchingFrameworks) {
+            List<ComplianceRequirementStatus> frameworkStatuses = statusesOfEachFramework.get(framework.getId());
             // A framework without requirements has no map entry. Use an empty list so it shows 0% instead of failing.
             if (frameworkStatuses == null) {
                 frameworkStatuses = new ArrayList<>();
             }
             ComplianceReadinessResponse readiness = readinessCalculator.readiness(frameworkStatuses);
-            responses.add(frameworkMapper.toListResponse(framework, readiness));
+            frameworkList.add(frameworkMapper.toListResponse(framework, readiness));
         }
-        return responses;
+        return frameworkList;
     }
 }

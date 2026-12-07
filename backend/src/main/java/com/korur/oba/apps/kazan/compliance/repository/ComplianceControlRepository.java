@@ -188,27 +188,4 @@ public interface ComplianceControlRepository
             """)
     List<ComplianceControlLinkProjection> findAssetLinksByAssetIds(@Param("organizationId") UUID organizationId,
                                                          @Param("assetIds") Collection<UUID> assetIds);
-
-    /**
-     * Purpose:
-     * Reads the IDs of the assets a control of the organization is linked to.
-     *
-     * Bigger picture:
-     * The asset's organization is part of the filter, so an asset of another
-     * organization is left out even if a link to it existed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-05
-     * @updated 2026-12-06
-     * @param organizationId ID of the organization of the request
-     * @param controlId      ID of the control
-     * @return the linked asset IDs
-     */
-    @Query("""
-            SELECT a.id FROM ComplianceControl c
-            JOIN c.assets a
-            WHERE c.organizationId = :organizationId AND a.organizationId = :organizationId AND c.id = :controlId
-            """)
-    List<UUID> findAssetIds(@Param("organizationId") UUID organizationId, @Param("controlId") UUID controlId);
 }
