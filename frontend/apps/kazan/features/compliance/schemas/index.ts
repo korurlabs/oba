@@ -183,12 +183,12 @@ export const controlUpdateRequestSchema = controlCreateRequestSchema.extend({
   version: controlVersionSchema,
 });
 
-export const controlOutcomeRequestSchema = z.object({
+export const controlOutcomeUpdateRequestSchema = z.object({
   outcome: ControlOutcomeSchema,
   version: controlVersionSchema,
 });
 
-export const controlStatusRequestSchema = z.object({
+export const controlStatusUpdateRequestSchema = z.object({
   status: ControlStatusSchema,
   version: controlVersionSchema,
 });
@@ -204,8 +204,9 @@ export const frameworkListParamsSchema = z.object({
 });
 
 /**
- * Query of the requirement list, which is not paged. `search` matches code or
- * title in part; `applicable` keeps only the applicable or the excluded rows.
+ * Query of the requirement list, which is not paged. `search` matches the key,
+ * code, title or description in part, case ignored; `applicable` keeps only
+ * the applicable or the excluded rows.
  */
 export const requirementListParamsSchema = z.object({
   frameworkKey: z.string(),
@@ -219,7 +220,7 @@ export const requirementListParamsSchema = z.object({
  * Body of the applicability write. The server strips the justification,
  * reads a blank one as none, and requires one when `applicable` is false.
  */
-export const applicabilityRequestSchema = z.object({
+export const applicabilityUpdateRequestSchema = z.object({
   applicable: z.boolean(),
   justification: z.string().max(JUSTIFICATION_MAX_LENGTH).nullable(),
 });
@@ -312,7 +313,7 @@ export const controlDetailResponseSchema = controlListResponseSchema.extend({
  * `lastCalculatedAt`. The breakdown is keyed by category name and holds only
  * categories with at least one scorable control.
  */
-export const complianceScoreSchema = z.object({
+export const complianceScoreResponseSchema = z.object({
   scorePercentage: z.number(),
   scoreLevel: ComplianceScoreLevelSchema,
   breakdownByCategory: z.partialRecord(ControlCategorySchema, z.number()),
@@ -325,7 +326,7 @@ export const complianceScoreSchema = z.object({
  * score held before the window, the last one is today; `UNKNOWN` days are
  * left out, so the list can be shorter than the window or empty.
  */
-export const complianceScoreTrendPointSchema = z.object({
+export const complianceScoreTrendPointResponseSchema = z.object({
   date: dateOnlySchema,
   scorePercentage: z.number(),
   scoreLevel: ComplianceScoreLevelSchema,
@@ -338,7 +339,7 @@ export const complianceScoreTrendPointSchema = z.object({
  * on neither side; `NOT_IMPLEMENTED` counts in the denominator only. One
  * count per status.
  */
-export const complianceReadinessSchema = z.object({
+export const readinessResponseSchema = z.object({
   requirementCount: z.number().int(),
   applicableCount: z.number().int(),
   notApplicableCount: z.number().int(),
@@ -348,18 +349,18 @@ export const complianceReadinessSchema = z.object({
   readinessPercentage: z.number().int(),
 });
 
-export const complianceFrameworkSchema = z.object({
+export const frameworkListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
   version: z.string(),
   publisher: z.string(),
   description: z.string().nullable(),
-  readiness: complianceReadinessSchema,
+  readiness: readinessResponseSchema,
 });
 
 /** A control linked to a requirement, as the requirement row shows it. */
-export const requirementControlSchema = z.object({
+export const requirementControlResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
@@ -373,7 +374,7 @@ export const requirementControlSchema = z.object({
  * user who decided is deleted. `theme` is null for a framework without
  * themes. Titles are ISO's short English titles.
  */
-export const complianceRequirementSchema = z.object({
+export const requirementListResponseSchema = z.object({
   id: z.string(),
   key: z.string(),
   frameworkKey: z.string(),
@@ -391,15 +392,21 @@ export const complianceRequirementSchema = z.object({
   applicabilityUpdatedByFirstName: z.string().nullable(),
   applicabilityUpdatedByLastName: z.string().nullable(),
   status: ComplianceRequirementStatusSchema,
-  controls: z.array(requirementControlSchema),
+  controls: z.array(requirementControlResponseSchema),
 });
+
+/**
+ * One requirement as the applicability write answers it: the same fields as
+ * a list row, so the table replaces the row in place.
+ */
+export const requirementDetailResponseSchema = requirementListResponseSchema;
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type ControlCreateRequest = z.infer<typeof controlCreateRequestSchema>;
 export type ControlUpdateRequest = z.infer<typeof controlUpdateRequestSchema>;
-export type ControlOutcomeRequest = z.infer<typeof controlOutcomeRequestSchema>;
-export type ControlStatusRequest = z.infer<typeof controlStatusRequestSchema>;
+export type ControlOutcomeUpdateRequest = z.infer<typeof controlOutcomeUpdateRequestSchema>;
+export type ControlStatusUpdateRequest = z.infer<typeof controlStatusUpdateRequestSchema>;
 export type ControlListParams = z.infer<typeof controlListParamsSchema>;
 /** What the form fields hold: number inputs may still be strings. */
 export type ControlFormInput = z.input<ReturnType<typeof createControlFormSchema>>;
@@ -407,13 +414,14 @@ export type ControlFormInput = z.input<ReturnType<typeof createControlFormSchema
 export type ControlFormValues = z.output<ReturnType<typeof createControlFormSchema>>;
 export type ControlListResponse = z.infer<typeof controlListResponseSchema>;
 export type ControlDetailResponse = z.infer<typeof controlDetailResponseSchema>;
-export type ComplianceScore = z.infer<typeof complianceScoreSchema>;
-export type ComplianceScoreTrendPoint = z.infer<typeof complianceScoreTrendPointSchema>;
-export type ComplianceReadiness = z.infer<typeof complianceReadinessSchema>;
-export type ComplianceFramework = z.infer<typeof complianceFrameworkSchema>;
-export type ComplianceRequirement = z.infer<typeof complianceRequirementSchema>;
+export type ComplianceScoreResponse = z.infer<typeof complianceScoreResponseSchema>;
+export type ComplianceScoreTrendPointResponse = z.infer<typeof complianceScoreTrendPointResponseSchema>;
+export type ReadinessResponse = z.infer<typeof readinessResponseSchema>;
+export type FrameworkListResponse = z.infer<typeof frameworkListResponseSchema>;
+export type RequirementListResponse = z.infer<typeof requirementListResponseSchema>;
+export type RequirementDetailResponse = z.infer<typeof requirementDetailResponseSchema>;
 export type FrameworkListParams = z.infer<typeof frameworkListParamsSchema>;
 export type RequirementListParams = z.infer<typeof requirementListParamsSchema>;
-export type ApplicabilityRequest = z.infer<typeof applicabilityRequestSchema>;
+export type ApplicabilityUpdateRequest = z.infer<typeof applicabilityUpdateRequestSchema>;
 export type ApplicabilityFormInput = z.input<ReturnType<typeof createApplicabilityFormSchema>>;
 export type ApplicabilityFormValues = z.output<ReturnType<typeof createApplicabilityFormSchema>>;

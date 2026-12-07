@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { cn } from "@/lib/utils";
 import { clampPercentage, SCORE_LEVEL_FILL_CLASSES } from "../lib/score-level";
-import type { ComplianceScoreTrendPoint } from "../schemas";
+import type { ComplianceScoreTrendPointResponse } from "../schemas";
 
 const HEIGHT = 176;
 const MARGIN = { top: 8, right: 12, bottom: 24, left: 36 } as const;
@@ -17,7 +17,7 @@ const TOOLTIP_WIDTH = 140;
 
 interface ComplianceScoreTrendProps {
   /** One point per business day, oldest first, dates as `YYYY-MM-DD`. */
-  points: ComplianceScoreTrendPoint[];
+  points: ComplianceScoreTrendPointResponse[];
 }
 
 /**

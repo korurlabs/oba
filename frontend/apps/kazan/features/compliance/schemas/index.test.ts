@@ -10,15 +10,15 @@ import {
   ControlStatus,
   ComplianceScoreLevel,
   controlListParamsSchema,
-  controlOutcomeRequestSchema,
+  controlOutcomeUpdateRequestSchema,
   controlCreateRequestSchema,
   controlDetailResponseSchema,
   controlListResponseSchema,
-  controlStatusRequestSchema,
+  controlStatusUpdateRequestSchema,
   controlUpdateRequestSchema,
   createControlFormSchema,
-  complianceScoreSchema,
-  complianceScoreTrendPointSchema,
+  complianceScoreResponseSchema,
+  complianceScoreTrendPointResponseSchema,
 } from ".";
 
 const t = (key: string) => key;
@@ -129,25 +129,25 @@ describe("control version", () => {
 describe("outcome, status and list params", () => {
   test("outcome request needs a known outcome and the version", () => {
     expect(
-      controlOutcomeRequestSchema.safeParse({ outcome: ControlOutcome.PASS, version: 3 }).success
+      controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS, version: 3 }).success
     ).toBe(true);
-    expect(controlOutcomeRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success).toBe(
+    expect(controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success).toBe(
       false
     );
-    expect(controlOutcomeRequestSchema.safeParse({}).success).toBe(false);
-    expect(controlOutcomeRequestSchema.safeParse({ outcome: "DONE", version: 3 }).success).toBe(
+    expect(controlOutcomeUpdateRequestSchema.safeParse({}).success).toBe(false);
+    expect(controlOutcomeUpdateRequestSchema.safeParse({ outcome: "DONE", version: 3 }).success).toBe(
       false
     );
   });
 
   test("status request needs a known status and the version", () => {
     expect(
-      controlStatusRequestSchema.safeParse({ status: ControlStatus.DONE, version: 3 }).success
+      controlStatusUpdateRequestSchema.safeParse({ status: ControlStatus.DONE, version: 3 }).success
     ).toBe(true);
-    expect(controlStatusRequestSchema.safeParse({ status: ControlStatus.DONE }).success).toBe(
+    expect(controlStatusUpdateRequestSchema.safeParse({ status: ControlStatus.DONE }).success).toBe(
       false
     );
-    expect(controlStatusRequestSchema.safeParse({ status: "PASS", version: 3 }).success).toBe(
+    expect(controlStatusUpdateRequestSchema.safeParse({ status: "PASS", version: 3 }).success).toBe(
       false
     );
   });
@@ -208,7 +208,7 @@ describe("createControlFormSchema", () => {
 
 describe("response schemas", () => {
   test("parses the not-yet-scored score", () => {
-    const result = complianceScoreSchema.safeParse({
+    const result = complianceScoreResponseSchema.safeParse({
       scorePercentage: 0,
       scoreLevel: "UNKNOWN",
       breakdownByCategory: {},
@@ -219,7 +219,7 @@ describe("response schemas", () => {
   });
 
   test("parses a scored response with a partial breakdown", () => {
-    const result = complianceScoreSchema.safeParse({
+    const result = complianceScoreResponseSchema.safeParse({
       scorePercentage: 72.5,
       scoreLevel: ComplianceScoreLevel.LOW,
       breakdownByCategory: { IDENTITY: 80, DATA: 50 },
@@ -230,7 +230,7 @@ describe("response schemas", () => {
   });
 
   test("rejects a breakdown keyed by an unknown category", () => {
-    const result = complianceScoreSchema.safeParse({
+    const result = complianceScoreResponseSchema.safeParse({
       scorePercentage: 10,
       scoreLevel: "CRITICAL",
       breakdownByCategory: { WEATHER: 10 },
@@ -242,14 +242,14 @@ describe("response schemas", () => {
 
   test("parses a trend point and rejects a timestamp as its date", () => {
     expect(
-      complianceScoreTrendPointSchema.safeParse({
+      complianceScoreTrendPointResponseSchema.safeParse({
         date: "2026-11-25",
         scorePercentage: 50,
         scoreLevel: "MEDIUM",
       }).success
     ).toBe(true);
     expect(
-      complianceScoreTrendPointSchema.safeParse({
+      complianceScoreTrendPointResponseSchema.safeParse({
         date: "2026-11-25T00:00:00Z",
         scorePercentage: 50,
         scoreLevel: "MEDIUM",

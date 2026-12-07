@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { clampPercentage, SCORE_LEVEL_STROKE_CLASSES } from "../lib/score-level";
-import type { ComplianceScore } from "../schemas";
+import type { ComplianceScoreResponse } from "../schemas";
 import { ComplianceScoreLevelChip } from "./compliance-score-level-chip";
 
 const CENTER_X = 64;
@@ -23,7 +23,7 @@ function pointAt(percentage: number, radius: number) {
 }
 
 interface ComplianceScoreGaugeProps {
-  score: ComplianceScore;
+  score: ComplianceScoreResponse;
 }
 
 /**

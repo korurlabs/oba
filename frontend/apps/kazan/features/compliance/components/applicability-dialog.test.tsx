@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider, createTranslator } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import en from "@/locales/en.json";
-import { createApplicabilityFormSchema, type ComplianceRequirement } from "../schemas";
+import { createApplicabilityFormSchema, type RequirementListResponse } from "../schemas";
 
 // The dialog's content sits in a portal that a static render leaves out, so the
 // dialog shows it in place; the save hook is replaced. The form body is real.
@@ -34,7 +34,7 @@ const { ApplicabilityDialog } = await import("./applicability-dialog");
 
 const dialog = en.compliance.soa.dialog;
 
-function makeRequirement(overrides: Partial<ComplianceRequirement> = {}): ComplianceRequirement {
+function makeRequirement(overrides: Partial<RequirementListResponse> = {}): RequirementListResponse {
   return {
     id: "r-1",
     key: "ISO27001:2022/A.8.13",
@@ -56,7 +56,7 @@ function makeRequirement(overrides: Partial<ComplianceRequirement> = {}): Compli
   };
 }
 
-function render(requirement: ComplianceRequirement): string {
+function render(requirement: RequirementListResponse): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <ApplicabilityDialog requirement={requirement} open onOpenChange={() => undefined} />

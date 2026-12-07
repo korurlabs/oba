@@ -4,7 +4,7 @@ import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatReadiness, readinessWidth } from "../lib/readiness";
-import type { ComplianceFramework } from "../schemas";
+import type { FrameworkListResponse } from "../schemas";
 
 const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
 
@@ -24,7 +24,7 @@ export function ReadinessTileSkeleton() {
  * applicable), a bar, and the counts behind it, so the reader sees what to
  * close next. Every number comes from the server.
  */
-export function ReadinessTile({ framework }: { framework: ComplianceFramework }) {
+export function ReadinessTile({ framework }: { framework: FrameworkListResponse }) {
   const t = useTranslations("compliance.soa");
   const headingId = useId();
   const { readiness } = framework;

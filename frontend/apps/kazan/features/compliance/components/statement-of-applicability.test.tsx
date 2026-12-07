@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
 import type {
-  ComplianceFramework,
-  ComplianceRequirement,
+  FrameworkListResponse,
+  RequirementListResponse,
   ComplianceRequirementStatus,
 } from "../schemas";
 
@@ -16,8 +16,8 @@ const ORGANIZATION_ID = "org-1";
 function makeRequirement(
   code: string,
   title: string,
-  overrides: Partial<ComplianceRequirement> = {}
-): ComplianceRequirement {
+  overrides: Partial<RequirementListResponse> = {}
+): RequirementListResponse {
   return {
     id: `r-${code}`,
     key: `ISO27001:2022/${code}`,
@@ -40,8 +40,8 @@ function makeRequirement(
 }
 
 function makeFramework(
-  readiness: Partial<ComplianceFramework["readiness"]> = {}
-): ComplianceFramework {
+  readiness: Partial<FrameworkListResponse["readiness"]> = {}
+): FrameworkListResponse {
   return {
     id: "f-1",
     key: "ISO27001:2022",
@@ -62,9 +62,9 @@ function makeFramework(
   };
 }
 
-let requirements: ComplianceRequirement[];
+let requirements: RequirementListResponse[];
 let requirementsState: { isPending: boolean; isError: boolean };
-let frameworks: ComplianceFramework[];
+let frameworks: FrameworkListResponse[];
 let frameworkState: { isPending: boolean; isError: boolean };
 let filters: {
   search: string | null;

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   ComplianceRequirementStatusSchema,
   JUSTIFICATION_MAX_LENGTH,
-  complianceFrameworkSchema,
-  complianceRequirementSchema,
+  frameworkListResponseSchema,
+  requirementListResponseSchema,
   createApplicabilityFormSchema,
 } from ".";
 
@@ -37,7 +37,7 @@ describe("applicability form schema", () => {
 });
 
 describe("Statement of Applicability responses", () => {
-  // The example row of PHASE2_API.md.
+  // A row as the API answers it.
   const apiRow = {
     id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
     key: "ISO27001:2022/A.8.13",
@@ -61,9 +61,9 @@ describe("Statement of Applicability responses", () => {
   };
 
   test("a requirement row parses as the contract shows it, also with a decision and no theme", () => {
-    expect(complianceRequirementSchema.safeParse(apiRow).success).toBe(true);
+    expect(requirementListResponseSchema.safeParse(apiRow).success).toBe(true);
     expect(
-      complianceRequirementSchema.safeParse({
+      requirementListResponseSchema.safeParse({
         ...apiRow,
         theme: null,
         applicable: false,
@@ -75,14 +75,14 @@ describe("Statement of Applicability responses", () => {
         status: "NOT_APPLICABLE",
       }).success
     ).toBe(true);
-    expect(complianceRequirementSchema.safeParse({ ...apiRow, theme: "OTHER" }).success).toBe(
+    expect(requirementListResponseSchema.safeParse({ ...apiRow, theme: "OTHER" }).success).toBe(
       false
     );
   });
 
   test("a framework parses as the server sends it", () => {
     expect(
-      complianceFrameworkSchema.safeParse({
+      frameworkListResponseSchema.safeParse({
         id: "f-1",
         key: "ISO27001:2022",
         name: "ISO/IEC 27001",
@@ -109,12 +109,12 @@ describe("Statement of Applicability responses", () => {
       "NOT_IMPLEMENTED",
       "NOT_APPLICABLE",
     ]);
-    expect(complianceRequirementSchema.safeParse({ ...apiRow, status: "GAP" }).success).toBe(false);
+    expect(requirementListResponseSchema.safeParse({ ...apiRow, status: "GAP" }).success).toBe(false);
   });
 
   test("readiness has one count per status", () => {
     expect(
-      complianceFrameworkSchema.safeParse({
+      frameworkListResponseSchema.safeParse({
         id: "f-1",
         key: "ISO27001:2022",
         name: "ISO/IEC 27001",

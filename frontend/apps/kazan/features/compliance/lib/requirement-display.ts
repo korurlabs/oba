@@ -1,10 +1,10 @@
-import type { ComplianceRequirement } from "../schemas";
+import type { RequirementListResponse } from "../schemas";
 
 /**
  * The name of whoever last set the requirement's applicability, or null
  * without a decision or once that user is deleted.
  */
-export function applicabilityDeciderName(requirement: ComplianceRequirement): string | null {
+export function applicabilityDeciderName(requirement: RequirementListResponse): string | null {
   const name = [
     requirement.applicabilityUpdatedByFirstName,
     requirement.applicabilityUpdatedByLastName,

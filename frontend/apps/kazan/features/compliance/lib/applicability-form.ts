@@ -1,12 +1,12 @@
 import type {
   ApplicabilityFormValues,
-  ApplicabilityRequest,
-  ComplianceRequirement,
+  ApplicabilityUpdateRequest,
+  RequirementListResponse,
 } from "../schemas";
 
 /** The form's starting values for a requirement. */
 export function applicabilityFormDefaults(
-  requirement: ComplianceRequirement | undefined
+  requirement: RequirementListResponse | undefined
 ): ApplicabilityFormValues {
   return {
     applicable: requirement?.applicable === false ? "no" : "yes",
@@ -15,7 +15,7 @@ export function applicabilityFormDefaults(
 }
 
 /** The request body of the form; a blank justification is sent as null. */
-export function applicabilityFormToRequest(values: ApplicabilityFormValues): ApplicabilityRequest {
+export function applicabilityFormToRequest(values: ApplicabilityFormValues): ApplicabilityUpdateRequest {
   const justification = values.justification.trim();
   return {
     applicable: values.applicable === "yes",

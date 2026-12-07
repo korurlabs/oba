@@ -3,29 +3,30 @@ import { API_ROUTES } from "@/lib/api-routes";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
-  ApplicabilityRequest,
-  ComplianceFramework,
-  ComplianceRequirement,
+  ApplicabilityUpdateRequest,
+  FrameworkListResponse,
+  RequirementDetailResponse,
+  RequirementListResponse,
   FrameworkListParams,
   RequirementListParams,
   ControlDetailResponse,
   ControlListResponse,
   ControlListParams,
   ControlCreateRequest,
-  ControlOutcomeRequest,
-  ControlStatusRequest,
+  ControlOutcomeUpdateRequest,
+  ControlStatusUpdateRequest,
   ControlUpdateRequest,
-  ComplianceScore,
-  ComplianceScoreTrendPoint,
+  ComplianceScoreResponse,
+  ComplianceScoreTrendPointResponse,
 } from "../schemas";
 
 export async function getComplianceScore() {
-  const res = await api.get<ApiResponse<ComplianceScore>>(API_ROUTES.compliance.current);
+  const res = await api.get<ApiResponse<ComplianceScoreResponse>>(API_ROUTES.compliance.current);
   return res.data;
 }
 
 export async function getComplianceScoreTrend(days: number) {
-  const res = await api.get<ApiResponse<ComplianceScoreTrendPoint[]>>(API_ROUTES.compliance.trend, {
+  const res = await api.get<ApiResponse<ComplianceScoreTrendPointResponse[]>>(API_ROUTES.compliance.trend, {
     params: { days },
   });
   return res.data;
@@ -71,7 +72,7 @@ export async function updateControl(controlId: string, data: ControlUpdateReques
   return res.data;
 }
 
-export async function setControlOutcome(controlId: string, data: ControlOutcomeRequest) {
+export async function setControlOutcome(controlId: string, data: ControlOutcomeUpdateRequest) {
   const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlOutcome(controlId),
     data
@@ -79,7 +80,7 @@ export async function setControlOutcome(controlId: string, data: ControlOutcomeR
   return res.data;
 }
 
-export async function setControlStatus(controlId: string, data: ControlStatusRequest) {
+export async function setControlStatus(controlId: string, data: ControlStatusUpdateRequest) {
   const res = await api.put<ApiResponse<ControlDetailResponse>>(
     API_ROUTES.compliance.controlStatus(controlId),
     data
@@ -93,7 +94,7 @@ export async function deleteControl(controlId: string): Promise<void> {
 
 /** The frameworks, each with the organization's readiness; `key` narrows them to 0 or 1. */
 export async function listFrameworks(params?: FrameworkListParams) {
-  const res = await api.get<ApiResponse<ComplianceFramework[]>>(API_ROUTES.compliance.frameworks, {
+  const res = await api.get<ApiResponse<FrameworkListResponse[]>>(API_ROUTES.compliance.frameworks, {
     params: filterEmptyValues(params) ?? {},
   });
   return res.data;
@@ -101,7 +102,7 @@ export async function listFrameworks(params?: FrameworkListParams) {
 
 /** The Statement of Applicability rows of one framework, in the order asked for. */
 export async function listRequirements(params: RequirementListParams) {
-  const res = await api.get<ApiResponse<ComplianceRequirement[]>>(
+  const res = await api.get<ApiResponse<RequirementListResponse[]>>(
     API_ROUTES.compliance.requirements,
     { params: filterEmptyValues(params) ?? {} }
   );
@@ -111,9 +112,9 @@ export async function listRequirements(params: RequirementListParams) {
 /** Sets whether a requirement applies; the server answers with the recomputed row. */
 export async function setRequirementApplicability(
   requirementId: string,
-  data: ApplicabilityRequest
+  data: ApplicabilityUpdateRequest
 ) {
-  const res = await api.put<ApiResponse<ComplianceRequirement>>(
+  const res = await api.put<ApiResponse<RequirementDetailResponse>>(
     API_ROUTES.compliance.requirementApplicability(requirementId),
     data
   );

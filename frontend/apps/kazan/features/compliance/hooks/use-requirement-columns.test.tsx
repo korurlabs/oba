@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
-import type { ComplianceRequirement } from "../schemas";
+import type { RequirementListResponse } from "../schemas";
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 
@@ -21,7 +21,7 @@ afterAll(() => {
 
 const { useRequirementColumns } = await import("./use-requirement-columns");
 
-function makeRequirement(overrides: Partial<ComplianceRequirement> = {}): ComplianceRequirement {
+function makeRequirement(overrides: Partial<RequirementListResponse> = {}): RequirementListResponse {
   return {
     id: "r-1",
     key: "ISO27001:2022/A.8.13",
@@ -52,8 +52,8 @@ function wrap(children: ReactNode) {
 }
 
 /** Reads the columns the hook builds. */
-function columnsFor(canManage: boolean): ColumnDef<ComplianceRequirement, unknown>[] {
-  let captured: ColumnDef<ComplianceRequirement, unknown>[] = [];
+function columnsFor(canManage: boolean): ColumnDef<RequirementListResponse, unknown>[] {
+  let captured: ColumnDef<RequirementListResponse, unknown>[] = [];
   function Probe() {
     captured = useRequirementColumns({
       canManage,
@@ -67,12 +67,12 @@ function columnsFor(canManage: boolean): ColumnDef<ComplianceRequirement, unknow
   return captured;
 }
 
-function cellMarkup(id: string, requirement: ComplianceRequirement, canManage = false): string {
+function cellMarkup(id: string, requirement: RequirementListResponse, canManage = false): string {
   const column = columnsFor(canManage).find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const context = {
     row: { original: requirement },
-  } as unknown as CellContext<ComplianceRequirement, unknown>;
+  } as unknown as CellContext<RequirementListResponse, unknown>;
   return renderToStaticMarkup(wrap(<>{column.cell(context)}</>));
 }
 

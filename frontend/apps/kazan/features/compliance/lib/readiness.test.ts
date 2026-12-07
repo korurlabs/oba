@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { ComplianceReadiness, ComplianceRequirement } from "../schemas";
+import type { ReadinessResponse, RequirementListResponse } from "../schemas";
 import { NO_VALUE } from "./display";
 import { applicabilityFormDefaults, applicabilityFormToRequest } from "./applicability-form";
 import { formatReadiness, readinessWidth } from "./readiness";
 
-function readiness(overrides: Partial<ComplianceReadiness>): ComplianceReadiness {
+function readiness(overrides: Partial<ReadinessResponse>): ReadinessResponse {
   return {
     requirementCount: 10,
     applicableCount: 9,
@@ -53,7 +53,7 @@ describe("applicability form", () => {
       applicabilityFormDefaults({
         applicable: false,
         justification: "No offices",
-      } as ComplianceRequirement)
+      } as RequirementListResponse)
     ).toEqual({ applicable: "no", justification: "No offices" });
   });
 
