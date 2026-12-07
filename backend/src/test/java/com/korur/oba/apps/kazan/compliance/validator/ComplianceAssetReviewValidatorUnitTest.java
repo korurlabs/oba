@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -50,14 +52,16 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * The review service writes nothing until these checks pass, so a refused review leaves every asset as it was. The
- * real asset validator is used, so the parent check follows the same inventory rule as the risk and control links.
+ * real asset validator and the real inventory rule are used, so the parent check follows the same inventory rule as
+ * the risk and control links.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Rules of a discovery review")
 class ComplianceAssetReviewValidatorUnitTest {
 
     // The organization the request acts in.
@@ -83,19 +87,20 @@ class ComplianceAssetReviewValidatorUnitTest {
      * Builds the validator under test on a real asset validator.
      *
      * Bigger picture:
-     * The parent check depends on the asset validator's inventory rule, which a mock would hide.
+     * The parent check depends on the parent lookup and the inventory rule, which mocks would hide.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      */
     @BeforeEach
     void setUp() {
+        ComplianceAssetInventoryRule inventoryRule = new ComplianceAssetInventoryRule();
         ComplianceAssetValidator assetValidator = new ComplianceAssetValidator(assetRepository, riskRepository,
-                loggingService);
+                inventoryRule, loggingService);
         validator = new ComplianceAssetReviewValidator(assetRepository, riskRepository, assetValidator,
-                loggingService);
+                inventoryRule, loggingService);
     }
 
     /**
@@ -130,7 +135,7 @@ class ComplianceAssetReviewValidatorUnitTest {
      * @param status the discovery status
      * @return the find
      */
-    private static ComplianceAsset find(ComplianceAssetDiscoveryStatus status) {
+    private static ComplianceAsset aFind(ComplianceAssetDiscoveryStatus status) {
         return ComplianceAsset.builder()
                 .id(UUID.randomUUID())
                 .source(ComplianceAssetSource.GITHUB)
@@ -141,7 +146,7 @@ class ComplianceAssetReviewValidatorUnitTest {
 
     /**
      * Purpose:
-     * Builds a review request with the given target, owner role and C/I/A.
+     * Builds an IN_SCOPE review with the given owner role and C/I/A.
      *
      * Bigger picture:
      * The IN_SCOPE rule reads only these fields of the request.
@@ -154,488 +159,319 @@ class ComplianceAssetReviewValidatorUnitTest {
      * @param level the level used for confidentiality, integrity and availability, may be null
      * @return the request
      */
-    private static ComplianceAssetReviewUpdateRequest inScopeRequest(String ownerRole, ComplianceAssetLevel level) {
+    private static ComplianceAssetReviewUpdateRequest anInScopeReview(String ownerRole, ComplianceAssetLevel level) {
         return new ComplianceAssetReviewUpdateRequest(List.of(new ComplianceAssetReviewEmbeddedUpdateRequest(UUID.randomUUID(), 0)),
                 ComplianceAssetDiscoveryStatus.IN_SCOPE, ownerRole, level, level, level, null, null);
     }
 
-    /**
-     * Purpose:
-     * Groups the check that a review names only finds of the organization.
-     *
-     * Bigger picture:
-     * A review of a hand-made asset or of another organization's asset must read as not found and write nothing.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Naming only finds of the organization in a review")
     class EnsureAllDiscovered {
 
-        /**
-         * Purpose:
-         * Checks that finds of the organization are returned as stored.
-         *
-         * Bigger picture:
-         * The review changes the entities this check returns.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void allFindsOfTheOrganization_returnsThem() {
-            ComplianceAsset first = find(ComplianceAssetDiscoveryStatus.NEW);
-            ComplianceAsset second = find(ComplianceAssetDiscoveryStatus.IGNORED);
-            Set<UUID> ids = new LinkedHashSet<>(List.of(first.getId(), second.getId()));
-            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
-                    .thenReturn(List.of(first, second));
+        @DisplayName("Finds of the organization are handed back as stored, in the order of their numbers")
+        void allFindsOfTheOrganization_areHandedBack() {
+            // Arrange: the organization holds the two reviewed finds.
+            ComplianceAsset firstFind = aFind(ComplianceAssetDiscoveryStatus.NEW);
+            ComplianceAsset secondFind = aFind(ComplianceAssetDiscoveryStatus.IGNORED);
+            Set<UUID> reviewedAssets = new LinkedHashSet<>(List.of(firstFind.getId(), secondFind.getId()));
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, reviewedAssets))
+                    .thenReturn(List.of(firstFind, secondFind));
 
-            assertThat(validator.ensureAllDiscovered(organizationId, ids)).containsExactly(first, second);
+            // Act: the review names both finds.
+            List<ComplianceAsset> finds = validator.ensureAllDiscovered(organizationId, reviewedAssets);
+
+            // Assert: both finds come back as stored.
+            assertThat(finds).containsExactly(firstFind, secondFind);
         }
 
-        /**
-         * Purpose:
-         * Checks that a hand-made asset fails with KAZ_NOT_029 and is named in the error values.
-         *
-         * Bigger picture:
-         * A hand-made asset has no discovery status to review.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aManualAsset_throwsNotFoundNamingIt() {
-            ComplianceAsset found = find(ComplianceAssetDiscoveryStatus.NEW);
-            ComplianceAsset manual = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-            Set<UUID> ids = new LinkedHashSet<>(List.of(found.getId(), manual.getId()));
-            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
-                    .thenReturn(List.of(found, manual));
+        @DisplayName("A hand-made asset in a review is refused as not found, naming it")
+        void handMadeAsset_isRefusedAsNotFoundNamingIt() {
+            // Arrange: the review names a find and an asset an admin made by hand.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
+            ComplianceAsset handMadeAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            Set<UUID> reviewedAssets = new LinkedHashSet<>(List.of(find.getId(), handMadeAsset.getId()));
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, reviewedAssets))
+                    .thenReturn(List.of(find, handMadeAsset));
 
-            assertThatThrownBy(() -> validator.ensureAllDiscovered(organizationId, ids))
+            // Act: the review is checked.
+            // Assert: it is refused as not found, naming only the hand-made asset.
+            assertThatThrownBy(() -> validator.ensureAllDiscovered(organizationId, reviewedAssets))
                     .isInstanceOfSatisfying(NotFoundException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND);
-                        assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(manual.getId())));
+                        assertThat(exception.getErrorValues()).isEqualTo(
+                                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(handMadeAsset.getId())));
                     });
         }
 
-        /**
-         * Purpose:
-         * Checks that an ID of another organization fails with KAZ_NOT_029 and is named in the error values.
-         *
-         * Bigger picture:
-         * The lookup is scoped by organization, so a foreign ID is simply missing and its existence does not leak.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void anIdOfAnotherOrganization_throwsNotFoundNamingIt() {
-            ComplianceAsset found = find(ComplianceAssetDiscoveryStatus.NEW);
-            UUID foreign = UUID.randomUUID();
-            Set<UUID> ids = new LinkedHashSet<>(List.of(found.getId(), foreign));
-            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
-                    .thenReturn(List.of(found));
+        @DisplayName("An asset of another organization is refused as not found, naming it")
+        void assetOfAnotherOrganization_isRefusedAsNotFoundNamingIt() {
+            // Arrange: the review names a find and an ID the organization does not hold.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
+            UUID foreignAsset = UUID.randomUUID();
+            Set<UUID> reviewedAssets = new LinkedHashSet<>(List.of(find.getId(), foreignAsset));
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, reviewedAssets))
+                    .thenReturn(List.of(find));
 
-            assertThatThrownBy(() -> validator.ensureAllDiscovered(organizationId, ids))
+            // Act: the review is checked.
+            // Assert: it is refused as not found, naming only the foreign ID.
+            assertThatThrownBy(() -> validator.ensureAllDiscovered(organizationId, reviewedAssets))
                     .isInstanceOfSatisfying(NotFoundException.class, exception ->
                             assertThat(exception.getErrorValues())
-                                    .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreign))));
+                                    .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreignAsset))));
         }
     }
 
-    /**
-     * Purpose:
-     * Groups the rule that an IN_SCOPE review leaves every asset with owner role and C/I/A.
-     *
-     * Bigger picture:
-     * An inventory asset must be owned and rated; values kept from an earlier review count.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Requiring an owner role and C/I/A for an IN_SCOPE review")
     class ValidateInScopeComplete {
 
-        /**
-         * Purpose:
-         * Checks that values carried by the review pass for a find without any.
-         *
-         * Bigger picture:
-         * The usual first review sets all four values for every selected find.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
+        @DisplayName("Owner role and C/I/A given by the review are enough")
         void valuesFromTheReview_pass() {
-            ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.NEW);
+            // Arrange: a new find without owner role or C/I/A.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            assertThatCode(() -> validator.validateInScopeComplete(organizationId, List.of(asset),
-                    inScopeRequest("Platform Lead", ComplianceAssetLevel.HIGH))).doesNotThrowAnyException();
+            // Act: the review gives owner role and C/I/A.
+            // Assert: the review passes.
+            assertThatCode(() -> validator.validateInScopeComplete(organizationId, List.of(find),
+                    anInScopeReview("Platform Lead", ComplianceAssetLevel.HIGH))).doesNotThrowAnyException();
         }
 
-        /**
-         * Purpose:
-         * Checks that values kept from an earlier review pass when the review carries none.
-         *
-         * Bigger picture:
-         * A find set back to NEW keeps its ratings, so putting it in scope again needs no retyping.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void valuesKeptOnTheAsset_pass() {
-            ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.NEW);
-            asset.setOwnerRole("Platform Lead");
-            asset.setConfidentiality(ComplianceAssetLevel.LOW);
-            asset.setIntegrity(ComplianceAssetLevel.LOW);
-            asset.setAvailability(ComplianceAssetLevel.LOW);
+        @DisplayName("Owner role and C/I/A kept from an earlier review are enough")
+        void valuesKeptOnTheFind_pass() {
+            // Arrange: a find that kept owner role and C/I/A from an earlier review.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
+            find.setOwnerRole("Platform Lead");
+            find.setConfidentiality(ComplianceAssetLevel.LOW);
+            find.setIntegrity(ComplianceAssetLevel.LOW);
+            find.setAvailability(ComplianceAssetLevel.LOW);
 
-            assertThatCode(() -> validator.validateInScopeComplete(organizationId, List.of(asset),
-                    inScopeRequest(null, null))).doesNotThrowAnyException();
+            // Act: the review gives none of the four.
+            // Assert: the review passes.
+            assertThatCode(() -> validator.validateInScopeComplete(organizationId, List.of(find),
+                    anInScopeReview(null, null))).doesNotThrowAnyException();
         }
 
-        /**
-         * Purpose:
-         * Checks that a blank owner role on a find without one fails with KAZ_VAL_077 naming the asset.
-         *
-         * Bigger picture:
-         * A blank role is no owner, and the database check would refuse the row later.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aBlankOwnerRoleOnAFindWithoutOne_throwsValidationNamingIt() {
-            ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.NEW);
+        @DisplayName("A blank owner role counts as none, so a find without one is refused, naming it")
+        void blankOwnerRoleOnAFindWithoutOne_isRefusedNamingIt() {
+            // Arrange: a new find without an owner role.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(asset),
-                    inScopeRequest("  ", ComplianceAssetLevel.HIGH)))
+            // Act: the review gives only spaces as owner role.
+            // Assert: the review is refused as incomplete, naming the find.
+            assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(find),
+                    anInScopeReview("  ", ComplianceAssetLevel.HIGH)))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE);
                         assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_ID, asset.getId()));
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_ID, find.getId()));
                     });
         }
 
-        /**
-         * Purpose:
-         * Checks that a find missing C/I/A fails with KAZ_VAL_077 when the review carries none.
-         *
-         * Bigger picture:
-         * Criticality is derived from C/I/A, so an inventory asset without them could not be rated.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void missingCia_throwsValidation() {
-            ComplianceAsset asset = find(ComplianceAssetDiscoveryStatus.NEW);
+        @DisplayName("A find left without C/I/A is refused")
+        void missingCia_isRefused() {
+            // Arrange: a new find without C/I/A.
+            ComplianceAsset find = aFind(ComplianceAssetDiscoveryStatus.NEW);
 
-            assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(asset),
-                    inScopeRequest("Platform Lead", null)))
+            // Act: the review gives an owner role but no C/I/A.
+            // Assert: the review is refused as incomplete.
+            assertThatThrownBy(() -> validator.validateInScopeComplete(organizationId, List.of(find),
+                    anInScopeReview("Platform Lead", null)))
                     .isInstanceOfSatisfying(ValidationException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE));
         }
     }
 
-    /**
-     * Purpose:
-     * Groups the parent rule of a LINKED review.
-     *
-     * Bigger picture:
-     * Parts hang one level deep under an active inventory asset, so an auditor finds them under a keyed asset.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Choosing the parent of a LINKED review")
     class EnsureParent {
 
-        /**
-         * Purpose:
-         * Checks that an active hand-made asset outside the review is returned as the parent.
-         *
-         * Bigger picture:
-         * The review sets this entity as the part-of of every selected find.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void anActiveManualAsset_returnsIt() {
-            ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).build();
-            when(assetRepository.findByIdAndOrganizationId(parent.getId(), organizationId))
-                    .thenReturn(Optional.of(parent));
+        @DisplayName("An active hand-made asset may take parts")
+        void activeHandMadeAsset_isTheParent() {
+            // Arrange: the organization holds an active hand-made asset.
+            ComplianceAsset handMadeAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            when(assetRepository.findByIdAndOrganizationId(handMadeAsset.getId(), organizationId))
+                    .thenReturn(Optional.of(handMadeAsset));
 
-            assertThat(validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), parent.getId()))
-                    .isSameAs(parent);
+            // Act: the review links finds under it.
+            ComplianceAsset parent = validator.ensureParent(organizationId, Set.of(UUID.randomUUID()),
+                    handMadeAsset.getId());
+
+            // Assert: the asset is the parent.
+            assertThat(parent).isSameAs(handMadeAsset);
         }
 
-        /**
-         * Purpose:
-         * Checks that an active IN_SCOPE find is returned as the parent.
-         *
-         * Bigger picture:
-         * A reviewed find is an inventory asset like a hand-made one, so it may take parts.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void anActiveInScopeFind_returnsIt() {
-            ComplianceAsset parent = find(ComplianceAssetDiscoveryStatus.IN_SCOPE);
-            when(assetRepository.findByIdAndOrganizationId(parent.getId(), organizationId))
-                    .thenReturn(Optional.of(parent));
+        @DisplayName("An active find reviewed as in scope may take parts")
+        void activeInScopeFind_isTheParent() {
+            // Arrange: the organization holds an active in-scope find.
+            ComplianceAsset inScopeFind = aFind(ComplianceAssetDiscoveryStatus.IN_SCOPE);
+            when(assetRepository.findByIdAndOrganizationId(inScopeFind.getId(), organizationId))
+                    .thenReturn(Optional.of(inScopeFind));
 
-            assertThat(validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), parent.getId()))
-                    .isSameAs(parent);
+            // Act: the review links finds under it.
+            ComplianceAsset parent = validator.ensureParent(organizationId, Set.of(UUID.randomUUID()),
+                    inScopeFind.getId());
+
+            // Assert: the find is the parent.
+            assertThat(parent).isSameAs(inScopeFind);
         }
 
-        /**
-         * Purpose:
-         * Checks that a review without a parent fails with KAZ_VAL_078.
-         *
-         * Bigger picture:
-         * A LINKED find must say what it is part of, which the database check also requires.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void noParent_throwsValidation() {
+        @DisplayName("A LINKED review without a parent is refused")
+        void noParent_isRefused() {
+            // Arrange: nothing beyond the review itself.
+
+            // Act: the review gives no parent.
+            // Assert: the review is refused with the invalid parent code.
             assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), null))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID));
         }
 
-        /**
-         * Purpose:
-         * Checks that a parent of another organization fails with KAZ_NOT_027.
-         *
-         * Bigger picture:
-         * A part never crosses organizations, and the existence of a foreign asset does not leak.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aParentOfAnotherOrganization_throwsNotFound() {
-            UUID parentId = UUID.randomUUID();
-            when(assetRepository.findByIdAndOrganizationId(parentId, organizationId)).thenReturn(Optional.empty());
+        @DisplayName("A parent of another organization reads as not found")
+        void parentOfAnotherOrganization_isNotFound() {
+            // Arrange: the organization holds no asset under the parent's ID.
+            UUID foreignParent = UUID.randomUUID();
+            when(assetRepository.findByIdAndOrganizationId(foreignParent, organizationId))
+                    .thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), parentId))
+            // Act: the review links finds under that ID.
+            // Assert: the parent reads as not found.
+            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), foreignParent))
                     .isInstanceOfSatisfying(NotFoundException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND));
         }
 
-        /**
-         * Purpose:
-         * Checks that a retired parent fails with KAZ_VAL_078 naming it.
-         *
-         * Bigger picture:
-         * A retired asset left service, so new parts would hang under something no longer in use.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aRetiredParent_throwsValidationNamingIt() {
-            ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID())
+        @DisplayName("A retired parent is refused, naming it")
+        void retiredParent_isRefusedNamingIt() {
+            // Arrange: the organization holds a retired hand-made asset.
+            ComplianceAsset retiredAsset = ComplianceAsset.builder().id(UUID.randomUUID())
                     .status(ComplianceAssetStatus.RETIRED).build();
-            when(assetRepository.findByIdAndOrganizationId(parent.getId(), organizationId))
-                    .thenReturn(Optional.of(parent));
+            when(assetRepository.findByIdAndOrganizationId(retiredAsset.getId(), organizationId))
+                    .thenReturn(Optional.of(retiredAsset));
 
-            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), parent.getId()))
+            // Act: the review links finds under it.
+            // Assert: the review is refused, naming the parent.
+            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()),
+                    retiredAsset.getId()))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID);
-                        assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_PART_OF_ASSET_ID, parent.getId()));
+                        assertThat(exception.getErrorValues()).isEqualTo(
+                                Map.of(ComplianceAssetConstant.FIELD_PART_OF_ASSET_ID, retiredAsset.getId()));
                     });
         }
 
-        /**
-         * Purpose:
-         * Checks that a parent that is itself LINKED fails with KAZ_VAL_078.
-         *
-         * Bigger picture:
-         * Parts are one level deep, so a part cannot take parts of its own.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aLinkedParent_throwsValidation() {
-            ComplianceAsset parent = find(ComplianceAssetDiscoveryStatus.LINKED);
-            when(assetRepository.findByIdAndOrganizationId(parent.getId(), organizationId))
-                    .thenReturn(Optional.of(parent));
+        @DisplayName("A find that is itself linked cannot take parts")
+        void linkedFind_isRefused() {
+            // Arrange: the organization holds a find that is part of another asset.
+            ComplianceAsset linkedFind = aFind(ComplianceAssetDiscoveryStatus.LINKED);
+            when(assetRepository.findByIdAndOrganizationId(linkedFind.getId(), organizationId))
+                    .thenReturn(Optional.of(linkedFind));
 
-            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()), parent.getId()))
+            // Act: the review links finds under it.
+            // Assert: the review is refused with the invalid parent code.
+            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(UUID.randomUUID()),
+                    linkedFind.getId()))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID));
         }
 
-        /**
-         * Purpose:
-         * Checks that a parent that is one of the reviewed assets fails with KAZ_VAL_078.
-         *
-         * Bigger picture:
-         * An asset cannot be part of itself, which the database check also refuses.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aParentInsideTheReview_throwsValidation() {
-            ComplianceAsset parent = find(ComplianceAssetDiscoveryStatus.IN_SCOPE);
-            when(assetRepository.findByIdAndOrganizationId(parent.getId(), organizationId))
-                    .thenReturn(Optional.of(parent));
+        @DisplayName("A parent that is itself under review is refused")
+        void parentInsideTheReview_isRefused() {
+            // Arrange: the organization holds an in-scope find that the review also names.
+            ComplianceAsset reviewedFind = aFind(ComplianceAssetDiscoveryStatus.IN_SCOPE);
+            when(assetRepository.findByIdAndOrganizationId(reviewedFind.getId(), organizationId))
+                    .thenReturn(Optional.of(reviewedFind));
 
-            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(parent.getId()), parent.getId()))
+            // Act: the review links its finds under one of them.
+            // Assert: the review is refused with the invalid parent code.
+            assertThatThrownBy(() -> validator.ensureParent(organizationId, Set.of(reviewedFind.getId()),
+                    reviewedFind.getId()))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID));
         }
     }
 
-    /**
-     * Purpose:
-     * Groups the rule that an IGNORED review carries a reason.
-     *
-     * Bigger picture:
-     * Ignoring takes a find out of the ISMS scope, and an auditor must be able to read why.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Requiring a reason for an IGNORED review")
     class ValidateReviewNote {
 
-        /**
-         * Purpose:
-         * Checks that a reason passes and that no reason fails with KAZ_VAL_079.
-         *
-         * Bigger picture:
-         * The service strips a blank reason to null before it asks, so null stands for both.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void aReasonPasses_noReasonThrowsValidation() {
-            Set<UUID> ids = Set.of(UUID.randomUUID());
+        @DisplayName("An IGNORED review with a reason passes")
+        void reasonGiven_passes() {
+            // Arrange: one find under review.
+            Set<UUID> reviewedAssets = Set.of(UUID.randomUUID());
 
-            assertThatCode(() -> validator.validateReviewNote(organizationId, ids, "dev sandbox"))
+            // Act: the review gives a reason.
+            // Assert: the review passes.
+            assertThatCode(() -> validator.validateReviewNote(organizationId, reviewedAssets, "dev sandbox"))
                     .doesNotThrowAnyException();
-            assertThatThrownBy(() -> validator.validateReviewNote(organizationId, ids, null))
+        }
+
+        @Test
+        @DisplayName("An IGNORED review without a reason is refused")
+        void noReason_isRefused() {
+            // Arrange: one find under review.
+            Set<UUID> reviewedAssets = Set.of(UUID.randomUUID());
+
+            // Act: the review gives no reason.
+            // Assert: the review is refused with the reason-required code.
+            assertThatThrownBy(() -> validator.validateReviewNote(organizationId, reviewedAssets, null))
                     .isInstanceOfSatisfying(ValidationException.class, exception ->
                             assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED));
         }
     }
 
-    /**
-     * Purpose:
-     * Groups the rule that no risk links to an asset a review takes out of the inventory.
-     *
-     * Bigger picture:
-     * Risks attach only to inventory assets, so the user moves them before linking, ignoring or unscoping an asset.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
     @Nested
+    @DisplayName("Keeping assets with risks in the inventory")
     class EnsureNoRisks {
 
-        /**
-         * Purpose:
-         * Checks that assets without risks pass.
-         *
-         * Bigger picture:
-         * Most finds never had a risk, so the review goes ahead.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
+        @DisplayName("Finds without risks may leave the inventory")
         void noRisks_passes() {
-            Set<UUID> ids = Set.of(UUID.randomUUID());
-            when(riskRepository.findAssetLinksByAssetIds(organizationId, ids)).thenReturn(List.of());
+            // Arrange: no risk links to the reviewed find.
+            Set<UUID> reviewedAssets = Set.of(UUID.randomUUID());
+            when(riskRepository.findAssetLinksByAssetIds(organizationId, reviewedAssets)).thenReturn(List.of());
 
-            assertThatCode(() -> validator.ensureNoRisks(organizationId, ids, ComplianceAssetDiscoveryStatus.IGNORED))
-                    .doesNotThrowAnyException();
+            // Act: the review ignores the find.
+            // Assert: the review passes.
+            assertThatCode(() -> validator.ensureNoRisks(organizationId, reviewedAssets,
+                    ComplianceAssetDiscoveryStatus.IGNORED)).doesNotThrowAnyException();
         }
 
-        /**
-         * Purpose:
-         * Checks that risks on an asset fail with KAZ_STA_028, naming that asset once even when two risks link to it.
-         *
-         * Bigger picture:
-         * The client marks the assets whose risks must move first, so each appears once.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-06
-         */
         @Test
-        void risksOnAnAsset_throwsConflictNamingItOnce() {
-            UUID withRisks = UUID.randomUUID();
-            Set<UUID> ids = new LinkedHashSet<>(List.of(withRisks, UUID.randomUUID()));
-            ComplianceRiskAssetLinkProjection first = mock(ComplianceRiskAssetLinkProjection.class);
-            ComplianceRiskAssetLinkProjection second = mock(ComplianceRiskAssetLinkProjection.class);
-            when(first.getAssetId()).thenReturn(withRisks);
-            when(second.getAssetId()).thenReturn(withRisks);
-            when(riskRepository.findAssetLinksByAssetIds(organizationId, ids)).thenReturn(List.of(first, second));
+        @DisplayName("A find with risks is refused, named once however many risks it has")
+        void findWithRisks_isRefusedNamingItOnce() {
+            // Arrange: two risks link to the same reviewed find, none to the other.
+            UUID findWithRisks = UUID.randomUUID();
+            Set<UUID> reviewedAssets = new LinkedHashSet<>(List.of(findWithRisks, UUID.randomUUID()));
+            ComplianceRiskAssetLinkProjection firstRisk = mock(ComplianceRiskAssetLinkProjection.class);
+            ComplianceRiskAssetLinkProjection secondRisk = mock(ComplianceRiskAssetLinkProjection.class);
+            when(firstRisk.getAssetId()).thenReturn(findWithRisks);
+            when(secondRisk.getAssetId()).thenReturn(findWithRisks);
+            when(riskRepository.findAssetLinksByAssetIds(organizationId, reviewedAssets))
+                    .thenReturn(List.of(firstRisk, secondRisk));
 
-            assertThatThrownBy(() -> validator.ensureNoRisks(organizationId, ids,
+            // Act: the review ignores both finds.
+            // Assert: the review is refused, naming the find with risks once.
+            assertThatThrownBy(() -> validator.ensureNoRisks(organizationId, reviewedAssets,
                     ComplianceAssetDiscoveryStatus.IGNORED))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS);
                         assertThat(exception.getErrorValues())
-                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(withRisks)));
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(findWithRisks)));
                     });
         }
     }

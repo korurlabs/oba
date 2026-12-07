@@ -156,6 +156,7 @@ public final class ComplianceAssetSpecification {
      * @return the source filter
      */
     private static Specification<ComplianceAsset> bySource(ComplianceAssetSource source) {
+        // No source chosen means assets of every source are shown, so the filter adds no condition.
         if (source == null) {
             return noOp();
         }
@@ -178,6 +179,7 @@ public final class ComplianceAssetSpecification {
      * @return the discovery status filter
      */
     private static Specification<ComplianceAsset> byDiscoveryStatus(ComplianceAssetDiscoveryStatus discoveryStatus) {
+        // No discovery status chosen means every review state is shown, so the filter adds no condition.
         if (discoveryStatus == null) {
             return noOp();
         }
@@ -201,6 +203,7 @@ public final class ComplianceAssetSpecification {
      * @return the resource type filter
      */
     private static Specification<ComplianceAsset> byResourceType(ComplianceAssetResourceType resourceType) {
+        // No resource type chosen means every kind is shown, so the filter adds no condition.
         if (resourceType == null) {
             return noOp();
         }

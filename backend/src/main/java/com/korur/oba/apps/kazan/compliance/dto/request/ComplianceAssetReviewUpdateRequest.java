@@ -47,7 +47,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 public record ComplianceAssetReviewUpdateRequest(
 
         // The discovered assets to review, each with the version the reviewer read.
-        @Schema(description = "Discovered assets to review with the versions they are based on, 1 to 200")
+        @Schema(description = "Discovered assets to review with the versions they are based on, 1 to 200",
+                example = "[{\"assetId\": \"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\", \"version\": 3}]")
         @NotEmpty(message = ComplianceDiscoveryConstant.REVIEW_ASSET_IDS_REQUIRED_MESSAGE)
         @Size(max = ComplianceDiscoveryConstant.REVIEW_ASSET_IDS_MAX_SIZE,
                 message = ComplianceDiscoveryConstant.REVIEW_ASSET_IDS_SIZE_MESSAGE)
@@ -80,7 +81,7 @@ public record ComplianceAssetReviewUpdateRequest(
 
         // The parent for LINKED.
         @Schema(description = "The keyed, active asset the selected assets become part of, for LINKED",
-                nullable = true)
+                nullable = true, example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
         UUID partOfAssetId,
 
         // The reason for IGNORED.

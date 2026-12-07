@@ -185,7 +185,8 @@ public record ComplianceAssetListResponse(
         String resourceName,
 
         // The Azure subscription of the resource, or null.
-        @Schema(description = "Azure subscription of the resource", nullable = true)
+        @Schema(description = "Azure subscription of the resource", nullable = true,
+                example = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d")
         UUID subscriptionId,
 
         // The Azure resource group of the resource, or null.
@@ -197,7 +198,8 @@ public record ComplianceAssetListResponse(
         String region,
 
         // The Azure tags, or GitHub topics as keys with empty values, or null.
-        @Schema(description = "Azure tags, or GitHub topics as keys with empty values", nullable = true)
+        @Schema(description = "Azure tags, or GitHub topics as keys with empty values", nullable = true,
+                example = "{\"environment\": \"production\", \"owner\": \"platform\"}")
         Map<String, String> tags,
 
         // A short provider detail, or null.
@@ -205,15 +207,18 @@ public record ComplianceAssetListResponse(
         String detail,
 
         // When a sync first saw the asset, or null for a MANUAL asset.
-        @Schema(description = "When a sync first saw it; null for a MANUAL asset", nullable = true)
+        @Schema(description = "When a sync first saw it; null for a MANUAL asset", nullable = true,
+                example = "2026-12-01T03:00:00Z")
         Instant firstSeenAt,
 
         // When a successful sync last saw the asset, or null for a MANUAL asset.
-        @Schema(description = "When a successful sync last saw it; null for a MANUAL asset", nullable = true)
+        @Schema(description = "When a successful sync last saw it; null for a MANUAL asset", nullable = true,
+                example = "2026-12-07T03:00:00Z")
         Instant lastSeenAt,
 
         // The ID of the keyed asset it is part of when LINKED, or null.
-        @Schema(description = "Id of the keyed asset it is part of, when LINKED", nullable = true)
+        @Schema(description = "Id of the keyed asset it is part of, when LINKED", nullable = true,
+                example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
         UUID partOfAssetId,
 
         // The key of the keyed asset it is part of when LINKED, or null.
@@ -221,19 +226,22 @@ public record ComplianceAssetListResponse(
         String partOfAssetKey,
 
         // The name of the keyed asset it is part of when LINKED, or null.
-        @Schema(description = "Name of the keyed asset it is part of, when LINKED", nullable = true)
+        @Schema(description = "Name of the keyed asset it is part of, when LINKED", nullable = true,
+                example = "Production Kubernetes cluster")
         String partOfAssetName,
 
         // Why the asset is outside the ISMS scope when IGNORED, or null.
-        @Schema(description = "Why it is outside the ISMS scope, when IGNORED", nullable = true)
+        @Schema(description = "Why it is outside the ISMS scope, when IGNORED", nullable = true,
+                example = "dev sandbox, outside the ISMS scope")
         String reviewNote,
 
         // When the asset was last reviewed, or null.
-        @Schema(description = "When it was last reviewed (UTC)", nullable = true)
+        @Schema(description = "When it was last reviewed (UTC)", nullable = true, example = "2026-12-07T09:30:00Z")
         Instant reviewedAt,
 
         // The ID of the admin who last reviewed it, or null.
-        @Schema(description = "User id of the admin who last reviewed it", nullable = true)
+        @Schema(description = "User id of the admin who last reviewed it", nullable = true,
+                example = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d")
         UUID reviewedById,
 
         // The first name of that admin, or null.

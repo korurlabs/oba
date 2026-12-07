@@ -221,6 +221,7 @@ public class AzureResourceManagerClient {
                                                          List<String> resourceTypes) {
         String query = resourceGraphQuery(resourceTypes);
         List<String> subscriptions = new ArrayList<>();
+        // Resource Graph takes the subscriptions as text, so each id is written out once.
         for (UUID subscriptionId : subscriptionIds) {
             subscriptions.add(subscriptionId.toString());
         }
@@ -233,7 +234,9 @@ public class AzureResourceManagerClient {
         List<AzureGraphResourcePayload> resources = new ArrayList<>();
         String skipToken = null;
         int pages = 0;
+        // Ask page after page until Azure sends no skip token, so the list is complete.
         do {
+            // Stop at the page limit, so a skip token that never ends cannot loop forever.
             if (pages == AzureResourceManagerConstant.MAX_PAGES) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, PAGE_LIMIT_REACHED,
                         AzureResourceManagerConstant.MAX_PAGES, OPERATION_QUERY_RESOURCE_GRAPH, connection.getId());
@@ -250,12 +253,14 @@ public class AzureResourceManagerClient {
                             .body(body)
                             .retrieve(),
                     AzureApiResourceGraphResponse.class);
+            // A query never answers 404, so an absent page is an unexpected answer, not an empty list.
             if (page.isEmpty()) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_GRAPH_ABSENT, connection.getId());
                 throw AzureResourceManagerErrorTranslator.unexpectedResponse();
             }
             addCompleteResources(connection, page.get().data(), resources);
             skipToken = page.get().skipToken();
+            // A result cut without a skip token cannot be read further, so it is refused rather than taken as whole.
             if (isBlank(skipToken) && AzureResourceManagerConstant.RESOURCE_GRAPH_TRUNCATED
                     .equalsIgnoreCase(page.get().resultTruncated())) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_GRAPH_TRUNCATED, connection.getId());
@@ -272,15 +277,19 @@ public class AzureResourceManagerClient {
      * quoted into the query, so a type can never close the literal and add a clause.
      */
     private String resourceGraphQuery(List<String> resourceTypes) {
+        // A query without a type would read every resource, so at least one is required.
         if (resourceTypes.isEmpty()) {
-            throw new IllegalArgumentException("At least one resource type is required");
+            throw new IllegalArgumentException(RESOURCE_TYPES_REQUIRED);
         }
         StringBuilder literals = new StringBuilder();
+        // Quote every type into the list of the where clause.
         for (String resourceType : resourceTypes) {
+            // Refuse anything but a lower-case resource type, so no text can close the literal and add a clause.
             if (resourceType == null
                     || !AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_PATTERN.matcher(resourceType).matches()) {
-                throw new IllegalArgumentException("Not a lower-case Azure resource type");
+                throw new IllegalArgumentException(RESOURCE_TYPE_INVALID);
             }
+            // Separate a type from the one before it; the first needs no separator.
             if (!literals.isEmpty()) {
                 literals.append(AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_SEPARATOR);
             }
@@ -293,16 +302,21 @@ public class AzureResourceManagerClient {
 
     private void addCompleteResources(AzureConnection connection, List<AzureApiResourceGraphRow> pageItems,
                                       List<AzureGraphResourcePayload> resources) {
+        // A page without rows adds nothing.
         if (pageItems == null) {
             return;
         }
+        // Look at every row of the page.
         for (AzureApiResourceGraphRow item : pageItems) {
+            // A row missing what an asset needs is left out with a warning, so one bad row never fails the run.
             if (item == null || isBlank(item.id()) || isBlank(item.name()) || isBlank(item.type())
                     || !isUuid(item.subscriptionId())) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_INCOMPLETE, connection.getId());
+                // Go on with the next row; this one cannot become a find.
                 continue;
             }
             Map<String, String> tags = new LinkedHashMap<>();
+            // A resource without tags keeps an empty map, so the caller never gets null.
             if (item.tags() != null) {
                 tags.putAll(item.tags());
             }

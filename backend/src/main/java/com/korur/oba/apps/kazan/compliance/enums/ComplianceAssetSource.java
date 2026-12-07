@@ -1,7 +1,16 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Where a compliance asset comes from.
+ * Purpose:
+ * Tells where a compliance asset comes from.
+ *
+ * Bigger picture:
+ * Every source but MANUAL has a collector, and only its assets are synced and reviewed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
  */
 public enum ComplianceAssetSource {
 

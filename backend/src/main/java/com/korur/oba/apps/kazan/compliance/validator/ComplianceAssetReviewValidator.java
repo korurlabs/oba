@@ -23,6 +23,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -42,12 +43,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * The review service runs every check here before its first write, so a review of many assets is written whole or
  * not at all. Each refusal is logged with the IDs it concerns before it is thrown. The definition of an inventory
- * asset comes from {@link ComplianceAssetValidator#isKeyed}, so a parent and a risk link follow the same rule.
+ * asset comes from {@link ComplianceAssetInventoryRule#isInTheInventory}, so a parent and a risk link follow the
+ * same rule.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Component
 @RequiredArgsConstructor
@@ -62,8 +64,11 @@ public class ComplianceAssetReviewValidator {
     // Finds the risks that still link to the reviewed assets.
     private final ComplianceRiskRepository riskRepository;
 
-    // Looks up the parent and tells whether an asset belongs to the inventory.
+    // Looks up the parent of a LINKED review within the organization.
     private final ComplianceAssetValidator assetValidator;
+
+    // Tells whether the parent belongs to the inventory, so parts hang only under an inventory asset.
+    private final ComplianceAssetInventoryRule inventoryRule;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -80,7 +85,7 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the IDs of the review, without duplicates
      * @return the assets, by number
@@ -89,12 +94,17 @@ public class ComplianceAssetReviewValidator {
     public List<ComplianceAsset> ensureAllDiscovered(UUID organizationId, Set<UUID> assetIds) {
         List<ComplianceAsset> assets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
                 assetIds);
+        // Every ID starts as refused; only a find of the organization is cleared below.
         Set<UUID> refused = new LinkedHashSet<>(assetIds);
+        // Look at every asset the organization has under the reviewed IDs.
         for (ComplianceAsset asset : assets) {
+            // A find may be reviewed, so its ID leaves the refused set; a hand-made asset stays refused.
             if (asset.getSource() != ComplianceAssetSource.MANUAL) {
+                // Clear the find, so only unknown IDs and hand-made assets are named in the refusal.
                 refused.remove(asset.getId());
             }
         }
+        // Every ID is a find of the organization, so the review may go on with these assets.
         if (refused.isEmpty()) {
             return assets;
         }
@@ -116,7 +126,7 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assets the reviewed assets
      * @param request the review with the values it sets on every asset
@@ -124,12 +134,16 @@ public class ComplianceAssetReviewValidator {
      */
     public void validateInScopeComplete(UUID organizationId, List<ComplianceAsset> assets,
                                         ComplianceAssetReviewUpdateRequest request) {
+        // An owner role of only spaces counts as none, as the review service treats it.
         boolean ownerRoleGiven = request.ownerRole() != null && !request.ownerRole().isBlank();
+        // Look at every reviewed asset, since each must end up owned and rated.
         for (ComplianceAsset asset : assets) {
+            // Each of the four comes from the review or stays from an earlier review of the asset.
             boolean complete = (ownerRoleGiven || asset.getOwnerRole() != null)
                     && (request.confidentiality() != null || asset.getConfidentiality() != null)
                     && (request.integrity() != null || asset.getIntegrity() != null)
                     && (request.availability() != null || asset.getAvailability() != null);
+            // An asset that would miss one of the four refuses the whole review, naming that asset.
             if (!complete) {
                 loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                         ComplianceAssetExceptionLogConstant.REVIEW_INCOMPLETE, asset.getId(), organizationId);
@@ -152,7 +166,7 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the IDs of the review
      * @param parentId the parent of the review, null when none was given
@@ -161,15 +175,18 @@ public class ComplianceAssetReviewValidator {
      * @throws ValidationException if no parent was given, or the parent cannot take parts
      */
     public ComplianceAsset ensureParent(UUID organizationId, Set<UUID> assetIds, UUID parentId) {
+        // A LINKED review without a parent has nothing to hang the parts under.
         if (parentId == null) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     ComplianceAssetExceptionLogConstant.REVIEW_PARENT_INVALID, null, organizationId);
             throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID);
         }
         ComplianceAsset parent = assetValidator.ensureAssetExists(organizationId, parentId);
-        boolean canTakeParts = assetValidator.isKeyed(parent)
+        // A parent takes parts only when it is an active inventory asset that is not itself under review.
+        boolean canTakeParts = inventoryRule.isInTheInventory(parent)
                 && parent.getStatus() == ComplianceAssetStatus.ACTIVE
                 && !assetIds.contains(parentId);
+        // A parent that can take parts is handed back; any other is refused, naming the parent.
         if (canTakeParts) {
             return parent;
         }
@@ -190,13 +207,14 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the IDs of the review
      * @param reviewNote the stripped reason, null when none or blank
      * @throws ValidationException if no reason was given
      */
     public void validateReviewNote(UUID organizationId, Set<UUID> assetIds, String reviewNote) {
+        // A reason was given, so the auditor can read why the finds left the scope.
         if (reviewNote != null) {
             return;
         }
@@ -217,7 +235,7 @@ public class ComplianceAssetReviewValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the IDs of the review
      * @param target the discovery status the review sets
@@ -226,10 +244,12 @@ public class ComplianceAssetReviewValidator {
     public void ensureNoRisks(UUID organizationId, Set<UUID> assetIds, ComplianceAssetDiscoveryStatus target) {
         List<ComplianceRiskAssetLinkProjection> links = riskRepository.findAssetLinksByAssetIds(organizationId,
                 assetIds);
+        // No risk links to the reviewed assets, so they may leave the inventory.
         if (links.isEmpty()) {
             return;
         }
         Set<UUID> withRisks = new LinkedHashSet<>();
+        // Collect each asset that still carries a risk once, so the refusal names it for the user to fix first.
         for (ComplianceRiskAssetLinkProjection link : links) {
             withRisks.add(link.getAssetId());
         }

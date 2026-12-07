@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -52,8 +53,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
+@DisplayName("Discovery sync writes")
 class ComplianceDiscoveryRecordServiceImplUnitTest {
 
     // The start of the run in every test.
@@ -76,217 +78,24 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
     // The organization the sync runs for.
     private final UUID organizationId = UUID.randomUUID();
 
-    @Test
-    void claim_rowClaimed_isTrueAndTakesOverClaimsOlderThanFifteenMinutes() {
-        Instant staleBefore = RUN_START.minus(Duration.ofMinutes(15));
-        when(sourceRepository.claim(organizationId, "AZURE", RUN_START, staleBefore))
-                .thenReturn(List.of(organizationId));
-
-        assertThat(service.claim(organizationId, ComplianceAssetSource.AZURE, RUN_START)).isTrue();
-    }
-
-    @Test
-    void claim_heldByAnotherSync_isFalse() {
-        when(sourceRepository.claim(organizationId, "GITHUB", RUN_START, RUN_START.minus(Duration.ofMinutes(15))))
-                .thenReturn(List.of());
-
-        assertThat(service.claim(organizationId, ComplianceAssetSource.GITHUB, RUN_START)).isFalse();
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void recordSucceeded_newFind_insertsItAsNewWithItsDefaultsThenEndsTheRun() {
-        UUID subscriptionId = UUID.randomUUID();
-        ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.AZURE_KEY_VAULT, "/subscriptions/x/vaults/kv", "kv-prod", subscriptionId,
-                "rg-prod", "westeurope", Map.of("env", "prod"), null);
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.AZURE))
-                .thenReturn(List.of());
-
-        service.recordSucceeded(organizationId,
-                new ComplianceDiscoveryResult(ComplianceAssetSource.AZURE, List.of(resource)), RUN_START);
-
-        ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
-        verify(assetRepository, times(2)).saveAll(saved.capture());
-        ComplianceAsset asset = saved.getAllValues().get(0).get(0);
-        assertThat(asset.getOrganizationId()).isEqualTo(organizationId);
-        assertThat(asset.getSource()).isEqualTo(ComplianceAssetSource.AZURE);
-        assertThat(asset.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
-        assertThat(asset.getName()).isEqualTo("kv-prod");
-        assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.INFRASTRUCTURE);
-        assertThat(asset.getLocation()).isEqualTo("Azure westeurope");
-        assertThat(asset.getFirstSeenAt()).isEqualTo(RUN_START);
-        assertThat(asset.getLastSeenAt()).isEqualTo(RUN_START);
-        assertThat(asset.getSubscriptionId()).isEqualTo(subscriptionId);
-        assertThat(asset.getTags()).isEqualTo(Map.of("env", "prod"));
-        assertThat(asset.getKey()).isNull();
-        assertThat(asset.getOwnerRole()).isNull();
-        assertThat(asset.getConfidentiality()).isNull();
-        verify(sourceRepository).recordSucceeded(organizationId, "AZURE", RUN_START);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void recordSucceeded_knownFind_refreshesProviderColumnsOnlyAndKeepsTheReview() {
-        Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
-        ComplianceAsset known = ComplianceAsset.builder()
-                .organizationId(organizationId)
-                .name("Oba source code")
-                .location("GitHub")
-                .category(ComplianceAssetCategory.SOFTWARE)
-                .source(ComplianceAssetSource.GITHUB)
-                .discoveryStatus(ComplianceAssetDiscoveryStatus.IGNORED)
-                .reviewNote("archived fork")
-                .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
-                .externalId("42")
-                .resourceName("example-org/old")
-                .firstSeenAt(firstSeen)
-                .lastSeenAt(firstSeen)
-                .build();
-        ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                Map.of("compliance", ""), "private");
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
-                .thenReturn(List.of(known));
-
-        service.recordSucceeded(organizationId,
-                new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(resource)), RUN_START);
-
-        ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
-        verify(assetRepository, times(2)).saveAll(saved.capture());
-        assertThat(saved.getAllValues().get(0)).isEmpty();
-        assertThat(saved.getAllValues().get(1)).containsExactly(known);
-        assertThat(known.getResourceName()).isEqualTo("example-org/oba");
-        assertThat(known.getDetail()).isEqualTo("private");
-        assertThat(known.getTags()).isEqualTo(Map.of("compliance", ""));
-        assertThat(known.getLastSeenAt()).isEqualTo(RUN_START);
-        assertThat(known.getFirstSeenAt()).isEqualTo(firstSeen);
-        assertThat(known.getName()).isEqualTo("Oba source code");
-        assertThat(known.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.IGNORED);
-        assertThat(known.getReviewNote()).isEqualTo("archived fork");
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void recordSucceeded_sameExternalIdOfAnotherType_isANewFind() {
-        ComplianceAsset organization = ComplianceAsset.builder()
-                .organizationId(organizationId)
-                .source(ComplianceAssetSource.GITHUB)
-                .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW)
-                .resourceType(ComplianceAssetResourceType.GITHUB_ORGANIZATION)
-                .externalId("7")
-                .build();
-        ComplianceDiscoveredResource repository = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.GITHUB_REPOSITORY, "7", "example-org/seven", null, null, null, Map.of(),
-                "public");
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
-                .thenReturn(List.of(organization));
-
-        service.recordSucceeded(organizationId,
-                new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(repository)), RUN_START);
-
-        ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
-        verify(assetRepository, times(2)).saveAll(saved.capture());
-        ComplianceAsset inserted = saved.getAllValues().get(0).get(0);
-        assertThat(inserted).isNotSameAs(organization);
-        assertThat(inserted.getResourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
-        assertThat(inserted.getLocation()).isEqualTo("GitHub");
-    }
-
-    @Test
-    void recordSucceeded_noResources_stillEndsTheRunAsASuccess() {
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.AZURE))
-                .thenReturn(List.of());
-
-        service.recordSucceeded(organizationId, new ComplianceDiscoveryResult(ComplianceAssetSource.AZURE, List.of()),
-                RUN_START);
-
-        verify(assetRepository, times(2)).saveAll(anyList());
-        verify(assetRepository, never()).markSeen(any(), anyList(), any());
-        verify(sourceRepository).recordSucceeded(organizationId, "AZURE", RUN_START);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    @DisplayName("A find the provider lists with the same data is only marked as seen, so its version stays")
-    void recordSucceeded_unchangedFind_isMarkedSeenWithoutBeingSaved() {
-        // Arrange: a stored repository whose provider data matches what GitHub lists now.
-        Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
-        ComplianceAsset unchanged = aStoredRepository("42", "example-org/oba", Map.of("compliance", ""), "private",
-                firstSeen);
-        ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                Map.of("compliance", ""), "private");
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
-                .thenReturn(List.of(unchanged));
-
-        // Act: the sync stores what GitHub lists.
-        service.recordSucceeded(organizationId,
-                new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(sameRepository)), RUN_START);
-
-        // Assert: nothing is saved, the find is marked as seen in one statement, and the run ends as a success.
-        ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
-        verify(assetRepository, times(2)).saveAll(saved.capture());
-        assertThat(saved.getAllValues().get(0)).isEmpty();
-        assertThat(saved.getAllValues().get(1)).isEmpty();
-        verify(assetRepository).markSeen(organizationId, List.of(unchanged.getId()), RUN_START);
-        assertThat(unchanged.getLastSeenAt()).isEqualTo(firstSeen);
-        verify(sourceRepository).recordSucceeded(organizationId, "GITHUB", RUN_START);
-    }
-
-    @Test
-    @DisplayName("A change in any provider column saves the find, and only that find")
-    void recordSucceeded_oneFindChanged_savesOnlyThatFindAndMarksTheOtherSeen() {
-        // Arrange: two stored repositories; GitHub now lists one of them with a new topic.
-        Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
-        ComplianceAsset retagged = aStoredRepository("42", "example-org/oba", Map.of(), "private", firstSeen);
-        ComplianceAsset unchanged = aStoredRepository("43", "example-org/docs", Map.of(), "public", firstSeen);
-        ComplianceDiscoveredResource retaggedRepository = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                Map.of("compliance", ""), "private");
-        ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
-                ComplianceAssetResourceType.GITHUB_REPOSITORY, "43", "example-org/docs", null, null, null,
-                Map.of(), "public");
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
-                .thenReturn(List.of(retagged, unchanged));
-
-        // Act: the sync stores what GitHub lists.
-        service.recordSucceeded(organizationId, new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB,
-                List.of(retaggedRepository, sameRepository)), RUN_START);
-
-        // Assert: the retagged find takes the new tags and is saved; the other one is only marked as seen.
-        verify(assetRepository).saveAll(List.of(retagged));
-        assertThat(retagged.getTags()).isEqualTo(Map.of("compliance", ""));
-        assertThat(retagged.getLastSeenAt()).isEqualTo(RUN_START);
-        verify(assetRepository).markSeen(organizationId, List.of(unchanged.getId()), RUN_START);
-    }
-
-    @Test
-    @DisplayName("Unchanged finds are marked as seen in batches of 1000, below the database's parameter limit")
-    void recordSucceeded_moreUnchangedFindsThanOneBatch_marksThemInBatches() {
-        // Arrange: 1001 stored repositories that GitHub lists again with the same data.
-        List<ComplianceAsset> storedFinds = new ArrayList<>();
-        List<ComplianceDiscoveredResource> listedRepositories = new ArrayList<>();
-        // Each stored repository is listed again by GitHub with the same name, topics and visibility.
-        for (int index = 0; index < 1001; index++) {
-            String externalId = String.valueOf(index);
-            storedFinds.add(aStoredRepository(externalId, "example-org/r" + index, Map.of(), "private", RUN_START));
-            listedRepositories.add(new ComplianceDiscoveredResource(ComplianceAssetResourceType.GITHUB_REPOSITORY,
-                    externalId, "example-org/r" + index, null, null, null, Map.of(), "private"));
-        }
-        when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
-                .thenReturn(storedFinds);
-
-        // Act: the sync stores what GitHub lists.
-        service.recordSucceeded(organizationId,
-                new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, listedRepositories), RUN_START);
-
-        // Assert: one statement for the first 1000 finds and one for the last.
-        verify(assetRepository).markSeen(organizationId, identify(storedFinds.subList(0, 1000)), RUN_START);
-        verify(assetRepository).markSeen(organizationId, identify(storedFinds.subList(1000, 1001)), RUN_START);
-    }
-
-    /** A stored, reviewed GitHub repository with an id, as the sync reads it from the database. */
+    /**
+     * Purpose:
+     * Builds a stored GitHub repository find with an id, as the sync reads it from the database.
+     *
+     * Bigger picture:
+     * Tests vary the provider columns, which decide whether a find changed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param externalId   the GitHub repository id
+     * @param resourceName the owner and repository name
+     * @param tags         the repository topics
+     * @param detail       the visibility and archive state
+     * @param seenAt       when the find was first and last seen
+     * @return the stored find
+     */
     private ComplianceAsset aStoredRepository(String externalId, String resourceName, Map<String, String> tags,
                                               String detail, Instant seenAt) {
         ComplianceAsset asset = ComplianceAsset.builder()
@@ -308,8 +117,21 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
         return asset;
     }
 
-    /** The ids of the finds, in order. */
-    private static List<UUID> identify(List<ComplianceAsset> finds) {
+    /**
+     * Purpose:
+     * Lists the identities of the finds, in their order.
+     *
+     * Bigger picture:
+     * The batches of the seen marking are compared by identity.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param finds the finds
+     * @return their identities, in order
+     */
+    private static List<UUID> identitiesInOrder(List<ComplianceAsset> finds) {
         List<UUID> identities = new ArrayList<>();
         // Take the id of every find, keeping their order.
         for (ComplianceAsset find : finds) {
@@ -318,10 +140,262 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
         return identities;
     }
 
-    @Test
-    void recordFailed_storesTheErrorWithTheClockTime() {
-        service.recordFailed(organizationId, ComplianceAssetSource.AZURE, "AZR_UPS_006");
+    @Nested
+    @DisplayName("Taking a source for one sync")
+    class Claim {
 
-        verify(sourceRepository).recordFailed(organizationId, "AZURE", NOW, "AZR_UPS_006");
+        @Test
+        @DisplayName("A sync takes the source when no other sync holds it, or when the other claim is older than 15 minutes")
+        void sourceFreeOrStale_isTaken() {
+            // Arrange: the claim, which takes over any claim older than 15 minutes, gets the row.
+            Instant staleBefore = RUN_START.minus(Duration.ofMinutes(15));
+            when(sourceRepository.claim(organizationId, "AZURE", RUN_START, staleBefore))
+                    .thenReturn(List.of(organizationId));
+
+            // Act and Assert: the sync has the source.
+            assertThat(service.claim(organizationId, ComplianceAssetSource.AZURE, RUN_START)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A sync does not take a source another sync holds")
+        void heldByAnotherSync_isNotTaken() {
+            // Arrange: another sync holds a fresh claim, so no row is claimed.
+            when(sourceRepository.claim(organizationId, "GITHUB", RUN_START, RUN_START.minus(Duration.ofMinutes(15))))
+                    .thenReturn(List.of());
+
+            // Act and Assert: the sync does not have the source.
+            assertThat(service.claim(organizationId, ComplianceAssetSource.GITHUB, RUN_START)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing the finds of a successful run")
+    class RecordSucceeded {
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A new find is inserted as NEW with its default category and location, first and last seen at the run start")
+        void newFind_isInsertedAsNewWithItsDefaults() {
+            // Arrange: a key vault that no stored asset matches.
+            UUID subscriptionId = UUID.randomUUID();
+            ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.AZURE_KEY_VAULT, "/subscriptions/x/vaults/kv", "kv-prod", subscriptionId,
+                    "rg-prod", "westeurope", Map.of("env", "prod"), null);
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.AZURE))
+                    .thenReturn(List.of());
+
+            // Act: the sync stores what Azure lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.AZURE, List.of(resource)), RUN_START);
+
+            // Assert: the first save holds the new find with the provider data and no review fields.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            ComplianceAsset asset = saved.getAllValues().get(0).get(0);
+            assertThat(asset.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(asset.getSource()).isEqualTo(ComplianceAssetSource.AZURE);
+            assertThat(asset.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
+            assertThat(asset.getName()).isEqualTo("kv-prod");
+            assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.INFRASTRUCTURE);
+            assertThat(asset.getLocation()).isEqualTo("Azure westeurope");
+            assertThat(asset.getFirstSeenAt()).isEqualTo(RUN_START);
+            assertThat(asset.getLastSeenAt()).isEqualTo(RUN_START);
+            assertThat(asset.getSubscriptionId()).isEqualTo(subscriptionId);
+            assertThat(asset.getTags()).isEqualTo(Map.of("env", "prod"));
+            assertThat(asset.getKey()).isNull();
+            assertThat(asset.getOwnerRole()).isNull();
+            assertThat(asset.getConfidentiality()).isNull();
+            // Assert: the run ends as a success.
+            verify(sourceRepository).recordSucceeded(organizationId, "AZURE", RUN_START);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A known find that changed gets only its provider columns refreshed, and keeps what the reviewer decided")
+        void changedKnownFind_refreshesProviderColumnsAndKeepsTheReview() {
+            // Arrange: an ignored, renamed repository that GitHub now lists under another name, with a topic and private.
+            Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
+            ComplianceAsset known = ComplianceAsset.builder()
+                    .organizationId(organizationId)
+                    .name("Oba source code")
+                    .location("GitHub")
+                    .category(ComplianceAssetCategory.SOFTWARE)
+                    .source(ComplianceAssetSource.GITHUB)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.IGNORED)
+                    .reviewNote("archived fork")
+                    .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
+                    .externalId("42")
+                    .resourceName("example-org/old")
+                    .firstSeenAt(firstSeen)
+                    .lastSeenAt(firstSeen)
+                    .build();
+            ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
+                    Map.of("compliance", ""), "private");
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
+                    .thenReturn(List.of(known));
+
+            // Act: the sync stores what GitHub lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(resource)), RUN_START);
+
+            // Assert: nothing new is inserted, the known find is saved with the provider data refreshed.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            assertThat(saved.getAllValues().get(0)).isEmpty();
+            assertThat(saved.getAllValues().get(1)).containsExactly(known);
+            assertThat(known.getResourceName()).isEqualTo("example-org/oba");
+            assertThat(known.getDetail()).isEqualTo("private");
+            assertThat(known.getTags()).isEqualTo(Map.of("compliance", ""));
+            assertThat(known.getLastSeenAt()).isEqualTo(RUN_START);
+            // Assert: first seen, name, review status and note stay as they were.
+            assertThat(known.getFirstSeenAt()).isEqualTo(firstSeen);
+            assertThat(known.getName()).isEqualTo("Oba source code");
+            assertThat(known.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.IGNORED);
+            assertThat(known.getReviewNote()).isEqualTo("archived fork");
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A find matches a stored asset only by type and external id together")
+        void sameExternalIdOfAnotherType_isANewFind() {
+            // Arrange: a stored organization with GitHub id 7 and a listed repository with the same id.
+            ComplianceAsset organization = ComplianceAsset.builder()
+                    .organizationId(organizationId)
+                    .source(ComplianceAssetSource.GITHUB)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW)
+                    .resourceType(ComplianceAssetResourceType.GITHUB_ORGANIZATION)
+                    .externalId("7")
+                    .build();
+            ComplianceDiscoveredResource repository = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY, "7", "example-org/seven", null, null, null, Map.of(),
+                    "public");
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
+                    .thenReturn(List.of(organization));
+
+            // Act: the sync stores what GitHub lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(repository)), RUN_START);
+
+            // Assert: the repository is inserted as a new find, apart from the organization.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            ComplianceAsset inserted = saved.getAllValues().get(0).get(0);
+            assertThat(inserted).isNotSameAs(organization);
+            assertThat(inserted.getResourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
+            assertThat(inserted.getLocation()).isEqualTo("GitHub");
+        }
+
+        @Test
+        @DisplayName("A run that finds nothing still ends as a success")
+        void nothingFound_stillEndsAsASuccess() {
+            // Arrange: no stored Azure finds.
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.AZURE))
+                    .thenReturn(List.of());
+
+            // Act: the sync stores an empty Azure list.
+            service.recordSucceeded(organizationId, new ComplianceDiscoveryResult(ComplianceAssetSource.AZURE, List.of()),
+                    RUN_START);
+
+            // Assert: nothing to mark as seen, and the run ends as a success.
+            verify(assetRepository, times(2)).saveAll(anyList());
+            verify(assetRepository, never()).markSeen(any(), anyList(), any());
+            verify(sourceRepository).recordSucceeded(organizationId, "AZURE", RUN_START);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A find the provider lists with the same data is only marked as seen, so its version stays")
+        void unchangedFind_isMarkedSeenWithoutBeingSaved() {
+            // Arrange: a stored repository whose provider data matches what GitHub lists now.
+            Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
+            ComplianceAsset unchanged = aStoredRepository("42", "example-org/oba", Map.of("compliance", ""), "private",
+                    firstSeen);
+            ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
+                    Map.of("compliance", ""), "private");
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
+                    .thenReturn(List.of(unchanged));
+
+            // Act: the sync stores what GitHub lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, List.of(sameRepository)), RUN_START);
+
+            // Assert: nothing is saved, the find is marked as seen in one statement, and the run ends as a success.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            assertThat(saved.getAllValues().get(0)).isEmpty();
+            assertThat(saved.getAllValues().get(1)).isEmpty();
+            verify(assetRepository).markSeen(organizationId, List.of(unchanged.getId()), RUN_START);
+            assertThat(unchanged.getLastSeenAt()).isEqualTo(firstSeen);
+            verify(sourceRepository).recordSucceeded(organizationId, "GITHUB", RUN_START);
+        }
+
+        @Test
+        @DisplayName("A change in any provider column saves the find, and only that find")
+        void oneFindChanged_savesOnlyThatFindAndMarksTheOtherSeen() {
+            // Arrange: two stored repositories; GitHub now lists one of them with a new topic.
+            Instant firstSeen = RUN_START.minus(Duration.ofDays(3));
+            ComplianceAsset retagged = aStoredRepository("42", "example-org/oba", Map.of(), "private", firstSeen);
+            ComplianceAsset unchanged = aStoredRepository("43", "example-org/docs", Map.of(), "public", firstSeen);
+            ComplianceDiscoveredResource retaggedRepository = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
+                    Map.of("compliance", ""), "private");
+            ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY, "43", "example-org/docs", null, null, null,
+                    Map.of(), "public");
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
+                    .thenReturn(List.of(retagged, unchanged));
+
+            // Act: the sync stores what GitHub lists.
+            service.recordSucceeded(organizationId, new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB,
+                    List.of(retaggedRepository, sameRepository)), RUN_START);
+
+            // Assert: the retagged find takes the new tags and is saved; the other one is only marked as seen.
+            verify(assetRepository).saveAll(List.of(retagged));
+            assertThat(retagged.getTags()).isEqualTo(Map.of("compliance", ""));
+            assertThat(retagged.getLastSeenAt()).isEqualTo(RUN_START);
+            verify(assetRepository).markSeen(organizationId, List.of(unchanged.getId()), RUN_START);
+        }
+
+        @Test
+        @DisplayName("Unchanged finds are marked as seen in batches of 1000, below the database's parameter limit")
+        void moreUnchangedFindsThanOneBatch_marksThemInBatches() {
+            // Arrange: 1001 stored repositories that GitHub lists again with the same data.
+            List<ComplianceAsset> storedFinds = new ArrayList<>();
+            List<ComplianceDiscoveredResource> listedRepositories = new ArrayList<>();
+            // Each stored repository is listed again by GitHub with the same name, topics and visibility.
+            for (int index = 0; index < 1001; index++) {
+                String externalId = String.valueOf(index);
+                storedFinds.add(aStoredRepository(externalId, "example-org/r" + index, Map.of(), "private", RUN_START));
+                listedRepositories.add(new ComplianceDiscoveredResource(ComplianceAssetResourceType.GITHUB_REPOSITORY,
+                        externalId, "example-org/r" + index, null, null, null, Map.of(), "private"));
+            }
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
+                    .thenReturn(storedFinds);
+
+            // Act: the sync stores what GitHub lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.GITHUB, listedRepositories), RUN_START);
+
+            // Assert: one statement for the first 1000 finds and one for the last.
+            verify(assetRepository).markSeen(organizationId, identitiesInOrder(storedFinds.subList(0, 1000)), RUN_START);
+            verify(assetRepository).markSeen(organizationId, identitiesInOrder(storedFinds.subList(1000, 1001)), RUN_START);
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing a failed run")
+    class RecordFailed {
+
+        @Test
+        @DisplayName("A failed run stores its error code with the time it ended")
+        void providerError_isStoredWithTheEndTime() {
+            // Act: the sync records an Azure credentials error.
+            service.recordFailed(organizationId, ComplianceAssetSource.AZURE, "AZR_UPS_006");
+
+            // Assert: the error is stored with the clock time.
+            verify(sourceRepository).recordFailed(organizationId, "AZURE", NOW, "AZR_UPS_006");
+        }
     }
 }

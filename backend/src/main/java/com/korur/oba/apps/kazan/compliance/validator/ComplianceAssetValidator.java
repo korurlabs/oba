@@ -22,9 +22,9 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -61,6 +61,9 @@ public class ComplianceAssetValidator {
 
     // Finds the risks that still link to an asset before its delete.
     private final ComplianceRiskRepository riskRepository;
+
+    // Tells whether an asset belongs to the inventory, so only such an asset is linked.
+    private final ComplianceAssetInventoryRule inventoryRule;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -134,7 +137,8 @@ public class ComplianceAssetValidator {
     /**
      * Purpose:
      * Ensures every ID is an asset of the organization's inventory and returns those assets by number. Duplicate IDs
-     * count once. An inventory asset is keyed: made by hand, or a find reviewed as IN_SCOPE.
+     * count once. {@link ComplianceAssetInventoryRule} decides which asset is in the inventory: made by hand, or a
+     * find reviewed as IN_SCOPE.
      *
      * Bigger picture:
      * Used before the assets of a risk or a control are replaced, so a link never points at an asset of another
@@ -145,7 +149,7 @@ public class ComplianceAssetValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the asset IDs
      * @return the assets, by number; empty for no IDs
@@ -180,7 +184,7 @@ public class ComplianceAssetValidator {
         // audited.
         for (ComplianceAsset asset : assets) {
             // A find that waits for review, is part of another asset or was ignored is named in the refusal.
-            if (!isKeyed(asset)) {
+            if (!inventoryRule.isInTheInventory(asset)) {
                 unkeyed.add(asset.getId());
             }
         }
@@ -193,30 +197,6 @@ public class ComplianceAssetValidator {
                 unkeyed, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED,
                 Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, unkeyed));
-    }
-
-    /**
-     * Purpose:
-     * Tells whether the asset belongs to the inventory: made by hand, or a find reviewed as IN_SCOPE. Only such an
-     * asset carries a key, an owner and C/I/A.
-     *
-     * Bigger picture:
-     * The one definition of an inventory asset, shared by the link checks of risks and controls and by the parent
-     * check of a discovery review, so the rule cannot drift between them. A find set back to NEW keeps its key but
-     * leaves the inventory, so the status decides, not the key.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param asset the asset
-     * @return true for a hand-made asset or an IN_SCOPE find
-     */
-    public boolean isKeyed(ComplianceAsset asset) {
-        if (asset.getSource() == ComplianceAssetSource.MANUAL) {
-            return true;
-        }
-        return asset.getDiscoveryStatus() == ComplianceAssetDiscoveryStatus.IN_SCOPE;
     }
 
     /**
@@ -263,12 +243,13 @@ public class ComplianceAssetValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param asset the asset to delete
      * @throws ConflictException if the asset was discovered, or if risks link to it,
      *                           naming their keys
      */
     public void ensureDeletable(ComplianceAsset asset) {
+        // A discovered asset would come back with the next sync, so it is reviewed as IGNORED instead of deleted.
         if (asset.getSource() != ComplianceAssetSource.MANUAL) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_DISCOVERED,
                     asset.getId(), asset.getOrganizationId(), asset.getSource());

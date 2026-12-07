@@ -78,9 +78,17 @@ public interface ComplianceAssetRepository
     List<ComplianceAsset> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
 
     /**
-     * Finds every asset of the organization that a source found, so a sync
-     * matches a find to its row by type and external id.
+     * Purpose:
+     * Finds every asset of the organization that a source found.
      *
+     * Bigger picture:
+     * A sync matches each find to its row by type and external id, so it reads the
+     * source's assets once.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId ID of the organization
      * @param source         the source
      * @return the source's assets
@@ -88,10 +96,19 @@ public interface ComplianceAssetRepository
     List<ComplianceAsset> findByOrganizationIdAndSource(UUID organizationId, ComplianceAssetSource source);
 
     /**
+     * Purpose:
      * Marks finds of the organization as seen by a sync, without touching their version or
-     * update time. A find whose provider data did not change is not changed by being seen
-     * again, so a reviewer who loaded it before the sync can still save it.
+     * update time.
      *
+     * Bigger picture:
+     * A find whose provider data did not change is not changed by being seen again, so a
+     * reviewer who loaded it before the sync can still save it. Native, so neither the
+     * optimistic lock nor the auditing listener runs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId ID of the organization
      * @param ids            IDs of the finds the sync saw unchanged
      * @param seenAt         start of the sync
@@ -107,8 +124,16 @@ public interface ComplianceAssetRepository
                  @Param("seenAt") Instant seenAt);
 
     /**
+     * Purpose:
      * Counts the assets of a source with a discovery status.
      *
+     * Bigger picture:
+     * The sources list shows how many finds of each source wait in the New tab.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId  ID of the organization
      * @param source          the source
      * @param discoveryStatus the discovery status
@@ -118,9 +143,17 @@ public interface ComplianceAssetRepository
                                                           ComplianceAssetDiscoveryStatus discoveryStatus);
 
     /**
-     * Counts the assets of a source last seen before a time, the finds missing since the
-     * source's last successful sync.
+     * Purpose:
+     * Counts the assets of a source last seen before a time.
      *
+     * Bigger picture:
+     * With the source's last successful sync as the time, these are the finds missing at
+     * the provider, which the sources list shows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId ID of the organization
      * @param source         the source
      * @param before         the time
@@ -130,8 +163,16 @@ public interface ComplianceAssetRepository
                                                            Instant before);
 
     /**
+     * Purpose:
      * Finds the assets of the organization that are part of an asset.
      *
+     * Bigger picture:
+     * A delete of the asset sends its parts back to review, so none points at a gone row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId ID of the organization
      * @param partOfId       ID of the asset they are part of
      * @return the parts

@@ -18,8 +18,11 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDiscoveryServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
+import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetReviewUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.embedded.ComplianceAssetReviewEmbeddedUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
@@ -37,8 +40,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
-
-import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDiscoveryServiceLogConstant.*;
 
 /**
  * Purpose:
@@ -107,7 +108,8 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * C/I/A the review carries through {@link ComplianceAssetMapper#applyInScope}.
      *
      * Step 4 - Save and answer:
-     * The assets are saved together and answered in the shape of the asset list, each with its new version.
+     * The assets are saved together and answered in the shape of the asset list, each with its new version. The
+     * start and the outcome of the review are logged.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -122,82 +124,47 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
     @Transactional
     public List<ComplianceAssetListResponse> reviewAssets(User user, UUID organizationId,
                                                           ComplianceAssetReviewUpdateRequest request) {
-        // 1. Check the review
-        Map<UUID, Long> versions = versionsById(request);
-        Set<UUID> ids = versions.keySet();
-        List<ComplianceAsset> assets = reviewValidator.ensureAllDiscovered(organizationId, ids);
+        // Record who starts to review how many finds in which organization, and to which status.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_REVIEWING,
+                user.getId(), organizationId, request.assets().size(), request.discoveryStatus());
 
-        // Goal: no review overwrites a find another admin changed after this table was loaded. Each find must still
-        // have the version its row showed, otherwise the whole review is refused with 409 and the stored version.
-        for (ComplianceAsset asset : assets) {
-            assetValidator.ensureVersion(organizationId, asset, versions.get(asset.getId()));
-        }
+        // 1. Check the review
+        // Each selected find comes with the version the reviewer saw; a find sent twice counts once.
+        Map<UUID, Long> versionsTheReviewerRead = selectVersionsTheReviewerRead(request);
+        // The finds under review, each once, in the order sent.
+        Set<UUID> assetsUnderReview = versionsTheReviewerRead.keySet();
+        // Only finds of this organization may be reviewed; anything else is refused before a write.
+        List<ComplianceAsset> finds = reviewValidator.ensureAllDiscovered(organizationId, assetsUnderReview);
+        // A find another admin changed after the table was loaded refuses the whole review with 409.
+        ensureNoFindChangedSinceItWasRead(organizationId, finds, versionsTheReviewerRead);
+        // The status every selected find moves to.
         ComplianceAssetDiscoveryStatus target = request.discoveryStatus();
         // A note of only spaces counts as none, so an IGNORED review still needs a real reason.
         String reviewNote = TextUtil.blankToNull(request.reviewNote());
-        ComplianceAsset parent = null;
-
-        // Each target has its own rule: IN_SCOPE needs complete ratings, LINKED a valid parent, IGNORED a reason.
-        if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-            reviewValidator.validateInScopeComplete(organizationId, assets, request);
-        } else if (target == ComplianceAssetDiscoveryStatus.LINKED) {
-            parent = reviewValidator.ensureParent(organizationId, ids, request.partOfAssetId());
-        } else if (target == ComplianceAssetDiscoveryStatus.IGNORED) {
-            reviewValidator.validateReviewNote(organizationId, ids, reviewNote);
-        }
-
-        // Every target but IN_SCOPE takes the assets out of the inventory, which a linked risk would lose its subject to.
-        if (target != ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-            reviewValidator.ensureNoRisks(organizationId, ids, target);
-        }
+        // Each target has its own rule; a LINKED review also gives back the parent the parts hang under.
+        ComplianceAsset parent = checkWhatTheTargetNeeds(organizationId, finds, assetsUnderReview, request,
+                reviewNote);
+        // A review that takes the finds out of the inventory is refused while a risk still links to one of them.
+        ensureNoRiskLosesItsAsset(organizationId, assetsUnderReview, target);
 
         // 2. Hand out keys
-        // Only IN_SCOPE puts assets in the inventory, so only it hands out keys.
-        if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-            // Goal: every in-scope asset is citable by a key. Each asset without one gets the next number.
-            for (ComplianceAsset asset : assets) {
-                issueKeyIfMissing(organizationId, asset);
-            }
-        }
+        // Only IN_SCOPE puts finds in the inventory, so only it hands out keys, before any other change is made.
+        issueKeysToInScopeFinds(organizationId, finds, target);
 
         // 3. Apply the review
-        Instant now = clock.instant();
-        UUID parentId = null;
-        // Only LINKED has a parent; every other target clears the part-of.
-        if (parent != null) {
-            parentId = parent.getId();
-        }
-        // An owner role of only spaces counts as none, so an IN_SCOPE review keeps the asset's own owner role.
-        String ownerRole = TextUtil.blankToNull(request.ownerRole());
-
-        // Goal: every selected find gets the reviewed status and the reviewer's fields in one pass.
-        for (ComplianceAsset asset : assets) {
-            asset.setDiscoveryStatus(target);
-
-            // NEW undoes a review, so the part-of, note and reviewer go; the key, once handed out, stays.
-            if (target == ComplianceAssetDiscoveryStatus.NEW) {
-                asset.setPartOfId(null);
-                asset.setReviewNote(null);
-                asset.setReviewedById(null);
-                asset.setReviewedAt(null);
-                continue;
-            }
-            asset.setPartOfId(parentId);
-            asset.setReviewNote(reviewNote);
-            asset.setReviewedById(user.getId());
-            asset.setReviewedAt(now);
-
-            // An in-scope find takes the owner role and C/I/A the review carries; a value left out keeps its own.
-            if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
-                assetMapper.applyInScope(asset, ownerRole, request.confidentiality(), request.integrity(),
-                        request.availability());
-            }
-        }
+        // One review time for every find, so the review reads as one act in the inventory.
+        Instant reviewedAt = clock.instant();
+        // Every selected find gets the reviewed status and the reviewer's fields.
+        applyTheReview(user, finds, request, parent, reviewNote, reviewedAt);
 
         // 4. Save and answer
-        List<ComplianceAsset> saved = assetRepository.saveAllAndFlush(assets);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FINDS_REVIEWED, organizationId, saved.size(), target);
-        return assetQueryService.toListResponses(organizationId, saved);
+        // Save the reviewed finds together, so their new versions come back in the answer.
+        List<ComplianceAsset> reviewedFinds = assetRepository.saveAllAndFlush(finds);
+        // Record how many finds the review moved and to which status.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FINDS_REVIEWED, organizationId, reviewedFinds.size(),
+                target);
+        // Answer in the shape of the asset list, so the client can replace its rows.
+        return assetQueryService.toListResponses(organizationId, reviewedFinds);
     }
 
     /**
@@ -215,13 +182,185 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * @param request the review
      * @return the version per asset ID, in the order sent
      */
-    private static Map<UUID, Long> versionsById(ComplianceAssetReviewUpdateRequest request) {
-        Map<UUID, Long> versions = new LinkedHashMap<>();
-        // Goal: one lookup set and one version per asset. Each entry of the review adds its asset and version.
+    private static Map<UUID, Long> selectVersionsTheReviewerRead(ComplianceAssetReviewUpdateRequest request) {
+        Map<UUID, Long> versionsTheReviewerRead = new LinkedHashMap<>();
+        // Each entry of the review adds its asset and version; a later entry for the same asset wins.
         for (ComplianceAssetReviewEmbeddedUpdateRequest item : request.assets()) {
-            versions.put(item.assetId(), item.version());
+            versionsTheReviewerRead.put(item.assetId(), item.version());
         }
-        return versions;
+        return versionsTheReviewerRead;
+    }
+
+    /**
+     * Purpose:
+     * Ensures every find still has the version the reviewer read.
+     *
+     * Bigger picture:
+     * No review overwrites a find another admin changed after the table was loaded; the first changed find refuses
+     * the whole review with 409 and its stored version, through {@link ComplianceAssetValidator#ensureVersion}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param finds the reviewed finds
+     * @param versionsTheReviewerRead the version per asset ID the reviewer read
+     */
+    private void ensureNoFindChangedSinceItWasRead(UUID organizationId, List<ComplianceAsset> finds,
+                                                   Map<UUID, Long> versionsTheReviewerRead) {
+        // Compare every find with the version its row showed to the reviewer.
+        for (ComplianceAsset find : finds) {
+            assetValidator.ensureVersion(organizationId, find, versionsTheReviewerRead.get(find.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Checks what the target status of the review needs and returns the parent of a LINKED review.
+     *
+     * Bigger picture:
+     * IN_SCOPE needs every find owned and rated, LINKED a parent that can take parts, IGNORED a reason; NEW needs
+     * nothing. All checks run before the first write, so a refused review changes nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param finds the reviewed finds
+     * @param assetsUnderReview the IDs of the review
+     * @param request the review
+     * @param reviewNote the stripped reason, null when none or blank
+     * @return the parent of a LINKED review, null for every other target
+     */
+    private ComplianceAsset checkWhatTheTargetNeeds(UUID organizationId, List<ComplianceAsset> finds,
+                                                    Set<UUID> assetsUnderReview,
+                                                    ComplianceAssetReviewUpdateRequest request, String reviewNote) {
+        ComplianceAssetDiscoveryStatus target = request.discoveryStatus();
+        ComplianceAsset parent = null;
+        // Each target has its own rule; going back to NEW needs nothing.
+        if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
+            // An in-scope find must end up with an owner role and C/I/A.
+            reviewValidator.validateInScopeComplete(organizationId, finds, request);
+        } else if (target == ComplianceAssetDiscoveryStatus.LINKED) {
+            // Linked finds hang under a parent that can take parts.
+            parent = reviewValidator.ensureParent(organizationId, assetsUnderReview, request.partOfAssetId());
+        } else if (target == ComplianceAssetDiscoveryStatus.IGNORED) {
+            // An ignored find leaves the scope, so the auditor needs the reason.
+            reviewValidator.validateReviewNote(organizationId, assetsUnderReview, reviewNote);
+        }
+        return parent;
+    }
+
+    /**
+     * Purpose:
+     * Ensures no risk links to a find that the review takes out of the inventory.
+     *
+     * Bigger picture:
+     * Every target but IN_SCOPE takes the finds out of the inventory, and a risk on such a find would lose its
+     * subject, so the user moves the risks first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param assetsUnderReview the IDs of the review
+     * @param target the status the review sets
+     */
+    private void ensureNoRiskLosesItsAsset(UUID organizationId, Set<UUID> assetsUnderReview,
+                                           ComplianceAssetDiscoveryStatus target) {
+        // An in-scope find stays in the inventory, so its risks keep their subject and nothing is checked.
+        if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
+            return;
+        }
+        reviewValidator.ensureNoRisks(organizationId, assetsUnderReview, target);
+    }
+
+    /**
+     * Purpose:
+     * Hands out a key to every find of an IN_SCOPE review that has none.
+     *
+     * Bigger picture:
+     * Every in-scope asset is citable by a key. Raising the key counter flushes the assets changed so far, so this
+     * runs before the review changes any find, and an IN_SCOPE row is never flushed without its key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param finds the reviewed finds
+     * @param target the status the review sets
+     */
+    private void issueKeysToInScopeFinds(UUID organizationId, List<ComplianceAsset> finds,
+                                         ComplianceAssetDiscoveryStatus target) {
+        // Only IN_SCOPE puts finds in the inventory, so any other review hands out no key.
+        if (target != ComplianceAssetDiscoveryStatus.IN_SCOPE) {
+            return;
+        }
+        // Give each find the next number unless it kept a key from an earlier review.
+        for (ComplianceAsset find : finds) {
+            issueKeyIfMissing(organizationId, find);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Sets the reviewed status and the reviewer's fields on every find.
+     *
+     * Bigger picture:
+     * NEW undoes a review, so part-of, note and reviewer go, while a key once handed out stays. Any other target sets
+     * them, and IN_SCOPE also copies the owner role and C/I/A the review carries through
+     * {@link ComplianceAssetMapper#applyInScope}; a value left out keeps the find's own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param user the reviewing admin
+     * @param finds the reviewed finds
+     * @param request the review
+     * @param parent the parent of a LINKED review, null for every other target
+     * @param reviewNote the stripped reason, null when none or blank
+     * @param reviewedAt the time of the review
+     */
+    private void applyTheReview(User user, List<ComplianceAsset> finds, ComplianceAssetReviewUpdateRequest request,
+                                ComplianceAsset parent, String reviewNote, Instant reviewedAt) {
+        ComplianceAssetDiscoveryStatus target = request.discoveryStatus();
+        UUID parentId = null;
+        // Only LINKED has a parent; every other target clears the part-of.
+        if (parent != null) {
+            parentId = parent.getId();
+        }
+        // An owner role of only spaces counts as none, so an IN_SCOPE review keeps the find's own owner role.
+        String ownerRole = TextUtil.blankToNull(request.ownerRole());
+
+        // Give every selected find the reviewed status and the reviewer's fields.
+        for (ComplianceAsset find : finds) {
+            find.setDiscoveryStatus(target);
+
+            // NEW undoes a review, so the part-of, note and reviewer go; the key, once handed out, stays.
+            if (target == ComplianceAssetDiscoveryStatus.NEW) {
+                find.setPartOfId(null);
+                find.setReviewNote(null);
+                find.setReviewedById(null);
+                find.setReviewedAt(null);
+                // Nothing else of a NEW find changes, so the next find is taken.
+                continue;
+            }
+            find.setPartOfId(parentId);
+            find.setReviewNote(reviewNote);
+            find.setReviewedById(user.getId());
+            find.setReviewedAt(reviewedAt);
+
+            // An in-scope find takes the owner role and C/I/A the review carries; a value left out keeps its own.
+            if (target == ComplianceAssetDiscoveryStatus.IN_SCOPE) {
+                assetMapper.applyInScope(find, ownerRole, request.confidentiality(), request.integrity(),
+                        request.availability());
+            }
+        }
     }
 
     /**
@@ -230,7 +369,8 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      *
      * Bigger picture:
      * A number is never reused or reassigned, so a find that went back to NEW and comes in scope again shows the
-     * same key in every record that cited it.
+     * same key in every record that cited it. The number comes from the organization's asset key counter, whose
+     * upsert holds the settings row lock until the transaction ends, so two reviews never hand out the same key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -244,11 +384,15 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
         if (asset.getKey() != null) {
             return;
         }
+        // Take the next number under the settings row lock, so no other key gets the same one.
         int number = settingRepository.incrementAndGetAssetKeyCounter(organizationId);
+        // Read the prefix in force after that lock; an organization without settings uses the default prefix.
         String prefix = settingRepository.findAssetKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
+        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         asset.setNumber(number);
         asset.setKey(String.format(Locale.ROOT, ComplianceAssetConstant.KEY_FORMAT, prefix, number));
+        // Record every key handed out, so the asset register can be traced to its review.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_KEY_ISSUED, organizationId, asset.getKey());
     }
 }

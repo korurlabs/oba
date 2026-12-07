@@ -65,6 +65,10 @@ public final class ComplianceAssetServiceLogConstant {
     // Logged when an admin starts to delete an asset.
     public static final String ASSET_DELETING = "Deleting asset: id={}, userId={}, organizationId={}";
 
+    // Logged when an admin starts to review discovered assets, with how many and the status they move to.
+    public static final String ASSETS_REVIEWING = "Reviewing discovered assets: userId={}, organizationId={}, "
+            + "assets={}, status={}";
+
     // Logged when one asset is asked for.
     public static final String ASSET_READING = "Reading asset: id={}, organizationId={}";
 

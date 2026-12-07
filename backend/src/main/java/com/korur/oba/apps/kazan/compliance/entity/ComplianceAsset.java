@@ -186,9 +186,8 @@ public class ComplianceAsset extends BaseEntity {
     @Column(name = "reviewed_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
     private Instant reviewedAt;
 
-    // The keyed asset this discovered asset is part of, as a plain id; set exactly when LINKED. One level: a
-    // parent is never LINKED itself. The database references it together with the organization, so a part never
-    // crosses organizations.
+    // The keyed asset this find is part of, set exactly when LINKED; a parent is never LINKED itself. The
+    // database references it with the organization, so a part never crosses organizations.
     @Column(name = "part_of_asset_id", nullable = true)
     private UUID partOfId;
 

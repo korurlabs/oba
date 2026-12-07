@@ -16,9 +16,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.RequiredArgsConstructor;
-
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
@@ -45,8 +44,19 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for compliance asset discovery: the review of finds and the sync of the Azure
- * and GitHub sources. Members read the sync state; only organization admins review or sync.
+ * Purpose:
+ * Serves compliance asset discovery: the review of finds and the sync of the Azure and GitHub sources.
+ *
+ * Bigger picture:
+ * Discovery fills the asset inventory from what the organization runs, so the register does not depend on someone
+ * remembering every cluster and repository. A find stays outside the inventory until an admin reviews it. Members
+ * read the sync state; only organization admins review or sync. Reviews go to {@link ComplianceAssetReviewService},
+ * the state to {@link ComplianceDiscoveryQueryService} and the sync to {@link ComplianceDiscoverySyncService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
  */
 @RestController
 @RequiredArgsConstructor
@@ -54,15 +64,38 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance discovery", description = "Assets found in Azure and GitHub, their review and sync")
 public class ComplianceDiscoveryController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceDiscoveryController.class);
 
+    // Moves finds into the inventory, under another asset, to ignored or back to review.
     private final ComplianceAssetReviewService reviewService;
+
+    // Reads the sync state of each source.
     private final ComplianceDiscoveryQueryService discoveryQueryService;
+
+    // Runs a manual sync of every source.
     private final ComplianceDiscoverySyncService discoverySyncService;
+
+    // Records the start and end of each request.
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Reviews one or more discovered assets, all or nothing.
+     *
+     * Bigger picture:
+     * The review decides what of the discovered estate the risk assessment covers. Each asset carries the version
+     * the reviewer read, so a find changed by a sync or another admin in between is refused instead of being
+     * overwritten. The work is done by {@link ComplianceAssetReviewService#reviewAssets}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param user           the admin who reviews
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request        the assets with their versions and the review decision
+     * @return the reviewed assets as list rows, wrapped in the standard response
      */
     @PutMapping("/assets/review")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -103,7 +136,19 @@ public class ComplianceDiscoveryController {
     }
 
     /**
+     * Purpose:
      * Lists the sync state of each available source.
+     *
+     * Bigger picture:
+     * Shows the admin when each source last ran, whether it failed and how many finds wait for review or were not
+     * seen. Members and above may read it. The work is done by {@link ComplianceDiscoveryQueryService#listSources}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @return one state per source set up, wrapped in the standard response
      */
     @GetMapping("/discovery/sources")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -131,7 +176,20 @@ public class ComplianceDiscoveryController {
     }
 
     /**
+     * Purpose:
      * Syncs every available source now.
+     *
+     * Bigger picture:
+     * Lets an admin see a change at a provider without waiting for the daily run. A source that another run holds
+     * is reported as running; when every source is running, the answer is a 409. The work is done by
+     * {@link ComplianceDiscoverySyncService#syncNow}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @return the state of each source after the run, wrapped in the standard response
      */
     @PostMapping("/discovery/sync")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

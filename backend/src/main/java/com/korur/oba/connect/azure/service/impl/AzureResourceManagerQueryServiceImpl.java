@@ -86,10 +86,12 @@ public class AzureResourceManagerQueryServiceImpl implements AzureResourceManage
         AzureConnection connection = connectionValidator.ensureConnectionExists(organizationId, connectionId);
         connectionValidator.ensureConnected(connection);
         List<AzureSubscriptionPayload> subscriptions = azureResourceManagerClient.listSubscriptions(connection);
+        // A connection that sees no subscription has no resources either, so Resource Graph is not asked.
         if (subscriptions.isEmpty()) {
             return new AzureResourceInventoryPayload(List.of(), List.of());
         }
         List<UUID> subscriptionIds = new ArrayList<>();
+        // Resource Graph is asked for exactly the subscriptions the connection sees.
         for (AzureSubscriptionPayload subscription : subscriptions) {
             subscriptionIds.add(subscription.subscriptionId());
         }

@@ -18,22 +18,37 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 
 /**
- * Repository of the sync state of the discovery sources. Every method takes the organization,
- * so another organization's state is never read or written. The source is bound as text and cast,
- * because the column is a PostgreSQL enum.
+ * Purpose:
+ * Reads and writes the sync state of the discovery sources.
+ *
+ * Bigger picture:
+ * Every method takes the organization, so another organization's state is never read or written.
+ * The writes are native statements, so a claim and its release are each one atomic statement. The
+ * source is bound as text and cast, because the column is a PostgreSQL enum.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
  */
 @Repository
 public interface ComplianceDiscoverySourceRepository
         extends JpaRepository<ComplianceDiscoverySource, UUID> {
 
     /**
+     * Purpose:
      * Claims the source for a sync in one atomic statement: inserts the row when it is absent,
-     * or sets running_since when no sync holds it or its claim is older than staleBefore. The
-     * unique organization and source pair is the conflict target; the ID and audit dates come from
-     * the column defaults. Read as
-     * the query's result, as the key counters of the settings are, so it carries no Modifying
-     * annotation.
+     * or sets running_since when no sync holds it or its claim is older than staleBefore.
      *
+     * Bigger picture:
+     * The unique organization and source pair is the conflict target, so two syncs never both
+     * win; the ID and audit dates come from the column defaults. Read as the query's result, as
+     * the key counters of the settings are, so it carries no Modifying annotation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization
      * @param source         the source name
      * @param now            the start of the run
@@ -53,9 +68,18 @@ public interface ComplianceDiscoverySourceRepository
                      @Param("now") Instant now, @Param("staleBefore") Instant staleBefore);
 
     /**
+     * Purpose:
      * Ends a run that read everything of the source: both the last run and the last success
      * become the run's start, the error is cleared and the claim released.
      *
+     * Bigger picture:
+     * The last success decides which finds count as missing, so it is the run's start: a find
+     * seen in this run is never older than it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization
      * @param source         the source name
      * @param runStart       the start of the run
@@ -72,9 +96,16 @@ public interface ComplianceDiscoverySourceRepository
                         @Param("runStart") Instant runStart);
 
     /**
-     * Ends a failed run: the last run and its error are stored and the claim released; the last
-     * success stays, so no find turns missing.
+     * Purpose:
+     * Ends a failed run: the last run and its error are stored and the claim released.
      *
+     * Bigger picture:
+     * The last success stays, so no find turns missing because a provider failed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization
      * @param source         the source name
      * @param now            the end of the run
@@ -91,8 +122,16 @@ public interface ComplianceDiscoverySourceRepository
                      @Param("now") Instant now, @Param("lastError") String lastError);
 
     /**
+     * Purpose:
      * Lists the sync state of the organization's sources.
      *
+     * Bigger picture:
+     * The sources list shows each source's last run, last success, error and running claim.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization
      * @return the rows; a source never synced has none
      */

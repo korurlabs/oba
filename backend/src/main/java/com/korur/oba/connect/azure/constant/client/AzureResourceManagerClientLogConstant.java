@@ -23,6 +23,11 @@ public final class AzureResourceManagerClientLogConstant {
             "Resource Graph cut the result without a skip token; the list is incomplete. Connection: {}";
     public static final String RESOURCE_GRAPH_ABSENT = "Resource Graph answered 404 to a query. Connection: {}";
 
+    // Refuses a Resource Graph query without a resource type, which would read every resource.
+    public static final String RESOURCE_TYPES_REQUIRED = "At least one resource type is required";
+    // Refuses a type that is not a lower-case Azure resource type, so no text can change the query.
+    public static final String RESOURCE_TYPE_INVALID = "Not a lower-case Azure resource type";
+
     public static final String SUBSCRIPTIONS_LOADED = "Loaded {} Azure subscriptions of connection {}";
     public static final String SUBSCRIPTION_INCOMPLETE =
             "Azure listed a subscription without its id, name or state; left out. Connection: {}";

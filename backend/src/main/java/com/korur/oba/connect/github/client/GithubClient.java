@@ -218,6 +218,7 @@ public class GithubClient {
         int read = 0;
         int total = 0;
         boolean complete = false;
+        // Read page after page until GitHub has sent every repository or the page limit is reached.
         for (int page = GithubConstant.FIRST_PAGE; page <= GithubConstant.REPOSITORIES_MAX_PAGES && !complete;
              page++) {
             int requestedPage = page;
@@ -230,9 +231,11 @@ public class GithubClient {
                             .headers(bearer(token))
                             .retrieve()
                             .body(GithubApiRepositoryList.class));
+            // An empty answer means there is nothing more to read.
             if (list == null || list.repositories() == null) {
                 complete = true;
             } else {
+                // Keep the page and stop once it was the last: a short page or every repository read.
                 List<GithubApiRepository> pageItems = list.repositories();
                 read += pageItems.size();
                 total = list.totalCount();
@@ -240,6 +243,7 @@ public class GithubClient {
                 complete = pageItems.size() < GithubConstant.REPOSITORIES_PER_PAGE || read >= total;
             }
         }
+        // A list still open at the page limit would be cut, so the call fails instead of returning it.
         if (!complete) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, REPOSITORY_LIST_TRUNCATED, total, read);
             throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_REPOSITORY_LIST_TRUNCATED);
@@ -252,12 +256,16 @@ public class GithubClient {
 
     private void addRepositoryMetadata(List<GithubApiRepository> pageItems,
                                        List<GithubRepositoryMetadataPayload> repositories) {
+        // Look at every repository of the page.
         for (GithubApiRepository item : pageItems) {
+            // A repository without an owner cannot name its organization, so it is left out with a warning.
             if (item == null || item.owner() == null || item.owner().login() == null) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, REPOSITORY_OWNER_ABSENT);
+                // Go on with the next repository; this one cannot become a find.
                 continue;
             }
             List<String> topics = new ArrayList<>();
+            // A repository without topics keeps an empty list, so the caller never gets null.
             if (item.topics() != null) {
                 topics.addAll(item.topics());
             }
