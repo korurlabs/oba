@@ -305,7 +305,7 @@ function SprintLinkedBoards({ boardId, sprintId }: SprintLinkedBoardsProps) {
   const unlinkSprintMutation = useUnlinkSprint();
 
   // Fetch the full board tree so we can display linked boards in hierarchy
-  const { data: boardsResponse } = useBoards({ includeChildren: true, amount: 100 });
+  const { data: boardsResponse } = useBoards({ includeChildren: true, amount: 50 });
   const allBoards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
 
   const linkedBoards: BoardListResponse[] = useMemo(
@@ -471,7 +471,7 @@ function LinkBoardToSprintDialog({
 
   const { data: boardsResponse } = useBoards({
     includeChildren: true,
-    amount: 100,
+    amount: 50,
   });
 
   const allBoards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
