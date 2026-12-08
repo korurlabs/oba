@@ -16,13 +16,9 @@ import (
 // KalkanPoliciesPath is the Kalkan page the policy pages sit directly below.
 const KalkanPoliciesPath = "policies"
 
-// Imported policies start with the owner role and review interval of the ISMS policy set: the CISO
-// owns them and reviews each once a year. Their controls are linked afterwards, since Kalkan holds
-// no mapping to import.
-const (
-	importedPolicyOwnerRole      = "CISO"
-	importedPolicyReviewInterval = 12
-)
+// Imported policies start with the owner role of the ISMS policy set: the CISO owns them. Their
+// controls are linked afterwards, since Kalkan holds no mapping to import.
+const importedPolicyOwnerRole = "CISO"
 
 // kalkanPolicySlugPattern is the slug of a Kalkan policy page, such as POL-09.
 var kalkanPolicySlugPattern = regexp.MustCompile(`^POL-([0-9]+)$`)
@@ -382,17 +378,16 @@ func belowPolicyPage(tree []client.KalkanPageListItem, policyPages map[string]bo
 }
 
 // importedPolicyRequest is the create request of an imported policy: the English title and body,
-// the CISO as owner, a yearly review and no controls.
+// the CISO as owner and no controls.
 type importedPolicyRequest struct {
-	Title                string   `json:"title"`
-	OwnerRole            string   `json:"ownerRole"`
-	ReviewIntervalMonths int      `json:"reviewIntervalMonths"`
-	Body                 string   `json:"body"`
-	ControlIDs           []string `json:"controlIds"`
+	Title      string   `json:"title"`
+	OwnerRole  string   `json:"ownerRole"`
+	Body       string   `json:"body"`
+	ControlIDs []string `json:"controlIds"`
 }
 
-// ApplyPolicyImport creates the missing policies in ascending number through the normal create, so
-// their review dates start today, and returns how many writes it made. An answer whose key is not
+// ApplyPolicyImport creates the missing policies in ascending number through the normal create and
+// returns how many writes it made. An answer whose key is not
 // the planned one stops the run before the next create, since the plan's keys and the reference
 // list no longer hold; a second run finds the created policy by its title. With --delete-kalkan,
 // and only after every create succeeded, it moves each imported page, with the pages below it, to
@@ -405,8 +400,7 @@ func ApplyPolicyImport(c *client.Client, plan PolicyImportPlan) (int, error) {
 			continue
 		}
 		created, err := c.CreateCompliancePolicy(importedPolicyRequest{
-			Title: it.Name, OwnerRole: importedPolicyOwnerRole, ReviewIntervalMonths: importedPolicyReviewInterval,
-			Body: it.body, ControlIDs: []string{},
+			Title: it.Name, OwnerRole: importedPolicyOwnerRole, Body: it.body, ControlIDs: []string{},
 		})
 		if err != nil {
 			return applied, fmt.Errorf("policy of %s: %w", guardrail.OneLine(it.PagePath), err)

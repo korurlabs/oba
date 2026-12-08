@@ -15,11 +15,9 @@ const (
 	policiesURL = "/kazan/compliance/policies"
 	idKPOL07    = "p0000000-0000-4000-8000-000000000107"
 	kpol07Row   = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy","ownerRole":"CISO",` +
-		`"reviewIntervalMonths":12,"lastReviewedOn":"2026-12-08","nextReviewOn":"2027-12-08","updatedById":null,` +
-		`"updatedByFirstName":null,"updatedByLastName":null,"createdAt":"2026-12-08T08:00:00Z","updatedAt":"2026-12-08T08:00:00Z"}`
+		`"updatedById":null,"updatedByFirstName":null,"updatedByLastName":null,"createdAt":"2026-12-08T08:00:00Z","updatedAt":"2026-12-08T08:00:00Z"}`
 	kpol07JSON = `{"id":"` + idKPOL07 + `","key":"KPOL-07","number":7,"title":"Access control policy","ownerRole":"CISO",` +
-		`"body":"## Purpose\n\nOnly who needs it gets in.","reviewIntervalMonths":12,"lastReviewedOn":"2026-12-08",` +
-		`"nextReviewOn":"2027-12-08","controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}],` +
+		`"body":"## Purpose\n\nOnly who needs it gets in.","controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}],` +
 		`"controlIds":["` + idMFA + `"],"createdById":null,"createdByFirstName":null,"createdByLastName":null,` +
 		`"updatedById":null,"updatedByFirstName":null,"updatedByLastName":null,"createdAt":"2026-12-08T08:00:00Z",` +
 		`"updatedAt":"2026-12-08T08:00:00Z","version":3}`
@@ -37,19 +35,19 @@ func TestPolicyListSendsFiltersAndPrintsTheRegister(t *testing.T) {
 	api := newAPI(t)
 	api.Handle("GET "+policiesURL, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("controlId") != idMFA || q.Get("ownerRole") != "CISO" || q.Get("reviewDue") != "true" ||
-			q.Get("search") != "access" || q.Get("sortBy") != "nextReviewOn" || q.Get("sortDirection") != "ASC" || q.Has("status") {
+		if q.Get("controlId") != idMFA || q.Get("ownerRole") != "CISO" ||
+			q.Get("search") != "access" || q.Get("sortBy") != "title" || q.Get("sortDirection") != "ASC" || q.Has("status") {
 			t.Errorf("query = %s", r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(data(kpol07Row)))
 	})
 	out, _, err := runCLI(t, "", "kazan", "compliance", "policy", "list", "--search", "access", "--owner", "CISO",
-		"--control", "KCTL-01", "--review-due", "--sort-by", "nextReviewOn", "--sort-dir", "asc")
+		"--control", "KCTL-01", "--sort-by", "title", "--sort-dir", "asc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY      NEXT REVIEW  LAST REVIEW  INTERVAL   OWNER  TITLE\n" +
-		"KPOL-07  2027-12-08   2026-12-08   12 months  CISO   Access control policy\n"
+	want := "KEY      OWNER  TITLE\n" +
+		"KPOL-07  CISO   Access control policy\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
 	}
@@ -79,7 +77,7 @@ func TestPolicyGetResolvesTheExactKeyAndPrintsTheText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"Key:          KPOL-07\n", "Review:       every 12 months\n", "Next review:  2027-12-08\n",
+	for _, s := range []string{"Key:          KPOL-07\n", "Owner:        CISO\n",
 		"  KCTL-01  PASS  MFA enforced\n", "## Purpose\n\nOnly who needs it gets in.\n"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
@@ -135,9 +133,9 @@ func TestPolicyGetRefusesABareNumberAndAmbiguousKeys(t *testing.T) {
 func TestPolicyCreateSendsStdinUnchanged(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+policiesURL, http.StatusCreated, one(kpol07JSON))
-	in := `{"title":"Access control policy","ownerRole":"CISO","reviewIntervalMonths":12,"body":"Text","controlIds":[]}`
+	in := `{"title":"Access control policy","ownerRole":"CISO","body":"Text","controlIds":[]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "policy", "create")
-	if err != nil || out != `Created policy KPOL-07 "Access control policy" (`+idKPOL07+"), next review 2027-12-08\n" {
+	if err != nil || out != `Created policy KPOL-07 "Access control policy" (`+idKPOL07+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	if body := api.Request("POST " + policiesURL).Body; body != in {
@@ -152,13 +150,13 @@ func TestPolicyCreateTakesTheBodyFileAndControlFlags(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("POST "+policiesURL, http.StatusCreated, one(kpol07JSON))
 	path := writeFile(t, "policy.md", "## Purpose\n\n\"Quoted\" text.\n")
-	in := `{"title": "Access control policy", "ownerRole": "CISO", "reviewIntervalMonths": 12, "body": "old", "controlIds": []}`
+	in := `{"title": "Access control policy", "ownerRole": "CISO", "body": "old", "controlIds": []}`
 	if _, _, err := runCLI(t, in, "kazan", "compliance", "policy", "create", "--body-file", path,
 		"--control", "KCTL-01,kctl-01,Backups tested"); err != nil {
 		t.Fatal(err)
 	}
 	want := `{"body":"## Purpose\n\n\"Quoted\" text.\n","controlIds":["` + idMFA + `","` + idBackup + `"],` +
-		`"ownerRole":"CISO","reviewIntervalMonths":12,"title":"Access control policy"}`
+		`"ownerRole":"CISO","title":"Access control policy"}`
 	if body := api.Request("POST " + policiesURL).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -175,12 +173,12 @@ func TestPolicyUpdatePartialKeepsTheTextAndControls(t *testing.T) {
 	api := newWriteAPI(t)
 	servePolicy(api)
 	api.Respond("PUT "+kpol07Route, http.StatusOK, one(kpol07JSON))
-	out, _, err := runCLI(t, `{"version": 3, "reviewIntervalMonths": 6}`, "kazan", "compliance", "policy", "update", "KPOL-07")
+	out, _, err := runCLI(t, `{"version": 3, "ownerRole": "ISO"}`, "kazan", "compliance", "policy", "update", "KPOL-07")
 	if err != nil || out != `Updated policy KPOL-07 "Access control policy" (`+idKPOL07+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"body":"## Purpose\n\nOnly who needs it gets in.","controlIds":["` + idMFA + `"],"ownerRole":"CISO",` +
-		`"reviewIntervalMonths":6,"title":"Access control policy","version":3}`
+	want := `{"body":"## Purpose\n\nOnly who needs it gets in.","controlIds":["` + idMFA + `"],"ownerRole":"ISO",` +
+		`"title":"Access control policy","version":3}`
 	if body := api.Request("PUT " + kpol07Route).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -228,33 +226,6 @@ func TestPolicyUpdateRefusals(t *testing.T) {
 	assertWriteRefused(t, `{}`, terminal.ErrNothingToUpdate.Error(), args...)
 	assertWriteRefused(t, `{"title": "New"}`, `"version" is required`, args...)
 	assertWriteRefused(t, `{"version": 3, "status": "RETIRED"}`, `unknown field "status"`, args...)
-}
-
-func TestPolicyReviewSendsTheVersionRead(t *testing.T) {
-	api := newAPI(t)
-	servePolicy(api)
-	api.Respond("POST "+kpol07Route+"/review", http.StatusOK, one(kpol07JSON))
-	out, _, err := runCLI(t, "", "kazan", "compliance", "policy", "review", "KPOL-07")
-	if err != nil || out != `Reviewed policy KPOL-07 "Access control policy" (`+idKPOL07+"), next review 2027-12-08\n" {
-		t.Fatalf("out %q err %v", out, err)
-	}
-	if body := api.Request("POST " + kpol07Route + "/review").Body; body != `{"version":3}` {
-		t.Errorf("body = %s", body)
-	}
-}
-
-func TestPolicyReviewOfAnOlderVersionSaysThePolicyChanged(t *testing.T) {
-	api := newAPI(t)
-	servePolicy(api)
-	api.Respond("POST "+kpol07Route+"/review", http.StatusConflict, `{"success":false,"error":{"code":"KAZ_STA_035",`+
-		`"message":"changed","errorValues":{"version":"3"}}}`)
-	_, _, err := runCLI(t, "", "kazan", "compliance", "policy", "review", "KPOL-07", "--version", "2")
-	if err == nil || err.Error() != "policy KPOL-07 changed since you read it (now version 3), run get again" {
-		t.Errorf("err = %v", err)
-	}
-	if body := api.Request("POST " + kpol07Route + "/review").Body; body != `{"version":2}` {
-		t.Errorf("body = %s", body)
-	}
 }
 
 func TestPolicyDeleteResolvesExactlyThenDeletes(t *testing.T) {

@@ -12,9 +12,8 @@ var policyUpdate = recordUpdate{kind: "policy", group: "policy", linkFields: pol
 // UpdatePolicy changes only the given keys of the policy arg names, against the version given: it
 // reads the policy, lays the given keys over its stored values and sends every request field with
 // PUT, since the API replaces them all. The text of a body file replaces the body; the controls
-// (controlIds) go back as the detail has them unless given or named with --control. A new interval
-// moves the next review, which the API derives from the last review. The bool reports whether a
-// call was sent: when every given key already has its value, nothing is, and the read is the
+// (controlIds) go back as the detail has them unless given or named with --control. The bool
+// reports whether a call was sent: when every given key already has its value, nothing is, and the read is the
 // command's result.
 func UpdatePolicy(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage,
 	extras PolicyExtras) (client.CompliancePolicy, bool, error) {

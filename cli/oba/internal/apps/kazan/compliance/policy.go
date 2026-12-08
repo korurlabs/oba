@@ -3,7 +3,6 @@ package compliance
 import (
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -13,7 +12,7 @@ import (
 )
 
 // PolicySortFields are the sortBy values of the policy list; key sorts by number.
-var PolicySortFields = []string{"key", "title", "reviewIntervalMonths", "lastReviewedOn", "nextReviewOn", "updatedAt"}
+var PolicySortFields = []string{"key", "title", "updatedAt"}
 
 // PolicyLabel names a policy in command output with its key, its title and its id.
 func PolicyLabel(p client.CompliancePolicy) string {
@@ -42,11 +41,9 @@ func ResolvePolicy(c *client.Client, arg string) (client.CompliancePolicy, error
 }
 
 // PolicyFilter is what policy list narrows the register to; an empty field filters nothing.
-// Control is a control key, id or name, resolved exactly to the id the API filters by. ReviewDue
-// keeps the policies whose next review is due today or earlier.
+// Control is a control key, id or name, resolved exactly to the id the API filters by.
 type PolicyFilter struct {
 	Search, Key, Owner, Control string
-	ReviewDue                   bool
 	SortBy, SortDir             string
 }
 
@@ -71,9 +68,6 @@ func (f PolicyFilter) query() (client.ComplianceListQuery, error) {
 		return q, err
 	}
 	q.Filters["ownerRole"] = owner
-	if f.ReviewDue {
-		q.Filters["reviewDue"] = strconv.FormatBool(true)
-	}
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, PolicySortFields)
 	return q, err
 }
@@ -106,10 +100,9 @@ func PrintPolicies(out io.Writer, list []client.CompliancePolicy) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tNEXT REVIEW\tLAST REVIEW\tINTERVAL\tOWNER\tTITLE")
+	_, _ = fmt.Fprintln(w, "KEY\tOWNER\tTITLE")
 	for _, p := range list {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(p.Key), guardrail.OneLine(p.NextReviewOn),
-			guardrail.OneLine(p.LastReviewedOn), months(p.ReviewIntervalMonths), guardrail.OneLine(p.OwnerRole),
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", guardrail.OneLine(p.Key), guardrail.OneLine(p.OwnerRole),
 			guardrail.OneLine(p.Title))
 	}
 	return w.Flush()
@@ -124,9 +117,6 @@ func PrintPolicy(out io.Writer, p client.CompliancePolicy) {
 	line("Title:", guardrail.OneLine(p.Title))
 	line("ID:", p.ID)
 	line("Owner:", guardrail.OneLine(p.OwnerRole))
-	line("Review:", "every "+months(p.ReviewIntervalMonths))
-	line("Last review:", guardrail.OneLine(p.LastReviewedOn))
-	line("Next review:", guardrail.OneLine(p.NextReviewOn))
 	if len(p.Controls) == 0 {
 		line("Controls:", "-")
 	} else {
@@ -142,14 +132,6 @@ func PrintPolicy(out io.Writer, p client.CompliancePolicy) {
 	if p.Body != "" {
 		_, _ = fmt.Fprintf(out, "\n%s\n", guardrail.Sanitize(p.Body))
 	}
-}
-
-// months is a review interval as text, such as "12 months".
-func months(n int) string {
-	if n == 1 {
-		return "1 month"
-	}
-	return strconv.Itoa(n) + " months"
 }
 
 // DeletePolicy deletes policy p, found with ResolvePolicy.

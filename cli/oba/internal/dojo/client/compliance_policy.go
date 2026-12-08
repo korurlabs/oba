@@ -27,22 +27,19 @@ const CodeCompliancePolicyStale = "KAZ_STA_035"
 // ControlIDs, the stored control set an update sends back, and Version. Raw keeps the policy as the
 // API sent it.
 type CompliancePolicy struct {
-	ID                   string                  `json:"id"`
-	Key                  string                  `json:"key"`
-	Number               int                     `json:"number"`
-	Title                string                  `json:"title"`
-	OwnerRole            string                  `json:"ownerRole"`
-	Body                 string                  `json:"body"`
-	ReviewIntervalMonths int                     `json:"reviewIntervalMonths"`
-	LastReviewedOn       string                  `json:"lastReviewedOn"`
-	NextReviewOn         string                  `json:"nextReviewOn"`
-	Controls             []ComplianceItemControl `json:"controls"`
-	ControlIDs           []string                `json:"controlIds"`
-	UpdatedByFirstName   *string                 `json:"updatedByFirstName"`
-	UpdatedByLastName    *string                 `json:"updatedByLastName"`
-	UpdatedAt            string                  `json:"updatedAt"`
-	Version              int64                   `json:"version"`
-	Raw                  json.RawMessage         `json:"-"`
+	ID                 string                  `json:"id"`
+	Key                string                  `json:"key"`
+	Number             int                     `json:"number"`
+	Title              string                  `json:"title"`
+	OwnerRole          string                  `json:"ownerRole"`
+	Body               string                  `json:"body"`
+	Controls           []ComplianceItemControl `json:"controls"`
+	ControlIDs         []string                `json:"controlIds"`
+	UpdatedByFirstName *string                 `json:"updatedByFirstName"`
+	UpdatedByLastName  *string                 `json:"updatedByLastName"`
+	UpdatedAt          string                  `json:"updatedAt"`
+	Version            int64                   `json:"version"`
+	Raw                json.RawMessage         `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
@@ -55,12 +52,6 @@ func (p *CompliancePolicy) UnmarshalJSON(data []byte) error {
 	typed.Raw = append(json.RawMessage(nil), data...)
 	*p = CompliancePolicy(typed)
 	return nil
-}
-
-// CompliancePolicyReviewRequest is the body of POST /policies/{id}/review: the version of the text
-// the reviewer read.
-type CompliancePolicyReviewRequest struct {
-	Version int64 `json:"version"`
 }
 
 // ListCompliancePolicies reads the policies that match q, in the API's order. The list is not
@@ -84,7 +75,7 @@ func (c *Client) GetCompliancePolicy(id string) (CompliancePolicy, error) {
 }
 
 // CreateCompliancePolicy sends a CompliancePolicyCreateRequest body and returns the created policy
-// with the key and review dates the API gave it.
+// with the key the API gave it.
 func (c *Client) CreateCompliancePolicy(req any) (CompliancePolicy, error) {
 	body, err := c.Post(compliancePoliciesPath, req)
 	if err != nil {
@@ -102,16 +93,6 @@ func (c *Client) UpdateCompliancePolicy(id string, req any) (CompliancePolicy, e
 		return CompliancePolicy{}, err
 	}
 	return parseData[CompliancePolicy](body, "the updated policy")
-}
-
-// ReviewCompliancePolicy marks policy id reviewed today against version and returns the policy with
-// its new review dates and version.
-func (c *Client) ReviewCompliancePolicy(id string, version int64) (CompliancePolicy, error) {
-	body, err := c.Post(compliancePolicyPath(id)+"/review", CompliancePolicyReviewRequest{Version: version})
-	if err != nil {
-		return CompliancePolicy{}, err
-	}
-	return parseData[CompliancePolicy](body, "the reviewed policy")
 }
 
 // DeleteCompliancePolicy deletes policy id; its number is never handed out again.

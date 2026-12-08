@@ -51,7 +51,7 @@ func kalkanPageJSON(id, path string, translations ...[3]string) string {
 func policyRowJSON(id, key string, number int, title string) string {
 	t, _ := json.Marshal(title)
 	return `{"id":"` + id + `","key":"` + key + `","number":` + strconv.Itoa(number) + `,"title":` + string(t) +
-		`,"ownerRole":"CISO","reviewIntervalMonths":12}`
+		`,"ownerRole":"CISO"}`
 }
 
 // newPolicyImportAPI serves the Kalkan tree with English POL-01 and POL-02, the settings and the
@@ -362,7 +362,7 @@ func TestApplyPolicyImportCreatesThenDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBody := map[string]any{"title": "Information security policy", "ownerRole": "CISO",
-		"reviewIntervalMonths": float64(12), "body": "We protect information.", "controlIds": []any{}}
+		"body": "We protect information.", "controlIds": []any{}}
 	if !reflect.DeepEqual(body, wantBody) {
 		t.Errorf("body = %v", body)
 	}
