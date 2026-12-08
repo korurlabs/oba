@@ -6,11 +6,14 @@ import (
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
-const settingsURL = "/kazan/compliance/settings"
+const settingsURL = "/organizations/" + clitest.OrgIDAcme + "/key-sequences"
 
-const allPrefixesJSON = `{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD","policyKeyPrefix":"KPOL"}}`
+const allPrefixesJSON = `{"data":[{"kind":"CONTROL","prefix":"KCTL"},{"kind":"ASSET","prefix":"KAST"},` +
+	`{"kind":"RISK","prefix":"KRSK"},{"kind":"EVIDENCE","prefix":"KEVD"},{"kind":"POLICY","prefix":"KPOL"},` +
+	`{"kind":"VULNERABILITY","prefix":"KVE"}]}`
 
 const allPrefixesOut = "Control key prefix:  KCTL (KCTL-01, KCTL-02, ...)\n" +
 	"Risk key prefix:     KRSK (KRSK-01, KRSK-02, ...)\n" +
@@ -29,48 +32,40 @@ func TestSettingsShowsThePrefixes(t *testing.T) {
 	}
 }
 
-func TestSettingsSetOnlyTheRiskPrefixKeepsTheControlPrefix(t *testing.T) {
+// Only the named prefixes are sent, in one PUT and without a read first: the API keeps the others.
+func TestSettingsSetSendsOnlyTheNamedPrefixes(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("PUT "+settingsURL, http.StatusOK, allPrefixesJSON)
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--risk-key-prefix", "RISK"); err != nil {
-		t.Fatal(err)
-	}
-	if body := api.Request("PUT " + settingsURL).Body; body != `{"controlKeyPrefix":"KCTL","riskKeyPrefix":"RISK"}` {
-		t.Errorf("body = %s", body)
-	}
-}
-
-func TestSettingsSetOnlyThePolicyPrefixKeepsTheControlPrefix(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
-	api.Respond("PUT "+settingsURL, http.StatusOK, allPrefixesJSON)
-	out, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--policy-key-prefix", "POL")
+	calls := len(api.Calls())
+	out, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--policy-key-prefix", "KPOL", "--risk-key-prefix", "KRSK")
 	if err != nil || out != "Updated the compliance settings.\n"+allPrefixesOut {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	if body := api.Request("PUT " + settingsURL).Body; body != `{"controlKeyPrefix":"KCTL","policyKeyPrefix":"POL"}` {
+	if body := api.Request("PUT " + settingsURL).Body; body != `{"prefixes":[{"kind":"RISK","prefix":"KRSK"},{"kind":"POLICY","prefix":"KPOL"}]}` {
 		t.Errorf("body = %s", body)
+	}
+	if got := api.Calls()[calls:]; len(got) != 1 || got[0] != "PUT "+settingsURL {
+		t.Errorf("calls = %v", got)
 	}
 }
 
 func TestSettingsJSONIsTheAPIData(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"KCTL"}}`)
+	api.Respond("GET "+settingsURL, http.StatusOK, `{"data":[{"kind":"CONTROL","prefix":"KCTL"}]}`)
 	out, err := runJSON(t, "kazan", "compliance", "settings")
-	if err != nil || !strings.Contains(out, `"controlKeyPrefix": "KCTL"`) {
+	if err != nil || !strings.Contains(out, `"kind": "CONTROL"`) || !strings.Contains(out, `"prefix": "KCTL"`) {
 		t.Errorf("out %s err %v", out, err)
 	}
 }
 
 func TestSettingsSetSendsThePrefix(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"ISO27","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD"}}`)
+	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":[{"kind":"CONTROL","prefix":"ISO27"},{"kind":"RISK","prefix":"KRSK"}]}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--prefix", "ISO27")
 	if err != nil || !strings.HasPrefix(out, "Updated the compliance settings.\nControl key prefix:  ISO27 (ISO27-01, ISO27-02, ...)\n") {
 		t.Errorf("out %q err %v", out, err)
 	}
-	if body := api.Request("PUT " + settingsURL).Body; body != `{"controlKeyPrefix":"ISO27"}` {
+	if body := api.Request("PUT " + settingsURL).Body; body != `{"prefixes":[{"kind":"CONTROL","prefix":"ISO27"}]}` {
 		t.Errorf("body = %s", body)
 	}
 }

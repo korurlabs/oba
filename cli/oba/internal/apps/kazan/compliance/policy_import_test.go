@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	kalkanPagesURL      = "/kalkan/pages"
-	policiesURL         = "/kazan/compliance/policies"
-	complianceSettingsU = "/kazan/compliance/settings"
+	kalkanPagesURL = "/kalkan/pages"
+	policiesURL    = "/kazan/compliance/policies"
+	keyPrefixesURL = "/organizations/" + clitest.OrgIDAcme + "/key-sequences"
 	// policyTreeJSON is a Kalkan tree with the policies page, POL-02 before POL-01 as positions may
 	// order them, a page below POL-01 (never read: it goes to the trash with POL-01), a page below
 	// policies that is no policy, and a page that links to two policies and names a third that has
@@ -30,8 +30,8 @@ const (
 		`{"id":"idx","parentId":"root","rootId":"root","slug":"index","path":"policies/index","position":2,"compliance":true,"titles":{}},` +
 		`{"id":"soa","parentId":"isms","rootId":"isms","slug":"soa","path":"isms/soa","position":0,"compliance":true,"titles":{}}` +
 		`]}`
-	policySettingsJSON = `{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST",` +
-		`"evidenceKeyPrefix":"KEVD","policyKeyPrefix":"KPOL"}}`
+	keyPrefixesJSON = `{"data":[{"kind":"CONTROL","prefix":"KCTL"},{"kind":"POLICY","prefix":"KPOL"},` +
+		`{"kind":"VULNERABILITY","prefix":"KVE"}]}`
 	noPoliciesJSON = `{"data":[]}`
 )
 
@@ -54,7 +54,7 @@ func policyRowJSON(id, key string, number int, title string) string {
 		`,"ownerRole":"CISO"}`
 }
 
-// newPolicyImportAPI serves the Kalkan tree with English POL-01 and POL-02, the settings and the
+// newPolicyImportAPI serves the Kalkan tree with English POL-01 and POL-02, the key prefixes and the
 // policies given.
 func newPolicyImportAPI(t *testing.T, policies string) (*clitest.MockAPI, *client.Client) {
 	t.Helper()
@@ -74,17 +74,17 @@ func newPolicyImportAPI(t *testing.T, policies string) (*clitest.MockAPI, *clien
 	api.Respond("GET "+kalkanPagesURL+"/soa", http.StatusOK, kalkanPageJSON("soa", "isms/soa",
 		[3]string{"EN", "SoA", "A.5.1: [policies/POL-02](/policies/POL-02) and POL-02, POL-07."},
 		[3]string{"TR", "SoA", "POL-01"}))
-	api.Respond("GET "+complianceSettingsU, http.StatusOK, policySettingsJSON)
+	api.Respond("GET "+keyPrefixesURL, http.StatusOK, keyPrefixesJSON)
 	api.Respond("GET "+policiesURL, http.StatusOK, policies)
 	return api, client.NewWithToken(api.URL(), clitest.OrgIDAcme, "tok")
 }
 
-// lookupCalls are the reads of a load: the tree, every page, the settings and the policies.
+// lookupCalls are the reads of a load: the tree, every page, the key prefixes and the policies.
 var lookupCalls = []string{
 	"GET /kalkan/pages",
 	"GET /kalkan/pages/root", "GET /kalkan/pages/isms", "GET /kalkan/pages/p2", "GET /kalkan/pages/p1",
 	"GET /kalkan/pages/idx", "GET /kalkan/pages/soa",
-	"GET /kazan/compliance/settings", "GET /kazan/compliance/policies",
+	"GET " + keyPrefixesURL, "GET /kazan/compliance/policies",
 }
 
 func TestPolicyImportPlanCreatesInOrderAndListsReferences(t *testing.T) {
