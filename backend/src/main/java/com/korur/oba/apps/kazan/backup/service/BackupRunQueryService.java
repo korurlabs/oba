@@ -13,7 +13,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
-import com.korur.oba.apps.kazan.backup.dto.response.BackupRunResponse;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupRunListResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 
 /**
@@ -22,13 +22,13 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 public interface BackupRunQueryService {
 
     /**
-     * Lists one page of the organization's runs, newest completion first.
+     * Lists one page of the organization's runs, newest start first unless the request sorts otherwise.
      *
      * @param organizationId the organization of the request
-     * @param query          the page and the optional source, kind and completion filters
+     * @param query          the page and the optional source, started-by, status and start filters
      * @return the page of runs
      */
-    Page<BackupRunResponse> listRuns(UUID organizationId, BackupRunQueryRequest query);
+    Page<BackupRunListResponse> listRuns(UUID organizationId, BackupRunQueryRequest query);
 
     /**
      * Purpose:

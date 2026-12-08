@@ -26,6 +26,7 @@ import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.dto.AzureStorageBlobBackupPayload;
 
 /**
  * Maps a checked create request or a discovered backup instance to a new backup source, the server
@@ -166,6 +167,46 @@ public interface BackupSourceMapper {
     @Mapping(target = "geoRedundant", source = "geoRedundantBackup")
     @Mapping(target = "earliestRestoreAt", source = "earliestRestoreAt")
     void applyServer(@MappingTarget BackupSource source, AzurePostgresServerPayload server);
+
+    /**
+     * Copies what a check of a storage account found onto its source: the vault policy's schedule and the days
+     * each copy is kept, whether the vault copies the account and protects new containers by itself, and the
+     * account's recovery settings. A setting that is off arrives as null and clears the stored one.
+     *
+     * @param source the storage account source to update
+     * @param read   what Azure answered for the source's backup instance
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "connectionId", ignore = true)
+    @Mapping(target = "resourceId", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
+    @Mapping(target = "name", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "system", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "statusReason", ignore = true)
+    @Mapping(target = "lastBackupAt", ignore = true)
+    @Mapping(target = "lastSyncedAt", ignore = true)
+    @Mapping(target = "lastError", ignore = true)
+    @Mapping(target = "vaultId", ignore = true)
+    @Mapping(target = "backupInstanceId", ignore = true)
+    @Mapping(target = "geoRedundant", ignore = true)
+    @Mapping(target = "earliestRestoreAt", ignore = true)
+    @Mapping(target = "retentionDays", source = "policy.retentionDays")
+    @Mapping(target = "scheduleTime", source = "policy.scheduleTime")
+    @Mapping(target = "schedulePeriod", source = "policy.schedulePeriod")
+    @Mapping(target = "vaultCopyEnabled", source = "instance.protectionConfigured")
+    @Mapping(target = "autoProtectContainers", source = "instance.autoProtectContainers")
+    @Mapping(target = "pointInTimeRestoreDays", source = "blobService.pointInTimeRestoreDays")
+    @Mapping(target = "versioningEnabled", source = "blobService.versioningEnabled")
+    @Mapping(target = "blobSoftDeleteDays", source = "blobService.blobSoftDeleteDays")
+    @Mapping(target = "containerSoftDeleteDays", source = "blobService.containerSoftDeleteDays")
+    void applyStorageBlobBackup(@MappingTarget BackupSource source, AzureStorageBlobBackupPayload read);
 
     /**
      * The resource id of a PostgreSQL source's server, from its stored parts, for the Azure reads of

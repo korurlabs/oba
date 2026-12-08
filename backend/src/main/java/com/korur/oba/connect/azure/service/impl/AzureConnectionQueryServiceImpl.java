@@ -18,6 +18,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import static com.korur.oba.connect.azure.constant.service.AzureConnectionQueryServiceLogConstant.*;
+
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.entity.AzureConnection;
@@ -30,6 +32,9 @@ import com.korur.oba.connect.azure.repository.AzureConnectionSubscriptionReposit
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 import com.korur.oba.connect.azure.validator.AzureConnectionValidator;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Reads an organization's Azure connections. Every read for a user loads the connection by id and
@@ -45,6 +50,9 @@ import com.korur.oba.connect.oidc.service.OidcAssertionService;
 @Transactional(readOnly = true)
 public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryService {
 
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AzureConnectionQueryServiceImpl.class);
+
     private static final List<AzureConnectionStatus> CHECKABLE_STATUSES =
             List.of(AzureConnectionStatus.CONNECTED, AzureConnectionStatus.FAILING);
 
@@ -53,6 +61,9 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
     private final AzureConnectionMapper connectionMapper;
     private final AzureConnectionValidator connectionValidator;
     private final OidcAssertionService oidcAssertionService;
+
+    // Records the check of a vault id.
+    private final LoggingService loggingService;
 
     @Override
     public List<AzureConnectionResponse> listConnections(UUID organizationId) {
@@ -126,6 +137,8 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
      */
     @Override
     public AzureResourceId getReadableBackupVault(UUID organizationId, UUID connectionId, String resourceId) {
+        // Record which connection a vault id is checked against; the id itself is logged once it is known to be safe.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, BACKUP_VAULT_CHECKING, organizationId, connectionId);
         // The connection must belong to the organization of the request.
         AzureConnection connection = connectionValidator.ensureConnectionExists(organizationId, connectionId);
         // Only a connection Azure accepted at its last check is used.
@@ -136,6 +149,9 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
         connectionValidator.ensureBackupVault(connection, vault);
         // The vault's subscription must be one the identity could read at the last check.
         connectionValidator.ensureSubscriptionListed(connection, vault.subscriptionId());
+        // Record the vault the id names.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, BACKUP_VAULT_CHECKED, organizationId, connectionId,
+                vault.name());
         return vault;
     }
 

@@ -57,7 +57,8 @@ class AzureConnectionQueryServiceImplUnitTest {
     private final AzureConnectionValidator validator = mock(AzureConnectionValidator.class);
     private final OidcAssertionService oidcAssertionService = mock(OidcAssertionService.class);
     private final AzureConnectionQueryServiceImpl service = new AzureConnectionQueryServiceImpl(connectionRepository,
-            subscriptionRepository, new AzureConnectionMapperImpl(), validator, oidcAssertionService);
+            subscriptionRepository, new AzureConnectionMapperImpl(), validator, oidcAssertionService,
+            mock(com.korur.oba.dojo.logging.service.LoggingService.class));
 
     private final UUID organizationId = UUID.randomUUID();
 

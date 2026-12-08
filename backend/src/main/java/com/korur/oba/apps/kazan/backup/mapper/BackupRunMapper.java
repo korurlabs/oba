@@ -6,6 +6,7 @@ package com.korur.oba.apps.kazan.backup.mapper;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kazan.backup.dto.response.BackupRunListResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.enums.BackupRunStartedBy;
 import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
+import com.korur.oba.connect.azure.dto.AzureBackupJobPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 
 /**
@@ -51,6 +53,54 @@ public interface BackupRunMapper {
     @Mapping(target = "startedBy", source = "backup.backupType")
     @Mapping(target = "status", constant = BackupRunConstant.POSTGRES_RUN_STATUS)
     BackupRun toEntity(AzurePostgresBackupPayload backup, UUID organizationId, UUID sourceId, Instant syncedAt);
+
+    /**
+     * Builds a new run from a backup job of a vault. Azure fixes who started the job and when, so those are set
+     * only here; the status, finish, duration and error code may still change while the job runs.
+     *
+     * @param job            the backup job as Azure reports it
+     * @param organizationId the organization of the source
+     * @param sourceId       the source
+     * @param syncedAt       when this check saw the job
+     * @return the new run
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "organizationId", source = "organizationId")
+    @Mapping(target = "sourceId", source = "sourceId")
+    @Mapping(target = "syncedAt", source = "syncedAt")
+    @Mapping(target = "externalName", source = "job.name")
+    @Mapping(target = "startedAt", source = "job.startTime")
+    @Mapping(target = "finishedAt", source = "job.endTime")
+    @Mapping(target = "durationSeconds", source = "job.durationSeconds")
+    @Mapping(target = "errorCode", source = "job.errorCode")
+    @Mapping(target = "startedBy", source = "job.userTriggered")
+    @Mapping(target = "status", source = "job.status")
+    BackupRun toEntity(AzureBackupJobPayload job, UUID organizationId, UUID sourceId, Instant syncedAt);
+
+    /**
+     * Copies Azure's latest state of a backup job onto its run while the run is in progress: the status, the
+     * finish, the duration, the error code and the moment of this check. Who started it and when stay as stored.
+     *
+     * @param job      the backup job as Azure reports it now
+     * @param syncedAt when this check saw the job
+     * @param run      the run in progress to update
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "sourceId", ignore = true)
+    @Mapping(target = "externalName", ignore = true)
+    @Mapping(target = "startedAt", ignore = true)
+    @Mapping(target = "startedBy", ignore = true)
+    @Mapping(target = "syncedAt", source = "syncedAt")
+    @Mapping(target = "finishedAt", source = "job.endTime")
+    @Mapping(target = "durationSeconds", source = "job.durationSeconds")
+    @Mapping(target = "errorCode", source = "job.errorCode")
+    @Mapping(target = "status", source = "job.status")
+    void applyJob(AzureBackupJobPayload job, Instant syncedAt, @MappingTarget BackupRun run);
 
     /**
      * Maps a run to its row in the run list.
