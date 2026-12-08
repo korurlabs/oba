@@ -116,6 +116,8 @@ export const API_ROUTES = {
     source: (sourceId: string) => `/kazan/backup-sources/${sourceId}`,
     sourceSync: (sourceId: string) => `/kazan/backup-sources/${sourceId}/sync`,
     runs: "/kazan/backup-runs",
+    /** Follows an Azure Backup vault; admins only. */
+    vaults: "/kazan/backup-vaults",
     /** Served by the API itself, not under /kazan; admins only. */
     azureConnections: "/azure/connections",
   },

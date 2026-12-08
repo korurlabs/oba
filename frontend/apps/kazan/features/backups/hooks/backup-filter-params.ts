@@ -3,22 +3,22 @@ import type { Values } from "nuqs";
 import { filtersSearchParams } from "@oba/shared/constants/search-params";
 import {
   BACKUP_RUN_DEFAULT_PAGE_SIZE,
-  BACKUP_RUN_KINDS,
-  type BackupRunKind,
+  BACKUP_RUN_STARTED_BY,
+  type BackupRunStartedBy,
   type BackupRunListParams,
   type BackupSortDirection,
   type BackupSourceListParams,
 } from "../schemas";
 
 /*
- * The URL state of the Backup Runs page. Kept out of the "use client" hook
+ * The URL state of the Backups page. Kept out of the "use client" hook
  * so the page parses the same keys on the server and prefetches the lists
  * the client then reads. Both lists live on one page, so the run list keeps
  * the shared list keys and the source list's sort has keys of its own.
  */
 
 /** Newest first: the default order of the run list. */
-export const DEFAULT_BACKUP_RUN_SORT_BY = "completedAt";
+export const DEFAULT_BACKUP_RUN_SORT_BY = "startedAt";
 
 /** By name, A first: the default order of the source list. */
 export const DEFAULT_BACKUP_SOURCE_SORT_BY = "name";
@@ -28,7 +28,8 @@ const SORT_DIRECTIONS: BackupSortDirection[] = ["asc", "desc"];
 
 /**
  * Paging and sort of the run list from the shared list keys, newest first by
- * default; `sourceId` and `kind` narrow it to one source and one kind.
+ * default; `sourceId` and `startedBy` narrow it to one source and to runs
+ * started by the schedule or by hand.
  */
 export const backupRunFilterParams = {
   page: filtersSearchParams.page,
@@ -36,7 +37,7 @@ export const backupRunFilterParams = {
   sortBy: parseAsString.withDefault(DEFAULT_BACKUP_RUN_SORT_BY),
   sortDirection: filtersSearchParams.sortDirection,
   sourceId: parseAsString,
-  kind: parseAsStringEnum<BackupRunKind>([...BACKUP_RUN_KINDS]),
+  startedBy: parseAsStringEnum<BackupRunStartedBy>([...BACKUP_RUN_STARTED_BY]),
 };
 
 /** The sort of the source list, which is not paged; by name, A first, by default. */
@@ -67,7 +68,7 @@ export function toBackupRunListParams(filters: BackupRunFilterParams): BackupRun
     sortDirection: filters.sortDirection,
   };
   if (filters.sourceId) params.sourceId = filters.sourceId;
-  if (filters.kind) params.kind = filters.kind;
+  if (filters.startedBy) params.startedBy = filters.startedBy;
   return params;
 }
 
