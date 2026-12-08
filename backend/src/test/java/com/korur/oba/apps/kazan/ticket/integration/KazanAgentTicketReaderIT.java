@@ -126,6 +126,22 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         return id;
     }
 
+    private UUID drillTicket(UUID ticketBoard, UUID ticketOrganization) {
+        UUID playbook = UUID.randomUUID();
+        jdbc.update("INSERT INTO kazan.playbooks (id, organization_id, number, key, title, steps) "
+                + "VALUES (?, ?, 1, 'KPBK-01', 'Backup restore', '[{\"title\":\"Restore\"}]'::jsonb)",
+                playbook, ticketOrganization);
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
+                                           created_by_id, deleted, drill_type, drill_playbook_id)
+                VALUES (?, 'Restore the backup', 'Drill', ?, 'DRILL'::kazan_ticket_type_enum,
+                        'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
+                        'BACKUP_RESTORE'::kazan_ticket_drill_type_enum, ?)
+                """, id, "KEY-" + id, ticketBoard, creator, playbook);
+        return id;
+    }
+
     private void assign(UUID ticketId, UUID userId) {
         jdbc.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
                 UUID.randomUUID(), ticketId, userId);
@@ -150,6 +166,24 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         assertThat(agentTicketReader.findLive(otherOrganization, live)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, deleted)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, null)).isEmpty();
+    }
+
+    /**
+     * The agent ticket query selects the type column: a DRILL ticket reads with the drill flag set and a FEATURE
+     * ticket with it clear, in the single and the batch read.
+     */
+    @Test
+    void findLive_drillTicket_setsTheDrillFlag() {
+        UUID drill = drillTicket(board, organization);
+        UUID feature = ticket(board, "TODO", false);
+
+        assertThat(agentTicketReader.findLive(organization, drill)).get().extracting(AgentTicketView::drill)
+                .isEqualTo(true);
+        assertThat(agentTicketReader.findLive(organization, feature)).get().extracting(AgentTicketView::drill)
+                .isEqualTo(false);
+        Map<UUID, AgentTicketView> found = agentTicketReader.findAllByIds(organization, List.of(drill, feature));
+        assertThat(found.get(drill).drill()).isTrue();
+        assertThat(found.get(feature).drill()).isFalse();
     }
 
     /**
