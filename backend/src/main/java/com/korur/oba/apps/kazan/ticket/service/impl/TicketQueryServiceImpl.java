@@ -46,6 +46,7 @@ import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.HomeDashboardConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.projection.LeaderboardTicketProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.SprintListRootProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.StaleBacklogTicketProjection;
@@ -68,6 +69,7 @@ import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -125,6 +127,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final Clock clock;
     private final BusinessCalendar businessCalendar;
     private final SortResolver sortResolver;
+    // Reads the control summaries a ticket response shows, once per answer.
+    private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @Override
     public TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -132,7 +136,10 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Validate ticket exists and map to detail response.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
-        return ticketMapper.toDetailResponse(ticket);
+        // Read the controls the ticket and its sub-tickets implement, as far as the user may see them.
+        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
+                user.getId(), List.of(ticket));
+        return ticketMapper.toDetailResponse(ticket, complianceLinks);
     }
 
     @Override
@@ -182,7 +189,24 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         final Specification<Ticket> spec = TicketSpecification.filterBy(boardIds,
                 backlogIds, queryRequest);
         List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
-        return tickets.stream().map(ticketMapper::toListResponse).toList();
+        // Read the controls of the whole list, sub-tickets included, in one call.
+        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
+                user.getId(), tickets);
+        return buildTicketList(tickets, complianceLinks);
+    }
+
+    /**
+     * Maps each ticket of a board list, in list order, with the control summaries read
+     * for the whole list.
+     */
+    private List<TicketListResponse> buildTicketList(List<Ticket> tickets,
+                                                     TicketComplianceLinksInternal complianceLinks) {
+        List<TicketListResponse> ticketList = new ArrayList<>();
+        // Answer every ticket in list order, each with its own control.
+        for (Ticket ticket : tickets) {
+            ticketList.add(ticketMapper.toListResponse(ticket, complianceLinks));
+        }
+        return ticketList;
     }
 
     @Override

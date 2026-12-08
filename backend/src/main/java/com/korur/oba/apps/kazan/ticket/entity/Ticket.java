@@ -29,6 +29,7 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -103,6 +104,18 @@ public class Ticket extends SoftDeleteBaseEntity {
     // the incident's open ticket.
     @Column(name = "incident_key", length = 64, nullable = true)
     private String incidentKey;
+
+    /**
+     * The control of the organization whose work this ticket carries out, or null when
+     * it implements none. It makes the work behind a control traceable from the control
+     * to the board; the risks the work serves follow from the control.
+     *
+     * A plain id rather than a relation: the ticket reads the control only through the
+     * compliance query service, and no ticket query should join into compliance. Controls
+     * are deleted for good, and the database then clears the id.
+     */
+    @Column(name = "control_id", nullable = true)
+    private UUID controlId;
 
     /**
      * The moment the ticket last reached DONE, or null while it is not DONE. The home

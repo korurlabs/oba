@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/milestone"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/sprint"
 	"github.com/korurlabs/oba-cli/internal/dojo/attachment"
@@ -31,6 +32,7 @@ type CreateInput struct {
 	Label          string
 	Project        string
 	Milestone      string
+	Control        string
 	Sprint         string
 	Backlog        string
 	Parent         string
@@ -134,6 +136,9 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 		}
 		req.MilestoneID = &m.ID
 	}
+	if req.ControlID, err = controlID(r, p.in.Control); err != nil {
+		return Created{}, err
+	}
 	// A sub-ticket takes its parent's sprint or backlog, and the API refuses a request that also
 	// names one, so its placement is left out.
 	if req.ParentTicketID == nil {
@@ -212,6 +217,21 @@ func peopleIDs(c *client.Client, flag, csv string) ([]string, error) {
 		return nil, fmt.Errorf("--%s: %w", flag, err)
 	}
 	return ids, nil
+}
+
+// controlID resolves the --control of a create or an update to the id of exactly one control
+// of the organization, by its key (such as KCTL-01), name or id; empty is nil. The lookup stays
+// out of --json.
+func controlID(r *Resolver, ref string) (*string, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, nil
+	}
+	control, err := compliance.ResolveControl(r.Client(), ref)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve --control: %w", err)
+	}
+	return &control.ID, nil
 }
 
 // given is a pointer to value, or nil when it is empty.

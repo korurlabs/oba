@@ -297,7 +297,11 @@
       "missionRankRequired": "Mission rank is required",
       "percentageRange": "Enter a whole number from 0 to 100.",
       "milestone": "Milestone",
-      "noMilestone": "No milestone"
+      "noMilestone": "No milestone",
+      "control": "Control",
+      "noControl": "No control",
+      "openControl": "Open {key}",
+      "controlNotFound": "This control no longer exists. Choose another control."
     },
     "markdown": {
       "descriptionTooLong": "Description is too long after image URLs were added. Please shorten it."
@@ -921,6 +925,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "movedToBoard": "Ticket moved to {key}"
       }
     },

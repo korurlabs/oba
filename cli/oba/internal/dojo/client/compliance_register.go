@@ -64,7 +64,7 @@ func (q ComplianceListQuery) values() url.Values {
 	return query
 }
 
-// ComplianceItemControl is a control as an asset or an evidence item lists it
+// ComplianceItemControl is a control as an asset, an evidence item or a ticket lists it
 // (ComplianceRequirementControlResponse).
 type ComplianceItemControl struct {
 	ID      string `json:"id"`

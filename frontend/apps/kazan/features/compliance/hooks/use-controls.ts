@@ -34,11 +34,16 @@ import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS, RISK_KEYS } from "./query-keys";
 
 export { CONTROL_KEYS };
 
-/** The organization's controls, sorted by category, then number; `status` filters them. */
-export function useControls(status?: ControlStatus) {
+/**
+ * The organization's controls, sorted by category, then number; `status`
+ * filters them. Idle while `enabled` is false, as for a reader the server
+ * refuses compliance.
+ */
+export function useControls(status?: ControlStatus, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: CONTROL_KEYS.list(status),
     queryFn: () => listControls(status ? { status } : undefined),
+    enabled: options?.enabled ?? true,
   });
 }
 

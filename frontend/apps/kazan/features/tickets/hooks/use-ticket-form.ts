@@ -13,7 +13,12 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { TicketUser } from "@/types/ticket";
 import type { TicketListResponse, TicketDetailResponse, TicketFormValues } from "@/features/tickets/schemas";
-import { ticketFormSchema, TICKET_BACKLOG_SPRINT_VALUE, TICKET_NO_MILESTONE_VALUE } from "../schemas";
+import {
+  ticketFormSchema,
+  TICKET_BACKLOG_SPRINT_VALUE,
+  TICKET_NO_CONTROL_VALUE,
+  TICKET_NO_MILESTONE_VALUE,
+} from "../schemas";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -36,7 +41,8 @@ import { MissionRank, TicketType, TicketPriority, TicketStatus } from "@/types/e
 import { useBacklog } from "@/features/backlog/hooks/use-backlog";
 import type { SprintListResponse } from "@/features/sprints/schemas";
 import { devError } from "@oba/shared/helpers/dev-log";
-import { isMissionRankRejected } from "../lib/ticket-errors";
+import { isControlRejected, isMissionRankRejected } from "../lib/ticket-errors";
+import { controlIdForCreate, controlLinkUpdate } from "../lib/control-link";
 import { requiresIncidentClose, useIncidentCloseGuard } from "./use-incident-close-guard";
 import type {
   IncidentCloseDialogProps,
@@ -712,6 +718,7 @@ export function useTicketForm({
         dueDate: ticket.dueDate ? parseISO(ticket.dueDate) : null,
         projectId: ticket.project?.id ?? undefined,
         milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
+        controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
         parentId: ticket.parentTicketId ?? "none",
         sprintId: currentPlacement,
       };
@@ -731,6 +738,7 @@ export function useTicketForm({
       dueDate: null,
       projectId: undefined,
       milestoneId: TICKET_NO_MILESTONE_VALUE,
+      controlId: TICKET_NO_CONTROL_VALUE,
       parentId: activeParentId ?? "none",
       // Create-mode placement is a real field now, so it opens on the
       // placement the user created FROM: the sprint page's sprint, or the
@@ -1314,6 +1322,7 @@ export function useTicketForm({
               data.milestoneId && data.milestoneId !== TICKET_NO_MILESTONE_VALUE
                 ? data.milestoneId
                 : undefined,
+            controlId: controlIdForCreate(data.controlId),
           },
           batched: true,
         });
@@ -1494,6 +1503,7 @@ export function useTicketForm({
             ? data.milestoneId
             : undefined;
         const clearMilestone = wantsNoMilestone && !!currentMilestoneId ? true : undefined;
+        const controlLink = controlLinkUpdate(data.controlId, ticket?.control?.id);
 
         // A top-level ticket sitting in the backlog is always TODO on the
         // backend, so never submit a status it would overwrite. The form
@@ -1684,6 +1694,7 @@ export function useTicketForm({
             projectId: data.projectId,
             milestoneId: submittedMilestoneId,
             clearMilestone,
+            ...controlLink,
           },
           batched: true,
         });
@@ -1790,10 +1801,14 @@ export function useTicketForm({
     } catch (error) {
       // Only a rejected ticket mutation reaches this catch, and its hook's
       // `onError` has already shown the error toast; a create refused for its
-      // missing rank also marks the field here, so the user sees what to fix.
+      // missing rank, or any save refused for its control, also marks the
+      // field here, so the user sees what to fix.
       devError("Failed to save ticket:", error);
       if (mode === "create" && isMissionRankRejected(error)) {
         form.setError("missionRank", { message: "ticket.fields.missionRankRequired" }, { shouldFocus: true });
+      }
+      if (isControlRejected(error)) {
+        form.setError("controlId", { message: "ticket.fields.controlNotFound" });
       }
     } finally {
       if (sentTicketRequest) resyncTicketAction(queryClient);

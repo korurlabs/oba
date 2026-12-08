@@ -105,6 +105,16 @@ public class TicketQueryRequest extends QuerySortRequest {
     private UUID milestoneId;
 
     /**
+     * Filter tickets by the control whose work they carry out, so the work behind one
+     * control can be listed. Every matching ticket, sub-tickets included, is listed on
+     * its own row.
+     * Null means no control filter applied.
+     */
+    @Schema(description = "Filter tickets by the identifier of the control they implement (sub-tickets included, "
+            + "each on its own row)", example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+    private UUID controlId;
+
+    /**
      * Include all boards in the response.
      * true means no board filter applied.
      * false or null means provided board will be used as filter.

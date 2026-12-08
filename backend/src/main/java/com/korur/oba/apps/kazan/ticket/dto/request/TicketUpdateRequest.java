@@ -58,6 +58,16 @@ public record TicketUpdateRequest(
         @Schema(description = "Detach the milestone; wins over milestoneId", nullable = true, example = "false")
         Boolean clearMilestone,
 
+        // Control whose work the ticket carries out; it must be a control of the organization. A null
+        // controlId alone keeps the stored link.
+        @Schema(description = "Id of the control the ticket implements; null keeps the current link",
+                nullable = true, example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+        UUID controlId,
+
+        // True detaches the control; wins over controlId.
+        @Schema(description = "Detach the control; wins over controlId", nullable = true, example = "false")
+        Boolean clearControl,
+
         // Parent ticket identifier for sub-task relationships.
         @Schema(description = "Parent ticket id", nullable = true)
         UUID parentTicketId,

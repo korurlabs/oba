@@ -22,8 +22,10 @@ import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 public interface BacklogMapper {
 
     /**
-     * Maps a backlog entity to a detail response DTO.
+     * Maps a backlog entity to a detail response DTO. The tickets leave out the control
+     * they implement, which the backlog detail does not show.
      */
     @Mapping(source = "board.id", target = "boardId")
+    @Mapping(target = "tickets", qualifiedByName = "toListResponseWithoutLinks")
     BacklogDetailResponse toDetailResponse(Backlog backlog);
 }

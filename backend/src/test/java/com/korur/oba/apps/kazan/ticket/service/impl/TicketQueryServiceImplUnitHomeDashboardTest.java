@@ -59,6 +59,7 @@ import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -121,7 +122,8 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         return new TicketQueryServiceImpl(ticketRepository, ticketAssigneeRepository, ticketValidator, ticketMapper,
                 boardHelper, boardAccessService, boardMemberQueryService, sprintQueryService, userQueryService,
-                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()));
+                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()),
+                mock(TicketComplianceLinkReader.class));
     }
 
     private static Board board(String name, Board parent) {
