@@ -40,12 +40,17 @@ import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.HomeDashboardConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
+import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.projection.LeaderboardTicketProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.SprintListRootProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.StaleBacklogTicketProjection;
@@ -59,10 +64,13 @@ import com.korur.oba.apps.kazan.ticket.dto.response.HomeSprintResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleTicketResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -116,6 +124,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final TicketAssigneeRepository ticketAssigneeRepository;
     private final TicketValidator ticketValidator;
     private final TicketMapper ticketMapper;
+    private final PlaybookQueryService playbookQueryService;
     private final BoardHelper boardHelper;
     private final BoardAccessService boardAccessService;
     private final BoardMemberQueryService boardMemberQueryService;
@@ -132,7 +141,73 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Validate ticket exists and map to detail response.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
-        return ticketMapper.toDetailResponse(ticket);
+        return toDetailResponse(ticket);
+    }
+
+    @Override
+    public TicketDetailResponse toDetailResponse(Ticket ticket) {
+        // Record which ticket's detail is built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILDING,
+                ticket.getId());
+        // A DRILL ticket names its playbook and its previous and next drill tickets; any other ticket has none.
+        TicketDrillResponse drill = buildDrillResponse(ticket);
+        // The risks and controls a DRILL ticket proves, by number; empty on any other ticket.
+        List<TicketComplianceLinkResponse> risks = buildRiskLinks(ticket);
+        List<TicketComplianceLinkResponse> controls = buildControlLinks(ticket);
+        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, risks, controls);
+        // Record that the detail was built.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILT,
+                ticket.getId());
+        return detail;
+    }
+
+    /**
+     * The drill details of a DRILL ticket with the playbook and the neighbouring tickets named; null for any other
+     * ticket. A finished drill may outlive its playbook or its previous ticket, so one that is gone is named by its
+     * id alone and the detail still opens.
+     */
+    private TicketDrillResponse buildDrillResponse(Ticket ticket) {
+        TicketDrill drill = ticket.getDrill();
+        if (drill == null) {
+            return null;
+        }
+        UUID organizationId = ticket.getBoard().getOrganizationId();
+        Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId,
+                List.of(drill.getPlaybookId()));
+        Playbook playbook = null;
+        if (livePlaybooks.containsKey(drill.getPlaybookId())) {
+            playbook = playbookQueryService.getEntityById(organizationId, drill.getPlaybookId());
+        }
+        Ticket previousTicket = null;
+        if (drill.getPreviousTicketId() != null) {
+            previousTicket = ticketRepository.findById(drill.getPreviousTicketId()).orElse(null);
+        }
+        Ticket nextTicket = ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId()).orElse(null);
+        return ticketMapper.toDrillResponse(drill, playbook, previousTicket, nextTicket);
+    }
+
+    /**
+     * The risks a DRILL ticket proves, by number. Another ticket has none, so its link set is not read.
+     */
+    private List<TicketComplianceLinkResponse> buildRiskLinks(Ticket ticket) {
+        if (ticket.getType() != TicketType.DRILL) {
+            return new ArrayList<>();
+        }
+        List<ComplianceRisk> risks = new ArrayList<>(ticket.getRisks());
+        risks.sort(Comparator.comparingInt(ComplianceRisk::getNumber));
+        return ticketMapper.toRiskLinkResponses(risks);
+    }
+
+    /**
+     * The controls a DRILL ticket proves, by number. Another ticket has none, so its link set is not read.
+     */
+    private List<TicketComplianceLinkResponse> buildControlLinks(Ticket ticket) {
+        if (ticket.getType() != TicketType.DRILL) {
+            return new ArrayList<>();
+        }
+        List<ComplianceControl> controls = new ArrayList<>(ticket.getControls());
+        controls.sort(Comparator.comparingInt(ComplianceControl::getNumber));
+        return ticketMapper.toControlLinkResponses(controls);
     }
 
     @Override

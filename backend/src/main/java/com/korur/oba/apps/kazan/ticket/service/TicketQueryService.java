@@ -41,6 +41,17 @@ public interface TicketQueryService {
     TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId);
 
     /**
+     * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
+     * the drill details with the playbook's key and title and the previous and next drill tickets, and the risks
+     * and controls the drill proves, by number. Every read and write of a ticket answers through it, so they all
+     * return the same fields.
+     *
+     * @param ticket the ticket, with its risk and control sets still loadable in this transaction
+     * @return the ticket's detail
+     */
+    TicketDetailResponse toDetailResponse(Ticket ticket);
+
+    /**
      * Loads a live ticket by id, from any board of any organization, sub-tickets included.
      *
      * Performs no access check and no organization filter: the caller reads the organization

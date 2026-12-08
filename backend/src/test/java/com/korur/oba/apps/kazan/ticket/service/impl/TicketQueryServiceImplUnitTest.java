@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -55,15 +58,23 @@ import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
@@ -112,6 +123,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Spy
     private SortResolver sortResolver = new SortResolver(new LoggingService());
+
+    @Mock
+    private PlaybookQueryService playbookQueryService;
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;
@@ -435,7 +449,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(ticket)).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), anyList(), anyList())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -907,6 +921,89 @@ class TicketQueryServiceImplUnitTest {
             // Assert
             verify(ticketAssigneeRepository).findByAssigneesBoardsSprintsAndStatus(assigneeIds, boardIds, sprintIds,
                     TicketStatus.DONE);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a ticket's detail")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("A DRILL ticket's detail names its playbook, its neighbours, and its risks and controls by number")
+        void drillTicket_buildsDrillDetailAndSortedLinks() {
+            // Arrange: a DRILL ticket with a live playbook, a previous and a next drill ticket, and links out of order.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID playbookId = UUID.randomUUID();
+            UUID previousId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE).playbookId(playbookId)
+                    .previousTicketId(previousId).build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            ComplianceRisk riskTwo = ComplianceRisk.builder().number(2).key("KRSK-02").build();
+            ComplianceRisk riskOne = ComplianceRisk.builder().number(1).key("KRSK-01").build();
+            ticket.getRisks().add(riskTwo);
+            ticket.getRisks().add(riskOne);
+            ComplianceControl control = ComplianceControl.builder().number(4).key("KCTL-04").build();
+            ticket.getControls().add(control);
+            Playbook playbook = Playbook.builder().key("KPBK-01").title("Restore").build();
+            Ticket previous = Ticket.builder().key("B-3").build();
+            Ticket next = Ticket.builder().key("B-12").build();
+            TicketDrillResponse drillResponse = mock(TicketDrillResponse.class);
+            List<TicketComplianceLinkResponse> riskLinks = List.of(mock(TicketComplianceLinkResponse.class));
+            List<TicketComplianceLinkResponse> controlLinks = List.of(mock(TicketComplianceLinkResponse.class));
+            TicketDetailResponse expected = mock(TicketDetailResponse.class);
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
+            when(ticketMapper.toDrillResponse(drill, playbook, previous, next)).thenReturn(drillResponse);
+            when(ticketMapper.toRiskLinkResponses(List.of(riskOne, riskTwo))).thenReturn(riskLinks);
+            when(ticketMapper.toControlLinkResponses(List.of(control))).thenReturn(controlLinks);
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, riskLinks, controlLinks)).thenReturn(expected);
+
+            // Act
+            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket);
+
+            // Assert
+            assertThat(result).isSameAs(expected);
+        }
+
+        @Test
+        @DisplayName("A DRILL ticket whose playbook was deleted still opens, its playbook named by ID alone")
+        void drillTicketWithDeletedPlaybook_buildsWithoutPlaybook() {
+            // Arrange: the playbook is no longer live and there is no previous or next ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID playbookId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING).playbookId(playbookId)
+                    .build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket);
+
+            // Assert
+            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verify(playbookQueryService, never()).getEntityById(any(), any());
+        }
+
+        @Test
+        @DisplayName("Another ticket's detail has no drill details and reads no links")
+        void otherTicket_buildsWithoutDrillData() {
+            // Arrange
+            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket);
+
+            // Assert
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(List.of()), eq(List.of()));
+            verifyNoInteractions(playbookQueryService);
         }
     }
 }

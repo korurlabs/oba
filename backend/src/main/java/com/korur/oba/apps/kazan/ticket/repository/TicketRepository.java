@@ -95,8 +95,18 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
      * @param status      status the ticket must not have
      * @return optional newest matching ticket
      */
-    Optional<Ticket> findFirstByBoard_IdAndIncidentKeyAndStatusNotOrderByCreatedAtDesc(
+    Optional<Ticket> findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
             UUID boardId, String incidentKey, TicketStatus status);
+
+    /**
+     * Finds the live drill ticket that the completion of the given drill ticket opened, its next ticket in the
+     * series. A ticket has at most one live successor, which the partial unique index
+     * tickets_drill_previous_ticket_id_uk guarantees.
+     *
+     * @param previousTicketId the drill ticket whose successor is asked for
+     * @return the next drill ticket, or empty when there is none
+     */
+    Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
 
     /**
      * Counts the number of tickets belonging to the specified board.
@@ -484,16 +494,6 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
             """, nativeQuery = true)
     Optional<UUID> lockByIdAndOrganizationId(@Param("ticketId") UUID ticketId,
                                              @Param("organizationId") UUID organizationId);
-
-    /**
-     * Finds a live ticket of the drill that is not DONE, the drill's open ticket. A drill has at most
-     * one, which the partial unique index tickets_drill_id_open_uk guarantees.
-     *
-     * @param drillId the drill
-     * @param status  the status that closes a drill ticket, DONE
-     * @return the drill's open ticket, or empty when it has none
-     */
-    Optional<Ticket> findFirstByDrillIdAndStatusNot(UUID drillId, TicketStatus status);
 
     /**
      * Finds tickets of one organization with the fields agent work reads, deleted ones included, so the

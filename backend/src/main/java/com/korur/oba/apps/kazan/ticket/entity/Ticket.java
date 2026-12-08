@@ -3,11 +3,14 @@ package com.korur.oba.apps.kazan.ticket.entity;
 // 1. Framework-level
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -28,17 +31,22 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.UUID;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.comment.entity.Comment;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -100,16 +108,6 @@ public class Ticket extends SoftDeleteBaseEntity {
     @Column(name = "due_date", nullable = true)
     private Instant dueDate;
 
-    // The key an external monitoring source gives an incident, used to find
-    // the incident's open ticket.
-    @Column(name = "incident_key", length = 64, nullable = true)
-    private String incidentKey;
-
-    // The compliance drill this ticket runs, set only when a drill's Start opens the ticket. A ticket
-    // has it exactly when its type is DRILL, and it never changes, so the drill's run history holds.
-    @Column(name = "drill_id", nullable = true, updatable = false)
-    private UUID drillId;
-
     /**
      * The moment the ticket last reached DONE, or null while it is not DONE. The home
      * dashboard reads it to place finished work on a day, so it is kept by
@@ -142,6 +140,16 @@ public class Ticket extends SoftDeleteBaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "priority", nullable = false)
     private TicketPriority priority = TicketPriority.MEDIUM;
+
+    // -------------Embedded-----------//
+
+    // Null unless an external monitoring source opened the ticket as an incident.
+    @Embedded
+    private TicketIncident incident;
+
+    // Null on every type but DRILL; set exactly when the type is DRILL.
+    @Embedded
+    private TicketDrill drill;
 
     // -------------Relations-----------//
 
@@ -318,6 +326,38 @@ public class Ticket extends SoftDeleteBaseEntity {
             cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE},
             orphanRemoval = true)
     private List<TicketLabel> ticketLabels = new ArrayList<>();
+
+    /**
+     * The compliance risks a DRILL ticket proves are treated: the drill rehearses the response to these
+     * risks. Only a DRILL ticket uses it; on every other type it is empty, and a change of type away from
+     * DRILL clears it. Each risk is a live risk of the ticket's organization when it is linked; a risk deleted
+     * later drops out of the set and its link row stays.
+     *
+     * No cascade: a risk lives on its own in the risk register. The join table carries no organization, so
+     * the ticket service checks the organization of every risk it links.
+     */
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "ticket_risks", schema = "kazan",
+            joinColumns = @JoinColumn(name = "ticket_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "risk_id", nullable = false))
+    private Set<ComplianceRisk> risks = new HashSet<>();
+
+    /**
+     * The compliance controls a DRILL ticket proves work. Only a DRILL ticket uses it; on every other type it
+     * is empty, and a change of type away from DRILL clears it. When the DRILL ticket is completed, one
+     * piece of evidence pointing at the ticket is recorded on these controls, so the drill counts as proof
+     * that they hold. Each control is a control of the ticket's organization when it is linked.
+     *
+     * No cascade: a control lives on its own in the control register. The join table carries no organization,
+     * so the ticket service checks the organization of every control it links.
+     */
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "ticket_controls", schema = "kazan",
+            joinColumns = @JoinColumn(name = "ticket_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))
+    private Set<ComplianceControl> controls = new HashSet<>();
 
     // -------------Callbacks-----------//
 

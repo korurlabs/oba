@@ -11,9 +11,8 @@ import java.util.UUID;
 
 /**
  * Published inside the transaction of a ticket write that moves the ticket to DONE: a person's update,
- * or an agent's move for its run (a merged pull request, or the finish of a drill run on its DRILL
- * ticket). The work is then finished, so an agent's open run on it is cancelled in the same transaction,
- * and a finished drill ticket becomes the drill's evidence.
+ * or an agent's move for its run after its pull request was merged. The work is then finished, so an
+ * agent's open run on it is cancelled in the same transaction.
  *
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket

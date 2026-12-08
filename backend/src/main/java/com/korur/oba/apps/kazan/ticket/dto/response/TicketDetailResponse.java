@@ -136,8 +136,16 @@ public record TicketDetailResponse(
         @Schema(description = "Backlog", nullable = true)
         TicketBacklogResponse backlog,
 
-        // The compliance drill a DRILL ticket runs; null on every other type.
-        @Schema(description = "Compliance drill the ticket runs", nullable = true)
-        UUID drillId
+        // Drill details of a DRILL ticket; null on every other type.
+        @Schema(description = "Drill details; null unless the type is DRILL", nullable = true)
+        TicketDrillResponse drill,
+
+        // Risks a DRILL ticket proves, by risk number; empty on every other type.
+        @Schema(description = "Risks the drill proves; empty unless the type is DRILL", nullable = false)
+        List<TicketComplianceLinkResponse> risks,
+
+        // Controls a DRILL ticket proves, by control number; empty on every other type.
+        @Schema(description = "Controls the drill proves; empty unless the type is DRILL", nullable = false)
+        List<TicketComplianceLinkResponse> controls
 ) {
 }

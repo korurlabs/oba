@@ -133,4 +133,22 @@ public interface ComplianceRiskQueryService {
      */
     Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
                                                                              Collection<UUID> vulnerabilityIds);
+
+    /**
+     * Purpose:
+     * Reads the live risks of the organization among the given IDs, by risk number.
+     *
+     * Bigger picture:
+     * Lets the ticket domain check and link the risks a DRILL ticket proves: an ID that is missing from the answer
+     * is no live risk of the organization. Performs no access check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids the risk IDs; empty answers without a query
+     * @return the live risks of the organization found, by number; a deleted, foreign or unknown ID is absent
+     */
+    List<ComplianceRisk> getEntitiesByIds(UUID organizationId, Collection<UUID> ids);
 }

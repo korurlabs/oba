@@ -131,17 +131,26 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A vulnerability may only name a live playbook of its own organization.
     VAL_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
 
+    // A DRILL ticket may only prove live risks of its own organization; the link table has no organization column.
+    VAL_TICKET_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risks must be risks of this organization.", ExceptionCategory.VAL),
+
+    // A DRILL ticket may only prove controls of its own organization; the link table has no organization column.
+    VAL_TICKET_DRILL_CONTROL_NOT_FOUND("KAZ_VAL_083", "The controls must be controls of this organization.", ExceptionCategory.VAL),
+
+    // A DRILL ticket is an exercise of a playbook, so it cannot exist without its drill type and playbook.
+    VAL_TICKET_DRILL_REQUIRED("KAZ_VAL_084", "A Drill ticket needs a drill type and a playbook.", ExceptionCategory.VAL),
+
+    // Drill details, risks and controls describe a drill only, so another type carries none of them.
+    VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details, risks and controls.", ExceptionCategory.VAL),
+
     // A drill tests one live risk of its own organization.
-    VAL_COMPLIANCE_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risk must be a risk of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_DRILL_RISK_NOT_FOUND("KAZ_VAL_086", "The risk must be a risk of this organization.", ExceptionCategory.VAL),
 
     // Only an agent that its routine can fire now can execute a drill run.
-    VAL_COMPLIANCE_DRILL_ASSIGNEE_NOT_FIREABLE("KAZ_VAL_083", "The assignee must be an agent of this organization that can be fired.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_DRILL_ASSIGNEE_NOT_FIREABLE("KAZ_VAL_087", "The assignee must be an agent of this organization that can be fired.", ExceptionCategory.VAL),
 
     // The reviewer follows and may cancel a run, so it must be a person who is an active member.
-    VAL_COMPLIANCE_DRILL_REVIEWER_NOT_ACTIVE_PERSON("KAZ_VAL_084", "The reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
-
-    // A drill ticket's status follows its agent run and its drill, so only a drill's Start makes one, and its type stays.
-    VAL_TICKET_DRILL_TYPE_NOT_SETTABLE("KAZ_VAL_085", "The Drill type is set only by starting a drill, and a drill ticket keeps its type.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_DRILL_REVIEWER_NOT_ACTIVE_PERSON("KAZ_VAL_088", "The reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -236,8 +245,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_DRILL_VERSION_OUTDATED("KAZ_STA_038", "The drill was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting a risk would leave the drills that test its treatment without their risk.
     STA_COMPLIANCE_RISK_HAS_DRILLS("KAZ_STA_039", "Drills test this risk. Delete them or point them at another risk first.", ExceptionCategory.STA),
-    // A drill runs one ticket at a time, so a second Start waits until the open ticket is DONE.
-    STA_DRILL_HAS_OPEN_TICKET("KAZ_STA_040", "This drill already has an open ticket. Finish it before starting the drill again.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

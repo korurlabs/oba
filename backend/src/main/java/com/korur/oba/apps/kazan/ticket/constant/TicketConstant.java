@@ -98,11 +98,6 @@ public final class TicketConstant {
     public static final String FIELD_INCIDENT_KEY = "incidentKey";
 
     /**
-     * Field name constant for the key of the open ticket that refuses a drill's second Start.
-     */
-    public static final String FIELD_OPEN_TICKET_KEY = "ticketKey";
-
-    /**
      * Field name constant for the sub-ticket move mode of a move request.
      */
     public static final String FIELD_SUB_TICKET_MODE = "subTicketMode";
@@ -172,4 +167,78 @@ public final class TicketConstant {
      * Prefixes each matched special character with the escape character.
      */
     public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    /**
+     * Field name constant for the description of a ticket.
+     */
+    public static final String FIELD_DESCRIPTION = "description";
+
+    /**
+     * Field name constant for the drill details of a ticket.
+     */
+    public static final String FIELD_DRILL = "drill";
+
+    /**
+     * Field name constant for the risk IDs of a DRILL ticket.
+     */
+    public static final String FIELD_RISK_IDS = "riskIds";
+
+    /**
+     * Field name constant for the control IDs of a DRILL ticket.
+     */
+    public static final String FIELD_CONTROL_IDS = "controlIds";
+
+    /**
+     * Field name constant for the playbook ID of a DRILL ticket.
+     */
+    public static final String FIELD_PLAYBOOK_ID = "playbookId";
+
+    /**
+     * Longest description a ticket may hold, the playbook section added to a DRILL ticket included.
+     */
+    public static final int DESCRIPTION_MAX_LENGTH = 10000;
+
+    /**
+     * Fewest months between a drill's completion and the next drill.
+     */
+    public static final int DRILL_INTERVAL_MONTHS_MIN = 1;
+
+    /**
+     * Most months between a drill's completion and the next drill, so a recurring drill repeats at least every
+     * three years.
+     */
+    public static final int DRILL_INTERVAL_MONTHS_MAX = 36;
+
+    /**
+     * Most risks, and most controls, one DRILL ticket may prove, so its description and its evidence stay
+     * readable.
+     */
+    public static final int DRILL_LINKS_MAX = 20;
+
+    /**
+     * Validation message for a drill without a drill type.
+     */
+    public static final String DRILL_TYPE_REQUIRED_MESSAGE = "Drill type is required";
+
+    /**
+     * Validation message for a drill without a playbook.
+     */
+    public static final String DRILL_PLAYBOOK_REQUIRED_MESSAGE = "Playbook is required";
+
+    /**
+     * Validation message for a drill interval outside its range.
+     */
+    public static final String DRILL_INTERVAL_MONTHS_MESSAGE = "Interval months must be between "
+            + DRILL_INTERVAL_MONTHS_MIN + " and " + DRILL_INTERVAL_MONTHS_MAX;
+
+    /**
+     * Validation message for too many risks on a DRILL ticket.
+     */
+    public static final String DRILL_RISKS_SIZE_MESSAGE = "A drill proves at most " + DRILL_LINKS_MAX + " risks";
+
+    /**
+     * Validation message for too many controls on a DRILL ticket.
+     */
+    public static final String DRILL_CONTROLS_SIZE_MESSAGE = "A drill proves at most " + DRILL_LINKS_MAX
+            + " controls";
 }

@@ -28,7 +28,8 @@ public enum TicketType {
     // Code restructuring with no change in behaviour.
     REFACTOR,
 
-    // A run of a compliance drill, executed by its agent; created only by a drill's Start.
+    // An exercise that proves a playbook works and the controls it covers hold. Any board member may create
+    // one; it carries its drill type, playbook, risks and controls, and follows the flow of any ticket.
     DRILL,
 
     /**

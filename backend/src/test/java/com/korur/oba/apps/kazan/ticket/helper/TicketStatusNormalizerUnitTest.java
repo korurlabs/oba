@@ -55,17 +55,4 @@ class TicketStatusNormalizerUnitTest {
         // Assert
         assertThat(child.getStatus()).isEqualTo(TicketStatus.WAITING_FOR_THIRD_PARTY);
     }
-
-    @Test
-    void normalizeBacklogStatus_backlogDrillTicketInProgress_keepsStatus() {
-        // Arrange: a drill ticket lives in the backlog while its agent run moves it.
-        Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.DRILL)
-                .status(TicketStatus.IN_PROGRESS).build();
-
-        // Act
-        ticketStatusNormalizer.normalizeBacklogStatus(ticket);
-
-        // Assert
-        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
-    }
 }

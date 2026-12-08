@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -35,7 +37,7 @@ public record TicketUpdateRequest(
         String description,
 
         // Updated ticket type if provided.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM or REFACTOR. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL is refused, and a drill ticket keeps its type", nullable = true)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR or DRILL. TASK is a deprecated alias of FEATURE and is stored as FEATURE. Another type than DRILL clears the drill details, risks and controls", nullable = true)
         TicketType type,
 
         // Updated ticket status if provided.
@@ -102,6 +104,24 @@ public record TicketUpdateRequest(
 
         // List of label identifiers to attach to this ticket.
         @Schema(description = "Label ids", nullable = true)
-        List<UUID> labelIds
+        List<UUID> labelIds,
+
+        // Drill details; sent only with type DRILL, which needs them. Null keeps them; the playbook is not added to
+        // the description again.
+        @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
+        @Valid
+        TicketDrillRequest drill,
+
+        // Risks the drill proves are treated; sent only with type DRILL. Null keeps them, a list replaces them.
+        @Schema(description = "Ids of the compliance risks a DRILL ticket proves; refused for any other type",
+                nullable = true)
+        @Size(max = TicketConstant.DRILL_LINKS_MAX, message = TicketConstant.DRILL_RISKS_SIZE_MESSAGE)
+        List<UUID> riskIds,
+
+        // Controls the drill proves work; sent only with type DRILL. Null keeps them, a list replaces them.
+        @Schema(description = "Ids of the compliance controls a DRILL ticket proves; refused for any other type",
+                nullable = true)
+        @Size(max = TicketConstant.DRILL_LINKS_MAX, message = TicketConstant.DRILL_CONTROLS_SIZE_MESSAGE)
+        List<UUID> controlIds
 ) {
 }

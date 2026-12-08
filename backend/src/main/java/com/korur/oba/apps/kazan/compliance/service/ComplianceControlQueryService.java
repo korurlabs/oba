@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.compliance.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -90,4 +91,21 @@ public interface ComplianceControlQueryService {
      */
     ComplianceControlDetailResponse toDetailResponse(ComplianceControl control);
 
+    /**
+     * Purpose:
+     * Reads the controls of the organization among the given IDs, by control number.
+     *
+     * Bigger picture:
+     * Lets the ticket domain check and link the controls a DRILL ticket proves: an ID that is missing from the
+     * answer is no control of the organization. Performs no access check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids            the control IDs; empty answers without a query
+     * @return the controls of the organization found, by number; a foreign or unknown ID is absent
+     */
+    List<ComplianceControl> getEntitiesByIds(UUID organizationId, Collection<UUID> ids);
 }

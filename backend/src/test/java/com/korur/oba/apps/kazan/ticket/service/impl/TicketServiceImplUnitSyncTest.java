@@ -26,7 +26,10 @@ import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketDrillRenderer;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -49,6 +52,15 @@ class TicketServiceImplUnitSyncTest {
 
     @Mock
     private AgentValidator agentValidator;
+
+    @Mock
+    private TicketQueryService ticketQueryService;
+
+    @Mock
+    private TicketDrillValidator ticketDrillValidator;
+
+    @Mock
+    private TicketDrillRenderer ticketDrillRenderer;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;

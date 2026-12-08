@@ -57,4 +57,38 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
             "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
                     + "agentUserId={}";
+
+    /**
+     * Log message for drill details, risks or controls sent with a type other than DRILL.
+     */
+    public static final String TICKET_DRILL_NOT_ALLOWED =
+            "Drill details, risks or controls sent for a ticket that is no DRILL ticket: type={}";
+
+    /**
+     * Log message for a DRILL ticket without its drill type or playbook.
+     */
+    public static final String TICKET_DRILL_REQUIRED = "DRILL ticket without a drill type or a playbook";
+
+    /**
+     * Log message for a drill playbook that is no live playbook of the organization.
+     */
+    public static final String TICKET_DRILL_PLAYBOOK_NOT_FOUND =
+            "Drill playbook not found: playbookId={}, organizationId={}";
+
+    /**
+     * Log message for drill risks that are no live risks of the organization.
+     */
+    public static final String TICKET_DRILL_RISKS_NOT_FOUND = "Drill risks not found: riskIds={}, organizationId={}";
+
+    /**
+     * Log message for drill controls that are no controls of the organization.
+     */
+    public static final String TICKET_DRILL_CONTROLS_NOT_FOUND =
+            "Drill controls not found: controlIds={}, organizationId={}";
+
+    /**
+     * Log message for a description that the playbook section of a DRILL ticket makes too long.
+     */
+    public static final String TICKET_DESCRIPTION_TOO_LONG_WITH_PLAYBOOK =
+            "Description too long with the playbook section: length={}, maxLength={}";
 }

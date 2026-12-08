@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -275,6 +276,66 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VULNERABILITY_RISKS_READ, organizationId,
                 risksOfEachVulnerability.size());
         return risksOfEachVulnerability;
+    }
+
+    /**
+     * Purpose:
+     * Reads the live risks of the organization among the given IDs, by risk number.
+     *
+     * Bigger picture:
+     * The ticket domain checks and links the risks of a DRILL ticket through this method. A deleted risk is left
+     * out by the soft delete of every read, and a risk of another organization is left out here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids the risk IDs
+     * @return the live risks of the organization found, by number
+     */
+    @Override
+    public List<ComplianceRisk> getEntitiesByIds(UUID organizationId, Collection<UUID> ids) {
+        // Record for how many risks another domain asks.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_BY_IDS_READING, organizationId, ids.size());
+        // Read the live risks among the IDs and keep those of this organization, by number.
+        List<ComplianceRisk> risksOfTheOrganization = findRisksOfTheOrganization(organizationId, ids);
+        // Record how many of them are live risks of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_BY_IDS_READ, organizationId,
+                risksOfTheOrganization.size());
+        return risksOfTheOrganization;
+    }
+
+    /**
+     * Purpose:
+     * Reads the live risks among the IDs and keeps those of the organization, sorted by number.
+     *
+     * Bigger picture:
+     * Feeds {@link #getEntitiesByIds}; no IDs means no query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param ids the risk IDs
+     * @return the live risks of the organization, by number
+     */
+    private List<ComplianceRisk> findRisksOfTheOrganization(UUID organizationId, Collection<UUID> ids) {
+        List<ComplianceRisk> risksOfTheOrganization = new ArrayList<>();
+        // No IDs means no risks to read.
+        if (ids.isEmpty()) {
+            return risksOfTheOrganization;
+        }
+        // Keep only the risks of this organization; another organization's risk reads as unknown.
+        for (ComplianceRisk risk : riskRepository.findAllById(new LinkedHashSet<>(ids))) {
+            if (organizationId.equals(risk.getOrganizationId())) {
+                risksOfTheOrganization.add(risk);
+            }
+        }
+        // The register lists risks by number, so the answer does too.
+        risksOfTheOrganization.sort(Comparator.comparingInt(ComplianceRisk::getNumber));
+        return risksOfTheOrganization;
     }
 
     /**

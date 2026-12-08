@@ -45,9 +45,12 @@ import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketDrillRenderer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -90,6 +93,15 @@ class TicketServiceImplIncidentUnitTest {
     @Mock
     private AgentValidator agentValidator;
 
+    @Mock
+    private TicketQueryService ticketQueryService;
+
+    @Mock
+    private TicketDrillValidator ticketDrillValidator;
+
+    @Mock
+    private TicketDrillRenderer ticketDrillRenderer;
+
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
 
@@ -118,7 +130,7 @@ class TicketServiceImplIncidentUnitTest {
     }
 
     private void stubOpenTicketLookup(Optional<Ticket> result) {
-        when(ticketRepository.findFirstByBoard_IdAndIncidentKeyAndStatusNotOrderByCreatedAtDesc(
+        when(ticketRepository.findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
                 boardId, "fp1", TicketStatus.DONE)).thenReturn(result);
     }
 
@@ -170,7 +182,7 @@ class TicketServiceImplIncidentUnitTest {
         assertThat(ticket.getBoard()).isSameAs(board);
         assertThat(ticket.getBacklog()).isSameAs(backlog);
         assertThat(ticket.getCreatedBySystemActor()).isSameAs(actor);
-        assertThat(ticket.getIncidentKey()).isEqualTo("fp1");
+        assertThat(ticket.getIncident().getIncidentKey()).isEqualTo("fp1");
         assertThat(ticket.getCreatedBy()).isNull();
     }
 
@@ -233,7 +245,7 @@ class TicketServiceImplIncidentUnitTest {
         order.verify(boardValidator).ensureBoardInOrganization(organizationId, boardId);
         order.verify(backlogValidator).ensureBacklogExistsByBoardId(boardId);
         order.verify(boardQueryService).lockForUpdate(boardId);
-        order.verify(ticketRepository).findFirstByBoard_IdAndIncidentKeyAndStatusNotOrderByCreatedAtDesc(
+        order.verify(ticketRepository).findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
                 boardId, "fp1", TicketStatus.DONE);
     }
 

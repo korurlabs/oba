@@ -15,11 +15,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -31,7 +29,6 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
-import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -106,113 +103,6 @@ class TicketValidatorUnitTest {
             subTicket.setParentTicket(parent);
 
             assertThatCode(() -> ticketValidator.ensureBacklogTicketStatusAllowed(subTicket)).doesNotThrowAnyException();
-        }
-
-        @ParameterizedTest
-        @EnumSource(TicketStatus.class)
-        @DisplayName("A drill ticket in the backlog may take any status, because its agent run moves it")
-        void topLevelBacklogDrillTicket_anyStatus_passes(TicketStatus status) {
-            // Arrange
-            Ticket ticket = ticket(TicketType.DRILL, status);
-
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureBacklogTicketStatusAllowed(ticket)).doesNotThrowAnyException();
-        }
-    }
-
-    @Nested
-    @DisplayName("Refusing the DRILL type on a person's ticket write")
-    class EnsureDrillTypeNotChanged {
-
-        @Test
-        @DisplayName("Creating a ticket of type DRILL is refused")
-        void createWithDrill_throwsValidationException() {
-            // Act and Assert
-            assertThatThrownBy(() -> ticketValidator.ensureDrillTypeNotChanged(TicketType.DRILL, null))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_TYPE_NOT_SETTABLE.getCode());
-                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_TYPE, "DRILL");
-                    });
-        }
-
-        @Test
-        @DisplayName("Turning a ticket into a DRILL ticket is refused")
-        void updateToDrill_throwsValidationException() {
-            // Act and Assert
-            assertThatThrownBy(() -> ticketValidator.ensureDrillTypeNotChanged(TicketType.DRILL, TicketType.BUG))
-                    .isInstanceOf(ValidationException.class);
-        }
-
-        @ParameterizedTest
-        @EnumSource(value = TicketType.class, mode = EnumSource.Mode.EXCLUDE, names = "DRILL")
-        @DisplayName("Giving a DRILL ticket another type is refused")
-        void drillTicketToOtherType_throwsValidationException(TicketType requested) {
-            // Act and Assert
-            assertThatThrownBy(() -> ticketValidator.ensureDrillTypeNotChanged(requested, TicketType.DRILL))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_TYPE_NOT_SETTABLE.getCode()));
-        }
-
-        @Test
-        @DisplayName("Sending a DRILL ticket's own type back is no change and passes")
-        void drillTicketKeepsDrill_passes() {
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureDrillTypeNotChanged(TicketType.DRILL, TicketType.DRILL))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A write without a type keeps a DRILL ticket's type and passes")
-        void noTypeSent_passes() {
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureDrillTypeNotChanged(null, TicketType.DRILL))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("Changing between other types passes")
-        void otherTypes_passes() {
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureDrillTypeNotChanged(TicketType.BUG, TicketType.FEATURE))
-                    .doesNotThrowAnyException();
-            assertThatCode(() -> ticketValidator.ensureDrillTypeNotChanged(TicketType.FEATURE, null))
-                    .doesNotThrowAnyException();
-        }
-    }
-
-    @Nested
-    @DisplayName("Refusing a second open ticket of a drill")
-    class EnsureDrillHasNoOpenTicket {
-
-        @Test
-        @DisplayName("A drill with a ticket that is not DONE gets no second one, and the refusal names the open ticket")
-        void openTicketExists_throwsConflictWithItsKey() {
-            // Arrange
-            UUID drillId = UUID.randomUUID();
-            Ticket openTicket = ticket(TicketType.DRILL, TicketStatus.IN_PROGRESS);
-            when(ticketRepository.findFirstByDrillIdAndStatusNot(drillId, TicketStatus.DONE))
-                    .thenReturn(Optional.of(openTicket));
-
-            // Act and Assert
-            assertThatThrownBy(() -> ticketValidator.ensureDrillHasNoOpenTicket(drillId))
-                    .isInstanceOfSatisfying(ConflictException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.STA_DRILL_HAS_OPEN_TICKET.getCode());
-                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_OPEN_TICKET_KEY, "B-1");
-                    });
-        }
-
-        @Test
-        @DisplayName("A drill without an open ticket passes")
-        void noOpenTicket_passes() {
-            // Arrange
-            UUID drillId = UUID.randomUUID();
-            when(ticketRepository.findFirstByDrillIdAndStatusNot(drillId, TicketStatus.DONE))
-                    .thenReturn(Optional.empty());
-
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureDrillHasNoOpenTicket(drillId)).doesNotThrowAnyException();
         }
     }
 

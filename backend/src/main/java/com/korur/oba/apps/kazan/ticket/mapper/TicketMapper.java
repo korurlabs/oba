@@ -11,23 +11,31 @@ import org.mapstruct.MappingTarget;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.dto.response.BoardListResponse;
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketComplianceLinkResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSubTicketPlacementResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 
@@ -72,7 +80,10 @@ public interface TicketMapper {
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "percentage", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "drillId", ignore = true)
+    @Mapping(target = "incident", ignore = true)
+    @Mapping(target = "drill", ignore = true)
+    @Mapping(target = "risks", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
     /**
@@ -100,6 +111,7 @@ public interface TicketMapper {
      */
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
+    @Mapping(source = "drill.type", target = "drillType")
     AllTicketListResponse toAllTicketListResponse(Ticket ticket);
 
     /**
@@ -127,11 +139,71 @@ public interface TicketMapper {
      * TicketBacklogResponse, exactly as toAllTicketListResponse does, so the
      * detail response carries the ticket's placement for sub-tickets too --
      * those never appear in the cross-board list.
+     * <p>
+     * The drill details, risks and controls of a DRILL ticket come in already built, because they name the
+     * playbook and the neighbouring drill tickets, which the ticket does not hold.
      */
-    @Mapping(source = "parentTicket.id", target = "parentTicketId")
-    @Mapping(source = "ticketLabels", target = "labels")
-    @Mapping(source = "description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
-    TicketDetailResponse toDetailResponse(Ticket ticket);
+    @Mapping(source = "ticket.type", target = "type")
+    @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
+    @Mapping(source = "ticket.ticketLabels", target = "labels")
+    @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
+    @Mapping(source = "drill", target = "drill")
+    @Mapping(source = "risks", target = "risks")
+    @Mapping(source = "controls", target = "controls")
+    TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
+                                          List<TicketComplianceLinkResponse> risks,
+                                          List<TicketComplianceLinkResponse> controls);
+
+    /**
+     * Maps the drill details of a DRILL ticket with its playbook and its previous and next drill tickets. A
+     * playbook or ticket that is gone is null, and so are its key and title.
+     */
+    @Mapping(source = "drill.type", target = "type")
+    @Mapping(source = "drill.playbookId", target = "playbookId")
+    @Mapping(source = "playbook.key", target = "playbookKey")
+    @Mapping(source = "playbook.title", target = "playbookTitle")
+    @Mapping(source = "drill.intervalMonths", target = "intervalMonths")
+    @Mapping(source = "drill.previousTicketId", target = "previousTicketId")
+    @Mapping(source = "previousTicket.key", target = "previousTicketKey")
+    @Mapping(source = "nextTicket.id", target = "nextTicketId")
+    @Mapping(source = "nextTicket.key", target = "nextTicketKey")
+    TicketDrillResponse toDrillResponse(TicketDrill drill, Playbook playbook, Ticket previousTicket,
+                                        Ticket nextTicket);
+
+    /**
+     * Maps the risks a DRILL ticket proves, in the given order.
+     */
+    List<TicketComplianceLinkResponse> toRiskLinkResponses(List<ComplianceRisk> risks);
+
+    /**
+     * Maps one risk a DRILL ticket proves to its key and title.
+     */
+    TicketComplianceLinkResponse toRiskLinkResponse(ComplianceRisk risk);
+
+    /**
+     * Maps the controls a DRILL ticket proves, in the given order.
+     */
+    List<TicketComplianceLinkResponse> toControlLinkResponses(List<ComplianceControl> controls);
+
+    /**
+     * Maps one control a DRILL ticket proves to its key, with its name as the title.
+     */
+    @Mapping(source = "name", target = "title")
+    TicketComplianceLinkResponse toControlLinkResponse(ComplianceControl control);
+
+    /**
+     * Maps the drill details of a create request onto new drill details. The previous ticket is set only when the
+     * next drill ticket of a series is opened.
+     */
+    @Mapping(target = "previousTicketId", ignore = true)
+    TicketDrill toDrill(TicketDrillRequest request);
+
+    /**
+     * Replaces the drill details of a DRILL ticket with those of an update, as a full update: a null interval
+     * makes the drill a one-off. The previous ticket stays.
+     */
+    @Mapping(target = "previousTicketId", ignore = true)
+    void updateDrill(@MappingTarget TicketDrill drill, TicketDrillRequest request);
 
     /**
      * Updates an existing ticket entity from an update request.
@@ -159,7 +231,10 @@ public interface TicketMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "drillId", ignore = true)
+    @Mapping(target = "incident", ignore = true)
+    @Mapping(target = "drill", ignore = true)
+    @Mapping(target = "risks", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 

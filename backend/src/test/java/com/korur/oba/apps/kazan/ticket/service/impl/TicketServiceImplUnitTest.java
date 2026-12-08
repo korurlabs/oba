@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -52,11 +55,14 @@ import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.comment.repository.CommentRepository;
 import com.korur.oba.apps.kazan.board.validator.BoardValidator;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.label.entity.Label;
 import com.korur.oba.apps.kazan.label.validator.LabelValidator;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
@@ -64,17 +70,21 @@ import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketDrillRenderer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -83,6 +93,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -178,6 +190,15 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+    private TicketQueryService ticketQueryService;
+
+    @Mock
+    private TicketDrillValidator ticketDrillValidator;
+
+    @Mock
+    private TicketDrillRenderer ticketDrillRenderer;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
@@ -609,6 +630,200 @@ class TicketServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Creating a DRILL ticket")
+    class CreateTicketDrill {
+
+        private User user;
+        private UUID boardId;
+        private UUID backlogId;
+
+        @BeforeEach
+        void setUpFixtures() {
+            boardId = UUID.randomUUID();
+            backlogId = UUID.randomUUID();
+            user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            Backlog backlog = Backlog.builder().board(board).build();
+            backlog.setId(backlogId);
+            lenient().when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(),
+                    BoardMemberRole.MEMBER)).thenReturn(board);
+            lenient().when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
+            lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("A new DRILL ticket gets its drill details, risks and controls and the playbook section")
+        void drillTicket_setsDrillAndRendersPlaybook() {
+            // Arrange: a DRILL create with one risk and one control, all of them live in the organization.
+            TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.BACKUP_RESTORE,
+                    UUID.randomUUID(), 6);
+            List<UUID> riskIds = List.of(UUID.randomUUID());
+            List<UUID> controlIds = List.of(UUID.randomUUID());
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "Restore drill", "Quarterly.", TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null, drillRequest, riskIds, controlIds);
+            Ticket mapped = Ticket.builder().title("Restore drill").description("Quarterly.").type(TicketType.DRILL)
+                    .priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
+            Playbook playbook = Playbook.builder().key("KPBK-03").title("Restore").build();
+            ComplianceRisk risk = ComplianceRisk.builder().key("KRSK-01").title("Data loss").build();
+            ComplianceControl control = ComplianceControl.builder().key("KCTL-01").name("Backups").build();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.BACKUP_RESTORE)
+                    .playbookId(drillRequest.playbookId()).intervalMonths(6).build();
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+            when(ticketMapper.toDrill(drillRequest)).thenReturn(drill);
+            when(ticketDrillValidator.ensurePlaybookUsable(organizationId, drillRequest)).thenReturn(playbook);
+            when(ticketDrillValidator.ensureRisksExist(organizationId, riskIds)).thenReturn(List.of(risk));
+            when(ticketDrillValidator.ensureControlsExist(organizationId, controlIds)).thenReturn(List.of(control));
+            when(ticketDrillRenderer.appendPlaybookSection("Quarterly.", playbook, List.of(risk), List.of(control)))
+                    .thenReturn("Quarterly.\n\n## Playbook KPBK-03: Restore");
+
+            // Act
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert: the drill data is set and the description carries the playbook, checked against the limit.
+            verify(ticketDrillValidator).ensureDrillDetailsMatchType(TicketType.DRILL, drillRequest, riskIds,
+                    controlIds, null);
+            verify(ticketDrillValidator).ensureDescriptionFits("Quarterly.\n\n## Playbook KPBK-03: Restore");
+            assertThat(mapped.getDrill()).isSameAs(drill);
+            assertThat(mapped.getRisks()).containsExactly(risk);
+            assertThat(mapped.getControls()).containsExactly(control);
+            assertThat(mapped.getDescription()).isEqualTo("Quarterly.\n\n## Playbook KPBK-03: Restore");
+        }
+
+        @Test
+        @DisplayName("A ticket of another type is stored without drill data and without a playbook section")
+        void otherType_writesNoDrillData() {
+            // Arrange
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "Bug", "Broken.", TicketType.BUG, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null, null, null, null);
+            Ticket mapped = Ticket.builder().title("Bug").description("Broken.").type(TicketType.BUG)
+                    .priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+
+            // Act
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert
+            assertThat(mapped.getDrill()).isNull();
+            assertThat(mapped.getRisks()).isEmpty();
+            assertThat(mapped.getDescription()).isEqualTo("Broken.");
+            verifyNoInteractions(ticketDrillRenderer);
+        }
+    }
+
+    @Nested
+    @DisplayName("Updating the drill data of a ticket")
+    class UpdateTicketDrill {
+
+        private User user;
+        private UUID boardId;
+        private Board board;
+
+        @BeforeEach
+        void setUpFixtures() {
+            boardId = UUID.randomUUID();
+            user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            lenient().when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(),
+                    BoardMemberRole.MEMBER)).thenReturn(board);
+            lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        private Ticket storedDrillTicket() {
+            Ticket ticket = Ticket.builder().title("Drill").key("B-1").description("Steps.").type(TicketType.DRILL)
+                    .status(TicketStatus.TODO).board(board).createdBy(user).build();
+            ticket.setId(UUID.randomUUID());
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_ENGINEERING)
+                    .playbookId(UUID.randomUUID()).build());
+            ticket.getRisks().add(ComplianceRisk.builder().key("KRSK-01").build());
+            ticket.getControls().add(ComplianceControl.builder().key("KCTL-01").build());
+            when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);
+            return ticket;
+        }
+
+        @Test
+        @DisplayName("A DRILL ticket that becomes another type loses its drill details, risks and controls")
+        void typeChangedFromDrill_clearsDrillData() {
+            // Arrange: the update makes the DRILL ticket a feature.
+            Ticket ticket = storedDrillTicket();
+            TicketUpdateRequest request = new TicketUpdateRequest(
+                    null, null, TicketType.FEATURE, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            doAnswer(invocation -> {
+                ((Ticket) invocation.getArgument(0)).setType(TicketType.FEATURE);
+                return null;
+            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert
+            verify(ticketDrillValidator).ensureDrillDetailsMatchType(eq(TicketType.FEATURE), isNull(), isNull(),
+                    isNull(), any(TicketDrill.class));
+            assertThat(ticket.getDrill()).isNull();
+            assertThat(ticket.getRisks()).isEmpty();
+            assertThat(ticket.getControls()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An update of a DRILL ticket keeps its description as sent and writes no playbook section")
+        void drillTicketUpdated_doesNotRenderPlaybook() {
+            // Arrange: the update sends new drill details and a new description.
+            Ticket ticket = storedDrillTicket();
+            TicketDrill stored = ticket.getDrill();
+            TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.SECURITY_INCIDENT,
+                    UUID.randomUUID(), 12);
+            TicketUpdateRequest request = new TicketUpdateRequest(
+                    null, "Edited.", null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, drillRequest, null, null);
+            doAnswer(invocation -> {
+                ((Ticket) invocation.getArgument(0)).setDescription("Edited.");
+                return null;
+            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the stored drill details take the update, the links stay, the description is as sent.
+            verify(ticketMapper).updateDrill(stored, drillRequest);
+            assertThat(ticket.getDrill()).isSameAs(stored);
+            assertThat(ticket.getRisks()).hasSize(1);
+            assertThat(ticket.getControls()).hasSize(1);
+            assertThat(ticket.getDescription()).isEqualTo("Edited.");
+            verifyNoInteractions(ticketDrillRenderer);
+        }
+
+        @Test
+        @DisplayName("The risk and control lists an update sends replace the stored ones")
+        void drillTicketUpdatedWithLinks_replacesLinks() {
+            // Arrange: the update sends one new risk and an empty control list.
+            Ticket ticket = storedDrillTicket();
+            List<UUID> riskIds = List.of(UUID.randomUUID());
+            ComplianceRisk newRisk = ComplianceRisk.builder().key("KRSK-09").build();
+            TicketUpdateRequest request = new TicketUpdateRequest(
+                    null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, null, riskIds, List.of());
+            when(ticketDrillValidator.ensureRisksExist(organizationId, riskIds)).thenReturn(List.of(newRisk));
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert
+            assertThat(ticket.getRisks()).containsExactly(newRisk);
+            assertThat(ticket.getControls()).isEmpty();
+        }
+    }
+
+    @Nested
     class DeprecatedTaskTypeAlias {
 
         private User user;
@@ -639,7 +854,7 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.TASK, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
-                    null, null, null);
+                    null, null, null, null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -698,7 +913,7 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
@@ -724,7 +939,7 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, List.of(), null, null);
+                    null, null, null, null, null, null, null, null, List.of(), null, null, null, null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
@@ -775,7 +990,7 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
-                    null, null, null);
+                    null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
@@ -815,7 +1030,7 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.IN_PROGRESS, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
@@ -869,7 +1084,7 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.DONE, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(subTicket);
@@ -923,7 +1138,7 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, null, null, null, null, null, parentTicketId, null, null,
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
@@ -1019,7 +1234,7 @@ class TicketServiceImplUnitTest {
         private TicketUpdateRequest updateRequest(TicketType type, TicketStatus status, String rca, String lessons) {
             return new TicketUpdateRequest(
                     null, null, type, status, null, null, null, null,
-                    null, null, null, null, null, rca, lessons, null, null, null, null);
+                    null, null, null, null, null, rca, lessons, null, null, null, null, null, null, null);
         }
 
         @Test
@@ -1131,7 +1346,7 @@ class TicketServiceImplUnitTest {
                     "T", null, type, null, status,
                     null, null, null, null, null,
                     sprintId, backlogId, null, null, null,
-                    null, null, null);
+                    null, null, null, null, null, null);
         }
 
         private void stubCreate(Ticket mapped, TicketCreateRequest request) {
@@ -1383,7 +1598,7 @@ class TicketServiceImplUnitTest {
         private TicketUpdateRequest milestoneRequest(UUID milestoneId, Boolean clearMilestone) {
             return new TicketUpdateRequest(
                     null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null,
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null);
         }
 
         @Test
@@ -1472,7 +1687,7 @@ class TicketServiceImplUnitTest {
         private TicketUpdateRequest parentRequest(UUID parentTicketId, Boolean clearParent) {
             return new TicketUpdateRequest(
                     null, null, null, null, null, null, null, null, parentTicketId, clearParent,
-                    null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         // Stands in for TicketHelper.unparent, whose placement rule TicketHelperUnitTest covers.
@@ -1579,7 +1794,7 @@ class TicketServiceImplUnitTest {
                     "N", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
                     null, requestedBacklogId, ticketId, null, null,
-                    null, null, null);
+                    null, null, null, null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprint.getId())).thenReturn(sprint);
 
@@ -1630,14 +1845,14 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
                     sprintId, sprintId == null ? backlogId : null, null, projectId, null,
-                    assigneeIds, reviewerIds, labelIds);
+                    assigneeIds, reviewerIds, labelIds, null, null, null);
         }
 
         private TicketUpdateRequest updateRequest(UUID projectId, List<UUID> assigneeIds, List<UUID> reviewerIds,
                                                   List<UUID> labelIds) {
             return new TicketUpdateRequest(
                     null, null, null, null, null, projectId, null, null, null, null, null, null, null, null, null,
-                    null, assigneeIds, reviewerIds, labelIds);
+                    null, assigneeIds, reviewerIds, labelIds, null, null, null);
         }
 
         private void givenMappedTicketAndBacklog(TicketCreateRequest request) {
@@ -1971,7 +2186,7 @@ class TicketServiceImplUnitTest {
             verify(ticketRepository).shiftDisplayOrderUp(boardId, 53, 55, subTicket.getId());
             verify(ticketRepository, never()).shiftDisplayOrderDown(any(), anyInt(), anyInt(), any());
             verify(ticketRepository).save(subTicket);
-            verify(ticketMapper).toDetailResponse(subTicket);
+            verify(ticketQueryService).toDetailResponse(subTicket);
         }
 
         @Test
