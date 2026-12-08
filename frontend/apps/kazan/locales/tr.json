@@ -1937,7 +1937,10 @@
         "statusAll": "Tüm durumlar",
         "clear": "Filtreleri temizle",
         "sourceAll": "Tüm kaynaklar",
-        "resourceTypeAll": "Tüm türler"
+        "resourceTypeAll": "Tüm türler",
+        "missingAll": "Görülen ve görülmeyen",
+        "missingOnly": "Artık görülmüyor",
+        "stillSeen": "Hâlâ görülüyor"
       },
       "fields": {
         "name": "Ad",
@@ -2101,7 +2104,8 @@
           "notAllowed": "Yalnızca kuruluş yöneticileri senkronize edebilir."
         },
         "notSeenSince": "{date} tarihinden beri görülmedi",
-        "retiredButSeen": "Kullanım dışı ama hâlâ görülüyor"
+        "retiredButSeen": "Kullanım dışı ama hâlâ görülüyor",
+        "missingParts": "{count, plural, one {# parça görülmedi} other {# parça görülmedi}}"
       },
       "tabs": {
         "inventory": "Envanter",

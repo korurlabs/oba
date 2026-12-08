@@ -1,6 +1,7 @@
 import {
   createLoader,
   createParser,
+  parseAsBoolean,
   parseAsInteger,
   parseAsString,
   parseAsStringEnum,
@@ -70,7 +71,8 @@ const sortDirection = (fallback: SortDirection) =>
 /**
  * The asset list is the one register the server pages: `page` is 1-based and
  * `amount` holds the rows per page. `tab` chooses the inventory or the finds
- * to review; `discoveryStatus` narrows the finds, which are new by default.
+ * to review; `discoveryStatus` narrows the finds, which are new by default,
+ * and `missing` to the finds their source no longer returns, or the others.
  */
 export const assetFilterParams = {
   tab: parseAsStringEnum<AssetTab>([...ASSET_TABS]).withDefault(AssetTab.inventory),
@@ -82,6 +84,7 @@ export const assetFilterParams = {
   source: parseAsStringEnum<AssetSource>([...ASSET_SOURCES]),
   discoveryStatus: parseAsStringEnum<AssetDiscoveryStatus>([...ASSET_DISCOVERY_STATUSES]),
   resourceType: parseAsStringEnum<AssetResourceType>([...ASSET_RESOURCE_TYPES]),
+  missing: parseAsBoolean,
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
   selected: parseAsId,
@@ -130,7 +133,8 @@ function searchOf(value: string | null): string | undefined {
  * The asset list request of the URL state; a missing filter is left out. A
  * page or page size the server would refuse, as a hand-edited URL may hold,
  * is brought into its range instead. The inventory tab sends `inventory` and
- * its own filters; the finds tab sends the review state, new by default.
+ * its own filters; the finds tab sends the review state, new by default,
+ * and the missing filter.
  */
 export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   const params: AssetListParams = {
@@ -145,6 +149,7 @@ export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   if (filters.resourceType) params.resourceType = filters.resourceType;
   if (filters.tab === AssetTab.new) {
     params.discoveryStatus = filters.discoveryStatus ?? AssetDiscoveryStatus.NEW;
+    if (filters.missing !== null) params.missing = filters.missing;
     return params;
   }
   params.inventory = true;

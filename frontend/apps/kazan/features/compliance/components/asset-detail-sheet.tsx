@@ -18,11 +18,7 @@ import { NO_VALUE } from "../lib/display";
 import { useAssetParts } from "../hooks/use-assets";
 import { useReviewAssets } from "../hooks/use-discovery";
 import { useRisksOfAsset } from "../hooks/use-risks";
-import {
-  assetProviderScope,
-  assetProviderUrl,
-  type LastSucceededBySource,
-} from "../lib/asset-discovery";
+import { assetProviderScope, assetProviderUrl } from "../lib/asset-discovery";
 import { canHaveParts, unlinkPartRequest } from "../lib/asset-review";
 import { assetDetailHref, riskDetailHref } from "../lib/compliance-routes";
 import { AssetSource, type AssetListResponse } from "../schemas";
@@ -70,13 +66,7 @@ function AssetRisks({ assetId }: { assetId: string }) {
 }
 
 /** What the provider says about a find: name, type, place, tags and when it was seen. */
-function ProviderData({
-  asset,
-  lastSucceeded,
-}: {
-  asset: AssetListResponse;
-  lastSucceeded: LastSucceededBySource;
-}) {
+function ProviderData({ asset }: { asset: AssetListResponse }) {
   const t = useTranslations("compliance.assets");
   const { formatDate } = useDateFormat();
   const url = assetProviderUrl(asset);
@@ -136,16 +126,16 @@ function ProviderData({
       <DetailRow label={t("columns.lastSeen")}>
         <span className="flex flex-col gap-1">
           <span>{asset.lastSeenAt ? formatDate(asset.lastSeenAt) : NO_VALUE}</span>
-          <DiscoveryWarningChips asset={asset} lastSucceeded={lastSucceeded} />
+          <DiscoveryWarningChips asset={asset} withParts={false} />
         </span>
       </DetailRow>
-      {asset.partOfAssetId && (
+      {asset.partOf && (
         <DetailRow label={t("columns.partOf")}>
           <Link
-            href={assetDetailHref(asset.partOfAssetId)}
+            href={assetDetailHref(asset.partOf.id)}
             className="text-primary underline-offset-2 hover:underline"
           >
-            {[asset.partOfAssetKey, asset.partOfAssetName].filter(Boolean).join(" · ")}
+            {[asset.partOf.key, asset.partOf.name].filter(Boolean).join(" · ")}
           </Link>
         </DetailRow>
       )}
@@ -157,15 +147,7 @@ function ProviderData({
  * The finds linked to the asset, each with "Unlink" for admins, which sets
  * the part back to new for another review.
  */
-function AssetParts({
-  assetId,
-  canManage,
-  lastSucceeded,
-}: {
-  assetId: string;
-  canManage: boolean;
-  lastSucceeded: LastSucceededBySource;
-}) {
+function AssetParts({ assetId, canManage }: { assetId: string; canManage: boolean }) {
   const t = useTranslations("compliance.assets");
   const query = useAssetParts(assetId);
   const review = useReviewAssets();
@@ -200,7 +182,7 @@ function AssetParts({
               <span className="text-muted-foreground text-xs">
                 {part.resourceType ? t(`resourceTypes.${part.resourceType}`) : NO_VALUE}
               </span>
-              <DiscoveryWarningChips asset={part} lastSucceeded={lastSucceeded} />
+              <DiscoveryWarningChips asset={part} />
             </span>
             {canManage && (
               <Button
@@ -231,8 +213,6 @@ interface AssetDetailSheetProps {
   asset: AssetListResponse | undefined;
   open: boolean;
   canManage: boolean;
-  /** When each source last read everything, to flag what it no longer returns. */
-  lastSucceeded: LastSucceededBySource;
   onOpenChange: (open: boolean) => void;
   onEdit: (asset: AssetListResponse) => void;
 }
@@ -245,7 +225,6 @@ export function AssetDetailSheet({
   asset: current,
   open,
   canManage,
-  lastSucceeded,
   onOpenChange,
   onEdit,
 }: AssetDetailSheetProps) {
@@ -306,17 +285,18 @@ export function AssetDetailSheet({
               {asset.source !== AssetSource.MANUAL && (
                 <section className="flex flex-col gap-2">
                   <h3 className="kazan-grid-heading">{t("detail.provider")}</h3>
-                  <ProviderData asset={asset} lastSucceeded={lastSucceeded} />
+                  <ProviderData asset={asset} />
                 </section>
               )}
               {canHaveParts(asset) && (
                 <section className="flex flex-col gap-2">
                   <h3 className="kazan-grid-heading">{t("detail.parts")}</h3>
-                  <AssetParts
-                    assetId={asset.id}
-                    canManage={canManage}
-                    lastSucceeded={lastSucceeded}
-                  />
+                  {asset.missingPartCount > 0 && (
+                    <span className="kazan-grid-chip text-destructive border-destructive/40 self-start">
+                      {t("discovery.missingParts", { count: asset.missingPartCount })}
+                    </span>
+                  )}
+                  <AssetParts assetId={asset.id} canManage={canManage} />
                 </section>
               )}
               <section className="flex flex-col gap-2">

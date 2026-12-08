@@ -18,10 +18,9 @@ import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useAssetDetail, useAssets, useDeleteAsset } from "../hooks/use-assets";
 import { useAssetColumns } from "../hooks/use-asset-columns";
 import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
-import { useDiscoverySources, useNewFindCount } from "../hooks/use-discovery";
+import { useNewFindCount } from "../hooks/use-discovery";
 import { toAssetListParams } from "../hooks/register-filter-params";
 import { assetLabel } from "../lib/asset-inventory";
-import { lastSucceededBySource } from "../lib/asset-discovery";
 import { isDiscoveredAsset } from "../lib/asset-review";
 import { assetErrorKey } from "../lib/register-errors";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
@@ -50,9 +49,13 @@ import {
 import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetDialog } from "./asset-dialog";
 import { AssetReviewDialog } from "./asset-review-dialog";
-import { DiscoverySourcesLoadError, DiscoverySyncBar } from "./discovery-sync-bar";
+import { DiscoverySyncBar } from "./discovery-sync-bar";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
+
+/** The values of the missing filter: the finds gone from their source, or the others. */
+const MISSING_ONLY = "missing";
+const STILL_SEEN = "seen";
 
 /**
  * The assets in two tabs. The inventory is what the organization protects,
@@ -80,14 +83,10 @@ export function AssetRegister() {
     params.status ||
     params.source ||
     params.resourceType ||
+    params.missing !== undefined ||
     (isFindsTab && filters.discoveryStatus)
   );
   const newFinds = useNewFindCount();
-  const sourcesQuery = useDiscoverySources();
-  const lastSucceeded = useMemo(
-    () => lastSucceededBySource(sourcesQuery.data?.data ?? []),
-    [sourcesQuery.data?.data]
-  );
   const query = useAssets(params);
   const assets = useMemo((): AssetListResponse[] => query.data?.data ?? [], [query.data?.data]);
   const totalPages = query.data?.pagination?.totalPages ?? 0;
@@ -149,7 +148,6 @@ export function AssetRegister() {
   const columns = useAssetColumns({
     tab: filters.tab,
     canManage,
-    lastSucceeded,
     onEdit: handleEdit,
     onDelete: handleDelete,
   });
@@ -222,6 +220,13 @@ export function AssetRegister() {
       })),
     [t]
   );
+  const missingOptions = useMemo(
+    (): SelectOption[] => [
+      { value: MISSING_ONLY, label: t("filter.missingOnly") },
+      { value: STILL_SEEN, label: t("filter.stillSeen") },
+    ],
+    [t]
+  );
 
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
@@ -235,6 +240,7 @@ export function AssetRegister() {
       source: null,
       discoveryStatus: null,
       resourceType: null,
+      missing: null,
       page: 1,
     });
   };
@@ -253,6 +259,7 @@ export function AssetRegister() {
       source: null,
       discoveryStatus: null,
       resourceType: null,
+      missing: null,
       sortBy: isFinds ? AssetSortBy.firstSeenAt : null,
       sortDirection: isFinds ? SortDirection.desc : null,
       page: 1,
@@ -399,13 +406,23 @@ export function AssetRegister() {
             />
           </div>
         )}
+        {isFindsTab && (
+          <div className="w-full sm:w-44">
+            <SelectFieldStandalone
+              value={filters.missing === null ? "" : filters.missing ? MISSING_ONLY : STILL_SEEN}
+              onValueChange={(value) => {
+                const missing = value === MISSING_ONLY ? true : value === STILL_SEEN ? false : null;
+                void setFilters({ missing, page: 1 });
+              }}
+              options={missingOptions}
+              placeholder={t("filter.missingAll")}
+              clearable
+            />
+          </div>
+        )}
       </div>
 
-      {isFindsTab ? (
-        <DiscoverySyncBar canManage={canManage} />
-      ) : (
-        sourcesQuery.isError && <DiscoverySourcesLoadError />
-      )}
+      {isFindsTab && <DiscoverySyncBar canManage={canManage} />}
 
       {isReviewable && (
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
@@ -464,7 +481,6 @@ export function AssetRegister() {
         asset={selectedAsset}
         open={!!selectedAsset}
         canManage={canManage}
-        lastSucceeded={lastSucceeded}
         onOpenChange={(open) => {
           if (!open) void setFilters({ selected: null });
         }}

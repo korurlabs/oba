@@ -1937,7 +1937,10 @@
         "statusAll": "All statuses",
         "clear": "Clear filters",
         "sourceAll": "All sources",
-        "resourceTypeAll": "All types"
+        "resourceTypeAll": "All types",
+        "missingAll": "Seen or not seen",
+        "missingOnly": "Not seen any more",
+        "stillSeen": "Still seen"
       },
       "fields": {
         "name": "Name",
@@ -2101,7 +2104,8 @@
           "notAllowed": "Only organization admins can sync."
         },
         "notSeenSince": "Not seen since {date}",
-        "retiredButSeen": "Retired but still seen"
+        "retiredButSeen": "Retired but still seen",
+        "missingParts": "{count, plural, one {# part not seen} other {# parts not seen}}"
       },
       "tabs": {
         "inventory": "Inventory",

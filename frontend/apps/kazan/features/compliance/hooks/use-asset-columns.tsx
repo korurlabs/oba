@@ -10,7 +10,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { DiscoveryWarningChips } from "../components/discovery-chips";
 import { CiaTriple, CriticalityChip } from "../components/register-chips";
 import { assetLabel } from "../lib/asset-inventory";
-import { assetProviderScope, type LastSucceededBySource } from "../lib/asset-discovery";
+import { assetProviderScope } from "../lib/asset-discovery";
 import { NO_VALUE } from "../lib/display";
 import { AssetStatus, AssetTab, type AssetListResponse } from "../schemas";
 
@@ -18,20 +18,12 @@ export interface AssetColumnsOptions {
   /** The inventory, or the finds to review, which show their provider data. */
   tab: AssetTab;
   canManage: boolean;
-  /** When each source last read everything, to flag the finds it no longer returns. */
-  lastSucceeded: LastSucceededBySource;
   onEdit: (asset: AssetListResponse) => void;
   onDelete: (asset: AssetListResponse) => void;
 }
 
 /** Columns of the asset table; a sortable column's id is the server's `sortBy` value. */
-export function useAssetColumns({
-  tab,
-  canManage,
-  lastSucceeded,
-  onEdit,
-  onDelete,
-}: AssetColumnsOptions) {
+export function useAssetColumns({ tab, canManage, onEdit, onDelete }: AssetColumnsOptions) {
   const t = useTranslations("compliance.assets");
   const { formatDate } = useDateFormat();
 
@@ -115,7 +107,7 @@ export function useAssetColumns({
               <span className="text-sm whitespace-nowrap">
                 {row.original.lastSeenAt ? formatDate(row.original.lastSeenAt) : NO_VALUE}
               </span>
-              <DiscoveryWarningChips asset={row.original} lastSucceeded={lastSucceeded} />
+              <DiscoveryWarningChips asset={row.original} />
             </span>
           ),
         },
@@ -140,7 +132,7 @@ export function useAssetColumns({
           enableSorting: false,
           cell: ({ row }) => (
             <span className="font-mono text-xs whitespace-nowrap">
-              {row.original.partOfAssetKey ?? row.original.partOfAssetName ?? NO_VALUE}
+              {row.original.partOf?.key ?? row.original.partOf?.name ?? NO_VALUE}
             </span>
           ),
         },
@@ -190,7 +182,7 @@ export function useAssetColumns({
             <span className="text-muted-foreground text-sm">
               {t(`sources.${row.original.source}`)}
             </span>
-            <DiscoveryWarningChips asset={row.original} lastSucceeded={lastSucceeded} />
+            <DiscoveryWarningChips asset={row.original} />
           </span>
         ),
       },
@@ -274,5 +266,5 @@ export function useAssetColumns({
       });
     }
     return columns;
-  }, [t, formatDate, tab, canManage, lastSucceeded, onEdit, onDelete]);
+  }, [t, formatDate, tab, canManage, onEdit, onDelete]);
 }

@@ -1937,7 +1937,10 @@
         "statusAll": "Alle statussen",
         "clear": "Filters wissen",
         "sourceAll": "Alle bronnen",
-        "resourceTypeAll": "Alle typen"
+        "resourceTypeAll": "Alle typen",
+        "missingAll": "Gezien of niet gezien",
+        "missingOnly": "Niet meer gezien",
+        "stillSeen": "Nog gezien"
       },
       "fields": {
         "name": "Naam",
@@ -2101,7 +2104,8 @@
           "notAllowed": "Alleen organisatiebeheerders kunnen synchroniseren."
         },
         "notSeenSince": "Niet gezien sinds {date}",
-        "retiredButSeen": "Buiten gebruik maar nog gezien"
+        "retiredButSeen": "Buiten gebruik maar nog gezien",
+        "missingParts": "{count, plural, one {# onderdeel niet gezien} other {# onderdelen niet gezien}}"
       },
       "tabs": {
         "inventory": "Inventaris",

@@ -660,7 +660,8 @@ export const ASSET_PAGE_SIZE_DEFAULT = 25;
 /**
  * Query of the asset list, the one register list the server pages, since
  * discovered finds can run into the hundreds. `page` is 1-based; `key` is an
- * exact match.
+ * exact match; `search` matches part of the key, the name, the provider's
+ * resource name or the external id, case ignored.
  */
 export const assetListParamsSchema = z.object({
   page: z.number().int().min(1),
@@ -676,6 +677,8 @@ export const assetListParamsSchema = z.object({
   inventory: z.boolean().optional(),
   /** The parts of one asset: the finds linked to it. */
   partOfAssetId: z.string().optional(),
+  /** True keeps the finds their source no longer returns, false every other asset. */
+  missing: z.boolean().optional(),
   sortBy: AssetSortBySchema,
   sortDirection: SortDirectionSchema,
 });
@@ -773,6 +776,14 @@ export const assetRiskSchema = z.object({
   level: RiskLevelSchema,
 });
 
+/** The asset a linked find is part of, as embedded in the find. */
+export const assetPartOfSchema = z.object({
+  id: z.string(),
+  key: z.string().nullable(),
+  name: z.string(),
+  criticality: CiaLevelSchema.nullable(),
+});
+
 /**
  * An asset row as the server returns it. `criticality` is derived on every
  * read as the median of confidentiality, integrity and availability. A
@@ -811,9 +822,13 @@ export const assetListResponseSchema = z.object({
   detail: z.string().nullable(),
   firstSeenAt: instantSchema.nullable(),
   lastSeenAt: instantSchema.nullable(),
-  partOfAssetId: z.string().nullable(),
-  partOfAssetKey: z.string().nullable(),
-  partOfAssetName: z.string().nullable(),
+  /** The inventory asset a linked find is part of; null unless linked. */
+  partOf: assetPartOfSchema.nullable(),
+  /** True for a find the last complete read of its source no longer returned. */
+  missing: z.boolean(),
+  /** How many linked finds are part of the asset, and how many of them are missing. */
+  partCount: z.number().int(),
+  missingPartCount: z.number().int(),
   reviewNote: z.string().nullable(),
   reviewedAt: instantSchema.nullable(),
   reviewedById: z.string().nullable(),
@@ -835,6 +850,7 @@ export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
 export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
 export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
 export type AssetRisk = z.infer<typeof assetRiskSchema>;
+export type AssetPartOf = z.infer<typeof assetPartOfSchema>;
 export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
 export type AssetDetailResponse = z.infer<typeof assetDetailResponseSchema>;
 

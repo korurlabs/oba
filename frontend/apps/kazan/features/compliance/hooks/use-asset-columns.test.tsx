@@ -5,7 +5,6 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
 import { NO_VALUE } from "../lib/display";
-import type { LastSucceededBySource } from "../lib/asset-discovery";
 import type { AssetListResponse, AssetTab } from "../schemas";
 import { makeAsset } from "../testing/make-asset";
 import { useAssetColumns } from "./use-asset-columns";
@@ -20,9 +19,6 @@ function wrap(children: ReactNode) {
   );
 }
 
-/** The last complete Azure read: a find last seen before it is missing. */
-const LAST_SUCCEEDED: LastSucceededBySource = new Map([["AZURE", "2026-12-07T05:00:00Z"]]);
-
 /** Reads the columns the hook builds. */
 function columnsFor(
   canManage: boolean,
@@ -33,7 +29,6 @@ function columnsFor(
     captured = useAssetColumns({
       tab,
       canManage,
-      lastSucceeded: LAST_SUCCEEDED,
       onEdit: () => undefined,
       onDelete: () => undefined,
     });
@@ -94,9 +89,10 @@ describe("useAssetColumns", () => {
     const azure = { source: "AZURE" as const, discoveryStatus: "IN_SCOPE" as const };
     const missing = cellMarkup(
       "source",
-      makeAsset({ ...azure, lastSeenAt: "2026-12-03T05:00:00Z" })
+      makeAsset({ ...azure, lastSeenAt: "2026-12-03T05:00:00Z", missing: true })
     );
     expect(missing).toContain("Not seen since Dec 3, 2026");
+    expect(missing).not.toContain(assets.discovery.retiredButSeen);
     const seen = cellMarkup("source", makeAsset({ ...azure, lastSeenAt: "2026-12-07T05:00:00Z" }));
     expect(seen).not.toContain("Not seen since");
     const retired = cellMarkup(
@@ -107,6 +103,13 @@ describe("useAssetColumns", () => {
     expect(cellMarkup("source", makeAsset({ status: "RETIRED" }))).not.toContain(
       assets.discovery.retiredButSeen
     );
+  });
+
+  test("warns of an inventory asset with parts their source no longer returns", () => {
+    expect(cellMarkup("source", makeAsset({ partCount: 3, missingPartCount: 2 }))).toContain(
+      "2 parts not seen"
+    );
+    expect(cellMarkup("source", makeAsset({ partCount: 3 }))).not.toContain("not seen");
   });
 
   test("the finds tab shows the provider data and no row actions", () => {
@@ -127,7 +130,7 @@ describe("useAssetColumns", () => {
       resourceType: "GITHUB_REPOSITORY",
       resourceName: "korurlabs/oba",
       key: null,
-      partOfAssetKey: "KAST-02",
+      partOf: { id: "asset-2", key: "KAST-02", name: "Source code", criticality: "HIGH" },
     });
     expect(cellMarkup("resourceType", repository, true, "new")).toContain(
       assets.resourceTypes.GITHUB_REPOSITORY
@@ -143,7 +146,12 @@ describe("useAssetColumns", () => {
   test("the finds tab marks a missing find in its last seen column", () => {
     const html = cellMarkup(
       "lastSeenAt",
-      makeAsset({ source: "AZURE", discoveryStatus: "NEW", lastSeenAt: "2026-12-03T05:00:00Z" }),
+      makeAsset({
+        source: "AZURE",
+        discoveryStatus: "NEW",
+        lastSeenAt: "2026-12-03T05:00:00Z",
+        missing: true,
+      }),
       false,
       "new"
     );

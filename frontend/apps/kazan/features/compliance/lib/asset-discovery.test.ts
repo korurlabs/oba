@@ -1,56 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { DiscoverySourceResponse } from "../schemas";
 import { makeAsset } from "../testing/make-asset";
-import {
-  assetProviderScope,
-  assetProviderUrl,
-  isAssetMissing,
-  isRetiredButSeen,
-  lastSucceededBySource,
-} from "./asset-discovery";
-
-function source(overrides: Partial<DiscoverySourceResponse>): DiscoverySourceResponse {
-  return {
-    source: "AZURE",
-    lastRunAt: null,
-    lastSucceededAt: null,
-    lastError: null,
-    running: false,
-    newCount: 0,
-    missingCount: 0,
-    ...overrides,
-  };
-}
-
-const lastSucceeded = lastSucceededBySource([
-  source({ source: "AZURE", lastSucceededAt: "2026-12-07T05:00:00Z" }),
-  source({ source: "GITHUB", lastSucceededAt: null, lastError: "GITHUB_UNAVAILABLE" }),
-]);
-
-describe("lastSucceededBySource", () => {
-  test("keeps only the sources that once read everything", () => {
-    expect([...lastSucceeded.entries()]).toEqual([["AZURE", "2026-12-07T05:00:00Z"]]);
-  });
-});
-
-describe("isAssetMissing", () => {
-  test("a find last seen before the last complete read of its source is missing", () => {
-    const find = makeAsset({ source: "AZURE", lastSeenAt: "2026-12-03T05:00:00Z" });
-    expect(isAssetMissing(find, lastSucceeded)).toBe(true);
-    expect(isAssetMissing({ ...find, lastSeenAt: "2026-12-07T05:00:00Z" }, lastSucceeded)).toBe(
-      false
-    );
-  });
-
-  test("a source without a complete read never makes a find missing", () => {
-    const find = makeAsset({ source: "GITHUB", lastSeenAt: "2026-01-01T00:00:00Z" });
-    expect(isAssetMissing(find, lastSucceeded)).toBe(false);
-  });
-
-  test("an asset added by hand is never missing", () => {
-    expect(isAssetMissing(makeAsset(), lastSucceeded)).toBe(false);
-  });
-});
+import { assetProviderScope, assetProviderUrl, isRetiredButSeen } from "./asset-discovery";
 
 describe("isRetiredButSeen", () => {
   test("a retired find its source still returns is flagged; a missing one is not", () => {
@@ -59,12 +9,10 @@ describe("isRetiredButSeen", () => {
       status: "RETIRED",
       lastSeenAt: "2026-12-07T05:00:00Z",
     });
-    expect(isRetiredButSeen(retired, lastSucceeded)).toBe(true);
-    expect(
-      isRetiredButSeen({ ...retired, lastSeenAt: "2026-12-01T05:00:00Z" }, lastSucceeded)
-    ).toBe(false);
-    expect(isRetiredButSeen({ ...retired, status: "ACTIVE" }, lastSucceeded)).toBe(false);
-    expect(isRetiredButSeen(makeAsset({ status: "RETIRED" }), lastSucceeded)).toBe(false);
+    expect(isRetiredButSeen(retired)).toBe(true);
+    expect(isRetiredButSeen({ ...retired, missing: true })).toBe(false);
+    expect(isRetiredButSeen({ ...retired, status: "ACTIVE" })).toBe(false);
+    expect(isRetiredButSeen(makeAsset({ status: "RETIRED" }))).toBe(false);
   });
 });
 

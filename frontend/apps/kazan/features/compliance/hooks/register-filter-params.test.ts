@@ -77,6 +77,18 @@ describe("toAssetListParams", () => {
     ).not.toContainKeys(["source", "resourceType"]);
   });
 
+  test("the finds tab sends the missing filter both ways; the inventory tab never", () => {
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new&missing=true"))).toMatchObject({
+      discoveryStatus: "NEW",
+      missing: true,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new&missing=false"))).toMatchObject({
+      missing: false,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new"))).not.toContainKey("missing");
+    expect(toAssetListParams(loadAssetFilterParams("?missing=true"))).not.toContainKey("missing");
+  });
+
   test("an unknown filter or sort value falls back to the default", () => {
     expect(
       toAssetListParams(

@@ -1,53 +1,18 @@
-import {
-  AssetResourceType,
-  AssetSource,
-  AssetStatus,
-  type AssetListResponse,
-  type DiscoverySourceResponse,
-} from "../schemas";
-
-/** When each discovery source last read everything it covers. */
-export type LastSucceededBySource = ReadonlyMap<AssetSource, string>;
-
-type SeenAsset = Pick<AssetListResponse, "source" | "lastSeenAt">;
-
-/** The last complete read of each source that has had one. */
-export function lastSucceededBySource(
-  sources: readonly DiscoverySourceResponse[]
-): LastSucceededBySource {
-  const bySource = new Map<AssetSource, string>();
-  for (const source of sources) {
-    if (source.lastSucceededAt) bySource.set(source.source, source.lastSucceededAt);
-  }
-  return bySource;
-}
-
-/**
- * True for a find its source no longer returns: last seen before the last
- * run that read the whole source. A failed run moves neither time, so an
- * outage never makes a find look gone, and an asset added by hand is never
- * missing.
- */
-export function isAssetMissing(asset: SeenAsset, lastSucceeded: LastSucceededBySource): boolean {
-  if (asset.source === AssetSource.MANUAL || !asset.lastSeenAt) return false;
-  const succeededAt = lastSucceeded.get(asset.source);
-  if (!succeededAt) return false;
-  return Date.parse(asset.lastSeenAt) < Date.parse(succeededAt);
-}
+import { AssetResourceType, AssetSource, AssetStatus, type AssetListResponse } from "../schemas";
 
 /**
  * True for a retired asset whose resource still exists: the inventory says
  * it is gone while its source still returns it, which a reviewer resolves.
+ * Whether its source still returns it is the server's `missing` flag.
  */
 export function isRetiredButSeen(
-  asset: SeenAsset & Pick<AssetListResponse, "status">,
-  lastSucceeded: LastSucceededBySource
+  asset: Pick<AssetListResponse, "source" | "status" | "lastSeenAt" | "missing">
 ): boolean {
   return (
     asset.status === AssetStatus.RETIRED &&
     asset.source !== AssetSource.MANUAL &&
     asset.lastSeenAt !== null &&
-    !isAssetMissing(asset, lastSucceeded)
+    !asset.missing
   );
 }
 
