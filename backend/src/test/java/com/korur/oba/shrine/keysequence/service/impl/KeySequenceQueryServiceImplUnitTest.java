@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.mapper.KeySequenceMapper;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
 
 /**
@@ -52,6 +53,10 @@ class KeySequenceQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Shapes the prefix list entries; not used by the single prefix read.
+    @Mock
+    private KeySequenceMapper keySequenceMapper;
+
     // The service under test.
     private KeySequenceQueryServiceImpl service;
 
@@ -69,7 +74,7 @@ class KeySequenceQueryServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
-        service = new KeySequenceQueryServiceImpl(keySequenceRepository, loggingService);
+        service = new KeySequenceQueryServiceImpl(keySequenceRepository, keySequenceMapper, loggingService);
     }
 
     @Nested

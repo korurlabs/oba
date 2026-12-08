@@ -26,6 +26,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.validator.KeySequenceValidator;
 
 /**
  * Purpose:
@@ -59,6 +61,14 @@ class KeySequenceServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Reads back the prefixes after an update; not used by the number and single prefix paths.
+    @Mock
+    private KeySequenceQueryService keySequenceQueryService;
+
+    // Refuses a kind given twice in an update; not used by the number and single prefix paths.
+    @Mock
+    private KeySequenceValidator keySequenceValidator;
+
     // The service under test.
     private KeySequenceServiceImpl service;
 
@@ -76,7 +86,8 @@ class KeySequenceServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
-        service = new KeySequenceServiceImpl(keySequenceRepository, loggingService);
+        service = new KeySequenceServiceImpl(keySequenceRepository, keySequenceQueryService, keySequenceValidator,
+                loggingService);
     }
 
     @Nested

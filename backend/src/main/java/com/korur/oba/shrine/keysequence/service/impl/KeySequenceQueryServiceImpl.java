@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,7 +19,9 @@ import static com.korur.oba.shrine.keysequence.constant.service.KeySequenceServi
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.keysequence.dto.response.KeySequencePrefixResponse;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.mapper.KeySequenceMapper;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 
@@ -45,6 +49,9 @@ public class KeySequenceQueryServiceImpl implements KeySequenceQueryService {
 
     // Reads the saved prefix of an organization and kind.
     private final KeySequenceRepository keySequenceRepository;
+
+    // Shapes each kind and its prefix into a response entry.
+    private final KeySequenceMapper keySequenceMapper;
 
     // Records each read, so a surprising prefix can be traced to its request.
     private final LoggingService loggingService;
@@ -78,5 +85,31 @@ public class KeySequenceQueryServiceImpl implements KeySequenceQueryService {
         // Record the prefix the next key of the kind will use.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_READ, organizationId, kind, prefix);
         return prefix;
+    }
+
+    /**
+     * Purpose:
+     * Returns the prefix in force for every key kind of the organization, in the order of {@link KeySequenceKind}.
+     *
+     * Bigger picture:
+     * Each kind is read through {@link #getPrefix}, so a kind the organization never saved answers its default and
+     * the list always holds every kind.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return one entry per kind, in enum order
+     */
+    @Override
+    public List<KeySequencePrefixResponse> listPrefixes(UUID organizationId) {
+        List<KeySequencePrefixResponse> prefixes = new ArrayList<>();
+        for (KeySequenceKind kind : KeySequenceKind.values()) {
+            // The saved prefix of the kind, or its default when the organization never saved one.
+            String prefix = getPrefix(organizationId, kind);
+            prefixes.add(keySequenceMapper.toPrefixResponse(kind, prefix));
+        }
+        return prefixes;
     }
 }

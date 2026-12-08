@@ -70,7 +70,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     private void seedKeys(Tenant tenant) throws Exception {
         createKey(tenant, "Multi-factor sign-in");
         createKey(tenant, "Disk encryption");
-        jdbcTemplate.update("UPDATE kazan.key_sequences SET counter = 19 WHERE organization_id = ? AND kind = 'CONTROL'",
+        jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 19 WHERE organization_id = ? AND kind = 'CONTROL'",
                 tenant.organization().getId());
         createKey(tenant, "100% patched servers");
         createKey(tenant, "Backup_restore drill");
@@ -87,7 +87,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.name").value("First"));
 
-        assertThat(count("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ? "
+        assertThat(count("SELECT count(*) FROM shrine.key_sequences WHERE organization_id = ? "
                 + "AND kind = 'CONTROL' AND counter = 1 AND prefix = 'KCTL'",
                 tenant.organization().getId())).isEqualTo(1);
     }
@@ -95,7 +95,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     @Test
     void createControl_afterTheMigratedControls_continuesTheCounterWithoutPadding() throws Exception {
         Tenant tenant = newTenant();
-        jdbcTemplate.update("INSERT INTO kazan.key_sequences (organization_id, kind, prefix, counter) "
+        jdbcTemplate.update("INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) "
                 + "VALUES (?, 'CONTROL', 'KCTL', 88)", tenant.organization().getId());
 
         assertThat(createKey(tenant, "eighty-nine")).isEqualTo("KCTL-89");
@@ -104,7 +104,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     @Test
     void deleteControl_thenCreate_neverReusesTheNumber() throws Exception {
         Tenant tenant = newTenant();
-        jdbcTemplate.update("INSERT INTO kazan.key_sequences (organization_id, kind, prefix, counter) "
+        jdbcTemplate.update("INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) "
                 + "VALUES (?, 'CONTROL', 'KCTL', 88)", tenant.organization().getId());
         String id = read(create(tenant, "eighty-nine"), "$.data.id");
 
@@ -126,7 +126,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
 
         assertThat(createKey(tenant, "three")).isEqualTo("ISMS-03");
         assertThat(listKeys(tenant)).containsExactlyInAnyOrder("KCTL-01", "KCTL-02", "ISMS-03");
-        assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'CONTROL'",
+        assertThat(count("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'CONTROL'",
                 tenant.organization().getId())).isEqualTo(3);
     }
 

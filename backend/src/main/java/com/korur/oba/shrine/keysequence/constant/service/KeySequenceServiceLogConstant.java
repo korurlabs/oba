@@ -51,4 +51,10 @@ public final class KeySequenceServiceLogConstant {
 
     // Logged with the key prefix in force for a kind.
     public static final String KEY_PREFIX_READ = "Key prefix read: organizationId={}, kind={}, prefix={}";
+
+    // Logged when an admin asks to save several key prefixes at once.
+    public static final String KEY_PREFIXES_UPDATING = "Updating key prefixes: userId={}, organizationId={}, count={}";
+
+    // Logged when all key prefixes of one update are saved.
+    public static final String KEY_PREFIXES_UPDATED = "Key prefixes updated: userId={}, organizationId={}, count={}";
 }

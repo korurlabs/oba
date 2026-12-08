@@ -550,7 +550,7 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                             "{" + findsWithTheirVersions(oba) + ",\"discoveryStatus\":\"IN_SCOPE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[0].key").value(obaKey));
-            assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'ASSET'",
+            assertThat(count("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'ASSET'",
                     tenant.organization().getId())).isEqualTo(2);
         }
 

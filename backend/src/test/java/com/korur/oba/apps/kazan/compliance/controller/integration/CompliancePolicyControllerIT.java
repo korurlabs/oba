@@ -269,7 +269,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             linked.andExpect(status().isCreated()).andExpect(jsonPath("$.data.controlIds[0]").value(ownControl));
             foreign.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_076"));
-            assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
+            assertThat(count("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
                     tenant.organization().getId())).isEqualTo(1);
         }
 
@@ -315,7 +315,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             third.andExpect(jsonPath("$.data.key").value("POLX-03"));
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ? "
                     + "AND key = 'KPOL-01'", tenant.organization().getId())).isEqualTo(1);
-            assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
+            assertThat(count("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
                     tenant.organization().getId())).isEqualTo(3);
         }
 
@@ -500,11 +500,11 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
 
             // Act and assert: both rows are refused by their checks.
-            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.key_sequences "
+            assertRefused(() -> jdbcTemplate.update("INSERT INTO shrine.key_sequences "
                             + "(organization_id, kind, prefix) VALUES (?, 'POLICY', 'kpol')",
                             tenant.organization().getId()),
                     "key_sequences_prefix_ck");
-            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.key_sequences "
+            assertRefused(() -> jdbcTemplate.update("INSERT INTO shrine.key_sequences "
                             + "(organization_id, kind, prefix, counter) VALUES (?, 'POLICY', 'KPOL', -1)",
                             tenant.organization().getId()),
                     "key_sequences_counter_ck");

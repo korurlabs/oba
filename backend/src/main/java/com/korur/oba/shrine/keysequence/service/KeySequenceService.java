@@ -5,10 +5,13 @@ package com.korur.oba.shrine.keysequence.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.dto.request.KeySequencePrefixesUpdateRequest;
+import com.korur.oba.shrine.keysequence.dto.response.KeySequencePrefixResponse;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 
 /**
@@ -66,4 +69,25 @@ public interface KeySequenceService {
      * @return the saved prefix
      */
     String setPrefix(User user, UUID organizationId, KeySequenceKind kind, String prefix);
+
+    /**
+     * Purpose:
+     * Saves the key prefixes of the kinds named in the request, all in one transaction, and returns the prefixes now
+     * in force for every kind.
+     *
+     * Bigger picture:
+     * Serves the key prefix update of the organization. A kind left out keeps its prefix; existing keys keep theirs
+     * and the counters go on. A request that names a kind twice saves nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param user           the admin who saves the prefixes, recorded in the log
+     * @param organizationId the organization of the request
+     * @param request        the new prefixes, checked by their field annotations
+     * @return one entry per kind, in enum order, as the key prefix read answers
+     */
+    List<KeySequencePrefixResponse> updatePrefixes(User user, UUID organizationId,
+            KeySequencePrefixesUpdateRequest request);
 }

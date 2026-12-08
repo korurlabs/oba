@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,9 +20,14 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.dto.request.KeySequencePrefixRequest;
+import com.korur.oba.shrine.keysequence.dto.request.KeySequencePrefixesUpdateRequest;
+import com.korur.oba.shrine.keysequence.dto.response.KeySequencePrefixResponse;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+import com.korur.oba.shrine.keysequence.validator.KeySequenceValidator;
 
 /**
  * Purpose:
@@ -49,6 +55,12 @@ public class KeySequenceServiceImpl implements KeySequenceService {
 
     // Raises the counters and saves the prefixes with atomic statements.
     private final KeySequenceRepository keySequenceRepository;
+
+    // Reads back the prefixes in force after an update.
+    private final KeySequenceQueryService keySequenceQueryService;
+
+    // Refuses an update that names a kind twice.
+    private final KeySequenceValidator keySequenceValidator;
 
     // Logs each issued number and each prefix change.
     private final LoggingService loggingService;
@@ -122,5 +134,48 @@ public class KeySequenceServiceImpl implements KeySequenceService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_CHANGED, user.getId(), organizationId, kind,
                 oldPrefix, savedPrefix);
         return savedPrefix;
+    }
+
+    /**
+     * Saves the key prefixes of the kinds named in the request and answers the prefixes now in force.
+     *
+     * Step 1 - Check the request:
+     * A kind given twice is refused before anything is written, so the saved prefix never depends on the order of
+     * the list.
+     *
+     * Step 2 - Save each prefix:
+     * Every entry goes through {@link #setPrefix} inside this one transaction, so a failure on a later entry saves
+     * none of them. Kinds left out keep their prefix.
+     *
+     * Step 3 - Answer the prefixes in force:
+     * All kinds are read back, a never saved one as its default, so the answer is the same list the read returns.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param user           the admin who saves the prefixes, recorded in the log
+     * @param organizationId the organization of the request
+     * @param request        the new prefixes, checked by their field annotations
+     * @return one entry per kind, in enum order
+     */
+    @Override
+    @Transactional
+    public List<KeySequencePrefixResponse> updatePrefixes(User user, UUID organizationId,
+            KeySequencePrefixesUpdateRequest request) {
+        // Record who changes the key prefixes, where and how many.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIXES_UPDATING, user.getId(), organizationId,
+                request.prefixes().size());
+        // Refuse a kind given twice before any write.
+        keySequenceValidator.ensureKindsUnique(organizationId, request);
+        // Save each prefix in this transaction; each save logs its old and new prefix.
+        for (KeySequencePrefixRequest entry : request.prefixes()) {
+            setPrefix(user, organizationId, entry.kind(), entry.prefix());
+        }
+        // Read back every kind, so the answer matches the read of the key prefixes.
+        List<KeySequencePrefixResponse> prefixes = keySequenceQueryService.listPrefixes(organizationId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIXES_UPDATED, user.getId(), organizationId,
+                request.prefixes().size());
+        return prefixes;
     }
 }
