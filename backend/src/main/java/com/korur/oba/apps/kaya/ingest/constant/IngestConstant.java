@@ -63,7 +63,6 @@ public final class IngestConstant {
     public static final String FIELD_FIELD = "field";
     public static final String FIELD_SESSION_ID = "sessionId";
     public static final String FIELD_TOKEN_ID = "tokenId";
-    public static final String FIELD_LIMIT = "limit";
 
     // --- Validation messages ---
     public static final String SESSION_ID_REQUIRED_MESSAGE = "Session id is required";

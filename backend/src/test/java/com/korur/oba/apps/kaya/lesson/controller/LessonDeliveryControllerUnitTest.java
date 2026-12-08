@@ -42,7 +42,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -342,8 +341,7 @@ class LessonDeliveryControllerUnitTest {
         @Test
         void addLesson_overABudget_writesNothing() {
             TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.USER_LESSONS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_LESSONS_PER_MINUTE), Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             doThrow(refusal).when(lessonService).admitCreate(principal);
 
             assertSame(refusal, assertThrows(TooManyRequestsException.class, () -> controller.addLesson(principal, request)));
@@ -369,7 +367,7 @@ class LessonDeliveryControllerUnitTest {
             TooManyRequestsException refusal = assertThrows(TooManyRequestsException.class,
                     () -> whileTheInstanceIsFull(() -> controller.getLessons(principal, request, webRequest)));
 
-            assertEquals(LessonConstant.DELIVERY_READS_PER_MINUTE, refusal.getErrorValues().get(LessonConstant.FIELD_LIMIT));
+            assertNull(refusal.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
 
@@ -553,7 +551,7 @@ class LessonDeliveryControllerUnitTest {
 
             perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param(PAGE, "1"))
                     .andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(LessonConstant.DELIVERY_READS_PER_MINUTE))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(header().string(HttpHeaders.RETRY_AFTER,
                             Long.toString(LessonConstant.DELIVERY_RATE_WINDOW_SECONDS)));
         }
@@ -574,12 +572,12 @@ class LessonDeliveryControllerUnitTest {
                     () -> perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param(PAGE, "1")));
 
             answer.andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(header().string(HttpHeaders.RETRY_AFTER, "1"));
         }
 
         @Test
-        void userAtItsCapInOtherOrganizations_answers429NamingTheUserWithOneSecond() throws Exception {
+        void userAtItsCapInOtherOrganizations_answers429WithOneSecond() throws Exception {
             MachinePrincipal laptop = new MachinePrincipal(UUID.randomUUID(), principal.userId(), UUID.randomUUID(),
                     UUID.randomUUID(), "laptop");
             MachinePrincipal desktop = new MachinePrincipal(UUID.randomUUID(), principal.userId(), UUID.randomUUID(),
@@ -589,8 +587,7 @@ class LessonDeliveryControllerUnitTest {
                     () -> perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param(PAGE, "1"))));
 
             answer.andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX))
-                    .andExpect(jsonPath("$.error.errorValues.policy").value(LessonConstant.POLICY_USER_READS_AT_ONCE))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(header().string(HttpHeaders.RETRY_AFTER, "1"));
         }
 

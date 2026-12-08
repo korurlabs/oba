@@ -1,6 +1,7 @@
 package com.korur.oba.dojo.security.config.unit;
 
 // 1. Framework-level
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.cors.CorsConfiguration;
@@ -72,7 +73,7 @@ class CorsConfigTest {
     }
 
     @Test
-    void corsConfigurationSource_localOriginsOn_keepsCredentialsMethodsAndHeaders() {
+    void corsConfigurationSource_localOriginsOn_keepsCredentialsMethodsAndHeadersAndExposesRetryAfter() {
         // Arrange and act
         CorsConfiguration configuration = configurationFor(true);
 
@@ -81,7 +82,8 @@ class CorsConfigTest {
         assertEquals(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"), configuration.getAllowedMethods());
         assertTrue(configuration.getAllowedHeaders().contains("X-Organization-ID"));
         assertTrue(configuration.getAllowedHeaders().contains("Last-Event-ID"));
-        assertEquals(List.of("Content-Disposition"), configuration.getExposedHeaders());
+        assertEquals(List.of(HttpHeaders.CONTENT_DISPOSITION, HttpHeaders.RETRY_AFTER),
+                configuration.getExposedHeaders());
     }
 
     @Test

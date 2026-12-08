@@ -445,7 +445,7 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitListForCheckout_userOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_userOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             when(lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
@@ -453,8 +453,7 @@ class LessonQueryServiceImplUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_USER_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_USER_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
             // A read the person may not make costs their colleagues nothing.
@@ -462,15 +461,14 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitListForCheckout_searchedUserOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_searchedUserOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             when(lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_USER_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_USER_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
             verify(lessonDeliveryRateLimiter, never()).tryChargeOrganizationRead(any());
         }
@@ -484,8 +482,7 @@ class LessonQueryServiceImplUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_TOKEN_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
             // A read the token may not make costs its colleagues nothing.
@@ -494,7 +491,7 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitListForCheckout_organizationOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_organizationOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             when(lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
@@ -502,22 +499,20 @@ class LessonQueryServiceImplUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
 
         @Test
-        void admitListForCheckout_searchedOrganizationOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_searchedOrganizationOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             when(lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
 
@@ -529,8 +524,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_TOKEN_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
     }
@@ -560,7 +554,7 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitRead_memberOverTheBudget_throwsTooManyRequestsWithItsLimitAndChargesNoOrganization() {
+        void admitRead_memberOverTheBudget_throwsTooManyRequestsWithoutDetailsAndChargesNoOrganization() {
             when(lessonDeliveryRateLimiter.tryChargeUserRead(user.getId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
@@ -568,8 +562,7 @@ class LessonQueryServiceImplUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_USER_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_USER_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             // A read the person may not make costs their colleagues nothing.
             verify(lessonDeliveryRateLimiter, never()).tryChargeOrganizationRead(any());
@@ -577,7 +570,7 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitRead_organizationOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitRead_organizationOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             when(lessonDeliveryRateLimiter.tryChargeUserRead(user.getId())).thenReturn(Optional.empty());
             when(lessonDeliveryRateLimiter.tryChargeOrganizationRead(organizationId)).thenReturn(Optional.of(WAIT));
 
@@ -585,8 +578,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitRead(user, organizationId));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
-            assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }

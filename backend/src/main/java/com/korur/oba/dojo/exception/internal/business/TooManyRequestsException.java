@@ -10,7 +10,6 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 
 // 3. Java SDK
 import java.time.Duration;
-import java.util.Map;
 import java.util.Set;
 
 public class TooManyRequestsException extends ApplicationException {
@@ -26,20 +25,16 @@ public class TooManyRequestsException extends ApplicationException {
         assertCategory(exceptionError, ALLOWED_CATEGORIES);
     }
 
-    public TooManyRequestsException(ExceptionError exceptionError, Map<String, Object> errorValues) {
-        super(HttpStatus.TOO_MANY_REQUESTS, exceptionError, errorValues);
-        assertCategory(exceptionError, ALLOWED_CATEGORIES);
-    }
-
     /**
-     * A refusal that tells the client when the limit frees up, sent as Retry-After.
+     * A refusal that tells the client when the limit frees up, sent as Retry-After. The body carries
+     * no details: the limit and the policy that refused the request would reveal the rate-limiting
+     * strategy, so the caller logs them before it throws.
      *
      * @param exceptionError the error code and message
-     * @param errorValues    the details of the error
      * @param retryAfter     how long until the limit lets the client in again
      */
-    public TooManyRequestsException(ExceptionError exceptionError, Map<String, Object> errorValues, Duration retryAfter) {
-        super(HttpStatus.TOO_MANY_REQUESTS, exceptionError, errorValues, retryAfter);
+    public TooManyRequestsException(ExceptionError exceptionError, Duration retryAfter) {
+        super(HttpStatus.TOO_MANY_REQUESTS, exceptionError, null, retryAfter);
         assertCategory(exceptionError, ALLOWED_CATEGORIES);
     }
 }

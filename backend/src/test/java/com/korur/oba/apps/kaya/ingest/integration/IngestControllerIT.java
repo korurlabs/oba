@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.ingest.integration;
 
 // 1. Framework-level
+import org.springframework.http.HttpHeaders;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -610,7 +612,8 @@ class IngestControllerIT extends AbstractIngestIT {
             send(machine.token(), batch)
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath("$.error.code").value("KAY_SEC_004"))
-                    .andExpect(jsonPath("$.error.errorValues.limit").value(120));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist())
+                    .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
         }
 
         @Test

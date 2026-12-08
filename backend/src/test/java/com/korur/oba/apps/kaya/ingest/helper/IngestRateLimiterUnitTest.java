@@ -8,12 +8,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.ingest.constant.IngestConstant;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IngestRateLimiterUnitTest {
@@ -48,7 +49,7 @@ class IngestRateLimiterUnitTest {
 
     private void chargeBudget(UUID tokenId) {
         for (int charge = 0; charge < IngestConstant.BATCHES_PER_MINUTE; charge++) {
-            assertTrue(limiter.tryCharge(tokenId), "charge " + (charge + 1));
+            assertTrue(limiter.tryCharge(tokenId).isEmpty(), "charge " + (charge + 1));
         }
     }
 
@@ -62,17 +63,31 @@ class IngestRateLimiterUnitTest {
         UUID tokenId = UUID.randomUUID();
         chargeBudget(tokenId);
 
-        assertFalse(limiter.tryCharge(tokenId));
-        assertFalse(limiter.tryCharge(tokenId));
+        assertTrue(limiter.tryCharge(tokenId).isPresent());
+        assertTrue(limiter.tryCharge(tokenId).isPresent());
+    }
+
+    @Test
+    void tryCharge_overTheBudget_namesTheTimeLeftInTheWindow() {
+        // Arrange: the token used its whole budget, and twenty seconds of its window have passed.
+        UUID tokenId = UUID.randomUUID();
+        chargeBudget(tokenId);
+        clock.advance(Duration.ofSeconds(20));
+
+        // Act: the token sends one batch more.
+        Optional<Duration> waitForTheNextWindow = limiter.tryCharge(tokenId);
+
+        // Assert: the token is told to wait for the rest of its window.
+        assertEquals(Optional.of(Duration.ofSeconds(IngestConstant.RATE_WINDOW_SECONDS - 20)), waitForTheNextWindow);
     }
 
     @Test
     void tryCharge_budgetOfOneToken_doesNotCountForAnother() {
         UUID busy = UUID.randomUUID();
         chargeBudget(busy);
-        assertFalse(limiter.tryCharge(busy));
+        assertTrue(limiter.tryCharge(busy).isPresent());
 
-        assertTrue(limiter.tryCharge(UUID.randomUUID()));
+        assertTrue(limiter.tryCharge(UUID.randomUUID()).isEmpty());
     }
 
     @Test
@@ -82,18 +97,18 @@ class IngestRateLimiterUnitTest {
 
         clock.advance(Duration.ofSeconds(IngestConstant.RATE_WINDOW_SECONDS - 1));
 
-        assertFalse(limiter.tryCharge(tokenId));
+        assertTrue(limiter.tryCharge(tokenId).isPresent());
     }
 
     @Test
     void tryCharge_afterTheWindowEnds_startsAFreshBudget() {
         UUID tokenId = UUID.randomUUID();
         chargeBudget(tokenId);
-        assertFalse(limiter.tryCharge(tokenId));
+        assertTrue(limiter.tryCharge(tokenId).isPresent());
 
         clock.advance(Duration.ofSeconds(IngestConstant.RATE_WINDOW_SECONDS));
 
         chargeBudget(tokenId);
-        assertFalse(limiter.tryCharge(tokenId));
+        assertTrue(limiter.tryCharge(tokenId).isPresent());
     }
 }
