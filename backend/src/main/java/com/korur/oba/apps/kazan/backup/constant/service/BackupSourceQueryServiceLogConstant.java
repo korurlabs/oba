@@ -15,4 +15,6 @@ public final class BackupSourceQueryServiceLogConstant {
     public static final String SOURCE_DETAIL_READING = "Backup source detail reading: id={}, organizationId={}";
     public static final String SOURCE_DETAIL_READ = "Backup source detail read: id={}, organizationId={}, "
             + "containers={}";
+    public static final String VAULT_IDS_LISTING = "Backup vault ids listing";
+    public static final String VAULT_IDS_LISTED = "Backup vault ids listed: vaults={}";
 }

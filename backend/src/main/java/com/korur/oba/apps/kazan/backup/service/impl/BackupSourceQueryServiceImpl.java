@@ -170,7 +170,13 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
 
     @Override
     public List<UUID> listVaultIds() {
-        return vaultRepository.findAllIds();
+        // Record that the hourly job asks for every followed vault.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VAULT_IDS_LISTING);
+        // Every followed vault, across all organizations, for the hourly discovery.
+        List<UUID> vaultIds = vaultRepository.findAllIds();
+        // Record how many vaults the job will look at.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VAULT_IDS_LISTED, vaultIds.size());
+        return vaultIds;
     }
 
     /**
