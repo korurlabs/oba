@@ -102,10 +102,13 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 }
 
 // changes reports whether any given key differs from the playbook's current value. Values are
-// compared as decoded JSON, so spacing and key order do not count as a change.
+// compared as decoded JSON, so spacing and key order do not count as a change, nor do step ids.
 func changes(current client.Playbook, given map[string]json.RawMessage) bool {
 	for key, value := range given {
 		old, ok := current.Values[key]
+		if key == fieldSteps {
+			old, value = withoutStepIDs(old), withoutStepIDs(value)
+		}
 		if !ok || !sameJSON(old, value) {
 			return true
 		}
@@ -122,9 +125,9 @@ func sameJSON(a, b json.RawMessage) bool {
 }
 
 // mergeUpdate builds the PUT body: every request field with its current value and the given keys
-// laid over it, the version included, so the write is checked against the read. A field the
-// playbook as read does not carry, and that was not given, is refused: the PUT would clear it
-// without the user asking.
+// laid over it, the version included, so the write is checked against the read. Steps go without
+// their ids, which the request does not take. A field the playbook as read does not carry, and
+// that was not given, is refused: the PUT would clear it without the user asking.
 func mergeUpdate(current client.Playbook, given map[string]json.RawMessage, fields []apidocs.Field) (map[string]json.RawMessage, error) {
 	body := make(map[string]json.RawMessage, len(fields))
 	for _, field := range fields {
@@ -137,6 +140,9 @@ func mergeUpdate(current client.Playbook, given map[string]json.RawMessage, fiel
 			return nil, fmt.Errorf("cannot keep field %q: the playbook as read has no such field; give its value", field.Name)
 		}
 		body[field.Name] = value
+	}
+	if steps, ok := body[fieldSteps]; ok {
+		body[fieldSteps] = withoutStepIDs(steps)
 	}
 	return body, nil
 }

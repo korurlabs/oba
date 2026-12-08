@@ -21,8 +21,8 @@ func newEvidenceCmd() *cobra.Command {
 		Use:   "evidence",
 		Short: "List, read, create, change, delete, link and import the evidence behind the controls",
 		Long: "An evidence item is proof that a control works: its key (such as KEVD-03, handed out by the API), " +
-			"title, what it proves, its type and source (a pull request share, a ticket or a backup run by id, or FILE " +
-			"for attached files), when it was collected and how long it is valid. It links to the controls it " +
+			"title, what it proves, its type and source (a pull request share or a backup run by id, a ticket, or for " +
+			"DRILL a drill ticket, by key or id, or FILE for attached files), when it was collected and how long it is valid. It links to the controls it " +
 			"proves.\n\n" + evidenceRefHelp,
 	}
 	cmd.AddCommand(newEvidenceListCmd(), newEvidenceGetCmd(), newEvidenceCreateCmd(), newEvidenceUpdateCmd(),
@@ -102,10 +102,13 @@ func newEvidenceGetCmd() *cobra.Command {
 
 const evidenceCreateHelp = `Creates one evidence item from one JSON object on stdin and prints the key the API hands out.
 The keys are the API's field names and the values go to the API unchanged; a key the API does not
-know is refused before anything is sent. Dates are YYYY-MM-DD. Type PULL_REQUEST, TICKET or
-BACKUP_RUN needs the id of that pull request share, ticket or backup run in pullRequestId,
-ticketId or backupRunId; FILE takes none, its files are attachments. Link the item to controls
-with evidence link. Only an owner or admin may create one.
+know is refused before anything is sent. Dates are YYYY-MM-DD. Type PULL_REQUEST or BACKUP_RUN
+needs the id of that pull request share or backup run in pullRequestId or backupRunId. TICKET
+and DRILL need the ticket in ticketId, by id or by key (such as OPS-42, resolved through the exact
+key filter to exactly one ticket on a board you can read, else exit 2); DRILL takes only a ticket
+of type DRILL, and the API refuses any other with KAZ_VAL_086. FILE takes no source, its files
+are attachments. Link the item to controls with evidence link. Only an owner or admin may create
+one.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
@@ -113,6 +116,10 @@ quoted 'EOF' stops the shell from expanding $ and backticks inside it:
   oba kazan compliance evidence create <<'EOF'
   {"title": "Logs outside the cluster", "type": "PULL_REQUEST",
    "pullRequestId": "0b9d4c1e-0000-4000-8000-000000000207", "collectedAt": "2026-12-05"}
+  EOF
+
+  oba kazan compliance evidence create <<'EOF'
+  {"title": "Restore drill December", "type": "DRILL", "ticketId": "OPS-42", "collectedAt": "2026-12-05"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -160,7 +167,8 @@ redo the edit. The command reads the item, lays the keys over its current values
 field back, since the API replaces them all; its control links too, unless controlIds is given,
 which then replaces them ([] unlinks all). null clears the description and validUntil; title, type and
 collectedAt cannot be cleared. A new type clears the stored source id unless one is given, so
-give the id that goes with it. A key the API does not know is refused before anything is sent,
+give the id that goes with it. ticketId takes a ticket id or key, such as OPS-42, resolved to
+exactly one ticket; DRILL takes only a ticket of type DRILL (else KAZ_VAL_086). A key the API does not know is refused before anything is sent,
 and when every key already has its value nothing is sent.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
@@ -299,13 +307,15 @@ func newEvidenceImportCmd() *cobra.Command {
 			"key,title,description,type,source_ref,collected_at,valid_until,controls, in any order, one evidence " +
 			"item per line (kalkan_id may stand for key and kctl_hints for controls; description, source_ref, " +
 			"valid_until and controls may be missing; other columns are ignored). key is the item's key in Kalkan, " +
-			"such as BW-03. type is PULL_REQUEST, TICKET, BACKUP_RUN or FILE. source_ref names the source: a pull " +
+			"such as BW-03. type is PULL_REQUEST, TICKET, DRILL, BACKUP_RUN or FILE. source_ref names the source: a pull " +
 			"request by its GitHub address (https://github.com/acme/infrastructure/pull/207) or as " +
-			"acme/infrastructure#207, found among the PR channel's shares; a ticket by its key, such as OPS-42; a " +
+			"acme/infrastructure#207, found among the PR channel's shares; a ticket by its key, such as OPS-42, of " +
+			"type DRILL for a DRILL item; a " +
 			"backup run by its id. A FILE item takes no source; its source_ref is shown in the plan, never sent. " +
 			"Dates are YYYY-MM-DD. controls is a ;-separated list of control keys (KCTL-06;KCTL-11).\n\n" +
 			"Every row is checked first: an invalid value, a valid_until before collected_at, a control key no " +
-			"control has, or a pull request or ticket that is not found refuses the whole file, with every bad row " +
+			"control has, a pull request or ticket that is not found, or a DRILL row whose ticket is not of type " +
+			"DRILL refuses the whole file, with every bad row " +
 			"listed, before any write, also in a dry run. Keys are matched exactly, never in part. A backup run id " +
 			"is checked by the API when it is written.\n\n" +
 			"Kalkan keys are not kept. A new item gets the next Kazan key the API hands out, such as KEVD-27, and " +

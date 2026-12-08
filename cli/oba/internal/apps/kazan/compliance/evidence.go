@@ -130,7 +130,11 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 	case e.PullRequestID != nil:
 		line("Pull request:", pullRequestSource(e))
 	case e.TicketID != nil:
-		line("Ticket:", joinSource(*e.TicketID, deref(e.TicketKey), deref(e.TicketTitle)))
+		label := "Ticket:"
+		if e.Type == evidenceTypeDrill {
+			label = "Drill ticket:"
+		}
+		line(label, joinSource(*e.TicketID, deref(e.TicketKey), deref(e.TicketTitle)))
 	case e.BackupRunID != nil:
 		run := deref(e.BackupRunName)
 		if e.BackupRunCompletedAt != nil && *e.BackupRunCompletedAt != "" {

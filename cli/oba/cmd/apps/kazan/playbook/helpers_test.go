@@ -13,6 +13,8 @@ import (
 
 const (
 	idKPBK1   = "f0000000-0000-4000-8000-000000000001"
+	idStep1   = "f1000000-0000-4000-8000-000000000001"
+	idStep2   = "f1000000-0000-4000-8000-000000000002"
 	listURL   = "/kazan/playbooks"
 	itemURL   = "/kazan/playbooks/" + idKPBK1
 	kpbk1Row  = `{"id":"` + idKPBK1 + `","key":"KPBK-01","number":1,"title":"Restore database","stepCount":2,"updatedAt":"2026-12-08T09:02:00Z"}`
@@ -20,9 +22,9 @@ const (
 	noneList  = `{"data":[]}`
 	kpbk1JSON = `{"id":"` + idKPBK1 + `","key":"KPBK-01","number":1,"title":"Restore database",` +
 		`"description":"Proves the restore.\nWithin the RTO.",` +
-		`"steps":[{"title":"Find the restore point","instructions":"Read the earliest\nand latest restore time.",` +
+		`"steps":[{"id":"` + idStep1 + `","title":"Find the restore point","instructions":"Read the earliest\nand latest restore time.",` +
 		`"command":"az postgres flexible-server show --name production-db","expectedOutcome":"Both times are printed."},` +
-		`{"title":"Check the data","instructions":"Count the rows of the orders table.","command":null,` +
+		`{"id":"` + idStep2 + `","title":"Check the data","instructions":"Count the rows of the orders table.","command":null,` +
 		`"expectedOutcome":"The count matches production."}],` +
 		`"updatedById":"u1","updatedByFirstName":"Ada","updatedByLastName":"Lovelace",` +
 		`"createdAt":"2026-12-08T08:15:00Z","updatedAt":"2026-12-08T09:02:00Z","version":3}`

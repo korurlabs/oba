@@ -24,7 +24,7 @@ var (
 	RiskStatuses   = []string{"OPEN", "IN_TREATMENT", "CONTROLLED", "ACCEPTED"}
 	RiskApprovals  = []string{"DRAFT", "APPROVED"}
 	RiskLevels     = []string{"LOW", "MEDIUM", "HIGH", "CRITICAL"}
-	EvidenceTypes  = []string{"PULL_REQUEST", "TICKET", "BACKUP_RUN", "FILE"}
+	EvidenceTypes  = []string{"PULL_REQUEST", "TICKET", "DRILL", "BACKUP_RUN", "FILE"}
 	sortDirections = []string{"ASC", "DESC"}
 	// The sortBy values of each list; key sorts by number.
 	AssetSortFields = []string{"key", "name", "category", "status", "updatedAt", "source", "discoveryStatus",

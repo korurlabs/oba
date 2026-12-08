@@ -41,9 +41,11 @@ type PlaybookListItem struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-// PlaybookStep is one step of a playbook, in the order the agent works them. Command is nil for a
-// step without a shell command.
+// PlaybookStep is one step of a playbook, in the order the agent works them (PlaybookStepResponse).
+// ID is the stored step's id; an update replaces the steps as a whole, so it changes with every
+// update of the steps. Command is nil for a step without a shell command.
 type PlaybookStep struct {
+	ID              string  `json:"id"`
 	Title           string  `json:"title"`
 	Instructions    string  `json:"instructions"`
 	Command         *string `json:"command"`

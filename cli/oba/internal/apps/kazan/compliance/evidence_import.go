@@ -21,6 +21,7 @@ import (
 const (
 	evidenceTypePullRequest = "PULL_REQUEST"
 	evidenceTypeTicket      = "TICKET"
+	evidenceTypeDrill       = "DRILL"
 	evidenceTypeBackupRun   = "BACKUP_RUN"
 	evidenceTypeFile        = "FILE"
 )
@@ -167,8 +168,9 @@ type EvidenceImportData struct {
 // case ignored). Kalkan keys are not kept: a row is the existing item whose description notes
 // "Kalkan: <key>", and is otherwise created with the next Kazan key and that note. A pull request
 // is named by its GitHub address or as owner/name#number and found among the PR channel's shares; a
-// ticket by its key; a backup run by its id, which only the API checks. Each item gets exactly the
-// fields of its row, and exactly its controls when the file has that column.
+// ticket by its key, of type DRILL for DRILL evidence; a backup run by its id, which only the API
+// checks. Each item gets exactly the fields of its row, and exactly its controls when the file has
+// that column.
 func ValidateEvidenceImport(rows []EvidenceRow, d EvidenceImportData) (EvidenceImportPlan, error) {
 	plan := EvidenceImportPlan{Items: []EvidenceImportItem{}}
 	imported := newKalkanIndex(d.Evidence,
@@ -338,7 +340,7 @@ func resolveEvidenceSource(req *client.ComplianceEvidenceRequest, ref string, d 
 			return err
 		}
 		req.PullRequestID = &share.ID
-	case evidenceTypeTicket:
+	case evidenceTypeTicket, evidenceTypeDrill:
 		key, ok := evidenceTicketKey(ref)
 		if !ok {
 			return fmt.Errorf("source %q is not a ticket key, such as OPS-42", guardrail.OneLine(ref))
@@ -346,6 +348,9 @@ func resolveEvidenceSource(req *client.ComplianceEvidenceRequest, ref string, d 
 		t, found := d.Tickets[key]
 		if !found {
 			return fmt.Errorf("ticket %s not found on the boards you can read", key)
+		}
+		if req.Type == evidenceTypeDrill && t.Type != evidenceTypeDrill {
+			return fmt.Errorf("ticket %s is not a DRILL ticket; cite it with type TICKET", key)
 		}
 		req.TicketID = &t.ID
 	case evidenceTypeBackupRun:
@@ -500,7 +505,7 @@ func LoadEvidenceImport(c *client.Client, rows []EvidenceRow) (EvidenceImportPla
 		switch typ {
 		case evidenceTypePullRequest:
 			needShares = true
-		case evidenceTypeTicket:
+		case evidenceTypeTicket, evidenceTypeDrill:
 			key, ok := evidenceTicketKey(row.Source)
 			if _, done := d.Tickets[key]; !ok || done {
 				continue
