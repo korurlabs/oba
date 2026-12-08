@@ -66,10 +66,7 @@ function render(requirement: RequirementListResponse): string {
 
 /** The text of the justification field's label. */
 const fieldLabel = (html: string): string | undefined =>
-  html
-    .match(/<label[^>]*for="[^"]*-form-item"[^>]*>([^<]*)<\/label>/g)
-    ?.at(-1)
-    ?.replace(/<[^>]*>/g, "");
+  Array.from(html.matchAll(/<label[^>]*for="[^"]*-form-item"[^>]*>([^<]*)<\/label>/g)).at(-1)?.[1];
 
 describe("ApplicabilityDialog justification field", () => {
   test("an applicable requirement asks for an optional reason for inclusion", () => {
