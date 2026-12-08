@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { CalendarCheck, Pencil, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -10,12 +10,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@oba/ui/components/sheet";
-import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { usePolicyDetail, useReviewPolicy } from "../hooks/use-policies";
+import { usePolicyDetail } from "../hooks/use-policies";
 import { controlKeyHref } from "../lib/compliance-routes";
-import { isPolicyReviewDue } from "../lib/policy-review";
 import type { PolicyListResponse } from "../schemas";
 import { ComplianceLoadError } from "./compliance-load-error";
 import { ControlOutcomeChip } from "./control-outcome-chip";
@@ -31,11 +29,10 @@ interface PolicyDetailSheetProps {
 }
 
 /**
- * A policy in a panel beside the register: its owner, review interval and
- * dates, the controls it covers (each a link to the control list) and its
- * text. The row carries no text, controls or version, so the panel reads
- * the policy by id. Admins edit, mark it reviewed (both dates move, the text
- * stays) or delete it; members read.
+ * A policy in a panel beside the register: its owner, the controls it
+ * covers (each a link to the control list) and its text. The row carries no
+ * text, controls or version, so the panel reads the policy by id. Admins
+ * edit or delete it; members read.
  */
 export function PolicyDetailSheet({
   policy: current,
@@ -48,14 +45,12 @@ export function PolicyDetailSheet({
   const t = useTranslations("compliance.policies");
   const tRegister = useTranslations("compliance.register");
   const tCommon = useTranslations("common");
-  const locale = useLocale();
   // The panel keeps showing the last policy while it slides closed.
   const [policy, setPolicy] = useState(current);
   if (current && current !== policy) setPolicy(current);
 
   const detailQuery = usePolicyDetail(policy?.id, { enabled: open });
   const detail = detailQuery.data?.data;
-  const reviewPolicy = useReviewPolicy();
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -84,19 +79,6 @@ export function PolicyDetailSheet({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="gap-1.5"
-                    disabled={!detail || reviewPolicy.isPending}
-                    onClick={() => {
-                      if (!detail) return;
-                      reviewPolicy.mutate({ policyId: detail.id, version: detail.version });
-                    }}
-                  >
-                    <CalendarCheck className="size-4" aria-hidden />
-                    {reviewPolicy.isPending ? tCommon("saving") : t("markReviewed")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
                     className="text-destructive gap-1.5"
                     onClick={() => onDelete(policy)}
                   >
@@ -120,20 +102,6 @@ export function PolicyDetailSheet({
                 <>
                   <dl className="flex flex-col gap-2">
                     <DetailRow label={t("columns.owner")}>{detail.ownerRole}</DetailRow>
-                    <DetailRow label={t("columns.interval")}>
-                      {t("intervalMonths", { count: detail.reviewIntervalMonths })}
-                    </DetailRow>
-                    <DetailRow label={t("columns.lastReviewed")}>
-                      {formatDateOnly(detail.lastReviewedOn, locale)}
-                    </DetailRow>
-                    <DetailRow label={t("columns.nextReview")}>
-                      <span className="flex items-center gap-2">
-                        {formatDateOnly(detail.nextReviewOn, locale)}
-                        {isPolicyReviewDue(detail.nextReviewOn) && (
-                          <span className="kazan-grid-chip">{t("reviewDue")}</span>
-                        )}
-                      </span>
-                    </DetailRow>
                   </dl>
 
                   <section className="flex flex-col gap-2">

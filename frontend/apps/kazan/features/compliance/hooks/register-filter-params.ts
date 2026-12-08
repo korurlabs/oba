@@ -107,13 +107,9 @@ export const riskFilterParams = {
   selected: parseAsId,
 };
 
-/**
- * In key order, as policies are cited. `reviewDue` is only ever true or
- * absent: the server adds no filter for false.
- */
+/** In key order, as policies are cited. */
 export const policyFilterParams = {
   search: parseAsString,
-  reviewDue: parseAsBoolean,
   sortBy: parseAsStringEnum<PolicySortBy>([...POLICY_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
   selected: parseAsId,
@@ -187,7 +183,7 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   return params;
 }
 
-/** The policy list request of the URL state; a missing or false filter is left out. */
+/** The policy list request of the URL state; a missing search is left out. */
 export function toPolicyListParams(filters: PolicyFilterParams): PolicyListParams {
   const params: PolicyListParams = {
     sortBy: filters.sortBy,
@@ -195,7 +191,6 @@ export function toPolicyListParams(filters: PolicyFilterParams): PolicyListParam
   };
   const search = searchOf(filters.search);
   if (search) params.search = search;
-  if (filters.reviewDue) params.reviewDue = true;
   return params;
 }
 

@@ -28,7 +28,6 @@ function valid(overrides: Partial<PolicyFormInput> = {}): PolicyFormInput {
   return {
     title: "Access control policy",
     ownerRole: "CISO",
-    reviewIntervalMonths: "12",
     body: "# Access",
     controlIds: [],
     ...overrides,
@@ -43,17 +42,14 @@ function messages(input: PolicyFormInput, field: string): string[] {
 }
 
 describe("policy form validation", () => {
-  test("accepts a complete policy and reads the interval as a number", () => {
-    const result = schema.safeParse(valid());
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.reviewIntervalMonths).toBe(12);
+  test("accepts a complete policy", () => {
+    expect(schema.safeParse(valid()).success).toBe(true);
   });
 
-  test("a new policy starts with the CISO as owner and a yearly review", () => {
+  test("a new policy starts with the CISO as owner", () => {
     expect(policyFormDefaults()).toEqual({
       title: "",
       ownerRole: "CISO",
-      reviewIntervalMonths: "12",
       body: "",
       controlIds: [],
     });
@@ -81,17 +77,6 @@ describe("policy form validation", () => {
     ).toEqual([errors.tooLong]);
   });
 
-  test("the interval accepts the whole months from 1 to 36", () => {
-    expect(messages(valid({ reviewIntervalMonths: "1" }), "reviewIntervalMonths")).toEqual([]);
-    expect(messages(valid({ reviewIntervalMonths: "36" }), "reviewIntervalMonths")).toEqual([]);
-  });
-
-  test.each(["0", "37", "-1", "1.5", "abc"])("the interval %p is refused", (value) => {
-    expect(messages(valid({ reviewIntervalMonths: value }), "reviewIntervalMonths")).toContain(
-      errors.intervalRange
-    );
-  });
-
   test("the body is required, also when it is only whitespace", () => {
     expect(messages(valid({ body: "" }), "body")).toContain(errors.bodyRequired);
     expect(messages(valid({ body: " \n\t " }), "body")).toContain(errors.bodyRequired);
@@ -112,8 +97,8 @@ describe("policy form validation", () => {
 
 describe("policy form requests", () => {
   test("an edit starts from the loaded policy", () => {
-    const defaults = policyFormDefaults(makePolicyDetail({ reviewIntervalMonths: 6 }));
-    expect(defaults.reviewIntervalMonths).toBe("6");
+    const defaults = policyFormDefaults(makePolicyDetail({ ownerRole: "CTO" }));
+    expect(defaults.ownerRole).toBe("CTO");
     expect(defaults.controlIds).toEqual(["c-1"]);
     expect(defaults.body).toBe("# Access\n\n- Use MFA");
   });
@@ -123,7 +108,6 @@ describe("policy form requests", () => {
     expect(policyFormToRequest(parsed)).toEqual({
       title: "Access control policy",
       ownerRole: "CISO",
-      reviewIntervalMonths: 12,
       body: "# Access",
       controlIds: ["c-1"],
     });

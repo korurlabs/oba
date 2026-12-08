@@ -4,14 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
-import {
-  createPolicy,
-  deletePolicy,
-  getPolicy,
-  listPolicies,
-  reviewPolicy,
-  updatePolicy,
-} from "../api";
+import { createPolicy, deletePolicy, getPolicy, listPolicies, updatePolicy } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import { policyErrorKey } from "../lib/register-errors";
 import {
@@ -65,7 +58,7 @@ export function usePolicyDetail(
  * A policy found gone refreshes the list, so its row disappears.
  */
 
-type PolicyFallbackKey = "toast.saveError" | "toast.deleteError" | "toast.reviewError";
+type PolicyFallbackKey = "toast.saveError" | "toast.deleteError";
 
 function usePolicyErrorToast() {
   const queryClient = useQueryClient();
@@ -132,28 +125,6 @@ export function useUpdatePolicy() {
       return queryClient.invalidateQueries({ queryKey: POLICY_KEYS.all });
     },
     onError: (error: Error) => showError(error, "toast.saveError"),
-  });
-}
-
-interface ReviewPolicyVariables {
-  policyId: string;
-  version: number;
-}
-
-/** Marks a policy reviewed today, based on the version the panel shows. */
-export function useReviewPolicy() {
-  const queryClient = useQueryClient();
-  const t = useTranslations("compliance.policies");
-  const showError = usePolicyErrorToast();
-
-  return useMutation({
-    mutationFn: async ({ policyId, version }: ReviewPolicyVariables) =>
-      policyOf(await reviewPolicy(policyId, { version }), t("toast.reviewError")),
-    onSuccess: (policy) => {
-      toast.success(t("toast.reviewed", { key: policy.key }));
-      return queryClient.invalidateQueries({ queryKey: POLICY_KEYS.all });
-    },
-    onError: (error: Error) => showError(error, "toast.reviewError"),
   });
 }
 

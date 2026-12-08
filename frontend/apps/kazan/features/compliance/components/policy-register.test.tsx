@@ -12,7 +12,7 @@ import { makePolicyRow } from "../testing/make-policy";
 let role: "OWNER" | "ADMIN" | "MEMBER";
 let policies: PolicyListResponse[];
 let queryState: "ready" | "loading" | "error";
-let filters: { search: string | null; reviewDue: boolean | null; selected: string | null };
+let filters: { search: string | null; selected: string | null };
 
 const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualPolicies = { ...(await import("../hooks/use-policies")) };
@@ -92,7 +92,7 @@ beforeEach(() => {
     makePolicyRow(),
     makePolicyRow({ id: "policy-2", key: "KPOL-04", title: "Backup policy" }),
   ];
-  filters = { search: null, reviewDue: null, selected: null };
+  filters = { search: null, selected: null };
 });
 
 describe("PolicyRegister write controls", () => {
@@ -137,9 +137,9 @@ describe("PolicyRegister states", () => {
     expect(html).not.toContain(t.filter.clear);
   });
 
-  test("an empty filtered register offers to clear the filters", () => {
+  test("an empty searched register offers to clear the filters", () => {
     policies = [];
-    filters.reviewDue = true;
+    filters.search = "vendor";
     const html = render();
     expect(html).toContain(t.emptyFiltered);
     expect(html).toContain(t.filter.clear);
