@@ -154,7 +154,7 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
         createdId(postAsAdmin(tenant, ASSETS, body("Backup_vault", "INFRASTRUCTURE", "RETIRED")));
 
         // 2. Move the counter to 9, so the next key is KAST-10 and starts like KAST-1.
-        jdbcTemplate.update("UPDATE kazan.compliance_settings SET asset_key_counter = 9 WHERE organization_id = ?",
+        jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'ASSET'",
                 tenant.organization().getId());
 
         // 3. Create KAST-10.

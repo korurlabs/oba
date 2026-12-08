@@ -43,8 +43,43 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
     // Endpoint of the organization's controls.
     protected static final String CONTROLS = "/kazan/compliance/controls";
 
-    // Endpoint of the compliance settings, which hold the key prefixes.
-    protected static final String SETTINGS = "/kazan/compliance/settings";
+    /**
+     * Purpose:
+     * Builds the key prefix endpoint of an organization.
+     *
+     * Bigger picture:
+     * Key prefixes belong to the organization, not to one app, so they are read and saved through the shrine
+     * key sequence endpoint, whose path carries the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param tenant the organization and its members
+     * @return the endpoint path
+     */
+    protected static String keySequences(Tenant tenant) {
+        return "/organizations/" + tenant.id() + "/key-sequences";
+    }
+
+    /**
+     * Purpose:
+     * Builds the body of a prefix update that sets one kind.
+     *
+     * Bigger picture:
+     * The tests change one prefix at a time, and kinds left out keep theirs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param kind the key kind, such as CONTROL
+     * @param prefix the new prefix
+     * @return the JSON body
+     */
+    protected static String prefixBody(String kind, String prefix) {
+        return "{\"prefixes\":[{\"kind\":\"" + kind + "\",\"prefix\":\"" + prefix + "\"}]}";
+    }
 
     /**
      * Purpose:

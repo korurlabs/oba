@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { FileText, Pencil, Trash2 } from "lucide-react";
+import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
@@ -81,7 +81,9 @@ function ControlTextPopover({ control }: { control: ControlListResponse }) {
  * the full text one click away; every other column has a fixed width so the
  * rows line up.
  * Outcome and status are selects for an organization admin and read-only
- * chips for every other reader, who may not change them.
+ * chips for every other reader, who may not change them. The actions column
+ * holds edit and delete for an admin and a view button for every other
+ * reader, who opens the control read-only.
  */
 export function useControlColumns({
   canManage,
@@ -198,39 +200,48 @@ export function useControlColumns({
           </span>
         ),
       },
-      ...(canManage
-        ? [
-            {
-              id: "actions",
-              header: () => <span className="sr-only">{t("controls.columns.actions")}</span>,
-              size: 84,
-              enableSorting: false,
-              cell: ({ row }) => (
-                <div className="flex items-center justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${t("controls.edit")}: ${row.original.name}`}
-                    title={t("controls.edit")}
-                    onClick={() => onEdit(row.original)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${t("controls.delete")}: ${row.original.name}`}
-                    title={t("controls.delete")}
-                    className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
-                    onClick={() => onDelete(row.original)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              ),
-            } satisfies ColumnDef<ControlTableRow, unknown>,
-          ]
-        : []),
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("controls.columns.actions")}</span>,
+        size: canManage ? 84 : 52,
+        enableSorting: false,
+        cell: ({ row }) =>
+          canManage ? (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${t("controls.edit")}: ${row.original.name}`}
+                title={t("controls.edit")}
+                onClick={() => onEdit(row.original)}
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${t("controls.delete")}: ${row.original.name}`}
+                title={t("controls.delete")}
+                className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
+                onClick={() => onDelete(row.original)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${t("controls.view")}: ${row.original.name}`}
+                title={t("controls.view")}
+                onClick={() => onEdit(row.original)}
+              >
+                <Eye className="h-4 w-4" />
+              </Button>
+            </div>
+          ),
+      },
     ],
     [t, dates, canManage, onEdit, onDelete, onOutcomeChange, onStatusChange, savingControlIds]
   );

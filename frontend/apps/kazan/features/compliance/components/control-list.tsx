@@ -449,19 +449,19 @@ export function ControlList() {
         />
       )}
 
+      {/* A member opens a control read-only, to see its fields and covering policies. */}
+      <ControlDialog
+        control={editingControl}
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        readOnly={!canManage}
+      />
       {canManage && (
-        <>
-          <ControlDialog
-            control={editingControl}
-            open={isDialogOpen}
-            onOpenChange={setIsDialogOpen}
-          />
-          <ControlDeleteDialog
-            control={deletingControl}
-            open={isDeleteOpen}
-            onOpenChange={setIsDeleteOpen}
-          />
-        </>
+        <ControlDeleteDialog
+          control={deletingControl}
+          open={isDeleteOpen}
+          onOpenChange={setIsDeleteOpen}
+        />
       )}
     </div>
   );

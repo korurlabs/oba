@@ -154,22 +154,3 @@ type ComplianceControlStatusUpdateRequest struct {
 	Status  string `json:"status"`
 	Version int64  `json:"version"`
 }
-
-// ComplianceSettings is the compliance settings of the organization (ComplianceSettingResponse):
-// the prefixes of new control, risk, asset and evidence keys.
-type ComplianceSettings struct {
-	ControlKeyPrefix  string `json:"controlKeyPrefix"`
-	RiskKeyPrefix     string `json:"riskKeyPrefix"`
-	AssetKeyPrefix    string `json:"assetKeyPrefix"`
-	EvidenceKeyPrefix string `json:"evidenceKeyPrefix"`
-}
-
-// ComplianceSettingsUpdate is the body of PUT /kazan/compliance/settings
-// (ComplianceSettingUpdateRequest). ControlKeyPrefix is required; a nil risk, asset or evidence
-// prefix keeps the saved one.
-type ComplianceSettingsUpdate struct {
-	ControlKeyPrefix  string  `json:"controlKeyPrefix"`
-	RiskKeyPrefix     *string `json:"riskKeyPrefix,omitempty"`
-	AssetKeyPrefix    *string `json:"assetKeyPrefix,omitempty"`
-	EvidenceKeyPrefix *string `json:"evidenceKeyPrefix,omitempty"`
-}

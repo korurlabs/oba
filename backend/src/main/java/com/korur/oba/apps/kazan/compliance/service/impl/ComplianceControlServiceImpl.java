@@ -39,8 +39,6 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -48,6 +46,9 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -71,7 +72,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * loaded the control. Hibernate bumps the version on every write of the row.
  *
  * A create takes the next number from the organization's counter after the name
- * check, and the counter's upsert holds the settings row lock until the transaction
+ * check, and the counter's upsert holds the key sequence row lock until the transaction
  * ends. The prefix is read only after that lock, so a prefix change that committed
  * first is used, and a create that fails rolls its number back. The key is fixed at
  * creation, so a later prefix change leaves it as it is, and the counter never goes
@@ -112,10 +113,10 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     private final ComplianceScoreService complianceScoreService;
 
     // Hands out the next control number from the organization's counter.
-    private final ComplianceSettingService settingService;
+    private final KeySequenceService keySequenceService;
 
     // Reads the key prefix in force for a new control.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -130,8 +131,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      *
      * Step 2 - Take the number and build the key:
      * The organization's counter hands out the next number through
-     * {@link ComplianceSettingService#nextControlNumber}; the prefix is read after that
-     * through {@link ComplianceSettingQueryService#getControlKeyPrefix}, so a prefix
+     * {@link KeySequenceService#nextNumber}; the prefix is read after that
+     * through {@link KeySequenceQueryService#getPrefix}, so a prefix
      * change that committed first is used. Prefix and number make the key, such as KCTL-23.
      *
      * Step 3 - Default outcome and status:
@@ -166,9 +167,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         // A control name is used once per organization, so a taken name is refused before a number is spent.
         controlValidator.ensureNameIsUnique(organizationId, request.name());
         // Take the next number from the organization's counter; a create that fails later rolls it back.
-        int number = settingService.nextControlNumber(organizationId);
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.CONTROL);
         // Read the prefix after the counter lock, so a prefix change that committed first is used.
-        String prefix = settingQueryService.getControlKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.CONTROL);
         // Prefix and number make the key, such as KCTL-23; Locale.ROOT keeps the digits ASCII on any server.
         String key = String.format(Locale.ROOT, ComplianceControlConstant.KEY_FORMAT, prefix, number);
         // A new control is not assessed yet, unless the admin already names its outcome.

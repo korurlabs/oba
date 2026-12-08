@@ -93,6 +93,14 @@ describe("useControlColumns", () => {
     ]);
   });
 
+  test("a reader who is not an admin gets a view button instead of edit and delete", () => {
+    const control = makeControl(23, "No immutable backup");
+    const markup = cellMarkup("actions", control);
+    expect(markup).toContain('aria-label="View control: No immutable backup"');
+    expect(markup).not.toContain('aria-label="Edit control');
+    expect(markup).not.toContain('aria-label="Delete');
+  });
+
   test("the key cell shows the key and the name cell the plain name", () => {
     const control = makeControl(23, "No immutable backup");
     expect(cellMarkup("key", control)).toContain(">KCTL-23</span>");

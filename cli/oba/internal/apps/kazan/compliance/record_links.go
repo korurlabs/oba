@@ -23,6 +23,7 @@ var (
 	assetLinkFields    = []string{}
 	riskLinkFields     = []string{assetIDsField, requirementIDsField, vulnerabilityIDsField}
 	evidenceLinkFields = []string{controlIDsField}
+	policyLinkFields   = []string{controlIDsField}
 )
 
 // isIDList reports whether value is a JSON array of strings: the update request refuses a missing or

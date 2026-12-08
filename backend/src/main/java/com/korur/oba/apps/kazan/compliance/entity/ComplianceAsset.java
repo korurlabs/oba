@@ -46,7 +46,8 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * every read by
  * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator}.
  * Number and key come from the organization's asset counter and prefix in
- * {@link ComplianceSetting}, as for controls, so a deleted asset's number is never
+ * {@link com.korur.oba.shrine.keysequence.entity.KeySequence}, as for controls, so a deleted
+ * asset's number is never
  * handed out again. An asset no longer in use is retired with a reason rather than
  * deleted, and one that a risk links to cannot be deleted. Deleting an asset removes
  * the row and its control links.

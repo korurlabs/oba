@@ -3,6 +3,7 @@ import {
   type AssetListParams,
   type ControlStatus,
   type EvidenceListParams,
+  type PolicyListParams,
   type RiskListParams,
   type RequirementListParams,
 } from "../schemas";
@@ -76,6 +77,16 @@ export const RISK_KEYS = {
   all: ["compliance-risks"] as const,
   list: (params: RiskListParams) => [...RISK_KEYS.all, "list", params] as const,
   detail: (riskId: string) => [...RISK_KEYS.all, "detail", riskId] as const,
+};
+
+/**
+ * Policies stand alone as well: a control page reads the policies of a
+ * control through the same list, so no other root needs a refresh.
+ */
+export const POLICY_KEYS = {
+  all: ["compliance-policies"] as const,
+  list: (params: PolicyListParams) => [...POLICY_KEYS.all, "list", params] as const,
+  detail: (policyId: string) => [...POLICY_KEYS.all, "detail", policyId] as const,
 };
 
 export const EVIDENCE_KEYS = {

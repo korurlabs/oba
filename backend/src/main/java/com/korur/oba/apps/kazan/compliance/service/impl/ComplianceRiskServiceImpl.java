@@ -27,8 +27,6 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -36,6 +34,9 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -44,7 +45,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * A create checks the request and the assets first, then takes the next number from
- * the organization's risk counter, whose upsert holds the settings row lock until
+ * the organization's risk counter, whose upsert holds the key sequence row lock until
  * the transaction ends, and reads the prefix after that lock. Number and key are set
  * before the risk is first flushed; a create that fails rolls its number back. The
  * database generates the score on every write and Hibernate reads it back, so the
@@ -79,11 +80,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     // Builds the answer of a write in the same shape as a register row.
     private final ComplianceRiskQueryService riskQueryService;
 
-    // Hands out the next risk number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next risk number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the risk key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -99,7 +100,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's risk counter, whose upsert holds the
-     * settings row lock until the transaction ends, so two creates at once never get the
+     * key sequence row lock until the transaction ends, so two creates at once never get the
      * same number. The prefix is read after that lock and the key is formatted with
      * Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
@@ -138,10 +139,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
                 request.assetIds());
 
         // 2. Take the next number and build the key
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextRiskNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.RISK);
         // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
-        String prefix = settingQueryService.getRiskKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.RISK);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceRiskConstant.KEY_FORMAT, prefix, number);

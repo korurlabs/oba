@@ -26,14 +26,15 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -42,7 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * A create checks the request first, then takes the next number from the
- * organization's asset counter, whose upsert holds the settings row lock until the
+ * organization's asset counter, whose upsert holds the key sequence row lock until the
  * transaction ends, and reads the prefix after that lock. Number and key are set
  * before the asset is first flushed, so the row is never written without them; a
  * create that fails rolls its number back. The key is fixed at creation and the
@@ -74,11 +75,11 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     // Builds the answer of a write in the same shape as a list row.
     private final ComplianceAssetQueryService assetQueryService;
 
-    // Hands out the next asset number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next asset number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the asset key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -93,7 +94,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's asset counter, whose upsert holds the
-     * settings row lock until the transaction ends, so two creates at once never get
+     * key sequence row lock until the transaction ends, so two creates at once never get
      * the same number. The prefix is read after that lock and the key is formatted
      * with Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
@@ -130,10 +131,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         assetValidator.validateRetirement(status, asset.getRetirementReason());
 
         // 2. Take the next number and build the key
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextAssetNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.ASSET);
         // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
-        String prefix = settingQueryService.getAssetKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.ASSET);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceAssetConstant.KEY_FORMAT, prefix, number);

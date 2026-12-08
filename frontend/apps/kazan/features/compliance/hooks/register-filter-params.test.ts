@@ -9,9 +9,11 @@ import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 import {
   loadAssetFilterParams,
   loadEvidenceFilterParams,
+  loadPolicyFilterParams,
   loadRiskFilterParams,
   toAssetListParams,
   toEvidenceListParams,
+  toPolicyListParams,
   toRiskListParams,
 } from "./register-filter-params";
 
@@ -143,6 +145,21 @@ describe("toRiskListParams", () => {
         toRiskListParams(loadRiskFilterParams(`?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION`))
       )
     );
+  });
+});
+
+describe("toPolicyListParams", () => {
+  test("an empty URL asks for key order without filters", () => {
+    expect(toPolicyListParams(loadPolicyFilterParams(""))).toEqual({
+      sortBy: "key",
+      sortDirection: "asc",
+    });
+  });
+
+  test("trims the search and drops a stale sort", () => {
+    expect(
+      toPolicyListParams(loadPolicyFilterParams("?search=%20access%20&sortBy=status"))
+    ).toEqual({ search: "access", sortBy: "key", sortDirection: "asc" });
   });
 });
 

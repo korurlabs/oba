@@ -1041,6 +1041,8 @@
     "complianceRisksHint": "What can go wrong with it",
     "complianceRequirements": "Requirements",
     "complianceRequirementsHint": "What ISO asks for and which apply (SoA)",
+    "compliancePolicies": "Policies",
+    "compliancePoliciesHint": "What we commit to",
     "complianceControls": "Controls",
     "complianceControlsHint": "What we do about it",
     "complianceEvidence": "Evidence",
@@ -1745,6 +1747,9 @@
       "add": "Add control",
       "edit": "Edit control",
       "editTitle": "Edit {key}",
+      "view": "View control",
+      "viewTitle": "Control {key}",
+      "close": "Close",
       "delete": "Delete",
       "showText": "Show full text",
       "deleteTitle": "Delete control?",
@@ -2273,6 +2278,70 @@
         "saveError": "Could not save the risk.",
         "deleteError": "Could not delete the risk.",
         "linksFailed": "{key} is saved, but its requirement or vulnerability links were not. Save again to retry them."
+      }
+    },
+    "policies": {
+      "covering": {
+        "title": "Covering policies",
+        "empty": "No policy covers this control yet."
+      },
+      "title": "Policies",
+      "subtitle": "What we commit to.",
+      "back": "Back to Compliance Score",
+      "empty": "No policies yet",
+      "emptyDescription": "Add a policy with its owner and text.",
+      "emptyFiltered": "No policies match these filters",
+      "readOnly": "Only organization admins can change policies.",
+      "add": "Add policy",
+      "edit": "Edit policy",
+      "editTitle": "Edit {key}",
+      "deleteTitle": "Delete {key}?",
+      "deleteConfirm": "{key} is deleted with its control links and is no longer in force. Its number is never handed out again.",
+      "dialogDescription": "A policy is in force from the day it is added.",
+      "ownedBy": "Owned by {role}",
+      "columns": {
+        "key": "Key",
+        "title": "Policy",
+        "owner": "Owner",
+        "actions": "Actions"
+      },
+      "filter": {
+        "search": "Search policies",
+        "clear": "Clear filters"
+      },
+      "fields": {
+        "title": "Title",
+        "ownerRole": "Owner",
+        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "body": "Text",
+        "bodyHint": "Markdown. Saving replaces the stored text.",
+        "controls": "Controls",
+        "controlsHint": "The controls this policy covers.",
+        "controlsPlaceholder": "Choose controls"
+      },
+      "detail": {
+        "controls": "Controls",
+        "noControls": "No controls linked.",
+        "text": "Text"
+      },
+      "errors": {
+        "titleRequired": "Enter a title.",
+        "ownerRoleRequired": "Enter the owner role.",
+        "bodyRequired": "Enter the policy text.",
+        "tooManyControls": "Too many controls are linked.",
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This policy no longer exists.",
+        "controlNotFound": "A linked control no longer exists.",
+        "stale": "This policy was changed by someone else. The latest version is loaded; make your change again."
+      },
+      "toast": {
+        "created": "{key} added",
+        "updated": "Policy saved",
+        "deleted": "Policy deleted",
+        "saveError": "Could not save the policy.",
+        "deleteError": "Could not delete the policy."
       }
     },
     "evidence": {

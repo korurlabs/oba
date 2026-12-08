@@ -46,8 +46,6 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -55,6 +53,9 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -81,10 +82,10 @@ class ComplianceAssetReviewServiceImplUnitTest {
     private final ComplianceAssetRepository assetRepository = mock(ComplianceAssetRepository.class);
 
     // Raises the asset key counter.
-    private final ComplianceSettingService settingService = mock(ComplianceSettingService.class);
+    private final KeySequenceService settingService = mock(KeySequenceService.class);
 
     // Reads the asset key prefix.
-    private final ComplianceSettingQueryService settingQueryService = mock(ComplianceSettingQueryService.class);
+    private final KeySequenceQueryService settingQueryService = mock(KeySequenceQueryService.class);
 
     // The generated mapper, so the IN_SCOPE copy runs as in production.
     private final ComplianceAssetMapper assetMapper = new ComplianceAssetMapperImpl();
@@ -208,8 +209,8 @@ class ComplianceAssetReviewServiceImplUnitTest {
                     " Platform Lead ", ComplianceAssetLevel.HIGH, null, null);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             // The counter hands out 7 and the organization keys assets with KAST.
-            when(settingService.nextAssetNumber(organizationId)).thenReturn(7);
-            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("KAST");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(7);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("KAST");
             when(assetRepository.saveAllAndFlush(finds)).thenReturn(finds);
             List<ComplianceAssetListResponse> listRows = List.of();
             when(assetQueryService.toListResponses(organizationId, finds)).thenReturn(listRows);
@@ -247,16 +248,16 @@ class ComplianceAssetReviewServiceImplUnitTest {
                     "Platform Lead", ComplianceAssetLevel.HIGH, null, null);
             when(reviewValidator.ensureAllDiscovered(organizationId, theFindsUnderReview(finds))).thenReturn(finds);
             // The counter hands out 11, 12 and 13, and the organization keys assets with KAST.
-            when(settingService.nextAssetNumber(organizationId)).thenReturn(11, 12, 13);
-            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("KAST");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(11, 12, 13);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("KAST");
             when(assetRepository.saveAllAndFlush(finds)).thenReturn(finds);
 
             // Act: the admin puts the three finds in scope.
             service.reviewAssets(reviewer, organizationId, review);
 
             // Assert: the prefix was read once for the whole review, and one number was taken per find.
-            verify(settingQueryService).getAssetKeyPrefix(organizationId);
-            verify(settingService, times(3)).nextAssetNumber(organizationId);
+            verify(settingQueryService).getPrefix(organizationId, KeySequenceKind.ASSET);
+            verify(settingService, times(3)).nextNumber(organizationId, KeySequenceKind.ASSET);
             // Assert: the finds got the numbers in order, each with the same prefix.
             assertThat(finds.get(0).getKey()).isEqualTo("KAST-11");
             assertThat(finds.get(1).getKey()).isEqualTo("KAST-12");
@@ -282,7 +283,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class);
 
             // Assert: no number was taken, nothing was saved and the find is still NEW.
-            verify(settingService, never()).nextAssetNumber(any());
+            verify(settingService, never()).nextNumber(any(), any());
             verify(assetRepository, never()).saveAllAndFlush(anyList());
             assertThat(find.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
         }
@@ -397,7 +398,7 @@ class ComplianceAssetReviewServiceImplUnitTest {
             assertThat(find.getReviewedById()).isNull();
             assertThat(find.getReviewedAt()).isNull();
             assertThat(find.getKey()).isEqualTo("KAST-04");
-            verify(settingService, never()).nextAssetNumber(eq(organizationId));
+            verify(settingService, never()).nextNumber(eq(organizationId), eq(KeySequenceKind.ASSET));
         }
 
         @Test

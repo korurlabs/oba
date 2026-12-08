@@ -70,8 +70,8 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
             createAsset(tenant, "first");
             // The admin changes the asset prefix to AST.
-            mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(tenant.admin().getUser()),
-                    "{\"controlKeyPrefix\":\"KCTL\",\"assetKeyPrefix\":\"AST\"}")).andExpect(status().isOk());
+            mockMvc.perform(in(tenant, put(keySequences(tenant)), jwtOf(tenant.admin().getUser()),
+                    prefixBody("ASSET", "AST"))).andExpect(status().isOk());
 
             // Act: the admin creates a second asset.
             ResultActions create = postAsAdmin(tenant, ASSETS, assetBody("second", null, null));

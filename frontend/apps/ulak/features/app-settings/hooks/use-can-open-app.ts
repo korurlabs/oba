@@ -6,8 +6,8 @@ import type { GrantedApp } from "@oba/shared/features/users/schema";
 
 /**
  * Whether the viewer can open `app` in the organization, from the current
- * user's membership. An app's settings API checks the caller, not the
- * organization, so this decides whether a settings request is sent at all.
+ * user's membership. An app's settings are shown only to a viewer who can
+ * open the app, so this decides whether a settings request is sent at all.
  * False while the user is unknown; the section page shows its own loading and
  * error states for the user before any app settings render.
  */

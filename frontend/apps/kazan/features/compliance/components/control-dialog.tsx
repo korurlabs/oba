@@ -30,6 +30,7 @@ import {
 } from "../hooks/use-controls";
 import { isControlNotFound } from "../lib/control-errors";
 import { ComplianceLoadError } from "./compliance-load-error";
+import { ControlPoliciesSection } from "./control-policies-section";
 import {
   controlFormDefaults,
   controlFormToRequest,
@@ -58,6 +59,11 @@ interface ControlDialogProps {
   control?: ControlListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Shows the control to a member, who may read it but not change it: every
+   * field is disabled and there is no save.
+   */
+  readOnly?: boolean;
 }
 
 /**
@@ -71,8 +77,16 @@ interface ControlDialogProps {
  * edit never unlinks a requirement. When someone else saved the control in
  * between, the save is refused, the dialog stays open with the entered
  * values, and the toast's Reload refills the form with the latest detail.
+ *
+ * Read-only, it shows a member the same fields and the policies that cover
+ * the control, which they have no other place to see.
  */
-export function ControlDialog({ control, open, onOpenChange }: ControlDialogProps) {
+export function ControlDialog({
+  control,
+  open,
+  onOpenChange,
+  readOnly = false,
+}: ControlDialogProps) {
   const t = useTranslations("compliance");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createControlFormSchema(t), [t]);
@@ -113,7 +127,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
   const isPending = createControl.isPending || updateControl.isPending;
   // An edit cannot be saved before the form holds the detail.
   const isLoadingDetail = Boolean(control) && !base;
-  const isDisabled = isPending || isLoadingDetail;
+  const isDisabled = readOnly || isPending || isLoadingDetail;
 
   const categoryOptions = useMemo(
     (): SelectOption[] =>
@@ -156,6 +170,7 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
   // A failed request is surfaced by the mutation's error toast; the dialog
   // then stays open with the entered values.
   const onSubmit = (values: ControlFormValues) => {
+    if (readOnly) return;
     const onSuccess = () => onOpenChange(false);
     if (control) {
       if (!base) return;
@@ -178,7 +193,9 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
         <DialogHeader>
           {/* No icon: the title then leads with Kazan's bow and arrow, as the other form dialogs. */}
           <DialogTitle>
-            {control ? t("controls.editTitle", { key: control.key }) : t("controls.add")}
+            {control
+              ? t(readOnly ? "controls.viewTitle" : "controls.editTitle", { key: control.key })
+              : t("controls.add")}
           </DialogTitle>
           <DialogDescription>{t("controls.description")}</DialogDescription>
         </DialogHeader>
@@ -308,19 +325,29 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               />
             </div>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => handleOpenChange(false)}
-                disabled={isPending}
-              >
-                {tCommon("cancel")}
-              </Button>
-              <Button type="submit" disabled={isDisabled || !form.formState.isValid}>
-                {isPending ? tCommon("saving") : tCommon("save")}
-              </Button>
-            </DialogFooter>
+            {control && <ControlPoliciesSection controlId={control.id} />}
+
+            {readOnly ? (
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
+                  {t("controls.close")}
+                </Button>
+              </DialogFooter>
+            ) : (
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => handleOpenChange(false)}
+                  disabled={isPending}
+                >
+                  {tCommon("cancel")}
+                </Button>
+                <Button type="submit" disabled={isDisabled || !form.formState.isValid}>
+                  {isPending ? tCommon("saving") : tCommon("save")}
+                </Button>
+              </DialogFooter>
+            )}
           </form>
         </FormProvider>
       </DialogContent>
