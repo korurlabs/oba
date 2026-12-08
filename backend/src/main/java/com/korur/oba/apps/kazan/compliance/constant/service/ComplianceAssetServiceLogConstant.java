@@ -92,4 +92,13 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after the linkable assets are found, with how many of the requested assets may be linked.
     public static final String LINKABLE_ASSETS_FOUND = "Linkable assets found: organizationId={}, linkable={}";
+    // Logged when another domain asks for several assets by ID, external id or resource name.
+    public static final String ASSETS_FOR_LINKS_READING = "Reading assets for links: organizationId={}, asked={}";
+
+    // Logged when another domain searches the assets by provider resource name; the text is not logged.
+    public static final String ASSETS_BY_RESOURCE_NAME_SEARCHING = "Searching assets by resource name: "
+            + "organizationId={}";
+
+    // Logged after the assets another domain asked for are read.
+    public static final String ASSETS_FOR_LINKS_READ = "Assets for links read: organizationId={}, found={}";
 }

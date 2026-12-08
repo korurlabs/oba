@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Playbooks And Ticket Drills
--- V1_2_192__Kazan_Create_Playbooks_And_Ticket_Drills.sql
+-- V1_2_194__Kazan_Create_Playbooks_And_Ticket_Drills.sql
 --
 -- A playbook is a reusable list of steps an agent performs. A drill is an ordinary
 -- Kazan ticket of type DRILL: its fields are columns of kazan.tickets (drill_type,

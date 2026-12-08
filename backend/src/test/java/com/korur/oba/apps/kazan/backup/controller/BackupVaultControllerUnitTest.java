@@ -97,7 +97,7 @@ class BackupVaultControllerUnitTest {
     }
 
     private BackupVaultDetailResponse aVault(List<BackupSourceSummaryResponse> sources) {
-        return new BackupVaultDetailResponse(UUID.randomUUID(), "prod-backups", VAULT_ID, sources);
+        return new BackupVaultDetailResponse(UUID.randomUUID(), "prod-backups", VAULT_ID, sources, List.of());
     }
 
     @Test

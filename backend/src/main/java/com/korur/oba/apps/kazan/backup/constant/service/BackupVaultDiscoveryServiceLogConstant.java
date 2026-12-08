@@ -13,7 +13,8 @@ public final class BackupVaultDiscoveryServiceLogConstant {
     // An admin adds a vault, as typed, before any check.
     public static final String VAULT_FOLLOWING = "Backup vault follow requested: organizationId={}, connectionId={}, "
             + "resourceId={}";
-    public static final String VAULT_FOLLOWED = "Backup vault followed: id={}, followedNow={}, sourcesAdded={}";
+    public static final String VAULT_FOLLOWED = "Backup vault followed: id={}, followedNow={}, sourcesAdded={}, "
+            + "notInInventory={}";
 
     // A concurrent request followed the same vault first; this one reads that vault back.
     public static final String VAULT_FOLLOWED_CONCURRENTLY = "Backup vault followed by a concurrent request, reading "
@@ -28,7 +29,8 @@ public final class BackupVaultDiscoveryServiceLogConstant {
             + "stays PENDING: id={}";
 
     public static final String VAULT_DISCOVERING = "Backup vault discovery started: id={}";
-    public static final String VAULT_DISCOVERED = "Backup vault discovery finished: id={}, sourcesAdded={}";
+    public static final String VAULT_DISCOVERED = "Backup vault discovery finished: id={}, sourcesAdded={}, "
+            + "notInInventory={}";
 
     // Azure refused the list of the vault's backup instances; the refusal is stored on the vault.
     public static final String VAULT_DISCOVERY_REFUSED = "Backup vault discovery refused by Azure: id={}, "

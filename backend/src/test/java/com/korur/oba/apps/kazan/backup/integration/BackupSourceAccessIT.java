@@ -72,8 +72,9 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     }
 
     private MockHttpServletRequestBuilder[] writesAs(RequestPostProcessor jwt) {
-        String body = sourceBody(connectionId, resourceId(subscriptionId, "new-" + uniqueSuffix().substring(0, 6)),
-                null);
+        String newServer = resourceId(subscriptionId, "new-" + uniqueSuffix().substring(0, 6));
+        insertPostgresServerAsset(tenant.organization().getId(), newServer);
+        String body = sourceBody(connectionId, newServer, null);
         return new MockHttpServletRequestBuilder[] {
                 in(tenant, post(SOURCES_PATH), jwt, body),
                 in(tenant, post("/kazan/backup-vaults"), jwt, "{\"connectionId\":\"" + connectionId

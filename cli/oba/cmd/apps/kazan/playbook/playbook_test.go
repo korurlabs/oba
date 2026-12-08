@@ -301,11 +301,11 @@ func TestDeleteWithoutTerminalDeletes(t *testing.T) {
 func TestDeleteInUseNamesTheTicketsAndVulnerabilities(t *testing.T) {
 	api := newPlaybookAPI(t)
 	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_038",`+
+	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_040",`+
 		`"message":"Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.",`+
 		`"errorValues":{"ticketKeys":["OPS-41"],"vulnerabilityKeys":["KVE-03"]}}}`)
 	_, _, err := runCLI(t, "", "kazan", "playbook", "delete", "KPBK-01")
-	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_038") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
+	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_040") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
 		!strings.Contains(err.Error(), `vulnerabilityKeys: ["KVE-03"]`) {
 		t.Fatalf("err = %v", err)
 	}

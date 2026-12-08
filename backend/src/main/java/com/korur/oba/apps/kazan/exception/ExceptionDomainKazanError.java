@@ -145,6 +145,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A vulnerability names only active inventory assets of its own organization; one linked before it was retired stays.
     VAL_VULNERABILITY_ASSET_NOT_LINKABLE("KAZ_VAL_086", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
+    // A backup source is read in Azure through its asset, so it can follow only an active asset of the kind its system backs up.
+    VAL_BACKUP_SOURCE_ASSET_NOT_FOLLOWABLE("KAZ_VAL_089", "Follow only an active asset of this organization of the kind the backup reads, such as a discovered PostgreSQL server. Run asset discovery first if it is missing.", ExceptionCategory.VAL),
 
     // Drill evidence proves that a drill was run, so it must cite a drill ticket the person can see in the organization.
     VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID("KAZ_VAL_087", "Drill evidence must cite a Drill ticket of this organization.", ExceptionCategory.VAL),
@@ -245,8 +247,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
     // A write of a playbook names the version it read; another stored version means someone changed it since.
     STA_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_037", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Deleting the asset would leave its backup sources without the Azure resource they are read by.
+    STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES("KAZ_STA_038", "Backup sources are read through this asset. Remove them first, or retire the asset instead.", ExceptionCategory.STA),
+    // Stored as a vault's last error, never thrown: a storage account the vault backs up has no asset, so no source was added for it.
+    STA_BACKUP_VAULT_RESOURCES_NOT_IN_INVENTORY("KAZ_STA_039", "The vault backs up storage accounts that are not in the asset inventory. Run asset discovery, then follow the vault again.", ExceptionCategory.STA),
     // Deleting a playbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
-    STA_PLAYBOOK_IN_USE("KAZ_STA_038", "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    STA_PLAYBOOK_IN_USE("KAZ_STA_040", "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

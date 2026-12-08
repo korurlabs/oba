@@ -27,7 +27,7 @@ func playbookPath(id string) string {
 const (
 	CodePlaybookNotFound = "KAZ_NOT_032"
 	CodePlaybookStale    = "KAZ_STA_037"
-	CodePlaybookInUse    = "KAZ_STA_038"
+	CodePlaybookInUse    = "KAZ_STA_040"
 )
 
 // PlaybookListItem is one row of the playbook list (PlaybookListResponse). UpdatedAt is an RFC

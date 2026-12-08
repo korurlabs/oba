@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatusReason;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 
 /**
  * Response payload for one backup source in the source list.
@@ -30,7 +31,8 @@ public record BackupSourceListResponse(
                 + "account backed up by an Azure Backup vault", example = "AZURE_STORAGE_BLOB")
         BackupSystem system,
 
-        @Schema(description = "Server or storage account name", example = "prodfilessa")
+        @Schema(description = "Server or storage account name, from the asset when the source has one",
+                example = "prodfilessa")
         String resourceName,
 
         @Schema(description = "PENDING before the first check; HEALTHY, NEEDS_ATTENTION or NO_BACKUPS after a "
@@ -66,6 +68,18 @@ public record BackupSourceListResponse(
 
         @Schema(description = "Name of the vault that backs the source up; null for PostgreSQL", nullable = true,
                 example = "prod-backups")
-        String vaultName
+        String vaultName,
+
+        @Schema(description = "Compliance asset the source is read through; null while discovery has not matched "
+                + "the source", nullable = true, example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+        UUID assetId,
+
+        @Schema(description = "The asset the source is read through, with its key and criticality; null while "
+                + "discovery has not matched the source", nullable = true)
+        ComplianceAssetSummaryResponse asset,
+
+        @Schema(description = "True while discovery has not matched the source to an asset; run asset discovery "
+                + "to link it", example = "false")
+        boolean assetMissing
 ) {
 }

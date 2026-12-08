@@ -72,8 +72,10 @@ public class BackupSourceController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List backup sources", description = "Every backup source of the organization, by name, "
-            + "with its status and the reason for it. Optional filters, combined: search matches the name or the "
-            + "resource name, partial and case ignored; status; connectionId, exact; system. sortBy takes name, "
+            + "with its status, the reason for it and the compliance asset it follows. Optional filters, combined: "
+            + "search matches the name or the resource name, partial and case ignored; status; connectionId, exact; "
+            + "system; assetId, exact; assetMissing, true for the sources not linked to an asset yet. sortBy takes "
+            + "name, "
             + "status, lastBackupAt, lastSyncedAt, retentionDays or createdAt")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -81,8 +83,8 @@ public class BackupSourceController {
             @ApiResponse(responseCode = "403", description = "GUEST role (ORG_SEC_003), no access to Kazan "
                     + "(APP_SEC_001), not a member, or membership or organization disabled (ORG_SEC_001, "
                     + "ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Unknown status or system, malformed connection id, "
-                    + "or search too long (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Unknown status or system, malformed connection or "
+                    + "asset id, or search too long (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<BackupSourceListResponse>>> listSources(
@@ -149,7 +151,9 @@ public class BackupSourceController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create backup source", description = "Follows the backups of an Azure PostgreSQL "
-            + "flexible server through a CONNECTED Azure connection of the organization, then syncs it once; the "
+            + "flexible server, named by its ACTIVE compliance asset (assetId; resourceId is a deprecated alias "
+            + "resolved to the asset with that resource id), through a CONNECTED Azure connection of the "
+            + "organization, then syncs it once; the "
             + "answer carries the result of that sync, FAILING with the error code when Azure refused. "
             + "Organization admins only")
     @ApiResponses(value = {
@@ -162,9 +166,11 @@ public class BackupSourceController {
                     + "organization (AZR_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "The connection is not CONNECTED (AZR_STA_001), did "
                     + "not list the resource's subscription at its last check (AZR_STA_006), or the organization "
-                    + "already follows the resource (KAZ_STA_024) or has a source with this name (KAZ_STA_025)"),
-            @ApiResponse(responseCode = "422", description = "Malformed resource id (AZR_VAL_002), not a "
-                    + "PostgreSQL flexible server (AZR_VAL_003), or invalid request (GEN_VAL_001)"),
+                    + "already follows the asset (KAZ_STA_024) or has a source with this name (KAZ_STA_025)"),
+            @ApiResponse(responseCode = "422", description = "The asset is unknown, of another organization, not "
+                    + "ACTIVE or not a PostgreSQL server (KAZ_VAL_089), its resource id is malformed (AZR_VAL_002) "
+                    + "or not a PostgreSQL flexible server (AZR_VAL_003), or invalid request, such as both or "
+                    + "neither of assetId and resourceId (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<BackupSourceDetailResponse>> createSource(

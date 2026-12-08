@@ -39,12 +39,15 @@ import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
 import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceDetailResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.helper.BackupSourceAssetReader;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceContainerMapperImpl;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
@@ -59,6 +62,7 @@ import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.azure.service.AzureResourceManagerQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -100,6 +104,10 @@ class BackupSourceSyncServiceImplUnitTest {
     @Mock
     private AzureResourceManagerQueryService resourceManagerQueryService;
 
+    // Answers no asset: these sources are not linked yet, so the server comes from their own columns.
+    @Mock
+    private ComplianceAssetQueryService assetQueryService;
+
     @Mock
     private LoggingService loggingService;
 
@@ -110,7 +118,8 @@ class BackupSourceSyncServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new BackupSourceSyncServiceImpl(sourceRepository, sourceService, sourceQueryService,
-                sourceValidator, new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl()),
+                sourceValidator, new BackupSourceAssetReader(assetQueryService,
+                        new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl()), sourceValidator),
                 resourceManagerQueryService, loggingService);
         server = new AzureResourceId(subscriptionId, "prod", "Microsoft.DBforPostgreSQL", "flexibleServers",
                 "prod-db", null);
@@ -154,7 +163,7 @@ class BackupSourceSyncServiceImplUnitTest {
 
     private BackupSourceDetailResponse detail() {
         return new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl())
-                .toDetailResponse(BackupSource.builder().build(), null, null, null, List.of());
+                .toDetailResponse(BackupSource.builder().build(), null, null, null, List.of(), null, null);
     }
 
     @Nested
@@ -179,6 +188,57 @@ class BackupSourceSyncServiceImplUnitTest {
             verify(sourceService).recordSyncSucceeded(sourceId, serverPayload, backups);
             verify(sourceService, never()).recordSyncFailed(any(), anyString());
             verify(resourceManagerQueryService, never()).getStorageBlobBackup(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A source linked to an asset is read in Azure through the server of the asset's resource id")
+        void linkedPostgresSource_isReadThroughItsAsset() {
+            // Arrange: the source holds no resource columns of its own, only the asset id.
+            UUID assetId = UUID.randomUUID();
+            BackupSource source = BackupSource.builder().organizationId(organizationId).connectionId(connectionId)
+                    .system(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE).assetId(assetId).build();
+            source.setId(sourceId);
+            when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).organizationId(organizationId)
+                    .externalId("/subscriptions/" + subscriptionId
+                            + "/resourcegroups/prod/providers/microsoft.dbforpostgresql/flexibleservers/prod-db")
+                    .build();
+            when(assetQueryService.getEntitiesByIds(organizationId, List.of(assetId)))
+                    .thenReturn(Map.of(assetId, asset));
+            when(sourceValidator.ensureAssetResourceIdReadable(source, asset)).thenReturn(server);
+            AzurePostgresServerPayload serverPayload = new AzurePostgresServerPayload(7, false, null);
+            when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId,
+                    server)).thenReturn(new AzurePostgresServerBackupsPayload(serverPayload, List.of()));
+
+            // Act
+            service.syncSource(sourceId);
+
+            // Assert
+            verify(resourceManagerQueryService).getPostgresFlexibleServerWithBackups(organizationId, connectionId,
+                    server);
+            verify(sourceService).recordSyncSucceeded(sourceId, serverPayload, List.of());
+        }
+
+        @Test
+        @DisplayName("A linked source whose asset holds an unreadable id is stored as failing without calling Azure")
+        void linkedSourceWithUnreadableAssetId_recordsFailingAndCallsNoAzure() {
+            // Arrange
+            UUID assetId = UUID.randomUUID();
+            BackupSource source = BackupSource.builder().organizationId(organizationId).connectionId(connectionId)
+                    .system(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE).assetId(assetId).build();
+            source.setId(sourceId);
+            when(sourceRepository.findById(sourceId)).thenReturn(Optional.of(source));
+            when(assetQueryService.getEntitiesByIds(organizationId, List.of(assetId))).thenReturn(Map.of());
+            when(sourceValidator.ensureAssetResourceIdReadable(source, null))
+                    .thenThrow(new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID));
+
+            // Act
+            service.syncSource(sourceId);
+
+            // Assert
+            verify(sourceService).recordSyncFailed(sourceId,
+                    ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID.getCode());
+            verify(resourceManagerQueryService, never()).getPostgresFlexibleServerWithBackups(any(), any(), any());
         }
 
         @Test
@@ -329,7 +389,7 @@ class BackupSourceSyncServiceImplUnitTest {
         void createsThenSyncsThenReadsTheSource() {
             // Arrange
             User user = User.builder().build();
-            BackupSourceRequest request = new BackupSourceRequest(connectionId, "/subscriptions/x", null);
+            BackupSourceRequest request = new BackupSourceRequest(connectionId, null, "/subscriptions/x", null);
             when(sourceService.createSource(user, organizationId, request)).thenReturn(sourceId);
             sourceExists();
             when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId,
@@ -353,7 +413,7 @@ class BackupSourceSyncServiceImplUnitTest {
         void firstSyncFailsUnexpectedly_stillReturnsTheSavedSource() {
             // Arrange
             User user = User.builder().build();
-            BackupSourceRequest request = new BackupSourceRequest(connectionId, "/subscriptions/x", null);
+            BackupSourceRequest request = new BackupSourceRequest(connectionId, null, "/subscriptions/x", null);
             when(sourceService.createSource(user, organizationId, request)).thenReturn(sourceId);
             sourceExists();
             AzurePostgresServerPayload serverPayload = new AzurePostgresServerPayload(7, false, null);

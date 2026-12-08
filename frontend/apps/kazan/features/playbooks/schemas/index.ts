@@ -24,7 +24,7 @@ export const PLAYBOOK_ERROR_CODES = {
   /** Someone else saved the playbook after it was read (409). */
   versionOutdated: "KAZ_STA_037",
   /** Open drill tickets or vulnerabilities still use the playbook, so it cannot go (409). */
-  inUse: "KAZ_STA_038",
+  inUse: "KAZ_STA_040",
   /** The member's role is too low: a guest for any call, a member for a write (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */

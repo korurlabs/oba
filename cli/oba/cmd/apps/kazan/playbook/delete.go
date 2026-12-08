@@ -15,7 +15,7 @@ func newDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <key>",
 		Short: "Delete a playbook",
-		Long: "Deletes a playbook; it needs the owner or admin role. The API refuses it with KAZ_STA_038, naming " +
+		Long: "Deletes a playbook; it needs the owner or admin role. The API refuses it with KAZ_STA_040, naming " +
 			"the tickets and vulnerabilities, while an open drill ticket or a vulnerability uses it: point them at " +
 			"another playbook first. On a terminal it asks first, unless --yes is given.\n\n" + keyHelp,
 		Args: cobra.ExactArgs(1),

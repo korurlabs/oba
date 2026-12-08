@@ -298,7 +298,7 @@ public class PlaybookController {
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
                     + "organization (KAZ_NOT_032)"),
             @ApiResponse(responseCode = "409", description = "Open drill tickets or vulnerabilities use the "
-                    + "playbook (KAZ_STA_038, error values ticketKeys and vulnerabilityKeys name them)"),
+                    + "playbook (KAZ_STA_040, error values ticketKeys and vulnerabilityKeys name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deletePlaybook(

@@ -85,6 +85,43 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
         return id;
     }
 
+    /**
+     * Puts an ACTIVE Azure PostgreSQL flexible server in the organization's asset inventory, as the
+     * discovery does, so a source can follow it. The external id is the lower-cased Azure resource id.
+     * An asset already in the inventory for that resource id is left as it is.
+     */
+    protected void insertPostgresServerAsset(UUID organizationId, String resourceId) {
+        insertAsset(organizationId, "AZURE_POSTGRESQL_SERVER", resourceId, "ACTIVE");
+    }
+
+    /** Puts an ACTIVE Azure storage account in the organization's asset inventory. */
+    protected void insertStorageAccountAsset(UUID organizationId, String resourceId) {
+        insertAsset(organizationId, "AZURE_STORAGE_ACCOUNT", resourceId, "ACTIVE");
+    }
+
+    /**
+     * Inserts a discovered Azure asset of the organization with the resource type and status. Its
+     * external id is the lower-cased resource id, its resource name the last segment of that id, and its
+     * subscription and resource group the segments the discovery would read from the id.
+     */
+    protected void insertAsset(UUID organizationId, String resourceType, String resourceId, String status) {
+        String lowerCased = resourceId.trim().toLowerCase();
+        String resourceName = lowerCased.substring(lowerCased.lastIndexOf('/') + 1);
+        String[] segments = lowerCased.split("/");
+        UUID subscriptionId = UUID.fromString(segments[2]);
+        String resourceGroup = segments[4];
+        jdbcTemplate.update("""
+                INSERT INTO kazan.compliance_assets (id, organization_id, name, category, status, retirement_reason,
+                    source, discovery_status, resource_type, external_id, resource_name, subscription_id,
+                    resource_group, first_seen_at, last_seen_at)
+                VALUES (?, ?, ?, 'INFRASTRUCTURE', ?::kazan_compliance_asset_status_enum,
+                    CASE WHEN ? = 'RETIRED' THEN 'gone' ELSE NULL END, 'AZURE', 'NEW',
+                    ?::kazan_compliance_asset_resource_type_enum, ?, ?, ?, ?, now(), now())
+                ON CONFLICT (organization_id, resource_type, external_id) DO NOTHING
+                """, UUID.randomUUID(), organizationId, resourceName, status, status, resourceType, lowerCased,
+                resourceName, subscriptionId, resourceGroup);
+    }
+
     /** Inserts a COMPLETED run of the source, started by the schedule, and returns its id. */
     protected UUID insertRun(UUID organizationId, UUID sourceId, String externalName, Instant finishedAt) {
         return insertRun(organizationId, sourceId, externalName, "SCHEDULED", "COMPLETED", finishedAt);

@@ -75,4 +75,8 @@ public final class ComplianceAssetExceptionLogConstant {
     // Logged when a write names another version than the stored one, so the newer change is kept.
     public static final String VERSION_OUTDATED = "Refused a change of asset {} in organization {}: version {} "
             + "sent, {} stored";
+
+    // Logged when an asset delete is refused because live backup sources are read through the asset.
+    public static final String ASSET_HAS_BACKUP_SOURCES = "Asset delete refused, backup sources read it: assetId={}, "
+            + "organizationId={}, sources={}";
 }

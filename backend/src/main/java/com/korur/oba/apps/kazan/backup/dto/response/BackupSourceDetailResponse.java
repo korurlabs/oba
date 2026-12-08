@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatusReason;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 
 /**
  * Response payload for one backup source with its connection, its protection settings and its
@@ -34,7 +35,8 @@ public record BackupSourceDetailResponse(
                 + "account backed up by an Azure Backup vault", example = "AZURE_STORAGE_BLOB")
         BackupSystem system,
 
-        @Schema(description = "Server or storage account name", example = "prodfilessa")
+        @Schema(description = "Server or storage account name, from the asset when the source has one",
+                example = "prodfilessa")
         String resourceName,
 
         @Schema(description = "PENDING before the first check; HEALTHY, NEEDS_ATTENTION or NO_BACKUPS after a "
@@ -80,19 +82,21 @@ public record BackupSourceDetailResponse(
                 example = "Production")
         String connectionName,
 
-        @Schema(description = "Azure resource id as entered, or of the storage account for a vault source",
+        @Schema(description = "Azure resource id of the server or storage account: the asset's id, lower case, when "
+                + "the source has an asset, else as entered or as the vault reported it",
                 example = "/subscriptions/3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/resourceGroups/prod/providers/"
                         + "Microsoft.Storage/storageAccounts/prodfilessa")
         String resourceId,
 
-        @Schema(description = "Azure subscription of the resource", example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
+        @Schema(description = "Azure subscription of the resource, from the asset when the source has one", example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID subscriptionId,
 
         @Schema(description = "Name of the subscription; null when the connection no longer lists it",
                 nullable = true, example = "Production subscription")
         String subscriptionName,
 
-        @Schema(description = "Azure resource group of the resource", example = "prod")
+        @Schema(description = "Azure resource group of the resource, from the asset when the source has one",
+                example = "prod")
         String resourceGroup,
 
         @Schema(description = "Whether PostgreSQL backups are geo-redundant; null until the first successful check "
@@ -153,6 +157,23 @@ public record BackupSourceDetailResponse(
         Instant createdAt,
 
         @Schema(description = "Last update timestamp", example = "2026-12-05T09:15:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+
+        @Schema(description = "Compliance asset the source is read through; null while discovery has not matched "
+                + "the source", nullable = true, example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+        UUID assetId,
+
+        @Schema(description = "The asset the source is read through, with its key and criticality; null while "
+                + "discovery has not matched the source", nullable = true)
+        ComplianceAssetSummaryResponse asset,
+
+        @Schema(description = "True while discovery has not matched the source to an asset; run asset discovery "
+                + "to link it", example = "false")
+        boolean assetMissing,
+
+        @Schema(description = "Error code of the vault's last discovery, such as KAZ_STA_039 when it backs up "
+                + "storage accounts missing from the asset inventory; null for PostgreSQL and after a clean discovery",
+                nullable = true, example = "KAZ_STA_039")
+        String vaultLastError
 ) {
 }

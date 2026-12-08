@@ -55,15 +55,19 @@ public interface BackupVaultMapper {
                          UUID createdById);
 
     /**
-     * Maps a vault to its detail, with the sources the request added.
+     * Maps a vault to its detail, with the sources the request added and the storage accounts that
+     * got none because they are not in the asset inventory.
      *
-     * @param vault        the vault
-     * @param sourcesAdded the sources the request added, possibly none
+     * @param vault                   the vault
+     * @param sourcesAdded            the sources the request added, possibly none
+     * @param resourcesNotInInventory the resource ids of the storage accounts without an asset, possibly none
      * @return the detail response
      */
     @Mapping(target = "id", source = "vault.id")
     @Mapping(target = "name", source = "vault.name")
     @Mapping(target = "resourceId", source = "vault.resourceId")
     @Mapping(target = "sources", source = "sourcesAdded")
-    BackupVaultDetailResponse toDetailResponse(BackupVault vault, List<BackupSource> sourcesAdded);
+    @Mapping(target = "resourcesNotInInventory", source = "resourcesNotInInventory")
+    BackupVaultDetailResponse toDetailResponse(BackupVault vault, List<BackupSource> sourcesAdded,
+                                               List<String> resourcesNotInInventory);
 }

@@ -1,5 +1,14 @@
 package com.korur.oba.apps.kazan.backup.enums;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+
 /**
  * Purpose:
  * The kind of system a backup source is, which decides how its backups are read. It is a fixed list
@@ -12,7 +21,9 @@ package com.korur.oba.apps.kazan.backup.enums;
  * make its off-site copy, so Kazan reads the vault; see
  * {@link com.korur.oba.apps.kazan.backup.entity.BackupVault} for the full story. A value is named
  * after the protected resource as Azure names it, never after the vault or service that backs it
- * up, so a second way of backing up the same resource keeps the same value.
+ * up, so a second way of backing up the same resource keeps the same value. Each value names the
+ * type of compliance asset its resource is discovered as, since a source is read through that asset
+ * and the compliance domain stays unaware of backups.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -22,7 +33,7 @@ package com.korur.oba.apps.kazan.backup.enums;
 public enum BackupSystem {
 
     // An Azure Database for PostgreSQL Flexible Server, read through an Azure connection.
-    AZURE_POSTGRESQL_FLEXIBLE,
+    AZURE_POSTGRESQL_FLEXIBLE(ComplianceAssetResourceType.AZURE_POSTGRESQL_SERVER),
 
     /**
      * Purpose:
@@ -46,5 +57,17 @@ public enum BackupSystem {
      *
      * @see "Azure Blob backup overview: https://learn.microsoft.com/en-us/azure/backup/blob-backup-overview"
      */
-    AZURE_STORAGE_BLOB
+    AZURE_STORAGE_BLOB(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT);
+
+    // The type of compliance asset the protected resource is discovered as.
+    private final ComplianceAssetResourceType assetResourceType;
+
+    // Fixes the asset type a source of this system is read through.
+    BackupSystem(ComplianceAssetResourceType assetResourceType) {
+        this.assetResourceType = assetResourceType;
+    }
+
+    public ComplianceAssetResourceType getAssetResourceType() {
+        return assetResourceType;
+    }
 }

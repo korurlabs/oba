@@ -91,7 +91,10 @@ public class BackupVaultController {
             + "Azure connection of the organization and adds a backup source for every storage account whose blobs "
             + "it backs up, checking each with Azure at once. The answer names the sources this request added; a "
             + "vault already followed is checked again and answers 200 with the sources added now, possibly none. "
-            + "Storage accounts the vault backs up later are added by the hourly check. Organization admins only")
+            + "Storage accounts the vault backs up later are added by the hourly check. A storage account the "
+            + "organization's asset inventory does not hold as an ACTIVE asset gets no source; "
+            + "resourcesNotInInventory lists those resource ids, so the admin runs asset discovery and adds the "
+            + "vault again. Organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The vault was already followed and was checked again"),
             @ApiResponse(responseCode = "201", description = "The vault is followed now"),

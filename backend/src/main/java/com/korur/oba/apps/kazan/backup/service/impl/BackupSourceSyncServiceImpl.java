@@ -15,7 +15,7 @@ import static com.korur.oba.apps.kazan.backup.constant.service.BackupSourceSyncS
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
 import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceDetailResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
-import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
+import com.korur.oba.apps.kazan.backup.helper.BackupSourceAssetReader;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
@@ -55,7 +55,7 @@ public class BackupSourceSyncServiceImpl implements BackupSourceSyncService {
     private final BackupSourceService sourceService;
     private final BackupSourceQueryService sourceQueryService;
     private final BackupSourceValidator sourceValidator;
-    private final BackupSourceMapper sourceMapper;
+    private final BackupSourceAssetReader assetReader;
     private final AzureResourceManagerQueryService resourceManagerQueryService;
     private final LoggingService loggingService;
 
@@ -201,7 +201,8 @@ public class BackupSourceSyncServiceImpl implements BackupSourceSyncService {
      *
      * Bigger picture:
      * A refusal, such as a connection that is not connected, a missing server or an Azure outage, is an expected
-     * outcome shown on the source with its error code; Azure's own text is never stored.
+     * outcome shown on the source with its error code; Azure's own text is never stored. The server is the one
+     * of the source's asset, so an asset whose resource id is no longer readable is stored as a refusal too.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -213,7 +214,7 @@ public class BackupSourceSyncServiceImpl implements BackupSourceSyncService {
     private AzurePostgresServerBackupsPayload readPostgresServerOrStoreTheRefusal(BackupSource source) {
         try {
             return resourceManagerQueryService.getPostgresFlexibleServerWithBackups(source.getOrganizationId(),
-                    source.getConnectionId(), sourceMapper.toResourceId(source));
+                    source.getConnectionId(), assetReader.postgresServerOf(source));
         } catch (ApplicationException exception) {
             // Store the refusal's code on the source; its runs and settings stay from the last good check.
             storeTheRefusal(source.getId(), exception);

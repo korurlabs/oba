@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -51,6 +52,7 @@ import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatusReason;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.helper.BackupSourceAssetLinker;
 import com.korur.oba.apps.kazan.backup.helper.BackupSourceHealthHelper;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapperImpl;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceContainerMapperImpl;
@@ -60,6 +62,7 @@ import com.korur.oba.apps.kazan.backup.repository.BackupSourceContainerRepositor
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupVaultRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
 import com.korur.oba.connect.azure.dto.AzureBackupJobPayload;
@@ -67,7 +70,6 @@ import com.korur.oba.connect.azure.dto.AzureBackupPolicyPayload;
 import com.korur.oba.connect.azure.dto.AzureBlobServicePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
-import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureStorageBlobBackupPayload;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
@@ -124,6 +126,10 @@ class BackupSourceServiceImplUnitTest {
     @Mock
     private AzureConnectionQueryService connectionQueryService;
 
+    // Links a checked source discovery had not matched; a no-op mock here.
+    @Mock
+    private BackupSourceAssetLinker assetLinker;
+
     @Mock
     private LoggingService loggingService;
 
@@ -134,7 +140,7 @@ class BackupSourceServiceImplUnitTest {
         service = new BackupSourceServiceImpl(sourceRepository, runRepository, containerRepository, vaultRepository,
                 new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl()), new BackupRunMapperImpl(),
                 new BackupSourceContainerMapperImpl(), sourceValidator, new BackupSourceHealthHelper(),
-                connectionQueryService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                connectionQueryService, assetLinker, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private BackupSource postgresSource() {
@@ -194,18 +200,24 @@ class BackupSourceServiceImplUnitTest {
 
         private final User user = User.builder().build();
 
-        private AzureResourceId server() {
-            return new AzureResourceId(SUBSCRIPTION_ID, "prod", "Microsoft.DBforPostgreSQL", "flexibleServers",
-                    "prod-db", null);
+        private final UUID assetId = UUID.randomUUID();
+
+        private ComplianceAsset serverAsset() {
+            return ComplianceAsset.builder().id(assetId).organizationId(organizationId).externalId(RESOURCE_ID)
+                    .resourceName("prod-db").build();
+        }
+
+        private void assetIsFollowable() {
+            when(sourceValidator.ensureAssetFollowable(eq(organizationId), any(BackupSourceRequest.class),
+                    eq(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE))).thenReturn(serverAsset());
         }
 
         @Test
-        @DisplayName("A blank name defaults to the server name and the source is saved pending and not checked")
+        @DisplayName("A blank name defaults to the server name and the source is saved pending on its asset")
         void blankName_defaultsToServerName_andSavesPendingSource() {
             // Arrange
             user.setId(UUID.randomUUID());
-            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
-                    .thenReturn(server());
+            assetIsFollowable();
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenAnswer(invocation -> {
                 BackupSource saved = invocation.getArgument(0);
                 saved.setId(sourceId);
@@ -214,7 +226,7 @@ class BackupSourceServiceImplUnitTest {
 
             // Act
             UUID id = service.createSource(user, organizationId,
-                    new BackupSourceRequest(connectionId, "  " + RESOURCE_ID + " ", " "));
+                    new BackupSourceRequest(connectionId, assetId, null, " "));
 
             // Assert
             assertThat(id).isEqualTo(sourceId);
@@ -222,13 +234,15 @@ class BackupSourceServiceImplUnitTest {
             verify(sourceRepository).saveAndFlush(saved.capture());
             BackupSource source = saved.getValue();
             assertThat(source.getName()).isEqualTo("prod-db");
-            assertThat(source.getResourceId()).isEqualTo(RESOURCE_ID);
+            assertThat(source.getAssetId()).isEqualTo(assetId);
+            assertThat(source.getResourceId()).isNull();
             assertThat(source.getStatus()).isEqualTo(BackupSourceStatus.PENDING);
             assertThat(source.getStatusReason()).isEqualTo(BackupSourceStatusReason.NOT_CHECKED);
             assertThat(source.getSystem()).isEqualTo(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
-            assertThat(source.getResourceName()).isEqualTo("prod-db");
             assertThat(source.getCreatedById()).isEqualTo(user.getId());
-            verify(sourceValidator).ensureResourceIsNew(organizationId, RESOURCE_ID);
+            verify(connectionQueryService).getReadablePostgresFlexibleServer(organizationId, connectionId,
+                    RESOURCE_ID);
+            verify(sourceValidator).ensureAssetIsFree(eq(organizationId), any(ComplianceAsset.class));
             verify(sourceValidator).ensureNameIsUnique(organizationId, "prod-db");
         }
 
@@ -236,6 +250,7 @@ class BackupSourceServiceImplUnitTest {
         @DisplayName("A refused connection goes up and nothing is saved")
         void connectionRefused_goesUpAndSavesNothing() {
             // Arrange
+            assetIsFollowable();
             ConflictException notConnected =
                     new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED);
             when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
@@ -243,8 +258,8 @@ class BackupSourceServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createSource(user, organizationId,
-                    new BackupSourceRequest(connectionId, RESOURCE_ID, null))).isSameAs(notConnected);
-            verify(sourceValidator, never()).ensureResourceIsNew(any(), any());
+                    new BackupSourceRequest(connectionId, assetId, null, null))).isSameAs(notConnected);
+            verify(sourceValidator, never()).ensureAssetIsFree(any(), any());
             verify(sourceRepository, never()).saveAndFlush(any());
         }
 
@@ -253,8 +268,7 @@ class BackupSourceServiceImplUnitTest {
         void nameConstraintRaceLost_answersNameConflict() {
             // Arrange
             user.setId(UUID.randomUUID());
-            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
-                    .thenReturn(server());
+            assetIsFollowable();
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(new DataIntegrityViolationException(
                     "duplicate", new ConstraintViolationException("duplicate", new SQLException(),
                             BackupSourceConstant.NAME_UNIQUE_CONSTRAINT)));
@@ -265,26 +279,25 @@ class BackupSourceServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createSource(user, organizationId,
-                    new BackupSourceRequest(connectionId, RESOURCE_ID, "Prod"))).isSameAs(conflict);
+                    new BackupSourceRequest(connectionId, assetId, null, "Prod"))).isSameAs(conflict);
         }
 
         @Test
-        @DisplayName("Losing the resource race to a concurrent add answers the resource conflict")
-        void resourceConstraintRaceLost_answersResourceConflict() {
+        @DisplayName("Losing the asset race to a concurrent add answers the asset conflict")
+        void assetConstraintRaceLost_answersAssetConflict() {
             // Arrange
             user.setId(UUID.randomUUID());
-            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
-                    .thenReturn(server());
+            assetIsFollowable();
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(new DataIntegrityViolationException(
                     "duplicate", new ConstraintViolationException("duplicate", new SQLException(),
-                            BackupSourceConstant.RESOURCE_UNIQUE_CONSTRAINT)));
+                            BackupSourceConstant.ASSET_UNIQUE_CONSTRAINT)));
             ConflictException conflict = new ConflictException(
                     ExceptionDomainKazanError.STA_BACKUP_SOURCE_RESOURCE_DUPLICATE);
-            when(sourceValidator.resourceTaken(organizationId, RESOURCE_ID)).thenReturn(conflict);
+            when(sourceValidator.assetTaken(organizationId, assetId)).thenReturn(conflict);
 
             // Act and Assert
             assertThatThrownBy(() -> service.createSource(user, organizationId,
-                    new BackupSourceRequest(connectionId, RESOURCE_ID, null))).isSameAs(conflict);
+                    new BackupSourceRequest(connectionId, assetId, null, null))).isSameAs(conflict);
         }
 
         @Test
@@ -292,15 +305,14 @@ class BackupSourceServiceImplUnitTest {
         void otherIntegrityFailure_goesUpAsItIs() {
             // Arrange
             user.setId(UUID.randomUUID());
-            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
-                    .thenReturn(server());
+            assetIsFollowable();
             DataIntegrityViolationException failure = new DataIntegrityViolationException("fk",
                     new ConstraintViolationException("fk", new SQLException(), "backup_sources_connection_id_fk"));
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(failure);
 
             // Act and Assert
             assertThatThrownBy(() -> service.createSource(user, organizationId,
-                    new BackupSourceRequest(connectionId, RESOURCE_ID, null))).isSameAs(failure);
+                    new BackupSourceRequest(connectionId, assetId, null, null))).isSameAs(failure);
         }
     }
 

@@ -10,7 +10,7 @@ describe("playbookErrorKey", () => {
   test.each([
     ["KAZ_NOT_032", "notFound"],
     ["KAZ_STA_037", "versionOutdated"],
-    ["KAZ_STA_038", "inUse"],
+    ["KAZ_STA_040", "inUse"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],
   ])("%s maps to %s", (code, key) => {
@@ -35,7 +35,7 @@ describe("playbookErrorKey", () => {
 describe("playbookUsage", () => {
   test("reads the ticket and vulnerability keys that use the playbook", () => {
     const error = new ApiError("refused", {
-      code: "KAZ_STA_038",
+      code: "KAZ_STA_040",
       errorValues: { ticketKeys: ["OPS-12", "OPS-40"], vulnerabilityKeys: ["KVE-03"] },
     });
     expect(playbookUsage(error)).toEqual({
@@ -49,7 +49,7 @@ describe("playbookUsage", () => {
       errorValues: { ticketKeys: ["OPS-12", 7, "", null], vulnerabilityKeys: "KVE-03" },
     });
     expect(playbookUsage(mixed)).toEqual({ ticketKeys: ["OPS-12"], vulnerabilityKeys: [] });
-    expect(playbookUsage(new ApiError("refused", { code: "KAZ_STA_038" }))).toEqual({
+    expect(playbookUsage(new ApiError("refused", { code: "KAZ_STA_040" }))).toEqual({
       ticketKeys: [],
       vulnerabilityKeys: [],
     });

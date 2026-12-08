@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
@@ -102,6 +103,10 @@ class ComplianceAssetServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Names the backup sources that follow an asset, none unless a test says so.
+    @Mock
+    private BackupSourceQueryService backupSourceQueryService;
+
     // The service under test, built with the real generated mapper.
     private ComplianceAssetServiceImpl service;
 
@@ -120,7 +125,8 @@ class ComplianceAssetServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceAssetServiceImpl(assetRepository, Mappers.getMapper(ComplianceAssetMapper.class),
-                assetValidator, assetQueryService, settingService, settingQueryService, loggingService);
+                assetValidator, assetQueryService, settingService, settingQueryService, loggingService,
+                backupSourceQueryService);
         lenient().when(assetRepository.saveAndFlush(any(ComplianceAsset.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -423,6 +429,43 @@ class ComplianceAssetServiceImplUnitTest {
             deleteOrder.verify(assetValidator).ensureDeletable(activeAsset);
             deleteOrder.verify(assetRepository).delete(activeAsset);
             deleteOrder.verify(assetRepository).flush();
+        }
+
+        @Test
+        @DisplayName("The names of the backup sources are read first and the live-source rule runs before the other delete rules")
+        void backupSourcesAreChecked_beforeTheOtherDeleteRules() {
+            // Arrange: the organization holds an active asset that a source named Prod DB follows.
+            ComplianceAsset followedAsset = aStoredAsset(ComplianceAssetStatus.ACTIVE);
+            theOrganizationHolds(followedAsset);
+            when(backupSourceQueryService.listSourceNamesByAssetId(organizationId, assetId))
+                    .thenReturn(List.of("Prod DB"));
+
+            // Act: the admin deletes the asset.
+            service.deleteAsset(user, organizationId, assetId);
+
+            // Assert: the names went to the live-source rule, which ran before ensureDeletable.
+            InOrder checkOrder = inOrder(backupSourceQueryService, assetValidator);
+            checkOrder.verify(backupSourceQueryService).listSourceNamesByAssetId(organizationId, assetId);
+            checkOrder.verify(assetValidator).ensureNoLiveBackupSource(followedAsset, List.of("Prod DB"));
+            checkOrder.verify(assetValidator).ensureDeletable(followedAsset);
+        }
+
+        @Test
+        @DisplayName("An asset a live backup source follows is refused with KAZ_STA_038 and stays in the register")
+        void assetFollowedByBackupSource_isNotDeleted() {
+            // Arrange
+            ComplianceAsset followedAsset = aStoredAsset(ComplianceAssetStatus.ACTIVE);
+            theOrganizationHolds(followedAsset);
+            when(backupSourceQueryService.listSourceNamesByAssetId(organizationId, assetId))
+                    .thenReturn(List.of("Prod DB"));
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES, Map.of()))
+                    .when(assetValidator).ensureNoLiveBackupSource(followedAsset, List.of("Prod DB"));
+
+            // Act and Assert: the delete is refused before the other rules run, and nothing was deleted.
+            assertThatThrownBy(() -> service.deleteAsset(user, organizationId, assetId))
+                    .isInstanceOf(ConflictException.class);
+            verify(assetValidator, never()).ensureDeletable(any(ComplianceAsset.class));
+            verify(assetRepository, never()).delete(any(ComplianceAsset.class));
         }
 
         @Test

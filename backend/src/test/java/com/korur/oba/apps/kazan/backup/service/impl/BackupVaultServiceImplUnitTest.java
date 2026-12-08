@@ -14,7 +14,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,12 +26,18 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultDiscoveryResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowed;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.entity.BackupVault;
@@ -40,6 +49,10 @@ import com.korur.oba.apps.kazan.backup.mapper.BackupVaultMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupVaultRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupVaultValidator;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
@@ -84,6 +97,10 @@ class BackupVaultServiceImplUnitTest {
     @Mock
     private BackupVaultValidator vaultValidator;
 
+    // The asset inventory: it holds every storage account except the ones named "missing".
+    @Mock
+    private ComplianceAssetQueryService assetQueryService;
+
     @Mock
     private LoggingService loggingService;
 
@@ -93,7 +110,30 @@ class BackupVaultServiceImplUnitTest {
     void setUp() {
         BackupSourceMapperImpl sourceMapper = new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl());
         service = new BackupVaultServiceImpl(vaultRepository, sourceRepository, new BackupVaultMapperImpl(sourceMapper),
-                sourceMapper, vaultValidator, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                sourceMapper, assetQueryService, vaultValidator, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+        lenient().when(assetQueryService.getEntitiesByExternalIds(eq(organizationId), anyCollection(),
+                eq(List.of(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT))))
+                .thenAnswer(invocation -> inventoryOf(invocation.getArgument(1)));
+    }
+
+    // The same account always maps to the same asset id, so a test can name the asset of an account.
+    private static UUID assetIdOf(String account) {
+        return UUID.nameUUIDFromBytes(accountId(account).toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Map<String, ComplianceAsset> inventoryOf(Collection<String> externalIds) {
+        Map<String, ComplianceAsset> assets = new HashMap<>();
+        for (String externalId : externalIds) {
+            if (externalId.endsWith("/missing")) {
+                continue;
+            }
+            String account = externalId.substring(externalId.lastIndexOf('/') + 1);
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetIdOf(account)).organizationId(organizationId)
+                    .externalId(externalId).resourceName(account).status(ComplianceAssetStatus.ACTIVE)
+                    .resourceType(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT).build();
+            assets.put(externalId, asset);
+        }
+        return assets;
     }
 
     private static String accountId(String name) {
@@ -203,8 +243,8 @@ class BackupVaultServiceImplUnitTest {
             assertThat(savedSources()).singleElement().satisfies(source -> {
                 assertThat(source.getSystem()).isEqualTo(BackupSystem.AZURE_STORAGE_BLOB);
                 assertThat(source.getName()).isEqualTo("prodfilessa");
-                assertThat(source.getResourceName()).isEqualTo("prodfilessa");
-                assertThat(source.getResourceId()).isEqualTo(accountId("prodfilessa"));
+                assertThat(source.getAssetId()).isEqualTo(assetIdOf("prodfilessa"));
+                assertThat(source.getResourceId()).isNull();
                 assertThat(source.getBackupInstanceId()).isEqualTo("/instances/prodfilessa");
                 assertThat(source.getVaultId()).isEqualTo(vaultId);
                 assertThat(source.getOrganizationId()).isEqualTo(organizationId);
@@ -230,11 +270,12 @@ class BackupVaultServiceImplUnitTest {
             });
 
             // Act
-            List<UUID> sourcesAdded = service.recordDiscoveredInstances(vaultId,
+            BackupVaultDiscoveryResult discovery = service.recordDiscoveredInstances(vaultId,
                     List.of(blobInstance("prodfilessa")), false);
 
             // Assert
-            assertThat(sourcesAdded).containsExactly(savedId);
+            assertThat(discovery.sourcesAdded()).containsExactly(savedId);
+            assertThat(discovery.resourcesNotInInventory()).isEmpty();
         }
 
         @Test
@@ -368,22 +409,140 @@ class BackupVaultServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An instance whose storage account id has an unknown shape adds no source")
-        void unparseableAccountId_addsNoSource() {
+        @DisplayName("A storage account the asset inventory does not hold adds no source and is reported on the vault")
+        void accountNotInInventory_addsNoSourceAndIsReported() {
             // Arrange
             BackupVault vault = followedVault();
             stubFollowedVaultWithNothingFollowed(vault);
             when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
                     .thenReturn(List.of());
-            AzureBackupInstancePayload odd = new AzureBackupInstancePayload("/instances/odd", "odd",
-                    AzureResourceManagerConstant.STORAGE_BLOB_DATASOURCE_TYPE, "/not-an-azure-id", "odd",
-                    "/policy", true, List.of(), true, List.of());
 
             // Act
-            service.recordDiscoveredInstances(vaultId, List.of(odd), false);
+            BackupVaultDiscoveryResult discovery =
+                    service.recordDiscoveredInstances(vaultId, List.of(blobInstance("missing")), false);
 
             // Assert
             assertThat(savedSources()).isEmpty();
+            assertThat(discovery.resourcesNotInInventory()).containsExactly(accountId("missing"));
+            assertThat(vault.getLastError())
+                    .isEqualTo(ExceptionDomainKazanError.STA_BACKUP_VAULT_RESOURCES_NOT_IN_INVENTORY.getCode());
+        }
+
+        @Test
+        @DisplayName("A retired storage account asset adds no source and is reported like one missing from the inventory")
+        void retiredAsset_addsNoSourceAndIsReported() {
+            // Arrange: the inventory holds the account, but retired.
+            BackupVault vault = followedVault();
+            stubFollowedVaultWithNothingFollowed(vault);
+            when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
+                    .thenReturn(List.of());
+            ComplianceAsset retired = ComplianceAsset.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .externalId(accountId("retiredsa").toLowerCase(Locale.ROOT)).resourceName("retiredsa")
+                    .status(ComplianceAssetStatus.RETIRED)
+                    .resourceType(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT).build();
+            when(assetQueryService.getEntitiesByExternalIds(eq(organizationId), anyCollection(),
+                    eq(List.of(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT))))
+                    .thenReturn(Map.of(retired.getExternalId(), retired));
+
+            // Act
+            BackupVaultDiscoveryResult discovery =
+                    service.recordDiscoveredInstances(vaultId, List.of(blobInstance("retiredsa")), false);
+
+            // Assert
+            assertThat(savedSources()).isEmpty();
+            assertThat(discovery.resourcesNotInInventory()).containsExactly(accountId("retiredsa"));
+            assertThat(vault.getLastError()).isEqualTo("KAZ_STA_039");
+        }
+
+        @Test
+        @DisplayName("A storage account whose asset a live source follows gets no second source and is not reported")
+        void assetFollowedByLiveSource_addsNoSecondSource() {
+            // Arrange
+            BackupVault vault = followedVault();
+            when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault);
+            when(sourceRepository.findAssetIdsByOrganizationId(organizationId))
+                    .thenReturn(List.of(assetIdOf("prodfilessa")));
+            when(sourceRepository.findResourceIdsByOrganizationId(organizationId)).thenReturn(List.of());
+            when(sourceRepository.findNamesByOrganizationId(organizationId)).thenReturn(List.of());
+            when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
+                    .thenReturn(List.of());
+
+            // Act
+            BackupVaultDiscoveryResult discovery =
+                    service.recordDiscoveredInstances(vaultId, List.of(blobInstance("prodfilessa")), false);
+
+            // Assert: the account is followed, so nothing is created and nothing is missing from the inventory.
+            assertThat(savedSources()).isEmpty();
+            assertThat(discovery.resourcesNotInInventory()).isEmpty();
+            assertThat(vault.getLastError()).isNull();
+        }
+
+        @Test
+        @DisplayName("A storage account held by a legacy source with its own resource id gets no second source")
+        void accountHeldByLegacySource_addsNoSecondSource() {
+            // Arrange: the legacy source stores the id in its own case.
+            BackupVault vault = followedVault();
+            when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault);
+            when(sourceRepository.findAssetIdsByOrganizationId(organizationId)).thenReturn(List.of());
+            when(sourceRepository.findResourceIdsByOrganizationId(organizationId))
+                    .thenReturn(List.of(accountId("prodfilessa").toUpperCase(Locale.ROOT)));
+            when(sourceRepository.findNamesByOrganizationId(organizationId)).thenReturn(List.of());
+            when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
+                    .thenReturn(List.of());
+
+            // Act
+            BackupVaultDiscoveryResult discovery =
+                    service.recordDiscoveredInstances(vaultId, List.of(blobInstance("prodfilessa")), false);
+
+            // Assert
+            assertThat(savedSources()).isEmpty();
+            assertThat(discovery.resourcesNotInInventory()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An asset without a resource name gives its source the asset name")
+        void assetWithoutResourceName_namesTheSourceAfterTheAsset() {
+            // Arrange
+            BackupVault vault = followedVault();
+            stubFollowedVaultWithNothingFollowed(vault);
+            when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
+                    .thenReturn(List.of());
+            ComplianceAsset unnamed = ComplianceAsset.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .externalId(accountId("unnamedsa").toLowerCase(Locale.ROOT)).name("Files account")
+                    .status(ComplianceAssetStatus.ACTIVE)
+                    .resourceType(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT).build();
+            when(assetQueryService.getEntitiesByExternalIds(eq(organizationId), anyCollection(),
+                    eq(List.of(ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT))))
+                    .thenReturn(Map.of(unnamed.getExternalId(), unnamed));
+
+            // Act
+            service.recordDiscoveredInstances(vaultId, List.of(blobInstance("unnamedsa")), false);
+
+            // Assert
+            assertThat(savedSources()).singleElement().satisfies(source -> {
+                assertThat(source.getName()).isEqualTo("Files account");
+                assertThat(source.getAssetId()).isEqualTo(unnamed.getId());
+            });
+        }
+
+        @Test
+        @DisplayName("Only the storage accounts that are missing are reported, next to the ones that became sources")
+        void mixedInstances_reportOnlyTheMissingAccounts() {
+            // Arrange
+            BackupVault vault = followedVault();
+            stubFollowedVaultWithNothingFollowed(vault);
+            when(sourceRepository.findBackupInstanceIdsEverFollowedByOrganizationId(organizationId))
+                    .thenReturn(List.of());
+
+            // Act
+            BackupVaultDiscoveryResult discovery = service.recordDiscoveredInstances(vaultId,
+                    List.of(blobInstance("prodfilessa"), blobInstance("missing")), false);
+
+            // Assert
+            assertThat(savedSources()).singleElement()
+                    .satisfies(source -> assertThat(source.getAssetId()).isEqualTo(assetIdOf("prodfilessa")));
+            assertThat(discovery.resourcesNotInInventory()).containsExactly(accountId("missing"));
+            assertThat(vault.getLastError()).isEqualTo("KAZ_STA_039");
         }
 
         @Test

@@ -96,9 +96,12 @@ class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
 
     @Test
     void create_onTheOtherOrganizationsConnection_answers404AndSavesNothing() throws Exception {
+        // A holds a valid asset for the server, so only the foreign connection can refuse the request.
+        String stolen = resourceId(subscriptionB, "stolen");
+        insertPostgresServerAsset(tenantA.organization().getId(), stolen);
         // B's connection is CONNECTED and lists the subscription, yet in A it does not exist.
         MvcResult result = mockMvc.perform(in(tenantA, post(SOURCES_PATH), adminA,
-                        sourceBody(connectionB, resourceId(subscriptionB, "stolen"), null)))
+                        sourceBody(connectionB, stolen, null)))
                 .andExpect(status().isNotFound()).andReturn();
 
         assertThat(result.getResponse().getContentAsString()).contains("AZR_NOT_001");

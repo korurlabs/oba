@@ -961,7 +961,7 @@ oba kazan playbook delete KPBK-01 --yes                     # owner or admin
 - `list` prints `KEY  TITLE  STEPS  UPDATED` by key, or `No playbooks found.`; `--search` matches part of the key or the title and only lists. `--json` prints the array.
 - `get <key>` prints the playbook, its description and each step in full: title, step id, instructions, shell command (when the step has one) and expected outcome, line breaks kept and nothing shortened. This is where the agent working a drill ticket reads its steps. `--json` prints the detail as the API sends it, with `steps` and `version`.
 - `create` and `update` take one JSON object on stdin, as `oba kazan vulnerability create` does; `--help` lists the fields of the playbook and of a step from the live API. A key the API does not know, at the top or in any step, is refused before any call; a step's `id`, as `get --json` prints it, is accepted and not sent, since an update replaces the steps as a whole and they get new ids. `update` reads the playbook, lays the given keys over it (`steps`, when given, is the whole new list; `null` clears the description) and sends every field with the version it read; when every key already has its value nothing is sent. A change by someone else in between is refused with `KAZ_STA_037`.
-- `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_038` while an open drill ticket or a vulnerability uses the playbook, and the error lists their keys under `ticketKeys` and `vulnerabilityKeys`.
+- `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_040` while an open drill ticket or a vulnerability uses the playbook, and the error lists their keys under `ticketKeys` and `vulnerabilityKeys`.
 
 ## Kazan drill tickets
 
