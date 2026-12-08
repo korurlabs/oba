@@ -295,6 +295,31 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
+     * Links the risk to the controls and saves it.
+     *
+     * Bigger picture:
+     * The control link tests need several risks linked to several controls, and each link is saved through the
+     * risk, as the service does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param risk the risk to link
+     * @param controls the controls that treat the risk
+     */
+    private void letTheControlsTreatTheRisk(ComplianceRisk risk, ComplianceControl... controls) {
+        inTransaction(() -> {
+            ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).get();
+            for (ComplianceControl control : controls) {
+                managedRisk.getControls().add(controlRepository.getReferenceById(control.getId()));
+            }
+            return riskRepository.saveAndFlush(managedRisk);
+        });
+    }
+
+    /**
+     * Purpose:
      * Saves a live and a deleted risk, both linked to the same asset, a control that meets the requirement and the
      * vulnerability, and returns the deleted one; the live one is KRSK-2.
      *
@@ -703,6 +728,102 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             assertEquals(requirementId, requirementsOfTheRisk.get(0).getRequirementId());
             assertNotNull(requirementsOfTheRisk.get(0).getCode());
             assertNotNull(requirementsOfTheRisk.get(0).getTitle());
+        }
+    }
+
+    @Nested
+    @DisplayName("Linking a risk to controls")
+    class ControlLinks {
+
+        @Test
+        @DisplayName("The control links of a risk are read by control number, and another organization reads none")
+        void controlLinks_areReadByControlNumberAndOnlyByTheOwnerOrganization() {
+            // Arrange: a risk treated by control 2 and control 1, linked in that order.
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            UUID requirementId = theFirstSeededRequirement();
+            ComplianceControl second = aControlMeeting(2, requirementId);
+            ComplianceControl first = aControlMeeting(1, requirementId);
+            letTheControlsTreatTheRisk(risk, second, first);
+
+            // Act: the owner organization and another organization read the control links.
+            List<ComplianceControlLinkProjection> linksOfTheOwner = riskRepository
+                    .findControlLinksByRiskIds(organizationId, List.of(risk.getId()));
+            List<ComplianceControlLinkProjection> linksSeenByAnotherOrganization = riskRepository
+                    .findControlLinksByRiskIds(UUID.randomUUID(), List.of(risk.getId()));
+
+            // Assert: the owner gets both controls by number, keyed to the risk; the other organization gets none.
+            assertEquals(2, linksOfTheOwner.size());
+            assertEquals("KCTL-1", linksOfTheOwner.get(0).getControlKey());
+            assertEquals("KCTL-2", linksOfTheOwner.get(1).getControlKey());
+            assertEquals(risk.getId(), linksOfTheOwner.get(0).getOwnerId());
+            assertTrue(linksSeenByAnotherOrganization.isEmpty());
+        }
+
+        @Test
+        @DisplayName("A requirement met by two controls of the risk arrives once per control")
+        void requirementMetByTwoControls_arrivesOncePerControl() {
+            // Arrange: a risk treated by two controls that meet the same requirement.
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            UUID requirementId = theFirstSeededRequirement();
+            letTheControlsTreatTheRisk(risk, aControlMeeting(1, requirementId), aControlMeeting(2, requirementId));
+
+            // Act: the requirements of the risk's controls are read.
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks = riskRepository
+                    .findRequirementLinksByRiskIds(organizationId, List.of(risk.getId()));
+
+            // Assert: the requirement arrives twice, and the service keeps it once.
+            assertEquals(2, requirementLinks.size());
+            assertEquals(requirementId, requirementLinks.get(0).getRequirementId());
+            assertEquals(requirementId, requirementLinks.get(1).getRequirementId());
+        }
+
+        @Test
+        @DisplayName("Deleting a control removes its link to the risk and leaves the risk and its other links")
+        void deletedControl_isUnlinkedFromTheRisk() {
+            // Arrange: a risk treated by two controls.
+            ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            UUID requirementId = theFirstSeededRequirement();
+            ComplianceControl deletedControl = aControlMeeting(1, requirementId);
+            ComplianceControl keptControl = aControlMeeting(2, requirementId);
+            letTheControlsTreatTheRisk(risk, deletedControl, keptControl);
+
+            // Act: the first control is deleted from the database.
+            jdbc.update("DELETE FROM kazan.compliance_controls WHERE id = ?", deletedControl.getId());
+
+            // Assert: only the link to the kept control stays, and the risk is still there.
+            List<ComplianceControlLinkProjection> remainingLinks = riskRepository
+                    .findControlLinksByRiskIds(organizationId, List.of(risk.getId()));
+            assertEquals(1, remainingLinks.size());
+            assertEquals(keptControl.getId(), remainingLinks.get(0).getControlId());
+            assertTrue(riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId).isPresent());
+        }
+
+        @Test
+        @DisplayName("The control and requirement filters list a risk once, even when two of its controls meet the requirement, and skip other risks")
+        void controlAndRequirementFilters_listTheRiskOnceAndSkipOthers() {
+            // Arrange: one risk treated by two controls that meet the same requirement, and one risk with no control.
+            ComplianceRisk treatedRisk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
+            inTransaction(() -> anOpenDraftRisk(2, 3, 3));
+            UUID requirementId = theFirstSeededRequirement();
+            ComplianceControl first = aControlMeeting(1, requirementId);
+            ComplianceControl second = aControlMeeting(2, requirementId);
+            letTheControlsTreatTheRisk(treatedRisk, first, second);
+            ComplianceRiskQueryRequest byFirstControl = new ComplianceRiskQueryRequest();
+            byFirstControl.setControlId(first.getId());
+            ComplianceRiskQueryRequest byRequirement = new ComplianceRiskQueryRequest();
+            byRequirement.setRequirementId(requirementId);
+            ComplianceRiskQueryRequest byUnknownControl = new ComplianceRiskQueryRequest();
+            byUnknownControl.setControlId(UUID.randomUUID());
+
+            // Act: the register is listed with each filter.
+            List<UUID> risksOfTheControl = listTheRisks(byFirstControl);
+            List<UUID> risksOfTheRequirement = listTheRisks(byRequirement);
+            List<UUID> risksOfTheUnknownControl = listTheRisks(byUnknownControl);
+
+            // Assert: the treated risk is listed once by either filter, and an unknown control finds nothing.
+            assertEquals(List.of(treatedRisk.getId()), risksOfTheControl);
+            assertEquals(List.of(treatedRisk.getId()), risksOfTheRequirement);
+            assertTrue(risksOfTheUnknownControl.isEmpty());
         }
     }
 

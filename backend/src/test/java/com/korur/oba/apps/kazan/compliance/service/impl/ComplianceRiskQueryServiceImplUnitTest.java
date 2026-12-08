@@ -325,6 +325,48 @@ class ComplianceRiskQueryServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that a requirement met by controls of two different risks is listed once for each risk.
+         *
+         * Bigger picture:
+         * Duplicates are removed per risk, so a requirement shared by two risks must not vanish from the second.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @SuppressWarnings("unchecked")
+        @Test
+        @DisplayName("A requirement met by controls of two risks is listed once for each risk")
+        void sharedRequirement_isDeduplicatedPerRiskAndKeptOnBoth() {
+            // Arrange
+            // Both risks have two controls that meet the same requirement, so the rows arrive twice for each risk.
+            ComplianceRisk firstRisk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-01").score(4).build();
+            ComplianceRisk secondRisk = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-02").score(4).build();
+            List<UUID> riskIds = List.of(firstRisk.getId(), secondRisk.getId());
+            UUID requirementId = UUID.randomUUID();
+            when(riskRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(firstRisk, secondRisk));
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks = List.of(
+                    aRequirementLink(firstRisk.getId(), requirementId),
+                    aRequirementLink(firstRisk.getId(), requirementId),
+                    aRequirementLink(secondRisk.getId(), requirementId),
+                    aRequirementLink(secondRisk.getId(), requirementId));
+            when(riskRepository.findRequirementLinksByRiskIds(organizationId, riskIds)).thenReturn(requirementLinks);
+
+            // Act: the reader opens the risk register.
+            List<ComplianceRiskListResponse> riskRows =
+                    service.listRisks(organizationId, new ComplianceRiskQueryRequest());
+
+            // Assert: each risk shows the requirement exactly once.
+            assertThat(riskRows.get(0).requirements()).extracting(ComplianceControlRequirementResponse::id)
+                    .containsExactly(requirementId);
+            assertThat(riskRows.get(1).requirements()).extracting(ComplianceControlRequirementResponse::id)
+                    .containsExactly(requirementId);
+        }
+
+        /**
+         * Purpose:
          * Pins that an empty list answers empty without reading any links.
          *
          * Bigger picture:
@@ -570,6 +612,33 @@ class ComplianceRiskQueryServiceImplUnitTest {
             // Assert: the first requirement shows once, followed by the second.
             assertThat(riskDetail.requirements()).extracting(ComplianceControlRequirementResponse::id)
                     .containsExactly(firstRequirementId, secondRequirementId);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a risk with no control links answers no controls, no requirements and no control IDs.
+         *
+         * Bigger picture:
+         * The requirements of a risk follow from its controls, so a risk treated by none has none.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk without controls answers empty controls, requirements and control IDs")
+        void noControlLinks_answersNoControlsAndNoRequirements() {
+            // Arrange: a risk the database holds no control or requirement row for.
+            ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).score(4).build();
+
+            // Act: the detail of the risk is built.
+            ComplianceRiskDetailResponse riskDetail = service.toDetailResponse(organizationId, risk);
+
+            // Assert: all three are empty, never null.
+            assertThat(riskDetail.controls()).isNotNull().isEmpty();
+            assertThat(riskDetail.requirements()).isNotNull().isEmpty();
+            assertThat(riskDetail.controlIds()).isNotNull().isEmpty();
         }
 
         /**

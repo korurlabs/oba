@@ -222,17 +222,17 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
      * @updated 2026-12-06
      * @param title the risk title
      * @param assetIds the JSON array of asset IDs, at least one
-     * @param requirementIds the JSON array of requirement IDs
+     * @param controlIds the JSON array of control IDs
      * @param vulnerabilityIds the JSON array of vulnerability IDs
      * @param version the risk version the edit is based on
      * @return the JSON body
      */
-    protected static String riskUpdateBody(String title, String assetIds, String requirementIds,
+    protected static String riskUpdateBody(String title, String assetIds, String controlIds,
                                            String vulnerabilityIds, long version) {
         return """
                 {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
-                 "status":"OPEN","approval":"DRAFT","assetIds":%s,"requirementIds":%s,"vulnerabilityIds":%s,
-                 "version":%d}""".formatted(title, assetIds, requirementIds, vulnerabilityIds, version);
+                 "status":"OPEN","approval":"DRAFT","assetIds":%s,"controlIds":%s,"vulnerabilityIds":%s,
+                 "version":%d}""".formatted(title, assetIds, controlIds, vulnerabilityIds, version);
     }
 
     /**
