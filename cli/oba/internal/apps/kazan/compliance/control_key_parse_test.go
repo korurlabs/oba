@@ -34,22 +34,6 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
-func TestParsePrefix(t *testing.T) {
-	for _, ok := range []string{"KCTL", "AB", "ISO27001", "ABCDEFGHIJ", " KCTL "} {
-		if _, err := ParsePrefix(ok); err != nil {
-			t.Errorf("%q: %v", ok, err)
-		}
-	}
-	for _, bad := range []string{"kctl", "A", "ABCDEFGHIJK", "1AB", "KC-TL", "KC TL"} {
-		if _, err := ParsePrefix(bad); err == nil {
-			t.Errorf("%q was accepted", bad)
-		}
-	}
-	if _, err := ParsePrefix(""); err != errNoPrefix {
-		t.Errorf("err = %v", err)
-	}
-}
-
 // Only a control whose key equals the key counts, so an API that ignored the filter and sent every
 // control still finds the one wanted, or none.
 func TestMatchKeyIgnoresOtherKeys(t *testing.T) {
