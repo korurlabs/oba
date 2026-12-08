@@ -75,6 +75,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -146,6 +148,8 @@ class TicketServiceImplUnitAgentTest {
                 ticketValidator,
                 mock(LabelValidator.class),
                 mock(MilestoneValidator.class),
+                mock(TicketLinkValidator.class),
+                mock(TicketComplianceLinkReader.class),
                 ticketMapper,
                 ticketHelper,
                 new TicketStatusNormalizer(loggingService),
@@ -357,7 +361,8 @@ class TicketServiceImplUnitAgentTest {
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(ticket.getTitle(), ticket.getDescription(), null, TicketStatus.IN_REVIEW,
-                        null, null, null, null, null, null, 80, null, null, null, null, null, null, null, null));
+                        null, null, null, null, null, null, null, null, null, null, 80, null, null, null, null,
+                        null, null, null, null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -368,6 +373,7 @@ class TicketServiceImplUnitAgentTest {
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
                 new TicketUpdateRequest(null, null, null, null, TicketPriority.HIGH, null, null, null, null, null,
+                        null, null, null, null,
                         50, null, null, null, null, null, null, null, List.of()));
 
         verify(ticketRepository).save(ticket);
@@ -802,20 +808,22 @@ class TicketServiceImplUnitAgentTest {
         return new TicketCreateRequest(
                 "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, status,
                 null, null, null, null, null,
-                null, backlogId, null, null, null,
+                null, backlogId, null, null, null, null, null,
                 assigneeIds, reviewerIds, null);
     }
 
     private static TicketUpdateRequest updateRequest(TicketStatus status, List<UUID> assigneeIds,
                                                      List<UUID> reviewerIds) {
         return new TicketUpdateRequest(
-                null, null, null, status, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, status, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null,
                 null, assigneeIds, reviewerIds, null);
     }
 
     private static TicketUpdateRequest textRequest(String title, String description) {
         return new TicketUpdateRequest(
                 title, description, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null,
                 null, null, null, null);
     }
 

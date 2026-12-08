@@ -11,12 +11,14 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 
 /**
  * Response payload for listing tickets.
@@ -95,6 +97,16 @@ public record TicketListResponse(
         // Milestone the ticket counts towards.
         @Schema(description = "Milestone", nullable = true)
         TicketMilestoneResponse milestone,
+
+        // Live vulnerability the ticket fixes; null without a link or once the vulnerability is deleted.
+        @Schema(description = "Vulnerability the ticket fixes; null without a link or when it is deleted",
+                nullable = true)
+        VulnerabilitySummaryResponse vulnerability,
+
+        // Live risk whose treatment the ticket carries out; null without a link or once the risk is deleted.
+        @Schema(description = "Risk whose treatment the ticket carries out; null without a link or when it is "
+                + "deleted", nullable = true)
+        ComplianceRiskSummaryResponse risk,
 
         // Board the ticket belongs to.
         @Schema(description = "Board", nullable = true)

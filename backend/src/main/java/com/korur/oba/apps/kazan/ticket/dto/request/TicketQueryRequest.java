@@ -123,6 +123,26 @@ public class TicketQueryRequest extends QuerySortRequest {
     private List<UUID> boardIds;
 
     /**
+     * Filter tickets by the vulnerability they fix, so the fix work of one
+     * vulnerability can be listed. Every matching ticket, sub-tickets included, is
+     * listed on its own row.
+     * Null means no vulnerability filter applied.
+     */
+    @Schema(description = "Filter tickets by the identifier of the vulnerability they fix",
+            example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+    private UUID vulnerabilityId;
+
+    /**
+     * Filter tickets by the risk whose treatment they carry out, so the treatment
+     * work of one risk can be listed. Every matching ticket, sub-tickets included, is
+     * listed on its own row.
+     * Null means no risk filter applied.
+     */
+    @Schema(description = "Filter tickets by the identifier of the risk whose treatment they carry out",
+            example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+    private UUID riskId;
+
+    /**
      * Filter tickets by label identifiers.
      * Null means no label filter applied.
      */

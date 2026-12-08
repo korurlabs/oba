@@ -294,8 +294,46 @@ public class TicketSpecification {
     }
 
     /**
+     * Filters by the vulnerability a ticket fixes.
+     * Returns no-op if {@code vulnerabilityId} is null.
+     */
+    private static Specification<Ticket> byVulnerabilityId(UUID vulnerabilityId) {
+        if (vulnerabilityId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get("vulnerabilityId"), vulnerabilityId);
+    }
+
+    /**
+     * Filters by the risk whose treatment a ticket carries out.
+     * Returns no-op if {@code riskId} is null.
+     */
+    private static Specification<Ticket> byRiskId(UUID riskId) {
+        if (riskId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get("riskId"), riskId);
+    }
+
+    /**
+     * True when the request narrows the list to the tickets linked to one milestone,
+     * vulnerability or risk. Each ticket carries such a link on its own, so a linked
+     * sub-ticket must show on its own row: nested under an unlinked parent it would not
+     * show at all.
+     */
+    private static boolean hasLinkFilter(UUID milestoneId, UUID vulnerabilityId, UUID riskId) {
+        if (milestoneId != null) {
+            return true;
+        }
+        if (vulnerabilityId != null) {
+            return true;
+        }
+        return riskId != null;
+    }
+
+    /**
      * Filters by tickets that have no parent, unless every ticket is listed on its own
-     * row: with a milestone filter, because sub-tickets attach to milestones individually
+     * row: with a milestone, vulnerability or risk filter, because sub-tickets attach to milestones individually
      * and count towards their progress, so a milestone's list includes them to match its
      * counts; with a key filter, because a key names one ticket, sub-ticket or not.
      */
@@ -311,12 +349,12 @@ public class TicketSpecification {
      * parent is null or is not placed in the same list. A sub-ticket planned apart from
      * its parent is a root, and one placed with its parent is nested under it. A
      * ticket's sprint wins over its backlog, so a parent in a sprint is never in a
-     * backlog list. A milestone filter keeps every ticket: sub-tickets attach to
-     * milestones individually and count towards their progress, so a milestone's list
-     * includes them to match its counts.
+     * backlog list. A milestone, vulnerability or risk filter keeps every ticket:
+     * sub-tickets carry these links individually, and a milestone's list includes them
+     * to match its counts.
      */
-    private static Specification<Ticket> byListRoots(UUID milestoneId, UUID sprintId, List<UUID> backlogIds) {
-        if (milestoneId != null) {
+    private static Specification<Ticket> byListRoots(boolean ownRows, UUID sprintId, List<UUID> backlogIds) {
+        if (ownRows) {
             return noOp();
         }
         if (sprintId != null) {
@@ -486,8 +524,9 @@ public class TicketSpecification {
         if (request == null) {
             return spec;
         }
-        // A milestone or key filter lists every ticket on its own row, sub-tickets included.
-        boolean ownRows = request.getMilestoneId() != null || hasKeyFilter(request);
+        // A milestone, vulnerability, risk or key filter lists every ticket on its own row, sub-tickets included.
+        boolean ownRows = hasLinkFilter(request.getMilestoneId(), request.getVulnerabilityId(), request.getRiskId())
+                || hasKeyFilter(request);
         return spec
                 .and(byKey(request.getKey()))
                 .and(byKeys(request.getKeys()))
@@ -499,6 +538,8 @@ public class TicketSpecification {
                 .and(byCreatedByIds(request.getCreatedByIds()))
                 .and(byLabelIds(request.getLabelIds()))
                 .and(byMilestoneId(request.getMilestoneId()))
+                .and(byVulnerabilityId(request.getVulnerabilityId()))
+                .and(byRiskId(request.getRiskId()))
                 .and(byOnlyParentTickets(ownRows))
                 .and(searchSpecification(request.getSearch(), boardIds, ownRows, null, null))
                 .and(byDueDateRange(request.getDueDateStart(), request.getDueDateEnd()));
@@ -570,6 +611,8 @@ public class TicketSpecification {
         if (request == null) {
             return spec;
         }
+        // A milestone, vulnerability or risk filter lists every ticket on its own row, sub-tickets included.
+        boolean ownRows = hasLinkFilter(request.getMilestoneId(), request.getVulnerabilityId(), request.getRiskId());
         return spec
                 .and(byStatuses(request.getStatuses()))
                 .and(byTypes(request.getTypes()))
@@ -581,8 +624,10 @@ public class TicketSpecification {
                 .and(byReviewers(request.getReviewerIds()))
                 .and(byLabelIds(request.getLabelIds()))
                 .and(byMilestoneId(request.getMilestoneId()))
-                .and(byListRoots(request.getMilestoneId(), request.getSprintId(), backlogIds))
-                .and(searchSpecification(request.getSearch(), boardIds, request.getMilestoneId() != null,
+                .and(byVulnerabilityId(request.getVulnerabilityId()))
+                .and(byRiskId(request.getRiskId()))
+                .and(byListRoots(ownRows, request.getSprintId(), backlogIds))
+                .and(searchSpecification(request.getSearch(), boardIds, ownRows,
                         request.getSprintId(), backlogIds))
                 .and(byDueDateRange(request.getDueDateStart(), request.getDueDateEnd()));
     }

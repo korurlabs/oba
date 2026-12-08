@@ -96,6 +96,16 @@ public record TicketCreateRequest(
         @Schema(description = "Milestone id", nullable = true, example = "3f6c1d2e-8b7a-4c1e-9f0a-2b3c4d5e6f70")
         UUID milestoneId,
 
+        // Vulnerability the ticket fixes; it must be a live vulnerability of this organization.
+        @Schema(description = "Id of the vulnerability the ticket fixes", nullable = true,
+                example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+        UUID vulnerabilityId,
+
+        // Risk whose treatment the ticket carries out; it must be a live risk of this organization.
+        @Schema(description = "Id of the risk whose treatment the ticket carries out", nullable = true,
+                example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+        UUID riskId,
+
         // List of user identifiers to assign to this ticket.
         @Schema(description = "Assignee user ids", nullable = true)
         List<UUID> assigneeIds,

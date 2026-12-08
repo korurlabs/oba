@@ -41,7 +41,7 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest request(MissionRank missionRank) {
         return new TicketCreateRequest("Title", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, missionRank, null, null, null, null, null, null, null, null, null, null, null);
+                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test

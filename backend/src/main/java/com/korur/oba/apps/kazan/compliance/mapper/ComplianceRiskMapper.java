@@ -365,4 +365,27 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "level", source = "level")
     ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
                                                     ComplianceRiskLevel level);
+
+    /**
+     * Purpose:
+     * Maps a risk and the level its caller derived to the summary a linked ticket shows.
+     *
+     * Bigger picture:
+     * A ticket that treats a risk shows its key, title and level, enough to judge the
+     * work and open the risk. The level is passed in because the caller computes it from
+     * the risk score with the level calculator.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param risk  the live risk
+     * @param level the level of the risk score
+     * @return the risk summary
+     */
+    @Mapping(target = "id", source = "risk.id")
+    @Mapping(target = "key", source = "risk.key")
+    @Mapping(target = "title", source = "risk.title")
+    @Mapping(target = "level", source = "level")
+    ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRisk risk, ComplianceRiskLevel level);
 }

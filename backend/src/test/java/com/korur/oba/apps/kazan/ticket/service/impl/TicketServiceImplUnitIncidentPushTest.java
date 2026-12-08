@@ -85,6 +85,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -173,6 +175,12 @@ class TicketServiceImplUnitIncidentPushTest {
     @Mock
     private AgentValidator agentValidator;
 
+    @Mock
+    private TicketLinkValidator ticketLinkValidator;
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
+
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
 
@@ -208,7 +216,7 @@ class TicketServiceImplUnitIncidentPushTest {
         TicketCreateRequest request = new TicketCreateRequest(
                 "Payment webhooks return 502", null, type, priority, TicketStatus.TODO,
                 null, null, null, null, null,
-                null, backlogId, null, null, null,
+                null, backlogId, null, null, null, null, null,
                 null, null, null);
         when(ticketMapper.toEntity(request)).thenReturn(mapped);
         when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
@@ -228,7 +236,7 @@ class TicketServiceImplUnitIncidentPushTest {
         ticket.setId(ticketId);
         TicketUpdateRequest request = new TicketUpdateRequest(
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
         doAnswer(invocation -> {
             Ticket target = invocation.getArgument(0);

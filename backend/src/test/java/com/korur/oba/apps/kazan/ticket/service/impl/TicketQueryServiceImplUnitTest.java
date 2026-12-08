@@ -72,6 +72,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -112,6 +113,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Spy
     private SortResolver sortResolver = new SortResolver(new LoggingService());
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;
@@ -166,7 +170,7 @@ class TicketQueryServiceImplUnitTest {
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
             when(ticketRepository.findAll(any(Specification.class), any(Sort.class)))
                     .thenReturn(List.of(ticket));
-            when(ticketMapper.toListResponse(ticket)).thenReturn(expectedResponse);
+            when(ticketMapper.toListResponse(eq(ticket), any())).thenReturn(expectedResponse);
 
             // Act
             List<TicketListResponse> result = ticketQueryServiceImpl.listTickets(user, organizationId, boardId, queryRequest);
@@ -435,7 +439,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(ticket)).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), any())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);

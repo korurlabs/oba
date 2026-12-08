@@ -63,6 +63,7 @@ import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
@@ -121,7 +122,8 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         return new TicketQueryServiceImpl(ticketRepository, ticketAssigneeRepository, ticketValidator, ticketMapper,
                 boardHelper, boardAccessService, boardMemberQueryService, sprintQueryService, userQueryService,
-                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()));
+                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()),
+                mock(TicketComplianceLinkReader.class));
     }
 
     private static Board board(String name, Board parent) {

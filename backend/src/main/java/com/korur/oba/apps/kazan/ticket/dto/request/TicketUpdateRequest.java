@@ -66,6 +66,26 @@ public record TicketUpdateRequest(
         @Schema(description = "Detach the parent ticket; wins over parentTicketId", nullable = true, example = "false")
         Boolean clearParent,
 
+        // Vulnerability the ticket fixes; it must be a live vulnerability of the organization. A null
+        // vulnerabilityId alone keeps the stored link.
+        @Schema(description = "Id of the vulnerability the ticket fixes; null keeps the current link",
+                nullable = true, example = "5b2e7c9a-1d3f-4a6b-8c0d-2e4f6a8b0c1d")
+        UUID vulnerabilityId,
+
+        // True detaches the vulnerability; wins over vulnerabilityId.
+        @Schema(description = "Detach the vulnerability; wins over vulnerabilityId", nullable = true, example = "false")
+        Boolean clearVulnerability,
+
+        // Risk whose treatment the ticket carries out; it must be a live risk of the organization. A null
+        // riskId alone keeps the stored link.
+        @Schema(description = "Id of the risk whose treatment the ticket carries out; null keeps the current link",
+                nullable = true, example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+        UUID riskId,
+
+        // True detaches the risk; wins over riskId.
+        @Schema(description = "Detach the risk; wins over riskId", nullable = true, example = "false")
+        Boolean clearRisk,
+
         // Updated completion percentage if provided.
         @Schema(description = "Completion percentage", nullable = true)
         Integer percentage,

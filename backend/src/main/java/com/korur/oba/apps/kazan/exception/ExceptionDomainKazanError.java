@@ -128,6 +128,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
+    // A ticket may only fix a live vulnerability of its own organization, so the remediation trail never points at a foreign or deleted record.
+    VAL_TICKET_VULNERABILITY_NOT_FOUND("KAZ_VAL_087", "The vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
+
+    // A ticket may only treat a live risk of its own organization, so the treatment trail never points at a foreign or deleted record.
+    VAL_TICKET_RISK_NOT_FOUND("KAZ_VAL_088", "The risk must be a live risk of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

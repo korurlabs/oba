@@ -47,6 +47,7 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
@@ -71,6 +72,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -80,6 +82,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -132,6 +135,10 @@ public class TicketServiceImpl implements TicketService {
     private final TicketValidator ticketValidator;
     private final LabelValidator labelValidator;
     private final MilestoneValidator milestoneValidator;
+    // Checks that the vulnerability and risk a ticket links to are live records of its organization.
+    private final TicketLinkValidator ticketLinkValidator;
+    // Reads the vulnerability and risk summaries a ticket response shows, once per answer.
+    private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     private final TicketMapper ticketMapper;
     private final TicketHelper ticketHelper;
@@ -210,6 +217,9 @@ public class TicketServiceImpl implements TicketService {
         if (request.milestoneId() != null) {
             ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), board));
         }
+
+        // Link the vulnerability the ticket fixes and the risk it treats, each a live record of the organization.
+        linkComplianceRecords(organizationId, ticket, request.vulnerabilityId(), request.riskId());
 
         // Attach labels from the provided label IDs via TicketLabel join entities. Each label
         // must be on a board of the same organization.
@@ -292,7 +302,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, ticket);
     }
 
     @Override
@@ -433,6 +443,10 @@ public class TicketServiceImpl implements TicketService {
             ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), ticket.getBoard()));
         }
 
+        // Like the milestone, a null vulnerabilityId or riskId keeps the stored link because partial
+        // updates omit it; a clear flag removes the link and wins over an id.
+        updateComplianceLinks(organizationId, ticket, request);
+
         // clearParent wins over parentTicketId so a client can never reparent and unparent at once.
         // A sub-ticket is planned on its own, so neither changes the placement of the ticket or of
         // its sub-tickets. A null parentTicketId alone keeps the parent because partial updates
@@ -485,7 +499,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, ticket);
     }
 
     @Override
@@ -688,7 +702,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_MOVED, ticketId, ticket.getId());
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, ticket);
     }
 
     @Override
@@ -712,7 +726,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, ticket);
     }
 
     @Override
@@ -737,7 +751,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, board.getOrganizationId(), user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(board.getOrganizationId(), ticket);
     }
 
     @Override
@@ -1062,6 +1076,64 @@ public class TicketServiceImpl implements TicketService {
                 restoreTicketWithChildren(subTicket.getId());
             }
         }
+    }
+
+    /**
+     * Sets the vulnerability the ticket fixes and the risk whose treatment it carries out,
+     * after checking that each named record is a live record of the organization. A null
+     * ID leaves the ticket without that link.
+     */
+    private void linkComplianceRecords(UUID organizationId, Ticket ticket, UUID vulnerabilityId, UUID riskId) {
+        // Refuse a vulnerability that is unknown, deleted or of another organization.
+        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+        // Refuse a risk that is unknown, deleted or of another organization.
+        ticketLinkValidator.ensureRiskLinkable(organizationId, riskId);
+        ticket.setVulnerabilityId(vulnerabilityId);
+        ticket.setRiskId(riskId);
+    }
+
+    /**
+     * Applies the vulnerability and risk links of a partial update. A null ID keeps the stored
+     * link, a clear flag removes it and wins over an ID, and a new ID replaces it once it is a
+     * live record of the organization. Both new IDs are checked before either is stored, so a
+     * refused one leaves both links as they were.
+     */
+    private void updateComplianceLinks(UUID organizationId, Ticket ticket, TicketUpdateRequest request) {
+        boolean clearVulnerability = Boolean.TRUE.equals(request.clearVulnerability());
+        boolean clearRisk = Boolean.TRUE.equals(request.clearRisk());
+        boolean replaceVulnerability = !clearVulnerability && request.vulnerabilityId() != null;
+        boolean replaceRisk = !clearRisk && request.riskId() != null;
+
+        // Refuse a vulnerability that is unknown, deleted or of another organization.
+        if (replaceVulnerability) {
+            ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, request.vulnerabilityId());
+        }
+        // Refuse a risk that is unknown, deleted or of another organization.
+        if (replaceRisk) {
+            ticketLinkValidator.ensureRiskLinkable(organizationId, request.riskId());
+        }
+
+        if (clearVulnerability) {
+            ticket.setVulnerabilityId(null);
+        } else if (replaceVulnerability) {
+            ticket.setVulnerabilityId(request.vulnerabilityId());
+        }
+        if (clearRisk) {
+            ticket.setRiskId(null);
+        } else if (replaceRisk) {
+            ticket.setRiskId(request.riskId());
+        }
+    }
+
+    /**
+     * Maps a ticket to its detail response, with the vulnerability and risk summaries of
+     * the ticket and its sub-tickets read in one call per linked domain.
+     */
+    private TicketDetailResponse buildDetailResponse(UUID organizationId, Ticket ticket) {
+        // Read the live vulnerabilities and risks the ticket and its sub-tickets link to.
+        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
+                List.of(ticket));
+        return ticketMapper.toDetailResponse(ticket, complianceLinks);
     }
 
     /**

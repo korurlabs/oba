@@ -784,4 +784,114 @@ class ComplianceRiskQueryServiceImplUnitTest {
             verify(riskRepository, never()).findVulnerabilityLinksByVulnerabilityIds(any(), anyCollection());
         }
     }
+
+    /**
+     * Purpose:
+     * Pins the summaries other domains read by risk ID.
+     *
+     * Bigger picture:
+     * A ticket may only link a live risk of its own organization, and a ticket page shows the linked risks
+     * from one read, each with the level of its score.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Nested
+    @DisplayName("Reading risk summaries by ID")
+    class GetSummariesByIds {
+
+        /**
+         * Purpose:
+         * Pins that each live risk is filed under its ID with the level of its score.
+         *
+         * Bigger picture:
+         * The level is derived from the score, so a ticket shows how serious the risk it treats is.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("Each live risk is summarized under its ID with the level of its score, in number order")
+        void liveRisks_summarizesEachUnderItsId() {
+            // Arrange
+            ComplianceRisk critical = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-01").title("Leak")
+                    .score(20).build();
+            ComplianceRisk medium = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-02").title("Outage")
+                    .score(7).build();
+            List<UUID> ids = List.of(medium.getId(), critical.getId());
+            when(riskRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
+                    .thenReturn(List.of(critical, medium));
+
+            // Act: another domain asks for both summaries.
+            Map<UUID, ComplianceRiskSummaryResponse> summaries = service.getSummariesByIds(organizationId, ids);
+
+            // Assert
+            // Both are filed under their ID, in the order of the query.
+            assertThat(summaries.keySet()).containsExactly(critical.getId(), medium.getId());
+            // Each summary carries its key, title and the level of its score.
+            assertThat(summaries.values()).extracting(ComplianceRiskSummaryResponse::key,
+                    ComplianceRiskSummaryResponse::title, ComplianceRiskSummaryResponse::level).containsExactly(
+                    tuple("KRSK-01", "Leak", ComplianceRiskLevel.CRITICAL),
+                    tuple("KRSK-02", "Outage", ComplianceRiskLevel.MEDIUM));
+        }
+
+        /**
+         * Purpose:
+         * Pins that an ID the repository does not return has no entry.
+         *
+         * Bigger picture:
+         * A foreign or deleted risk is absent from the query, and the ticket validator treats a missing
+         * entry as a refused link.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("A foreign or deleted risk has no entry")
+        void unknownId_hasNoEntry() {
+            // Arrange
+            UUID foreignId = UUID.randomUUID();
+            when(riskRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, List.of(foreignId)))
+                    .thenReturn(List.of());
+
+            // Act: the validator asks about an ID of another organization.
+            Map<UUID, ComplianceRiskSummaryResponse> summaries = service.getSummariesByIds(organizationId,
+                    List.of(foreignId));
+
+            // Assert
+            // Nothing is filed for it.
+            assertThat(summaries).isEmpty();
+        }
+
+        /**
+         * Purpose:
+         * Pins that no IDs answer an empty map without a query.
+         *
+         * Bigger picture:
+         * A page of tickets without links must not run an IN query with no values.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("No IDs answer an empty map without a query")
+        void noIds_answersEmptyAndReadsNothing() {
+            // Act: a page without linked tickets asks with no IDs.
+            Map<UUID, ComplianceRiskSummaryResponse> summaries = service.getSummariesByIds(organizationId, List.of());
+
+            // Assert
+            // The answer is empty.
+            assertThat(summaries).isEmpty();
+            // The repository was not asked.
+            verify(riskRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
+        }
+    }
 }

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +276,70 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VULNERABILITY_RISKS_READ, organizationId,
                 risksOfEachVulnerability.size());
         return risksOfEachVulnerability;
+    }
+
+    /**
+     * Purpose:
+     * Reads the summaries of the organization's live risks among these IDs, each with
+     * the level of its score.
+     *
+     * Bigger picture:
+     * Serves the ticket link write, which must prove that the risk a ticket treats
+     * belongs to the organization and is not deleted, and the ticket reads, which show
+     * the risk of every ticket on a page from one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param riskIds        the risks
+     * @return the risk summaries per risk ID, by risk number
+     */
+    @Override
+    public Map<UUID, ComplianceRiskSummaryResponse> getSummariesByIds(UUID organizationId, Collection<UUID> riskIds) {
+        // Record how many risks another domain asks for and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_SUMMARIES_READING, organizationId, riskIds.size());
+        // Read the live risks of this organization among the IDs, each as a summary with the level of its score.
+        Map<UUID, ComplianceRiskSummaryResponse> summaryOfEachRisk = findSummaryOfEachLiveRisk(organizationId,
+                riskIds);
+        // Record how many of them exist, so a refused link or a missing summary can be traced.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_SUMMARIES_READ, organizationId,
+                summaryOfEachRisk.size());
+        return summaryOfEachRisk;
+    }
+
+    /**
+     * Purpose:
+     * Reads the organization's live risks among these IDs and files each, as a summary
+     * with the level of its score, under its ID.
+     *
+     * Bigger picture:
+     * An empty ID list answers without a query, since an IN clause needs at least one
+     * value. The map keeps the risk number order of the query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param riskIds        the risks
+     * @return the risk summaries per risk ID
+     */
+    private Map<UUID, ComplianceRiskSummaryResponse> findSummaryOfEachLiveRisk(UUID organizationId,
+                                                                             Collection<UUID> riskIds) {
+        Map<UUID, ComplianceRiskSummaryResponse> summaryOfEachRisk = new LinkedHashMap<>();
+        // Without IDs there is nothing to look up, so no query runs.
+        if (riskIds.isEmpty()) {
+            return summaryOfEachRisk;
+        }
+        // File every live risk of the organization under its ID, with the level its score falls in.
+        for (ComplianceRisk risk : riskRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
+                riskIds)) {
+            summaryOfEachRisk.put(risk.getId(), riskMapper.toSummaryResponse(risk,
+                    levelCalculator.levelOf(risk.getScore())));
+        }
+        return summaryOfEachRisk;
     }
 
     /**

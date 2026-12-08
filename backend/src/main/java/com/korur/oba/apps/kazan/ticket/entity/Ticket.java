@@ -29,6 +29,7 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -103,6 +104,29 @@ public class Ticket extends SoftDeleteBaseEntity {
     // the incident's open ticket.
     @Column(name = "incident_key", length = 64, nullable = true)
     private String incidentKey;
+
+    /**
+     * The vulnerability this ticket fixes, or null when it fixes none. It makes the
+     * remediation of a weakness traceable from the vulnerability register to the board.
+     *
+     * A plain id rather than a relation: both sides are soft deleted, which would force an
+     * eager join on every ticket query. The database clears the id only when the
+     * vulnerability is hard deleted; a soft deleted vulnerability keeps its id here and
+     * reads as no vulnerability.
+     */
+    @Column(name = "vulnerability_id", nullable = true)
+    private UUID vulnerabilityId;
+
+    /**
+     * The risk whose treatment this ticket carries out, or null when it treats none. It
+     * turns the free-text treatment plan of a risk into tracked work.
+     *
+     * A plain id rather than a relation: both sides are soft deleted, which would force an
+     * eager join on every ticket query. The database clears the id only when the risk is
+     * hard deleted; a soft deleted risk keeps its id here and reads as no risk.
+     */
+    @Column(name = "risk_id", nullable = true)
+    private UUID riskId;
 
     /**
      * The moment the ticket last reached DONE, or null while it is not DONE. The home

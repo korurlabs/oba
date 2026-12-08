@@ -133,4 +133,25 @@ public interface ComplianceRiskQueryService {
      */
     Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
                                                                              Collection<UUID> vulnerabilityIds);
+
+    /**
+     * Purpose:
+     * Reads the summaries of the organization's live risks among these IDs, with the
+     * level of each score, for a domain that links to risks, such as tickets.
+     *
+     * Bigger picture:
+     * One call proves that a linked risk belongs to the organization and is not deleted,
+     * and fills the risks of a whole page of tickets in one query. Other domains read
+     * risks only through this service, never through its repository.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param riskIds        the risks
+     * @return the risk summaries per risk ID, by risk number; IDs of other organizations
+     *         or of deleted risks have no entry
+     */
+    Map<UUID, ComplianceRiskSummaryResponse> getSummariesByIds(UUID organizationId, Collection<UUID> riskIds);
 }

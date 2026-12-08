@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,6 +85,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -178,6 +181,12 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+    private TicketLinkValidator ticketLinkValidator;
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
@@ -638,7 +647,7 @@ class TicketServiceImplUnitTest {
             TicketCreateRequest request = new TicketCreateRequest(
                     "T", null, TicketType.TASK, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
-                    null, backlogId, null, null, null,
+                    null, backlogId, null, null, null, null, null,
                     null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
@@ -698,7 +707,7 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
@@ -724,7 +733,7 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, List.of(), null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, List.of(), null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
@@ -774,7 +783,7 @@ class TicketServiceImplUnitTest {
             TicketCreateRequest request = new TicketCreateRequest(
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
-                    null, backlogId, null, null, null,
+                    null, backlogId, null, null, null, null, null,
                     null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -815,7 +824,7 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.IN_PROGRESS, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
@@ -869,7 +878,7 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.DONE, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(subTicket);
@@ -922,7 +931,7 @@ class TicketServiceImplUnitTest {
             parentTicket.setId(parentTicketId);
 
             TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, parentTicketId, null, null,
+                    null, null, null, null, null, null, null, null, parentTicketId, null, null, null, null, null, null,
                     null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -1019,7 +1028,7 @@ class TicketServiceImplUnitTest {
         private TicketUpdateRequest updateRequest(TicketType type, TicketStatus status, String rca, String lessons) {
             return new TicketUpdateRequest(
                     null, null, type, status, null, null, null, null,
-                    null, null, null, null, null, rca, lessons, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, rca, lessons, null, null, null, null);
         }
 
         @Test
@@ -1130,7 +1139,7 @@ class TicketServiceImplUnitTest {
             return new TicketCreateRequest(
                     "T", null, type, null, status,
                     null, null, null, null, null,
-                    sprintId, backlogId, null, null, null,
+                    sprintId, backlogId, null, null, null, null, null,
                     null, null, null);
         }
 
@@ -1226,7 +1235,8 @@ class TicketServiceImplUnitTest {
             when(backlogValidator.ensureBacklogExistsByBoard(backlog.getId(), boardId)).thenReturn(backlog);
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null, backlog.getId(), null, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null,
+            backlog.getId(), null, null, null));
 
             // Assert
             verify(ticketHelper).moveTickets(
@@ -1242,7 +1252,8 @@ class TicketServiceImplUnitTest {
             when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprint.getId())).thenReturn(sprint);
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(sprint.getId(), null, null, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId,
+            new TicketMoveRequest(sprint.getId(), null, null, null, null));
 
             // Assert
             verify(sprintService).linkSprintToBoardIfNeeded(sprint, board);
@@ -1258,7 +1269,8 @@ class TicketServiceImplUnitTest {
             AtomicReference<Integer> orderAtRelocation = captureOrderAtRelocation();
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null, backlog.getId(), 5, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null,
+            backlog.getId(), 5, null, null));
 
             // Assert
             assertThat(ticket.getDisplayOrder()).isEqualTo(5);
@@ -1284,7 +1296,8 @@ class TicketServiceImplUnitTest {
             AtomicReference<Integer> orderAtRelocation = captureOrderAtRelocation();
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(sprint.getId(), null, 12, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId,
+            new TicketMoveRequest(sprint.getId(), null, 12, null, null));
 
             // Assert
             assertThat(ticket.getDisplayOrder()).isEqualTo(12);
@@ -1302,7 +1315,8 @@ class TicketServiceImplUnitTest {
             Backlog backlog = backlogOnBoard();
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null, backlog.getId(), null, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null,
+            backlog.getId(), null, null, null));
 
             // Assert
             assertThat(ticket.getDisplayOrder()).isEqualTo(7);
@@ -1322,7 +1336,8 @@ class TicketServiceImplUnitTest {
             Backlog backlog = backlogOnBoard();
 
             // Act
-            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null, backlog.getId(), 7, null, null));
+            ticketServiceImpl.moveTicket(user, organizationId, boardId, ticketId, new TicketMoveRequest(null,
+            backlog.getId(), 7, null, null));
 
             // Assert
             assertThat(ticket.getDisplayOrder()).isEqualTo(7);
@@ -1355,6 +1370,258 @@ class TicketServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Linking a ticket to a vulnerability and a risk")
+    class ComplianceLinks {
+
+        private UUID boardId;
+        private UUID ticketId;
+        private UUID vulnerabilityId;
+        private UUID riskId;
+        private User user;
+        private Board board;
+        private Ticket ticket;
+
+        @BeforeEach
+        void setUp() {
+            boardId = UUID.randomUUID();
+            ticketId = UUID.randomUUID();
+            vulnerabilityId = UUID.randomUUID();
+            riskId = UUID.randomUUID();
+            user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE)
+                    .status(TicketStatus.TODO).board(board).createdBy(user).build();
+            ticket.setId(ticketId);
+
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER))
+                    .thenReturn(board);
+        }
+
+        private TicketUpdateRequest linkRequest(UUID requestedVulnerabilityId, UUID requestedRiskId) {
+            return linkRequest(requestedVulnerabilityId, null, requestedRiskId, null);
+        }
+
+        private TicketUpdateRequest linkRequest(UUID requestedVulnerabilityId, Boolean clearVulnerability,
+                UUID requestedRiskId, Boolean clearRisk) {
+            return new TicketUpdateRequest(
+                    null, null, null, null, null, null, null, null, null, null, requestedVulnerabilityId,
+                    clearVulnerability, requestedRiskId, clearRisk, null, null, null, null, null, null, null, null,
+                    null);
+        }
+
+        private void givenTheStoredTicket() {
+            when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
+            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("Update sets the vulnerability and the risk after both are checked")
+        void updateTicket_idsOnATicketWithoutLinks_setsBothAfterTheChecks() {
+            // Arrange
+            givenTheStoredTicket();
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, riskId));
+
+            // Assert
+            // Both records were checked against the organization.
+            verify(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+            verify(ticketLinkValidator).ensureRiskLinkable(organizationId, riskId);
+            // The ticket stores both ids.
+            assertThat(ticket.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(ticket.getRiskId()).isEqualTo(riskId);
+        }
+
+        @Test
+        @DisplayName("Update replaces the stored links with the values of the request")
+        void updateTicket_otherIds_replacesTheStoredLinks() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(UUID.randomUUID());
+            ticket.setRiskId(UUID.randomUUID());
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, riskId));
+
+            // Assert
+            assertThat(ticket.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(ticket.getRiskId()).isEqualTo(riskId);
+        }
+
+        @Test
+        @DisplayName("Update with null ids keeps both stored links and checks nothing")
+        void updateTicket_nullIds_keepsBothLinks() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(vulnerabilityId);
+            ticket.setRiskId(riskId);
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, linkRequest(null, null));
+
+            // Assert
+            // A partial update omits the links, so there is nothing to check.
+            verify(ticketLinkValidator, never()).ensureVulnerabilityLinkable(any(), any());
+            verify(ticketLinkValidator, never()).ensureRiskLinkable(any(), any());
+            // Both links are still there.
+            assertThat(ticket.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(ticket.getRiskId()).isEqualTo(riskId);
+        }
+
+        @Test
+        @DisplayName("Update with both clear flags removes both links")
+        void updateTicket_clearFlags_removesBothLinks() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(vulnerabilityId);
+            ticket.setRiskId(riskId);
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(null, true, null, true));
+
+            // Assert
+            assertThat(ticket.getVulnerabilityId()).isNull();
+            assertThat(ticket.getRiskId()).isNull();
+        }
+
+        @Test
+        @DisplayName("Update clears one link and keeps the other when only that one is cleared")
+        void updateTicket_onlyRiskCleared_removesOnlyTheRisk() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(vulnerabilityId);
+            ticket.setRiskId(riskId);
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(null, null, null, true));
+
+            // Assert
+            assertThat(ticket.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(ticket.getRiskId()).isNull();
+        }
+
+        @Test
+        @DisplayName("Update with a clear flag and an id removes the link and does not check the id")
+        void updateTicket_clearFlagsWithIds_clearWinsOverTheIds() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(UUID.randomUUID());
+            ticket.setRiskId(UUID.randomUUID());
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, true, riskId, true));
+
+            // Assert
+            // The clear flags win, so the ids are neither checked nor stored.
+            verify(ticketLinkValidator, never()).ensureVulnerabilityLinkable(any(), any());
+            verify(ticketLinkValidator, never()).ensureRiskLinkable(any(), any());
+            assertThat(ticket.getVulnerabilityId()).isNull();
+            assertThat(ticket.getRiskId()).isNull();
+        }
+
+        @Test
+        @DisplayName("Update with a false clear flag and an id replaces the link")
+        void updateTicket_falseClearFlagsWithIds_replacesTheLinks() {
+            // Arrange
+            givenTheStoredTicket();
+            ticket.setVulnerabilityId(UUID.randomUUID());
+            ticket.setRiskId(UUID.randomUUID());
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, false, riskId, false));
+
+            // Assert
+            verify(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+            verify(ticketLinkValidator).ensureRiskLinkable(organizationId, riskId);
+            assertThat(ticket.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(ticket.getRiskId()).isEqualTo(riskId);
+        }
+
+        @Test
+        @DisplayName("Update with a refused vulnerability stores nothing and does not save")
+        void updateTicket_vulnerabilityRefused_throwsAndLeavesTheTicketUnchanged() {
+            // Arrange
+            when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
+            ValidationException refusal = new ValidationException(
+                    ExceptionDomainKazanError.VAL_TICKET_VULNERABILITY_NOT_FOUND);
+            doThrow(refusal).when(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, riskId))).isSameAs(refusal);
+            assertThat(ticket.getVulnerabilityId()).isNull();
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
+        @DisplayName("Update with a refused risk stores nothing and does not save")
+        void updateTicket_riskRefused_throwsAndLeavesTheTicketUnchanged() {
+            // Arrange
+            when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
+            ValidationException refusal = new ValidationException(ExceptionDomainKazanError.VAL_TICKET_RISK_NOT_FOUND);
+            doThrow(refusal).when(ticketLinkValidator).ensureRiskLinkable(organizationId, riskId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, riskId))).isSameAs(refusal);
+            // The vulnerability was checked first but is not stored either.
+            assertThat(ticket.getVulnerabilityId()).isNull();
+            assertThat(ticket.getRiskId()).isNull();
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
+        @DisplayName("Update answers with the links read for the saved ticket")
+        void updateTicket_readsTheLinksOfTheTicketForTheAnswer() {
+            // Arrange
+            givenTheStoredTicket();
+
+            // Act
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    linkRequest(vulnerabilityId, riskId));
+
+            // Assert
+            verify(ticketComplianceLinkReader).readLinks(organizationId, List.of(ticket));
+        }
+
+        @Test
+        @DisplayName("Create sets the vulnerability and the risk after both are checked")
+        void createTicket_ids_setsBothAfterTheChecks() {
+            // Arrange
+            UUID backlogId = UUID.randomUUID();
+            Backlog backlog = Backlog.builder().board(board).build();
+            backlog.setId(backlogId);
+            Ticket mapped = Ticket.builder().title("T").type(TicketType.FEATURE).priority(TicketPriority.MEDIUM)
+                    .status(TicketStatus.TODO).build();
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null, vulnerabilityId, riskId,
+                    null, null, null);
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+            when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
+            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            // Act
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert
+            verify(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+            verify(ticketLinkValidator).ensureRiskLinkable(organizationId, riskId);
+            assertThat(mapped.getVulnerabilityId()).isEqualTo(vulnerabilityId);
+            assertThat(mapped.getRiskId()).isEqualTo(riskId);
+        }
+    }
+
+    @Nested
     class MilestoneAttachment {
 
         private UUID boardId;
@@ -1382,7 +1649,8 @@ class TicketServiceImplUnitTest {
 
         private TicketUpdateRequest milestoneRequest(UUID milestoneId, Boolean clearMilestone) {
             return new TicketUpdateRequest(
-                    null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null,
+                    null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null, null, null,
+                    null, null,
                     null, null, null, null, null, null, null, null);
         }
 
@@ -1471,7 +1739,7 @@ class TicketServiceImplUnitTest {
 
         private TicketUpdateRequest parentRequest(UUID parentTicketId, Boolean clearParent) {
             return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, parentTicketId, clearParent,
+                    null, null, null, null, null, null, null, null, parentTicketId, clearParent, null, null, null, null,
                     null, null, null, null, null, null, null, null, null);
         }
 
@@ -1578,7 +1846,7 @@ class TicketServiceImplUnitTest {
             TicketCreateRequest request = new TicketCreateRequest(
                     "N", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
-                    null, requestedBacklogId, ticketId, null, null,
+                    null, requestedBacklogId, ticketId, null, null, null, null,
                     null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprint.getId())).thenReturn(sprint);
@@ -1629,7 +1897,7 @@ class TicketServiceImplUnitTest {
             return new TicketCreateRequest(
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
-                    sprintId, sprintId == null ? backlogId : null, null, projectId, null,
+                    sprintId, sprintId == null ? backlogId : null, null, projectId, null, null, null,
                     assigneeIds, reviewerIds, labelIds);
         }
 
@@ -1637,6 +1905,7 @@ class TicketServiceImplUnitTest {
                                                   List<UUID> labelIds) {
             return new TicketUpdateRequest(
                     null, null, null, null, null, projectId, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null,
                     null, assigneeIds, reviewerIds, labelIds);
         }
 
@@ -1971,7 +2240,7 @@ class TicketServiceImplUnitTest {
             verify(ticketRepository).shiftDisplayOrderUp(boardId, 53, 55, subTicket.getId());
             verify(ticketRepository, never()).shiftDisplayOrderDown(any(), anyInt(), anyInt(), any());
             verify(ticketRepository).save(subTicket);
-            verify(ticketMapper).toDetailResponse(subTicket);
+            verify(ticketMapper).toDetailResponse(eq(subTicket), any());
         }
 
         @Test

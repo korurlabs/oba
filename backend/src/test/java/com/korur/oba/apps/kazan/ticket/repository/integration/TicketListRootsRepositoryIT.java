@@ -66,6 +66,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -611,7 +613,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
 
             TicketMapper ticketMapper = mock(TicketMapper.class);
             Map<UUID, Integer> responseOrders = new HashMap<>();
-            when(ticketMapper.toDetailResponse(any(Ticket.class))).thenAnswer(invocation -> {
+            when(ticketMapper.toDetailResponse(any(Ticket.class), any())).thenAnswer(invocation -> {
                 Ticket mapped = invocation.getArgument(0);
                 responseOrders.put(mapped.getId(), mapped.getDisplayOrder());
                 for (Ticket subTicket : mapped.getSubTickets()) {
@@ -690,6 +692,8 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     new TicketValidator(ticketRepository, loggingService),
                     mock(LabelValidator.class),
                     mock(MilestoneValidator.class),
+                    mock(TicketLinkValidator.class),
+                    mock(TicketComplianceLinkReader.class),
                     ticketMapper,
                     ticketHelper,
                     new TicketStatusNormalizer(loggingService),

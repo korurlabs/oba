@@ -83,4 +83,11 @@ public final class ComplianceRiskServiceLogConstant {
     // Logged after the risks behind a page of vulnerabilities are read.
     public static final String VULNERABILITY_RISKS_READ = "Risks of vulnerabilities read: organizationId={}, "
             + "vulnerabilitiesWithRisks={}";
+
+    // Logged when another domain, such as tickets, asks for the summaries of risks it links to.
+    public static final String RISK_SUMMARIES_READING = "Reading risk summaries by ID: organizationId={}, "
+            + "requested={}";
+
+    // Logged after the risk summaries are read; fewer than requested means some risks are deleted or foreign.
+    public static final String RISK_SUMMARIES_READ = "Risk summaries read by ID: organizationId={}, found={}";
 }

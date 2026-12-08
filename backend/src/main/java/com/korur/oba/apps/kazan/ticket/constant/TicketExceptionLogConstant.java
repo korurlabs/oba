@@ -57,4 +57,16 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
             "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
                     + "agentUserId={}";
+
+    /**
+     * Log message for when a ticket names a vulnerability that is unknown, deleted or of another organization.
+     */
+    public static final String TICKET_VULNERABILITY_NOT_FOUND =
+            "Ticket vulnerability is no live vulnerability of the organization: vulnerabilityId={}, organizationId={}";
+
+    /**
+     * Log message for when a ticket names a risk that is unknown, deleted or of another organization.
+     */
+    public static final String TICKET_RISK_NOT_FOUND =
+            "Ticket risk is no live risk of the organization: riskId={}, organizationId={}";
 }

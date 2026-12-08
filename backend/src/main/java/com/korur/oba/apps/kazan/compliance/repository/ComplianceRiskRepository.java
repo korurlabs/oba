@@ -66,6 +66,25 @@ public interface ComplianceRiskRepository
 
     /**
      * Purpose:
+     * Finds the organization's live risks among these IDs, by number.
+     *
+     * Bigger picture:
+     * Tickets name the risk they treat; this lookup proves a linked risk belongs to the
+     * organization and is not deleted, and reads the risks a page of tickets shows in
+     * one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization of the request
+     * @param ids            IDs of the risks
+     * @return the risks found, by number; deleted risks and those of other organizations are left out
+     */
+    List<ComplianceRisk> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
      * Finds the organization's live risks linked to an asset.
      *
      * Bigger picture:

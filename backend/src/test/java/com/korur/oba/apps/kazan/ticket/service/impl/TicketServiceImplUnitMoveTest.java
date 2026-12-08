@@ -67,6 +67,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
@@ -162,6 +164,8 @@ class TicketServiceImplUnitMoveTest {
                 ticketValidator,
                 mock(LabelValidator.class),
                 mock(MilestoneValidator.class),
+                mock(TicketLinkValidator.class),
+                mock(TicketComplianceLinkReader.class),
                 ticketMapper,
                 ticketHelper,
                 new TicketStatusNormalizer(new LoggingService()),

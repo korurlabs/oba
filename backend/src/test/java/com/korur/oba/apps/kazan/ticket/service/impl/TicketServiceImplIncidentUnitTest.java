@@ -48,6 +48,8 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -89,6 +91,12 @@ class TicketServiceImplIncidentUnitTest {
 
     @Mock
     private AgentValidator agentValidator;
+
+    @Mock
+    private TicketLinkValidator ticketLinkValidator;
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
