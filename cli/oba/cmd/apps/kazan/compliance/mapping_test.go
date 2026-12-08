@@ -33,7 +33,7 @@ func mappingAPI(t *testing.T) (*clitest.MockAPI, string) {
 // its fields, version and ids of other frameworks as its detail has them, then the file's ISO ids;
 // outcome and status null so the API keeps them.
 const mfaUpdateBody = `{"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA","weight":10,` +
-	`"category":"IDENTITY","outcome":null,"status":null,"requirementIds":["` + idNIS2 + `","` + idA516 + `"],"version":3}`
+	`"category":"IDENTITY","outcome":null,"status":null,"requirementIds":["` + idNIS2 + `","` + idA516 + `"],"assetIds":[],"version":3}`
 
 const mappingCSV = "control_key,iso_id,confidence\nKCTL-01,A.5.16,high\nKCTL-01,6.1.3,medium\nKCTL-02,A.8.13,high\n"
 
@@ -127,7 +127,7 @@ func TestMappingImportPlansRemovalForControlsNotInTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = `{"name":"Backups tested","description":null,"expected":"A restore ran this quarter","weight":5,"category":null,` +
-		`"outcome":null,"status":null,"requirementIds":[],"version":7}`
+		`"outcome":null,"status":null,"requirementIds":[],"assetIds":[],"version":7}`
 	if body := api.Request(put).Body; body != want {
 		t.Errorf("body = %s", body)
 	}

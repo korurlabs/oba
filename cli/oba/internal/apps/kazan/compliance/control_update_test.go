@@ -11,11 +11,13 @@ import (
 )
 
 const storedJSON = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why",` +
-	`"expected":"Every account","weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","version":3,` +
+	`"expected":"Every account","weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE",` +
+	`"requirementIds":["r1"],"assetIds":[],"version":3,` +
 	`"updatedAt":"2026-11-25T10:00:00Z"}`
 
 func updateFields() []apidocs.Field {
-	names := []string{"name", "description", "expected", "weight", "category", "outcome", "status", "version"}
+	names := []string{"name", "description", "expected", "weight", "category", "outcome", "status",
+		"requirementIds", "assetIds", "version"}
 	fields := make([]apidocs.Field, len(names))
 	for i, name := range names {
 		fields[i] = apidocs.Field{Name: name}
@@ -34,18 +36,19 @@ func rawObject(t *testing.T, text string) map[string]json.RawMessage {
 
 func mergedBody(t *testing.T, given string) string {
 	t.Helper()
-	body, err := mergeControlUpdate(rawObject(t, storedJSON), rawObject(t, given), updateFields())
+	body, err := mergeUpdate("control", rawObject(t, storedJSON), rawObject(t, given), updateFields())
 	if err != nil {
 		t.Fatal(err)
 	}
+	dropUnchangedStatus(json.RawMessage(storedJSON), rawObject(t, given), body)
 	encoded, _ := json.Marshal(body)
 	return string(encoded)
 }
 
 func TestMergeKeepsStoredFieldsSendsVersionAndNoStatus(t *testing.T) {
 	got := mergedBody(t, `{"version":3,"weight":20}`)
-	want := `{"category":"IDENTITY","description":"Why","expected":"Every account","name":"MFA enforced",` +
-		`"outcome":"PASS","version":3,"weight":20}`
+	want := `{"assetIds":[],"category":"IDENTITY","description":"Why","expected":"Every account","name":"MFA enforced",` +
+		`"outcome":"PASS","requirementIds":["r1"],"version":3,"weight":20}`
 	if got != want {
 		t.Errorf("body = %s", got)
 	}
@@ -82,13 +85,12 @@ func TestSplitReadOnlyKeepsIDAndKeyApart(t *testing.T) {
 	}
 }
 
-func TestSameControlRefusesAnotherControl(t *testing.T) {
+func TestSameRecordRefusesAnotherControl(t *testing.T) {
 	stored := rawObject(t, storedJSON)
-	current := client.ComplianceControlDetail{ID: idMFA, Key: "KCTL-01"}
-	if err := sameControl(current, stored, rawObject(t, `{"id":"`+idMFA+`","key":"kctl-01"}`)); err != nil {
+	if err := controlUpdate.sameRecord(idMFA, "KCTL-01", stored, rawObject(t, `{"id":"`+idMFA+`","key":"kctl-01"}`)); err != nil {
 		t.Errorf("same control refused: %v", err)
 	}
-	if err := sameControl(current, stored, rawObject(t, `{"key":"KCTL-02"}`)); err == nil ||
+	if err := controlUpdate.sameRecord(idMFA, "KCTL-01", stored, rawObject(t, `{"key":"KCTL-02"}`)); err == nil ||
 		!strings.Contains(err.Error(), "nothing was changed") {
 		t.Errorf("err = %v", err)
 	}
@@ -96,11 +98,14 @@ func TestSameControlRefusesAnotherControl(t *testing.T) {
 
 func TestChangesIgnoresVersionAndUnchangedValues(t *testing.T) {
 	stored := rawObject(t, storedJSON)
-	if controlChanges(stored, rawObject(t, `{"version":9,"weight":10,"description":"Why"}`)) {
+	if changes(stored, rawObject(t, `{"version":9,"weight":10,"description":"Why","requirementIds":["R1","r1"]}`), controlLinkFields) {
 		t.Error("unchanged values counted as a change")
 	}
-	if !controlChanges(stored, rawObject(t, `{"version":3,"weight":11}`)) {
+	if !changes(stored, rawObject(t, `{"version":3,"weight":11}`), controlLinkFields) {
 		t.Error("a new weight was not a change")
+	}
+	if !changes(stored, rawObject(t, `{"version":3,"assetIds":["a1"]}`), controlLinkFields) {
+		t.Error("a new asset set was not a change")
 	}
 }
 
@@ -112,7 +117,7 @@ func TestIsVersion(t *testing.T) {
 	}
 }
 
-func TestExplainStaleNamesControlAndStoredVersion(t *testing.T) {
+func TestExplainStaleNamesRecordAndStoredVersion(t *testing.T) {
 	apiErr := client.ParseError(http.StatusConflict, []byte(`{"error":{"code":"KAZ_STA_031","message":"stale",`+
 		`"errorValues":{"controlId":"`+idMFA+`","version":4}}}`))
 	err := explainStale(apiErr, "KCTL-01")
@@ -121,6 +126,11 @@ func TestExplainStaleNamesControlAndStoredVersion(t *testing.T) {
 	}
 	if client.ExitCode(err) != 1 || !isStale(err) {
 		t.Errorf("exit %d stale %t", client.ExitCode(err), isStale(err))
+	}
+	riskErr := client.ParseError(http.StatusConflict, []byte(`{"error":{"code":"KAZ_STA_033","message":"stale",`+
+		`"errorValues":{"riskId":"x","version":7}}}`))
+	if got := explainStale(riskErr, "KRSK-01").Error(); got != "risk KRSK-01 changed since you read it (now version 7), run get again" {
+		t.Errorf("risk err = %v", got)
 	}
 	other := &client.APIError{Status: http.StatusConflict, Code: "KAZ_STA_020", Message: "dup"}
 	if got := explainStale(other, "KCTL-01"); got != other {

@@ -109,7 +109,7 @@ func (c *Client) UpdateComplianceSettings(req ComplianceSettingsUpdate) (Complia
 }
 
 // CreateComplianceControl sends a ComplianceControlCreateRequest body and returns the created
-// control with the key the API gave it.
+// control with the key the API gave it and its first version.
 func (c *Client) CreateComplianceControl(req any) (ComplianceControlDetail, error) {
 	body, err := c.Post(complianceControlsPath, req)
 	if err != nil {
@@ -118,10 +118,10 @@ func (c *Client) CreateComplianceControl(req any) (ComplianceControlDetail, erro
 	return parseData[ComplianceControlDetail](body, "the created control")
 }
 
-// UpdateComplianceControl replaces every field and every requirement link of control id with body,
-// which carries the version the change is based on, and returns the control with its new version.
-// body is a ComplianceControlUpdateRequest, or the JSON object the control update command merges
-// from the fields of the live request schema; either way it holds the full set of requirement ids.
+// UpdateComplianceControl replaces every field and every link of control id with body, which
+// carries the version the change is based on, and returns the control with its new version. body is
+// a ComplianceControlUpdateRequest, or the JSON object the control update command merges from the
+// fields of the live request schema; either way it holds the full sets of requirement and asset ids.
 func (c *Client) UpdateComplianceControl(id string, body any) (ComplianceControlDetail, error) {
 	resp, err := c.Put(complianceControlPath(id), body)
 	if err != nil {

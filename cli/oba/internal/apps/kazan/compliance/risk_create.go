@@ -3,14 +3,10 @@ package compliance
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
-
-// riskAssetIDsField is the request field that holds the ids of a risk's assets.
-const riskAssetIDsField = "assetIds"
 
 // errRiskNeedsAsset refuses a risk without an asset before any write: every risk is a scenario on
 // at least one asset.
@@ -26,7 +22,7 @@ func CreateRisk(c *client.Client, fields []apidocs.Field, body json.RawMessage, 
 		return client.ComplianceRisk{}, err
 	}
 	if len(assetKeys) == 0 {
-		if _, ok := obj[riskAssetIDsField]; !ok {
+		if _, ok := obj[assetIDsField]; !ok {
 			return client.ComplianceRisk{}, errRiskNeedsAsset
 		}
 		return c.CreateComplianceRisk(body)
@@ -35,7 +31,7 @@ func CreateRisk(c *client.Client, fields []apidocs.Field, body json.RawMessage, 
 	if err != nil {
 		return client.ComplianceRisk{}, err
 	}
-	obj[riskAssetIDsField] = ids
+	obj[assetIDsField] = ids
 	return c.CreateComplianceRisk(obj)
 }
 
@@ -45,9 +41,5 @@ func assetIDsValue(c *client.Client, keys []string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	value, err := json.Marshal(ids)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encode the asset ids: %w", err)
-	}
-	return value, nil
+	return encodeIDs(ids)
 }

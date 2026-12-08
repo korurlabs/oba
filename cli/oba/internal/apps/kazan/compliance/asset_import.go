@@ -144,10 +144,12 @@ func (it ImportItem) displayKey() string {
 }
 
 // AssetImportPlan is the import of one asset file, in ascending number of the Kalkan keys.
-// requests holds the request of each row by its Kalkan key.
+// requests holds the request of each row by its Kalkan key, and versions the version of each
+// stored asset the plan updates, by the same key, which its update is based on.
 type AssetImportPlan struct {
 	Items    []ImportItem `json:"items"`
 	requests map[string]client.ComplianceAssetRequest
+	versions map[string]int64
 }
 
 // ImportCounts sums an import plan.
@@ -201,7 +203,8 @@ func (p AssetImportPlan) Report(dryRun bool, applied int) ImportReport {
 // otherwise created with the next Kazan key and that note, unless an existing asset or an earlier
 // new row has the same name (trimmed, case ignored).
 func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (AssetImportPlan, error) {
-	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{}}
+	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{},
+		versions: map[string]int64{}}
 	imported := importedAssets(existing)
 	names := newNewNameGuard()
 	for _, a := range existing {
@@ -252,6 +255,7 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 		case found:
 			item.ID = current.ID
 			item.Key = current.Key
+			plan.versions[row.Key] = current.Version
 			item.Changed = assetChanges(assetRequest(current), req)
 			item.Action = ActionUnchanged
 			if len(item.Changed) > 0 {
@@ -304,7 +308,7 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 // LoadAssetImport reads the organization's assets once, out of --json, and validates rows against
 // them.
 func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error) {
-	existing, err := c.Unrecorded().ListComplianceAssets(client.ComplianceListQuery{})
+	existing, err := c.Unrecorded().ListAllComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return AssetImportPlan{}, err
 	}
@@ -313,7 +317,8 @@ func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error)
 
 // ApplyAssetImport creates the missing assets in ascending number of the Kalkan keys and updates
 // the changed ones, and returns how many were written. A created asset takes the ID and Kazan key
-// of the create's answer.
+// of the create's answer. An update is based on the version the asset list showed, so an asset
+// changed since the plan was read is refused with the stale-version message.
 func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 	applied := 0
 	for i, it := range plan.Items {
@@ -328,8 +333,9 @@ func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 			plan.Items[i].ID = created.ID
 			plan.Items[i].Key = created.Key
 		case ActionUpdate:
-			if _, err := c.UpdateComplianceAsset(it.ID, req); err != nil {
-				return applied, fmt.Errorf("asset %s: %w", it.Key, err)
+			update := client.ComplianceAssetUpdateRequest{ComplianceAssetRequest: req, Version: plan.versions[it.KalkanKey]}
+			if _, err := c.UpdateComplianceAsset(it.ID, update); err != nil {
+				return applied, fmt.Errorf("asset %s: %w", it.Key, explainStale(err, it.Key))
 			}
 			applied++
 		}

@@ -19,18 +19,32 @@ func EvidenceLabel(e client.ComplianceEvidence) string {
 }
 
 func evidence(c *client.Client) keyed[client.ComplianceEvidence] {
+	lookup := c.Unrecorded()
 	return keyed[client.ComplianceEvidence]{
-		kind: "evidence item", code: client.CodeComplianceEvidenceNotFound, example: "KEVD-03", list: c.Unrecorded().ListComplianceEvidence,
+		kind: "evidence item", code: client.CodeComplianceEvidenceNotFound, example: "KEVD-03",
+		find: func(key string) ([]client.ComplianceEvidence, error) {
+			return lookup.ListComplianceEvidence(keyQuery(key))
+		},
+		get:   lookup.GetComplianceEvidence,
 		id:    func(e client.ComplianceEvidence) string { return e.ID },
 		key:   func(e client.ComplianceEvidence) string { return e.Key },
 		label: EvidenceLabel,
 	}
 }
 
-// ResolveEvidence finds the evidence item arg names: a key, such as KEVD-03, through the exact key
-// filter of the evidence list, or an id. The read stays out of --json.
+// ResolveEvidence reads the detail of the evidence item arg names, with its control ids and
+// version: a key, such as KEVD-03, is found through the exact key filter of the evidence list; an
+// id is read directly. The reads stay out of --json.
 func ResolveEvidence(c *client.Client, arg string) (client.ComplianceEvidence, error) {
 	return evidence(c).resolve(arg)
+}
+
+// ResolveEvidenceRow finds the evidence item arg names as ResolveEvidence does, but a key stops at
+// the list row, which has no control ids and no version: for a command that needs only the id and
+// key, such as one on the item's files.
+func ResolveEvidenceRow(c *client.Client, arg string) (client.ComplianceEvidence, error) {
+	e, _, err := evidence(c).resolveRow(arg)
+	return e, err
 }
 
 // EvidenceFilter is what evidence list narrows the items to; an empty field filters nothing.
@@ -179,8 +193,9 @@ type EvidenceLinkResult struct {
 }
 
 // LinkEvidence adds (add true) or removes links between the evidence item arg names and the
-// controls given by key, each resolved exactly. One replace call writes the new set; when nothing
-// changes nothing is written.
+// controls given by key, each resolved exactly. One update writes the new set with the item's other
+// fields as stored and the version of the detail read first, so a change made since by someone else
+// is refused, not undone; when nothing changes nothing is written.
 func LinkEvidence(c *client.Client, arg string, controls []string, add bool) (EvidenceLinkResult, error) {
 	if len(controls) == 0 {
 		return EvidenceLinkResult{}, errors.New("name at least one --control, such as KCTL-07")
@@ -205,17 +220,14 @@ func LinkEvidence(c *client.Client, arg string, controls []string, add bool) (Ev
 		ids = append(ids, ch.ID)
 		keys = append(keys, ch.Key)
 	}
-	current := make([]string, len(e.Controls))
-	for i, ct := range e.Controls {
-		current[i] = ct.ID
-	}
-	next, changed := newLinks(current, ids, add)
+	next, changed := newLinks(e.ControlIDs, ids, add)
 	if !changed {
 		return EvidenceLinkResult{Evidence: e}, nil
 	}
-	updated, err := c.SetComplianceEvidenceControls(e.ID, client.ComplianceEvidenceControlsRequest{ControlIDs: next})
+	updated, err := c.UpdateComplianceEvidence(e.ID, client.ComplianceEvidenceUpdateRequest{
+		ComplianceEvidenceRequest: evidenceRequest(e), ControlIDs: next, Version: e.Version})
 	if err != nil {
-		return EvidenceLinkResult{}, err
+		return EvidenceLinkResult{}, explainStale(err, e.Key)
 	}
 	return EvidenceLinkResult{Controls: keys, Evidence: updated, Changed: true}, nil
 }

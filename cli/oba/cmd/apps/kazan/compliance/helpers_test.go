@@ -24,12 +24,12 @@ const (
 		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","updatedAt":"2026-11-25T10:00:00Z"}`
 	controlsJSON = `{"data":[` + mfaRowJSON + `,` + backupRowJSON + `]}`
 	// mfaJSON and backupJSON are the details of the same controls, as their read and every write answer
-	// them: KCTL-01 serves the NIS2 requirement, KCTL-02 serves A.8.13.
+	// them: KCTL-01 serves the NIS2 requirement, KCTL-02 serves A.8.13, and neither protects an asset.
 	mfaJSON = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
-		`"weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","requirementIds":["` + idNIS2 + `"],"version":3,` +
+		`"weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","requirementIds":["` + idNIS2 + `"],"assetIds":[],"version":3,` +
 		`"updatedAt":"2026-11-25T10:00:00Z"}`
 	backupJSON = `{"id":"` + idBackup + `","key":"KCTL-02","number":2,"name":"Backups tested","description":null,"expected":"A restore ran this quarter",` +
-		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","requirementIds":["` + idA813 + `"],"version":7,` +
+		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","requirementIds":["` + idA813 + `"],"assetIds":[],"version":7,` +
 		`"updatedAt":"2026-11-25T10:00:00Z"}`
 )
 

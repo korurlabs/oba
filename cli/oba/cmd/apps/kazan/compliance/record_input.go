@@ -82,7 +82,7 @@ func printUpdate(cmd *cobra.Command, what, label string, sent bool, raw json.Raw
 		if err := jsonresult.Set(raw); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(out, "Nothing to update: %s already has these values.\n", label)
+		_, _ = fmt.Fprintf(out, "Nothing to update: %s %s already has these values.\n", what, label)
 		return nil
 	}
 	_, _ = fmt.Fprintf(out, "Updated %s %s\n", what, label)

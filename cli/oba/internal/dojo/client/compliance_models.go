@@ -54,10 +54,11 @@ func (ct *ComplianceControlListItem) UnmarshalJSON(data []byte) error {
 }
 
 // ComplianceControlDetail is one control with what a write needs (ComplianceControlDetailResponse):
-// every field of the list row, the ids of every requirement it serves over every framework, sorted
-// and never nil, and its version. Version goes up by one on every change of the control, its links
-// included; every write sends the version it was based on, and an update sends RequirementIDs back
-// unless the links change, since the update replaces them. Raw keeps the control as the API sent it.
+// every field of the list row, the ids of every requirement it serves over every framework and of
+// every asset it protects, each sorted and never nil, and its version. Version goes up by one on
+// every change of the control, its links included; every write sends the version it was based on,
+// and an update sends RequirementIDs and AssetIDs back unless the links change, since the update
+// replaces them. Raw keeps the control as the API sent it.
 type ComplianceControlDetail struct {
 	ID             string          `json:"id"`
 	Key            string          `json:"key"`
@@ -70,6 +71,7 @@ type ComplianceControlDetail struct {
 	Outcome        string          `json:"outcome"`
 	Status         string          `json:"status"`
 	RequirementIDs []string        `json:"requirementIds"`
+	AssetIDs       []string        `json:"assetIds"`
 	Version        int64           `json:"version"`
 	UpdatedAt      string          `json:"updatedAt"`
 	Raw            json.RawMessage `json:"-"`
@@ -101,11 +103,12 @@ type ComplianceControlCreateRequest struct {
 }
 
 // ComplianceControlUpdateRequest is the body of PUT /kazan/compliance/controls/{id}: every field
-// of the control, its full set of requirement links over every framework and the version the change
-// is based on. A nil Description or Category clears it; a nil Outcome keeps the stored one and a nil
-// Status keeps it, or derives it from a changed outcome. RequirementIDs is the whole set, not a
-// delta, so ids missing from it are unlinked; it is always sent, as [] when empty, because the API
-// refuses a missing or null list rather than read it as "unchanged".
+// of the control, its full sets of requirement links over every framework and of protected assets,
+// and the version the change is based on. A nil Description or Category clears it; a nil Outcome
+// keeps the stored one and a nil Status keeps it, or derives it from a changed outcome.
+// RequirementIDs and AssetIDs are whole sets, not deltas, so ids missing from them are unlinked;
+// they are always sent, as [] when empty, because the API refuses a missing or null list rather
+// than read it as "unchanged".
 type ComplianceControlUpdateRequest struct {
 	Name           string   `json:"name"`
 	Description    *string  `json:"description"`
@@ -115,18 +118,27 @@ type ComplianceControlUpdateRequest struct {
 	Outcome        *string  `json:"outcome"`
 	Status         *string  `json:"status"`
 	RequirementIDs []string `json:"requirementIds"`
+	AssetIDs       []string `json:"assetIds"`
 	Version        int64    `json:"version"`
 }
 
-// MarshalJSON sends a nil RequirementIDs as [], so a control without links is sent as "no links"
-// instead of a null the API refuses.
+// MarshalJSON sends a nil RequirementIDs or AssetIDs as [], so a control without links is sent as
+// "no links" instead of a null the API refuses.
 func (r ComplianceControlUpdateRequest) MarshalJSON() ([]byte, error) {
 	type plain ComplianceControlUpdateRequest
 	body := plain(r)
-	if body.RequirementIDs == nil {
-		body.RequirementIDs = []string{}
-	}
+	body.RequirementIDs = orEmpty(body.RequirementIDs)
+	body.AssetIDs = orEmpty(body.AssetIDs)
 	return json.Marshal(body)
+}
+
+// orEmpty is ids, or an empty list for nil: a link set of an update request is required, and [] is
+// how every link is removed.
+func orEmpty(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }
 
 // ComplianceControlOutcomeUpdateRequest is the body of PUT /kazan/compliance/controls/{id}/outcome.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 )
@@ -12,7 +13,8 @@ import (
 var jsonNull = json.RawMessage("null")
 
 // storedValues are the properties of a record as the API sent it, so that an update writes back
-// the fields it was not given exactly as they are stored.
+// the fields it was not given exactly as they are stored. The detail carries the version and the
+// link sets, so the merge sends the links back unless they are given.
 func storedValues(kind string, raw json.RawMessage) (map[string]json.RawMessage, error) {
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &values); err != nil {
@@ -21,11 +23,21 @@ func storedValues(kind string, raw json.RawMessage) (map[string]json.RawMessage,
 	return values, nil
 }
 
-// changes reports whether any given key differs from the stored value. Values are compared as
-// decoded JSON, so spacing and key order do not count as a change.
-func changes(stored, given map[string]json.RawMessage) bool {
+// changes reports whether any given key other than version differs from the stored value. Values
+// are compared as decoded JSON, so spacing and key order do not count as a change; the link sets
+// named in linkFields are compared as sets, as the API reads them.
+func changes(stored, given map[string]json.RawMessage, linkFields []string) bool {
 	for key, value := range given {
+		if key == versionField {
+			continue
+		}
 		old, ok := stored[key]
+		if slices.Contains(linkFields, key) {
+			if !ok || !sameIDSet(old, value) {
+				return true
+			}
+			continue
+		}
 		if !ok || !sameJSON(old, value) {
 			return true
 		}
@@ -42,8 +54,8 @@ func sameJSON(a, b json.RawMessage) bool {
 }
 
 // mergeUpdate builds the PUT body: every request field with its stored value and the given keys
-// laid over it, null included. A field the record as read does not carry, and that was not given,
-// is refused: the PUT would clear it without the user asking.
+// laid over it, null and the given version included. A field the record as read does not carry,
+// and that was not given, is refused: the PUT would clear it without the user asking.
 func mergeUpdate(kind string, stored, given map[string]json.RawMessage, fields []apidocs.Field) (map[string]json.RawMessage, error) {
 	body := make(map[string]json.RawMessage, len(fields))
 	for _, field := range fields {

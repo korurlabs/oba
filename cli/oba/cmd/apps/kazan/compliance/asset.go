@@ -3,17 +3,20 @@ package compliance
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
 const assetRefHelp = "An asset is named by its key, such as KAST-03, read through the exact key filter of the asset " +
-	"list with case ignored (KAST-3 and KAST-030 never find KAST-03), or by its id. Nothing is matched in part."
+	"list with case ignored (KAST-3 and KAST-030 never find KAST-03), or by its id; a find that is not in scope " +
+	"has no key yet and is named by its id. Nothing is matched in part."
 
 func newAssetCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -22,10 +25,14 @@ func newAssetCmd() *cobra.Command {
 		Long: "An asset is something the organization protects: its key (such as KAST-03, handed out by the API), " +
 			"name, category, owner (a role), location, confidentiality, integrity and availability (LOW, MEDIUM, " +
 			"HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
-			"Every risk is a scenario on one or more assets.\n\n" + assetRefHelp,
+			"Every risk is a scenario on one or more assets.\n\n" +
+			"Discovery finds the organization's Azure and GitHub resources and lists each as a NEW asset without " +
+			"a key. 'asset review' takes finds in scope (they then get a key), links them to the asset they are " +
+			"part of, or ignores them; 'asset sync' runs discovery now and 'asset sources' shows its state.\n\n" + assetRefHelp,
 	}
 	cmd.AddCommand(newAssetListCmd(), newAssetGetCmd(), newAssetCreateCmd(), newAssetUpdateCmd(),
-		newAssetDeleteCmd(), newAssetImportCmd())
+		newAssetDeleteCmd(), newAssetImportCmd(), newAssetReviewCmd(), newAssetSyncCmd(),
+		newAssetSourcesCmd())
 	return cmd
 }
 
@@ -34,11 +41,16 @@ func newAssetListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the assets",
-		Long: "Lists the assets with their C/I/A and criticality. --search matches part of the key or the name, " +
-			"case ignored; --key lists the one asset with exactly that key, or none. --sort-by takes " +
-			strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC.\n\n" +
-			"  oba kazan compliance asset list --status active\n" +
-			"  oba kazan compliance asset list --category software --sort-by name\n" +
+		Long: "Lists one page of the assets with their C/I/A, criticality, source and review state. --search " +
+			"matches part of the key or the name, case ignored; --key lists the one asset with exactly that key, " +
+			"or none. --inventory keeps only the inventory: assets made by hand and finds taken in scope. --source, " +
+			"--discovery-status and --type narrow the list to discovered assets. --sort-by " +
+			"takes " + strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC. --page " +
+			"counts from 1 and --amount is at most " + strconv.Itoa(client.ComplianceAssetPageSize) +
+			"; with --json the page and its pagination are printed.\n\n" +
+			"  oba kazan compliance asset list --inventory --status active\n" +
+			"  oba kazan compliance asset list --source azure --discovery-status new\n" +
+			"  oba kazan compliance asset list --category software --sort-by name --page 2\n" +
 			"  oba kazan compliance asset list --key KAST-03 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -64,6 +76,15 @@ func newAssetListCmd() *cobra.Command {
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.AssetStatuses, ", "))
 	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.AssetSortFields, ", "))
 	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
+	fl.StringVar(&f.Source, "source", "", "filter by source: "+strings.Join(compliance.AssetSources, ", "))
+	fl.StringVar(&f.DiscoveryStatus, "discovery-status", "",
+		"filter by review state: "+strings.Join(compliance.AssetDiscoveryStatuses, ", "))
+	fl.StringVar(&f.ResourceType, "type", "", "filter by resource type: "+strings.Join(compliance.AssetResourceTypes, ", "))
+	fl.BoolVar(&f.Inventory, "inventory", false,
+		"list only the inventory: assets made by hand and finds taken in scope")
+	fl.IntVar(&f.Page, "page", compliance.DefaultAssetPage, "page to show, from 1")
+	fl.IntVar(&f.Amount, "amount", compliance.DefaultAssetAmount,
+		"assets per page, at most "+strconv.Itoa(client.ComplianceAssetPageSize))
 	return cmd
 }
 
@@ -123,7 +144,7 @@ func newAssetCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  runAssetCreate,
 	}
-	cmd.SetHelpFunc(fieldHelp(assetCreateHelp, compliance.AssetFields, true))
+	cmd.SetHelpFunc(fieldHelp(assetCreateHelp, compliance.AssetCreateFields, true))
 	return cmd
 }
 
@@ -136,7 +157,7 @@ func runAssetCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := compliance.LoadFields(c, compliance.AssetFields)
+	fields, err := compliance.LoadFields(c, compliance.AssetCreateFields)
 	if err != nil {
 		return err
 	}
@@ -149,8 +170,10 @@ func runAssetCreate(cmd *cobra.Command, _ []string) error {
 }
 
 const assetUpdateHelp = `Changes only the fields given in one JSON object on stdin; every other field keeps its value.
-The command reads the asset, lays the keys over its current values and sends every field back,
-since the API replaces them all. null clears the location, the description and the retirement
+"version" is required: the asset's version as 'asset get --json' prints it. When someone changed
+the asset since that read, nothing is written and the command says so; run get again and redo the
+edit. The command reads the asset, lays the keys over its current values and sends every field
+back, since the API replaces them all. null clears the location, the description and the retirement
 reason. A status of ACTIVE clears the retirement reason unless one is given. A key the API does
 not know is refused before anything is sent, and when every key already has its value nothing is
 sent.
@@ -159,7 +182,7 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance asset update KAST-20 <<'EOF'
-  {"status": "RETIRED", "retirementReason": "Outline was removed"}
+  {"version": 2, "status": "RETIRED", "retirementReason": "Outline was removed"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -172,12 +195,12 @@ the prompt lands in the shell history:
 func newAssetUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <key|id>",
-		Short: "Change the given fields of an asset from one JSON object on stdin",
+		Short: "Change the given fields of an asset from one JSON object on stdin, with its version",
 		Long:  assetUpdateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE:  runAssetUpdate,
 	}
-	cmd.SetHelpFunc(fieldHelp(assetUpdateHelp, compliance.AssetFields, false))
+	cmd.SetHelpFunc(fieldHelp(assetUpdateHelp, compliance.AssetUpdateFields, false))
 	return cmd
 }
 
@@ -190,7 +213,11 @@ func runAssetUpdate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := compliance.UpdateAsset(c, args[0], given)
+	fields, err := compliance.LoadFields(c, compliance.AssetUpdateFields)
+	if err != nil {
+		return err
+	}
+	result, sent, err := compliance.UpdateAsset(c, fields, args[0], given)
 	if err != nil {
 		return err
 	}
@@ -215,7 +242,7 @@ func newAssetDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ok, err := confirmDelete(cmd, yes, fmt.Sprintf("Delete asset %s?", compliance.AssetLabel(a)))
+			ok, err := confirmWrite(cmd, yes, fmt.Sprintf("Delete asset %s?", compliance.AssetLabel(a)))
 			if err != nil || !ok {
 				return err
 			}

@@ -12,38 +12,76 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// AssetLabel names an asset in command output with its key, its name and its id.
+// AssetLabel names an asset in command output with its key, its name and its id. A discovered
+// asset that is not in scope has no key yet, so its label starts with the name.
 func AssetLabel(a client.ComplianceAsset) string {
-	return fmt.Sprintf("%s %q (%s)", guardrail.OneLine(a.Key), guardrail.OneLine(a.Name), a.ID)
+	return Label(a.Key, a.Name, a.ID)
 }
 
 func assets(c *client.Client) keyed[client.ComplianceAsset] {
+	lookup := c.Unrecorded()
 	return keyed[client.ComplianceAsset]{
-		kind: "asset", code: client.CodeComplianceAssetNotFound, example: "KAST-03", list: c.Unrecorded().ListComplianceAssets,
-		id:    func(a client.ComplianceAsset) string { return a.ID },
-		key:   func(a client.ComplianceAsset) string { return a.Key },
-		label: AssetLabel,
+		kind: "asset", code: client.CodeComplianceAssetNotFound, example: "KAST-03",
+		find: func(key string) ([]client.ComplianceAsset, error) {
+			page, err := lookup.ListComplianceAssets(keyQuery(key))
+			return page.Assets, err
+		},
+		get:         lookup.GetComplianceAsset,
+		rowIsDetail: true,
+		id:          func(a client.ComplianceAsset) string { return a.ID },
+		key:         func(a client.ComplianceAsset) string { return a.Key },
+		label:       AssetLabel,
 	}
 }
 
-// ResolveAsset finds the asset arg names: a key, such as KAST-03, through the exact key filter of the
-// asset list, or an id. The read stays out of --json.
+// ResolveAsset reads the asset arg names: a key, such as KAST-03, through the exact key filter of
+// the asset list, or an id, read directly; a discovered asset that is not in scope has no key yet
+// and is named by its id. The read stays out of --json.
 func ResolveAsset(c *client.Client, arg string) (client.ComplianceAsset, error) {
 	return assets(c).resolve(arg)
 }
 
-// AssetFilter is what asset list narrows the inventory to; an empty field filters nothing.
+// The values of the discovery filters of the asset list, in the API's declaration order.
+var (
+	AssetSources           = []string{"MANUAL", "AZURE", "GITHUB"}
+	AssetDiscoveryStatuses = []string{"NEW", "IN_SCOPE", "LINKED", "IGNORED"}
+	AssetResourceTypes     = []string{"AZURE_SUBSCRIPTION", "AZURE_AKS_CLUSTER", "AZURE_CONTAINER_REGISTRY",
+		"AZURE_KEY_VAULT", "AZURE_POSTGRESQL_SERVER", "AZURE_STORAGE_ACCOUNT", "GITHUB_ORGANIZATION",
+		"GITHUB_REPOSITORY"}
+)
+
+// The paging of the asset list: page counts from 1, and a page holds at most
+// client.ComplianceAssetPageSize assets.
+const (
+	DefaultAssetPage   = 1
+	DefaultAssetAmount = 25
+)
+
+// AssetFilter is what asset list narrows the inventory to, and the page it reads; an empty field
+// filters nothing.
 type AssetFilter struct {
 	Search          string
 	Key             string
 	Category        string
 	Status          string
+	Source          string
+	DiscoveryStatus string
+	ResourceType    string
+	// Inventory keeps only the inventory: assets made by hand and finds reviewed in scope.
+	Inventory       bool
 	SortBy, SortDir string
+	Page, Amount    int
 }
 
-// Query checks the filter before any call and returns the API's query for it.
+// Query checks the filter and the paging before any call and returns the API's query for it.
 func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
-	q := client.ComplianceListQuery{Filters: map[string]string{}}
+	q := client.ComplianceListQuery{Filters: map[string]string{}, Page: f.Page, Amount: f.Amount}
+	if f.Page < 1 {
+		return q, fmt.Errorf("--page must be 1 or more, got %d", f.Page)
+	}
+	if f.Amount < 1 || f.Amount > client.ComplianceAssetPageSize {
+		return q, fmt.Errorf("--amount must be from 1 to %d, got %d", client.ComplianceAssetPageSize, f.Amount)
+	}
 	if err := searchFilter(q.Filters, f.Search); err != nil {
 		return q, err
 	}
@@ -57,6 +95,18 @@ func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
 	}
 	if err := enumFilter(q.Filters, "status", f.Status, AssetStatuses); err != nil {
 		return q, err
+	}
+	if err := enumFilter(q.Filters, "source", f.Source, AssetSources); err != nil {
+		return q, err
+	}
+	if err := enumFilter(q.Filters, "discoveryStatus", f.DiscoveryStatus, AssetDiscoveryStatuses); err != nil {
+		return q, err
+	}
+	if err := enumFilter(q.Filters, "resourceType", f.ResourceType, AssetResourceTypes); err != nil {
+		return q, err
+	}
+	if f.Inventory {
+		q.Filters["inventory"] = "true"
 	}
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, AssetSortFields)
 	return q, err
@@ -85,26 +135,42 @@ func enumFilter(filters map[string]string, name, raw string, values []string) er
 	return nil
 }
 
-// ListAssets reads the assets that match q.
-func ListAssets(c *client.Client, q client.ComplianceListQuery) ([]client.ComplianceAsset, error) {
+// ListAssets reads the page of the assets that match q.
+func ListAssets(c *client.Client, q client.ComplianceListQuery) (client.ComplianceAssetPage, error) {
 	return c.ListComplianceAssets(q)
 }
 
-// PrintAssets writes the assets as a table, or "No assets found." when there are none.
-func PrintAssets(out io.Writer, list []client.ComplianceAsset) error {
-	if len(list) == 0 {
+// PrintAssets writes the page of assets as a table, or "No assets found." when there are none, and
+// a footer when there are more pages. A discovered asset not in scope yet has no key, owner, C/I/A
+// or criticality, shown as "-"; its source and review state follow the status.
+func PrintAssets(out io.Writer, page client.ComplianceAssetPage) error {
+	if len(page.Assets) == 0 {
 		_, _ = fmt.Fprintln(out, "No assets found.")
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tNAME\tCATEGORY\tOWNER\tC\tI\tA\tCRITICALITY\tSTATUS")
-	for _, a := range list {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(a.Key), guardrail.OneLine(a.Name),
-			guardrail.OneLine(a.Category), guardrail.OneLine(a.OwnerRole), guardrail.OneLine(a.Confidentiality),
-			guardrail.OneLine(a.Integrity), guardrail.OneLine(a.Availability), guardrail.OneLine(a.Criticality),
-			guardrail.OneLine(a.Status))
+	_, _ = fmt.Fprintln(w, "KEY\tNAME\tCATEGORY\tOWNER\tC\tI\tA\tCRITICALITY\tSTATUS\tSOURCE\tREVIEW\tID")
+	for _, a := range page.Assets {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cell(a.Key), guardrail.OneLine(a.Name),
+			cell(a.Category), cell(a.OwnerRole), cell(a.Confidentiality), cell(a.Integrity), cell(a.Availability),
+			cell(a.Criticality), cell(a.Status), cell(a.Source), cell(deref(a.DiscoveryStatus)), a.ID)
 	}
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	p := page.Pagination
+	if p.TotalPages > 1 {
+		_, _ = fmt.Fprintf(out, "\nPage %d of %d (%d assets). Use --page for more.\n", p.CurrentPage, p.TotalPages, p.TotalElements)
+	}
+	return nil
+}
+
+// cell is value on one line for a table cell, or "-" when it is empty.
+func cell(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "-"
+	}
+	return guardrail.OneLine(value)
 }
 
 // PrintAsset writes one asset as labelled lines with its risks and the controls that protect it.
@@ -112,16 +178,16 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-16s %s\n", label, value)
 	}
-	line("Key:", guardrail.OneLine(a.Key))
+	line("Key:", cell(a.Key))
 	line("Name:", guardrail.OneLine(a.Name))
 	line("ID:", a.ID)
-	line("Category:", guardrail.OneLine(a.Category))
-	line("Owner:", guardrail.OneLine(a.OwnerRole))
+	line("Category:", cell(a.Category))
+	line("Owner:", cell(a.OwnerRole))
 	line("Location:", orDash(a.Location))
-	line("Confidentiality:", guardrail.OneLine(a.Confidentiality))
-	line("Integrity:", guardrail.OneLine(a.Integrity))
-	line("Availability:", guardrail.OneLine(a.Availability))
-	line("Criticality:", guardrail.OneLine(a.Criticality))
+	line("Confidentiality:", cell(a.Confidentiality))
+	line("Integrity:", cell(a.Integrity))
+	line("Availability:", cell(a.Availability))
+	line("Criticality:", cell(a.Criticality))
 	status := guardrail.OneLine(a.Status)
 	if a.RetirementReason != nil && *a.RetirementReason != "" {
 		status += " (" + guardrail.OneLine(*a.RetirementReason) + ")"
@@ -146,6 +212,22 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 			_, _ = fmt.Fprintf(out, "  %s  %s  %s\n", guardrail.OneLine(ct.Key), guardrail.OneLine(ct.Outcome), guardrail.OneLine(ct.Name))
 		}
 	}
+	if a.Source != "" && a.Source != "MANUAL" {
+		line("Source:", guardrail.OneLine(a.Source)+" "+orDash(a.ResourceType))
+		line("Resource:", orDash(a.ResourceName))
+		line("External ID:", orDash(a.ExternalID))
+		line("Review:", orDash(a.DiscoveryStatus))
+		if a.PartOfAssetKey != nil || a.PartOfAssetID != nil {
+			line("Part of:", guardrail.OneLine(strings.TrimSpace(deref(a.PartOfAssetKey)+" "+deref(a.PartOfAssetID))))
+		}
+		if a.ReviewNote != nil && *a.ReviewNote != "" {
+			line("Review note:", guardrail.OneLine(*a.ReviewNote))
+		}
+		if a.LastSeenAt != nil {
+			line("Last seen:", dates.FormatInstant(*a.LastSeenAt))
+		}
+	}
+	line("Version:", fmt.Sprintf("%d", a.Version))
 	if a.UpdatedAt != "" {
 		line("Updated:", dates.FormatInstant(a.UpdatedAt))
 	}

@@ -8,9 +8,9 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 )
 
-// confirmDelete asks before a delete on a terminal unless yes; it reports whether to go on, and
+// confirmWrite asks before a delete or another write on a terminal unless yes; it reports whether to go on, and
 // prints "Cancelled." with a null --json result when not.
-func confirmDelete(cmd *cobra.Command, yes bool, question string) (bool, error) {
+func confirmWrite(cmd *cobra.Command, yes bool, question string) (bool, error) {
 	if yes || !interactive() {
 		return true, nil
 	}

@@ -196,12 +196,14 @@ func riskImportAPI(t *testing.T) (*clitest.MockAPI, string) {
 }
 
 // A risk row's Kalkan asset keys link the assets imported from them, and the risk gets the next
-// Kazan key; the links of a new risk go to the ID the create answers.
+// Kazan key; the requirement links of a new risk go in one update of the ID the create answers,
+// against the version it answered.
 func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 	api, path := riskImportAPI(t)
-	created := withKey(krsk01JSON, idKRSK01, "k5", "KRSK-01", "KRSK-05")
+	created := strings.TrimSuffix(withKey(krsk01JSON, idKRSK01, "k5", "KRSK-01", "KRSK-05"), "}") +
+		`,"assetIds":["` + idAKS + `","` + idCloud + `"],"requirementIds":[],"vulnerabilityIds":[],"version":0}`
 	api.Respond("POST "+risksURL, http.StatusCreated, `{"data":`+created+`}`)
-	api.Respond("PUT "+risksURL+"/k5/requirements", http.StatusOK, `{"data":`+created+`}`)
+	api.Respond("PUT "+risksURL+"/k5", http.StatusOK, `{"data":`+created+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "import", path, "--yes")
 	if err != nil {
 		t.Fatal(err)
@@ -220,9 +222,12 @@ func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 		!strings.Contains(post, `"description":"Kalkan: R-02"`) {
 		t.Errorf("POST body = %s", post)
 	}
-	put := api.Request("PUT " + risksURL + "/k5/requirements").Body
-	if put != `{"frameworkKey":"ISO27001:2022","requirementIds":["`+idA813+`"]}` {
-		t.Errorf("PUT body = %s", put)
+	put := api.Request("PUT " + risksURL + "/k5").Body
+	for _, s := range []string{`"title":"Backups untested"`, `"assetIds":["` + idCloud + `","` + idAKS + `"]`,
+		`"requirementIds":["` + idA813 + `"]`, `"vulnerabilityIds":[]`, `"version":0`} {
+		if !strings.Contains(put, s) {
+			t.Errorf("PUT body lacks %s: %s", s, put)
+		}
 	}
 }
 

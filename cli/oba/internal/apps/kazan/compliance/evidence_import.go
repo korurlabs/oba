@@ -457,7 +457,7 @@ func evidenceChanges(have, want client.ComplianceEvidenceRequest) []string {
 
 // evidenceControlChanges compares the wanted controls (ids with their keys, in the file's order)
 // with the current links and returns the keys added and removed.
-func evidenceControlChanges(current []client.ComplianceEvidenceControl, wantedIDs, wantedKeys []string) ([]string, []string) {
+func evidenceControlChanges(current []client.ComplianceItemControl, wantedIDs, wantedKeys []string) ([]string, []string) {
 	have := map[string]bool{}
 	for _, ct := range current {
 		have[ct.ID] = true
@@ -544,16 +544,20 @@ func allPullRequestShares(c *client.Client) ([]client.PullRequestShare, error) {
 }
 
 // ApplyEvidenceImport creates the missing items in ascending number of the Kalkan keys and updates
-// the changed ones, then replaces the control links that differ, and returns how many items were
-// written. A created item takes the ID and Kazan key of the create's answer, and its controls are
-// set through that ID. FILE items are created without files.
+// the changed ones, and returns how many items were written. An item whose fields or controls change
+// is sent as one update with the version of its detail, read out of --json just before (a created
+// item takes the detail the create answered, and its controls are set through that update). FILE
+// items are created without files. An item changed between that read and the update is refused
+// with the stale-version message.
 func ApplyEvidenceImport(c *client.Client, plan EvidenceImportPlan) (int, error) {
+	lookup := c.Unrecorded()
 	applied := 0
 	for i := range plan.Items {
 		it := &plan.Items[i]
 		if it.Action == ActionUnchanged {
 			continue
 		}
+		var detail client.ComplianceEvidence
 		if it.Action == ActionCreate {
 			created, err := c.CreateComplianceEvidence(it.request)
 			if err != nil {
@@ -562,16 +566,31 @@ func ApplyEvidenceImport(c *client.Client, plan EvidenceImportPlan) (int, error)
 			it.ID = created.ID
 			it.Key = created.Key
 			it.setControls = len(it.controlIDs) > 0
-		} else if it.fieldsChanged {
-			if _, err := c.UpdateComplianceEvidence(it.ID, it.request); err != nil {
+			if !it.setControls {
+				applied++
+				continue
+			}
+			detail = created
+		} else {
+			read, err := lookup.GetComplianceEvidence(it.ID)
+			if err != nil {
 				return applied, fmt.Errorf("evidence %s: %w", it.Key, err)
 			}
+			detail = read
+		}
+		req := client.ComplianceEvidenceUpdateRequest{
+			ComplianceEvidenceRequest: evidenceRequest(detail),
+			ControlIDs:                detail.ControlIDs,
+			Version:                   detail.Version,
+		}
+		if it.Action == ActionUpdate && it.fieldsChanged {
+			req.ComplianceEvidenceRequest = it.request
 		}
 		if it.setControls {
-			if _, err := c.SetComplianceEvidenceControls(it.ID, client.ComplianceEvidenceControlsRequest{
-				ControlIDs: it.controlIDs}); err != nil {
-				return applied, fmt.Errorf("controls of evidence %s: %w", it.Key, err)
-			}
+			req.ControlIDs = it.controlIDs
+		}
+		if _, err := c.UpdateComplianceEvidence(it.ID, req); err != nil {
+			return applied, fmt.Errorf("evidence %s: %w", it.Key, explainStale(err, it.Key))
 		}
 		applied++
 	}

@@ -24,6 +24,11 @@ const (
 		`"controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}]}`
 )
 
+// kevd07Detail is the detail of kevd07JSON, as GET by id and every write answer it.
+func kevd07Detail() string {
+	return strings.TrimSuffix(kevd07JSON, "}") + `,"controlIds":["` + idMFA + `"],"version":3}`
+}
+
 // evidenceImportAPI serves the evidence items, the PR channel's one share of acme/infrastructure#49
 // and the ticket OPS-7, besides the two controls newAPI serves.
 func evidenceImportAPI(t *testing.T, evidence ...string) *clitest.MockAPI {
@@ -71,12 +76,13 @@ func TestEvidenceImportDryRunPrintsThePlanAndTheFilesToAttach(t *testing.T) {
 }
 
 // Kalkan keys are not kept: a create gets the next Kazan key, the note of its Kalkan key and the
-// resolved source, its controls go to the ID the create answers, and FILE goes without files.
+// resolved source, its controls go in one update of the ID the create answers, against the version
+// it answered, and FILE goes without files.
 func TestEvidenceImportWritesWithTheNoteAndTheSource(t *testing.T) {
 	api := evidenceImportAPI(t)
-	created := withKey(kevd07JSON, idKEVD07, "e8", "KEVD-07", "KEVD-08")
+	created := strings.TrimSuffix(withKey(kevd07JSON, idKEVD07, "e8", "KEVD-07", "KEVD-08"), "}") + `,"controlIds":[],"version":0}`
 	api.Respond("POST "+evidenceURL, http.StatusCreated, `{"data":`+created+`}`)
-	api.Respond("PUT "+evidenceURL+"/e8/controls", http.StatusOK, `{"data":`+created+`}`)
+	api.Respond("PUT "+evidenceURL+"/e8", http.StatusOK, `{"data":`+created+`}`)
 	path := writeFile(t, "evidence.csv", evidenceHeader+
 		"BW-23,Write access through a GitHub App,The PR that moved writes to an App.,PULL_REQUEST,"+
 		"acme/Infrastructure#49,2026-11-19,,A.5.3,KCTL-02\n")
@@ -98,15 +104,15 @@ func TestEvidenceImportWritesWithTheNoteAndTheSource(t *testing.T) {
 	if body := api.Request("POST " + evidenceURL).Body; body != wantBody {
 		t.Errorf("POST body = %s", body)
 	}
-	if body := api.Request("PUT " + evidenceURL + "/e8/controls").Body; body != `{"controlIds":["`+idBackup+`"]}` {
+	if body := api.Request("PUT " + evidenceURL + "/e8").Body; !strings.Contains(body, `"controlIds":["`+idBackup+`"],"version":0}`) {
 		t.Errorf("PUT body = %s", body)
 	}
 }
 
 func TestEvidenceImportCreatesAFileItemAndSaysToAttachItsFiles(t *testing.T) {
 	api := evidenceImportAPI(t)
-	api.Respond("POST "+evidenceURL, http.StatusCreated, `{"data":`+kevd07JSON+`}`)
-	api.Respond("PUT "+evidenceURL+"/"+idKEVD07+"/controls", http.StatusOK, `{"data":`+kevd07JSON+`}`)
+	api.Respond("POST "+evidenceURL, http.StatusCreated, `{"data":`+kevd07Detail()+`}`)
+	api.Respond("PUT "+evidenceURL+"/"+idKEVD07, http.StatusOK, `{"data":`+kevd07Detail()+`}`)
 	path := writeFile(t, "evidence.csv", evidenceHeader+
 		"BW-02,MFA enforcement in GitHub,Org settings read.,FILE,gh api output,2026-11-08,2027-02-08,,KCTL-01\n")
 	out, err := runJSON(t, "kazan", "compliance", "evidence", "import", path, "--yes")
@@ -146,8 +152,8 @@ func TestEvidenceImportRerunSkipsTheImportedItems(t *testing.T) {
 
 func TestEvidenceImportUpdatesAChangedItem(t *testing.T) {
 	api := evidenceImportAPI(t, kevd07JSON)
-	api.Respond("PUT "+evidenceURL+"/"+idKEVD07, http.StatusOK, `{"data":`+kevd07JSON+`}`)
-	api.Respond("PUT "+evidenceURL+"/"+idKEVD07+"/controls", http.StatusOK, `{"data":`+kevd07JSON+`}`)
+	api.Respond("GET "+evidenceURL+"/"+idKEVD07, http.StatusOK, `{"data":`+kevd07Detail()+`}`)
+	api.Respond("PUT "+evidenceURL+"/"+idKEVD07, http.StatusOK, `{"data":`+kevd07Detail()+`}`)
 	path := writeFile(t, "evidence.csv", evidenceHeader+
 		"BW-02,MFA enforcement in GitHub,Org settings read.,FILE,,2026-11-08,2027-03-08,,KCTL-02\n")
 	out, _, err := runCLI(t, "", "kazan", "compliance", "evidence", "import", path, "--yes")
@@ -158,8 +164,14 @@ func TestEvidenceImportUpdatesAChangedItem(t *testing.T) {
 		"  add controls: KCTL-02\n  remove controls: KCTL-01\n") || !strings.Contains(out, "Wrote 1 evidence item(s).") {
 		t.Errorf("out =\n%s", out)
 	}
-	if body := api.Request("PUT " + evidenceURL + "/" + idKEVD07).Body; !strings.Contains(body, `"validUntil":"2027-03-08"`) {
-		t.Errorf("PUT body = %s", body)
+	body := api.Request("PUT " + evidenceURL + "/" + idKEVD07).Body
+	for _, s := range []string{`"validUntil":"2027-03-08"`, `"controlIds":["` + idBackup + `"]`, `"version":3`} {
+		if !strings.Contains(body, s) {
+			t.Errorf("PUT body lacks %s: %s", s, body)
+		}
+	}
+	if n := strings.Count(strings.Join(api.Calls(), "\n"), "PUT "); n != 1 {
+		t.Errorf("%d writes, want 1: %v", n, api.Calls())
 	}
 }
 

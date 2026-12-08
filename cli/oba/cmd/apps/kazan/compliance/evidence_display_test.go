@@ -24,9 +24,9 @@ const (
 
 func TestEvidenceGetNamesItsSource(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-01", http.StatusOK, data(prEvidence))
-	api.Respond("GET "+evidenceURL+"?key=KEVD-05", http.StatusOK, data(ticketEvidence))
-	api.Respond("GET "+evidenceURL+"?key=KEVD-06", http.StatusOK, data(backupEvidence))
+	serveItem(api, evidenceURL, "KEVD-01", idKEVD01, prEvidence)
+	serveItem(api, evidenceURL, "KEVD-05", idKEVD05, ticketEvidence)
+	serveItem(api, evidenceURL, "KEVD-06", idKEVD06, backupEvidence)
 	for key, want := range map[string]string{
 		"KEVD-01": "Pull request: acme/infrastructure#207 Collect logs outside the cluster\n",
 		"KEVD-05": "Ticket:       OPS-42 Quarterly access review\n",
@@ -42,21 +42,24 @@ func TestEvidenceGetNamesItsSource(t *testing.T) {
 	}
 }
 
-// A source the API sends without display fields, as one deleted since, is still named by its id.
+// A source the API sends without display fields, as one deleted since or a ticket on a board the
+// reader is not on (key and title null), is still named by its id.
 func TestEvidenceGetFallsBackToTheSourceID(t *testing.T) {
-	api := newAPI(t)
-	bare := `{"id":"` + idKEVD05 + `","key":"KEVD-05","number":5,"title":"Access review","type":"TICKET",` +
-		`"ticketId":"0b9d4c1e-0000-4000-8000-000000000301","collectedAt":"2026-12-05","controls":[]}`
-	api.Respond("GET "+evidenceURL+"?key=KEVD-05", http.StatusOK, data(bare))
-	out, _, err := runCLI(t, "", "kazan", "compliance", "evidence", "get", "KEVD-05")
-	if err != nil || !strings.Contains(out, "Ticket:       0b9d4c1e-0000-4000-8000-000000000301\n") {
-		t.Errorf("out %s err %v", out, err)
+	for name, fields := range map[string]string{"absent": "", "null": `"ticketKey":null,"ticketTitle":null,`} {
+		api := newAPI(t)
+		bare := `{"id":"` + idKEVD05 + `","key":"KEVD-05","number":5,"title":"Access review","type":"TICKET",` +
+			fields + `"ticketId":"0b9d4c1e-0000-4000-8000-000000000301","collectedAt":"2026-12-05","controls":[]}`
+		serveItem(api, evidenceURL, "KEVD-05", idKEVD05, bare)
+		out, _, err := runCLI(t, "", "kazan", "compliance", "evidence", "get", "KEVD-05")
+		if err != nil || !strings.Contains(out, "Ticket:       0b9d4c1e-0000-4000-8000-000000000301\n") {
+			t.Errorf("%s: out %s err %v", name, out, err)
+		}
 	}
 }
 
 func TestEvidenceFileAddUploadsToTheEvidenceItem(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-01", http.StatusOK, data(kevd01JSON))
+	serveItem(api, evidenceURL, "KEVD-01", idKEVD01, kevd01JSON)
 	api.Respond("POST /storage/attachments", http.StatusCreated,
 		`{"data":[{"id":"f1","fileName":"restore.txt","entityType":"EVIDENCE","entityId":"`+idKEVD01+`"}]}`)
 	path := writeFile(t, "restore.txt", "restore ran")
@@ -72,7 +75,7 @@ func TestEvidenceFileAddUploadsToTheEvidenceItem(t *testing.T) {
 
 func TestEvidenceFileListReadsTheEvidenceAttachments(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-01", http.StatusOK, data(kevd01JSON))
+	serveItem(api, evidenceURL, "KEVD-01", idKEVD01, kevd01JSON)
 	q := url.Values{"entityType": {"EVIDENCE"}, "entityId": {idKEVD01}}
 	api.Respond("GET /storage/attachments?"+q.Encode(), http.StatusOK,
 		`{"data":[{"id":"f1","fileName":"restore.txt","contentType":"text/plain","fileSize":11,"createdAt":"2026-12-05T10:00:00Z"}]}`)

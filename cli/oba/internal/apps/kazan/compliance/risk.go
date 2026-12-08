@@ -21,18 +21,31 @@ func RiskLabel(r client.ComplianceRisk) string {
 }
 
 func risks(c *client.Client) keyed[client.ComplianceRisk] {
+	lookup := c.Unrecorded()
 	return keyed[client.ComplianceRisk]{
-		kind: "risk", code: client.CodeComplianceRiskNotFound, example: "KRSK-07", list: c.Unrecorded().ListComplianceRisks,
+		kind: "risk", code: client.CodeComplianceRiskNotFound, example: "KRSK-07",
+		find: func(key string) ([]client.ComplianceRisk, error) {
+			return lookup.ListComplianceRisks(keyQuery(key))
+		},
+		get:   lookup.GetComplianceRisk,
 		id:    func(r client.ComplianceRisk) string { return r.ID },
 		key:   func(r client.ComplianceRisk) string { return r.Key },
 		label: RiskLabel,
 	}
 }
 
-// ResolveRisk finds the risk arg names: a key, such as KRSK-07, through the exact key filter of the
-// risk list, or an id. The read stays out of --json.
+// ResolveRisk reads the detail of the risk arg names, with its link ids and version: a key, such
+// as KRSK-07, is found through the exact key filter of the risk list; an id is read directly. The
+// reads stay out of --json.
 func ResolveRisk(c *client.Client, arg string) (client.ComplianceRisk, error) {
 	return risks(c).resolve(arg)
+}
+
+// ResolveRiskRow finds the risk arg names as ResolveRisk does, but a key stops at the list row,
+// which has no link ids and no version: for a filter that needs only the id.
+func ResolveRiskRow(c *client.Client, arg string) (client.ComplianceRisk, error) {
+	r, _, err := risks(c).resolveRow(arg)
+	return r, err
 }
 
 // ResolveVulnerability finds the vulnerability key names, such as KVE-03, through the exact key

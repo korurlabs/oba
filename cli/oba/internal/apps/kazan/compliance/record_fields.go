@@ -1,7 +1,6 @@
 package compliance
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,14 +8,17 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// The request schemas of the compliance records: the body of each record's POST, and for assets,
-// risks and evidence also of its PUT, which replaces every field. A control update carries the
-// version and the requirement links on top, so it has a schema of its own (controlUpdateSchema).
+// The request schemas of the compliance records: the body of each record's POST, and of its PUT,
+// which replaces every field and link set and carries the version the change is based on.
 const (
-	controlCreateSchema   = "ComplianceControlCreateRequest"
-	assetRequestSchema    = "ComplianceAssetRequest"
-	riskRequestSchema     = "ComplianceRiskRequest"
-	evidenceRequestSchema = "ComplianceEvidenceRequest"
+	controlCreateSchema  = "ComplianceControlCreateRequest"
+	controlUpdateSchema  = "ComplianceControlUpdateRequest"
+	assetCreateSchema    = "ComplianceAssetCreateRequest"
+	assetUpdateSchema    = "ComplianceAssetUpdateRequest"
+	riskCreateSchema     = "ComplianceRiskCreateRequest"
+	riskUpdateSchema     = "ComplianceRiskUpdateRequest"
+	evidenceCreateSchema = "ComplianceEvidenceCreateRequest"
+	evidenceUpdateSchema = "ComplianceEvidenceUpdateRequest"
 )
 
 // FieldSource lists the fields a create or update command accepts from the API document.
@@ -28,13 +30,16 @@ func schemaFields(schema string) FieldSource {
 	}
 }
 
-// The fields of each record, in the order of the backend record. Asset, risk and evidence create
-// and update take the same body, so one source serves both.
+// The fields of each record's create and update request, in the order of the backend record.
 var (
-	ControlCreateFields = schemaFields(controlCreateSchema)
-	AssetFields         = schemaFields(assetRequestSchema)
-	RiskFields          = schemaFields(riskRequestSchema)
-	EvidenceFields      = schemaFields(evidenceRequestSchema)
+	ControlCreateFields  = schemaFields(controlCreateSchema)
+	ControlUpdateFields  = schemaFields(controlUpdateSchema)
+	AssetCreateFields    = schemaFields(assetCreateSchema)
+	AssetUpdateFields    = schemaFields(assetUpdateSchema)
+	RiskCreateFields     = schemaFields(riskCreateSchema)
+	RiskUpdateFields     = schemaFields(riskUpdateSchema)
+	EvidenceCreateFields = schemaFields(evidenceCreateSchema)
+	EvidenceUpdateFields = schemaFields(evidenceUpdateSchema)
 )
 
 // LoadFields reads the fields of source from the API, through c; a failure is a FieldListError.
@@ -59,20 +64,7 @@ func FieldSection(c *client.Client, source FieldSource, markRequired bool) strin
 	}
 	heading := fmt.Sprintf("Fields, from %s%s:", strings.TrimRight(c.BaseURL, "/"), apidocs.Path)
 	if !markRequired {
-		heading += " give only the ones to change."
+		heading += " give version and the ones to change."
 	}
 	return heading + "\n\n" + apidocs.Template(fields, markRequired)
-}
-
-// checkedFields reads the fields of source from the API and refuses a given key it does not know,
-// before the record is read.
-func checkedFields(c *client.Client, source FieldSource, given map[string]json.RawMessage) ([]apidocs.Field, error) {
-	fields, err := LoadFields(c, source)
-	if err != nil {
-		return nil, err
-	}
-	if err := apidocs.CheckKeys(given, fields); err != nil {
-		return nil, err
-	}
-	return fields, nil
 }

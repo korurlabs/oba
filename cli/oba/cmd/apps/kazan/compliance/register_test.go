@@ -1,7 +1,6 @@
 package compliance
 
 import (
-	"bytes"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
-	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
+	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
 const (
@@ -37,8 +36,26 @@ const (
 		`"collectedAt":"2026-12-05","validUntil":null,"controls":[]}`
 )
 
+// krsk01Detail and kevd01Detail are the details of KRSK-01 and KEVD-01, as GET by id and every
+// write answer them: the list row with the stored link sets and the version.
+func krsk01Detail() string {
+	return strings.TrimSuffix(krsk01JSON, "}") + `,"assetIds":["` + idAKS + `"],"requirementIds":["` + idA516 + `"],` +
+		`"vulnerabilityIds":[],"version":2}`
+}
+
+func kevd01Detail() string {
+	return strings.TrimSuffix(kevd01JSON, "}") + `,"controlIds":[],"version":1}`
+}
+
 func data(items ...string) string {
 	return `{"data":[` + strings.Join(items, ",") + `]}`
+}
+
+// serveItem answers the exact key filter of the list at listURL with item, and the read of item by
+// id with its detail, as a key resolves: the key finds the row, the id reads the detail.
+func serveItem(api *clitest.MockAPI, listURL, key, id, item string) {
+	api.Respond("GET "+listURL+"?key="+key, http.StatusOK, data(item))
+	api.Respond("GET "+listURL+"/"+id, http.StatusOK, `{"data":`+item+`}`)
 }
 
 func writeFile(t *testing.T, name, content string) string {
@@ -52,17 +69,68 @@ func writeFile(t *testing.T, name, content string) string {
 
 func TestAssetListSendsFiltersAndSort(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+assetsURL+"?category=THIRD_PARTY_SERVICE&sortBy=updatedAt&sortDirection=DESC&status=ACTIVE",
+	api.Respond("GET "+assetsURL+"?amount=25&category=THIRD_PARTY_SERVICE&page=1&sortBy=updatedAt&sortDirection=DESC&status=ACTIVE",
 		http.StatusOK, data(cloudJSON))
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--category", "third-party service",
 		"--status", "active", "--sort-by", "updatedAt", "--sort-dir", "desc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY      NAME               CATEGORY             OWNER  C     I     A     CRITICALITY  STATUS\n" +
-		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  CISO   HIGH  HIGH  HIGH  HIGH         ACTIVE\n"
+	want := "KEY      NAME               CATEGORY             OWNER  C     I     A     CRITICALITY  STATUS  SOURCE  REVIEW  ID\n" +
+		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  CISO   HIGH  HIGH  HIGH  HIGH         ACTIVE  -       -       " + idCloud + "\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
+	}
+}
+
+// foundJSON is a discovered asset not in scope yet: no key, owner or C/I/A levels.
+const foundJSON = `{"id":"a0000000-0000-4000-8000-000000000010","key":null,"number":null,"name":"prod-vault",` +
+	`"category":"INFRASTRUCTURE","ownerRole":null,"location":"Azure westeurope","confidentiality":null,"integrity":null,` +
+	`"availability":null,"criticality":null,"status":"ACTIVE","risks":[],"controls":[],"source":"AZURE",` +
+	`"discoveryStatus":"NEW","resourceType":"AZURE_KEY_VAULT","version":0}`
+
+// The discovery filters and the page go to the API as its parameter names; a later page is named.
+func TestAssetListSendsDiscoveryFiltersAndPage(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"?amount=10&discoveryStatus=NEW&page=2&resourceType=AZURE_KEY_VAULT&source=AZURE",
+		http.StatusOK, `{"data":[`+foundJSON+`],"pagination":{"currentPage":2,"totalPages":3,"totalElements":21,"pageSize":10}}`)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--source", "azure", "--discovery-status", "new",
+		"--type", "azure_key_vault", "--page", "2", "--amount", "10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"-    prod-vault  INFRASTRUCTURE  -      -  -  -  -            ACTIVE  AZURE   NEW",
+		"Page 2 of 3 (21 assets). Use --page for more."} {
+		if !strings.Contains(out, s) {
+			t.Errorf("out lacks %q:\n%s", s, out)
+		}
+	}
+}
+
+// The page bounds of the API are checked before any call.
+func TestAssetListRefusesAnAmountOverTheLimit(t *testing.T) {
+	api := newAPI(t)
+	for _, args := range [][]string{{"--amount", "51"}, {"--amount", "0"}, {"--page", "0"}} {
+		_, _, err := runCLI(t, "", append([]string{"kazan", "compliance", "asset", "list"}, args...)...)
+		if err == nil {
+			t.Errorf("%v: no error", args)
+		}
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// --inventory asks the API for the inventory only.
+func TestAssetListSendsTheInventoryFilter(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"?amount=25&inventory=true&page=1", http.StatusOK,
+		`{"data":[`+aksJSON+`],"pagination":{"currentPage":1,"totalPages":1,"totalElements":1,"pageSize":25}}`)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--inventory"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := api.Calls(); len(calls) != 1 {
+		t.Errorf("calls = %v", calls)
 	}
 }
 
@@ -105,13 +173,14 @@ func TestListSortByIsCheckedAgainstTheAPIFields(t *testing.T) {
 	}
 }
 
+// risk link sends one update with the risk's fields as stored, every link set (the changed ones
+// merged) and the version of the detail.
 func TestRiskLinkResolvesExactlyAndReplaces(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-01", http.StatusOK, data(krsk01JSON))
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(cloudJSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
-	api.Respond("PUT "+risksURL+"/"+idKRSK01+"/assets", http.StatusOK, `{"data":`+krsk01JSON+`}`)
-	api.Respond("PUT "+risksURL+"/"+idKRSK01+"/requirements", http.StatusOK, `{"data":`+krsk01JSON+`}`)
+	api.Respond("PUT "+risksURL+"/"+idKRSK01, http.StatusOK, `{"data":`+krsk01Detail()+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--asset", "KAST-04",
 		"--requirement", "A.8.13,A.5.16")
 	if err != nil {
@@ -120,28 +189,44 @@ func TestRiskLinkResolvesExactlyAndReplaces(t *testing.T) {
 	if !strings.Contains(out, "Linked assets KAST-04; requirements A.8.13, A.5.16 on risk KRSK-01") {
 		t.Errorf("out = %s", out)
 	}
-	if body := api.Request("PUT " + risksURL + "/" + idKRSK01 + "/assets").Body; body != `{"assetIds":["`+idAKS+`","`+idCloud+`"]}` {
-		t.Errorf("assets body = %s", body)
+	want := `{"title":"Single source","category":"Configuration","description":null,"ownerRole":"CISO","likelihood":4,` +
+		`"impact":4,"treatment":"REDUCTION","treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED",` +
+		`"approval":"DRAFT","approvedOn":null,"approvedBy":null,"acceptanceJustification":null,` +
+		`"assetIds":["` + idAKS + `","` + idCloud + `"],"requirementIds":["` + idA516 + `","` + idA813 + `"],` +
+		`"vulnerabilityIds":[],"version":2}`
+	if body := api.Request("PUT " + risksURL + "/" + idKRSK01).Body; body != want {
+		t.Errorf("body = %s", body)
 	}
-	if body := api.Request("PUT " + risksURL + "/" + idKRSK01 + "/requirements").Body; body !=
-		`{"frameworkKey":"ISO27001:2022","requirementIds":["`+idA516+`","`+idA813+`"]}` {
-		t.Errorf("requirements body = %s", body)
+	if n := strings.Count(strings.Join(api.Calls(), "\n"), "PUT "); n != 1 {
+		t.Errorf("%d writes, want 1: %v", n, api.Calls())
 	}
+}
+
+// Links that are all there already write nothing.
+func TestRiskLinkOfLinksAlreadyThereWritesNothing(t *testing.T) {
+	api := newAPI(t)
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
+	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(aksJSON))
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--asset", "KAST-03"); err != nil {
+		t.Fatal(err)
+	}
+	assertOnlyReads(t, api.Calls())
 }
 
 func TestRiskUnlinkRefusesTheLastAsset(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-01", http.StatusOK, data(krsk01JSON))
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
 	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(aksJSON))
 	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "unlink", "KRSK-01", "--asset", "KAST-03")
 	if err == nil || !strings.Contains(err.Error(), "needs at least one asset") {
 		t.Errorf("err = %v", err)
 	}
+	assertOnlyReads(t, api.Calls())
 }
 
 func TestRiskGetPrintsLinks(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-01", http.StatusOK, data(krsk01JSON))
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "get", "KRSK-01")
 	if err != nil {
 		t.Fatal(err)
@@ -154,11 +239,23 @@ func TestRiskGetPrintsLinks(t *testing.T) {
 	}
 }
 
+// An id is read by id, with no list read.
+func TestAssetGetByIDReadsTheDetail(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"/"+idAKS, http.StatusOK, `{"data":`+aksJSON+`}`)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "get", idAKS); err != nil {
+		t.Fatal(err)
+	}
+	if calls := api.Calls(); len(calls) != 1 || calls[0] != "GET "+assetsURL+"/"+idAKS {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
 func TestEvidenceLinkControl(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-01", http.StatusOK, data(kevd01JSON))
+	serveItem(api, evidenceURL, "KEVD-01", idKEVD01, kevd01Detail())
 	api.Respond("GET "+controlsURL+"?key=KCTL-01", http.StatusOK, `{"data":[`+mfaJSON+`]}`)
-	api.Respond("PUT "+evidenceURL+"/"+idKEVD01+"/controls", http.StatusOK, `{"data":`+kevd01JSON+`}`)
+	api.Respond("PUT "+evidenceURL+"/"+idKEVD01, http.StatusOK, `{"data":`+kevd01Detail()+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "evidence", "link", "KEVD-01", "--control", "kctl-01")
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +263,9 @@ func TestEvidenceLinkControl(t *testing.T) {
 	if !strings.Contains(out, "Linked controls KCTL-01 on evidence KEVD-01") {
 		t.Errorf("out = %s", out)
 	}
-	if body := api.Request("PUT " + evidenceURL + "/" + idKEVD01 + "/controls").Body; body != `{"controlIds":["`+idMFA+`"]}` {
+	want := `{"title":"Logs outside the cluster","description":null,"type":"FILE","pullRequestId":null,"ticketId":null,` +
+		`"backupRunId":null,"collectedAt":"2026-12-05","validUntil":null,"controlIds":["` + idMFA + `"],"version":1}`
+	if body := api.Request("PUT " + evidenceURL + "/" + idKEVD01).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
 }
@@ -198,35 +297,15 @@ func TestRiskListRequirementNeedsAKnownFramework(t *testing.T) {
 	}
 }
 
-func TestRiskLinkReportsWhatWasWrittenBeforeAFailure(t *testing.T) {
+// A risk changed since the read refuses the link with a message that says so; nothing is written.
+func TestRiskLinkOnAStaleVersionSaysTheRiskChanged(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-01", http.StatusOK, data(krsk01JSON))
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(cloudJSON))
-	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
-	api.Respond("PUT "+risksURL+"/"+idKRSK01+"/assets", http.StatusOK, `{"data":`+krsk01JSON+`}`)
-	api.Respond("PUT "+risksURL+"/"+idKRSK01+"/requirements", http.StatusInternalServerError,
-		`{"error":{"code":"GEN_500","message":"boom"}}`)
-	out, err := runJSONResult(t, "kazan", "compliance", "risk", "link", "KRSK-01", "--asset", "KAST-04", "--requirement", "A.8.13")
-	if err == nil || !strings.Contains(err.Error(), "assets KAST-04 were written before the failure") {
+	api.Respond("PUT "+risksURL+"/"+idKRSK01, http.StatusConflict,
+		`{"success":false,"error":{"code":"KAZ_STA_033","message":"changed","errorValues":{"riskId":"`+idKRSK01+`","version":"3"}}}`)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--asset", "KAST-04")
+	if err == nil || err.Error() != "risk KRSK-01 changed since you read it (now version 3), run get again" {
 		t.Errorf("err = %v", err)
 	}
-	if !strings.Contains(out, `"key": "KRSK-01"`) {
-		t.Errorf("partial json = %s", out)
-	}
-}
-
-// runJSONResult runs the command with --json and returns the error and what it would print,
-// which a failed run prints only when it kept a partial result.
-func runJSONResult(t *testing.T, args ...string) (string, error) {
-	t.Helper()
-	var buf bytes.Buffer
-	jsonout.Start(&buf)
-	t.Cleanup(jsonout.Stop)
-	_, _, runErr := runCLI(t, "", args...)
-	if runErr == nil || jsonout.KeptOnFailure() {
-		if err := jsonout.Flush(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return buf.String(), runErr
 }

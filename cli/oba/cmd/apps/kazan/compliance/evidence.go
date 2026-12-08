@@ -128,7 +128,7 @@ func newEvidenceCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  runEvidenceCreate,
 	}
-	cmd.SetHelpFunc(fieldHelp(evidenceCreateHelp, compliance.EvidenceFields, true))
+	cmd.SetHelpFunc(fieldHelp(evidenceCreateHelp, compliance.EvidenceCreateFields, true))
 	return cmd
 }
 
@@ -141,7 +141,7 @@ func runEvidenceCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := compliance.LoadFields(c, compliance.EvidenceFields)
+	fields, err := compliance.LoadFields(c, compliance.EvidenceCreateFields)
 	if err != nil {
 		return err
 	}
@@ -154,8 +154,11 @@ func runEvidenceCreate(cmd *cobra.Command, _ []string) error {
 }
 
 const evidenceUpdateHelp = `Changes only the fields given in one JSON object on stdin; every other field keeps its value.
-The command reads the item, lays the keys over its current values and sends every field back,
-since the API replaces them all. null clears the description and validUntil; title, type and
+"version" is required: the item's version as 'evidence get --json' prints it. When someone
+changed the item since that read, nothing is written and the command says so; run get again and
+redo the edit. The command reads the item, lays the keys over its current values and sends every
+field back, since the API replaces them all; its control links too, unless controlIds is given,
+which then replaces them ([] unlinks all). null clears the description and validUntil; title, type and
 collectedAt cannot be cleared. A new type clears the stored source id unless one is given, so
 give the id that goes with it. A key the API does not know is refused before anything is sent,
 and when every key already has its value nothing is sent.
@@ -164,7 +167,7 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance evidence update KEVD-03 <<'EOF'
-  {"validUntil": "2027-03-31"}
+  {"version": 2, "validUntil": "2027-03-31"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
@@ -177,12 +180,12 @@ the prompt lands in the shell history:
 func newEvidenceUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <key|id>",
-		Short: "Change the given fields of an evidence item from one JSON object on stdin",
+		Short: "Change the given fields of an evidence item from one JSON object on stdin, with its version",
 		Long:  evidenceUpdateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE:  runEvidenceUpdate,
 	}
-	cmd.SetHelpFunc(fieldHelp(evidenceUpdateHelp, compliance.EvidenceFields, false))
+	cmd.SetHelpFunc(fieldHelp(evidenceUpdateHelp, compliance.EvidenceUpdateFields, false))
 	return cmd
 }
 
@@ -195,7 +198,11 @@ func runEvidenceUpdate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := compliance.UpdateEvidence(c, args[0], given)
+	fields, err := compliance.LoadFields(c, compliance.EvidenceUpdateFields)
+	if err != nil {
+		return err
+	}
+	result, sent, err := compliance.UpdateEvidence(c, fields, args[0], given)
 	if err != nil {
 		return err
 	}
@@ -219,7 +226,7 @@ func newEvidenceDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ok, err := confirmDelete(cmd, yes, fmt.Sprintf("Delete evidence %s?", compliance.EvidenceLabel(e)))
+			ok, err := confirmWrite(cmd, yes, fmt.Sprintf("Delete evidence %s?", compliance.EvidenceLabel(e)))
 			if err != nil || !ok {
 				return err
 			}
@@ -245,7 +252,8 @@ func newEvidenceLinkCmd(add bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   use + " <key|id> --control KCTL-07...",
 		Short: short,
-		Long: verb + " the named control links of an evidence item and keeps the others, with one call. Every key is " +
+		Long: verb + " the named control links of an evidence item and keeps the others, with one call against the " +
+			"version just read. Every key is " +
 			"resolved exactly before the write; a link already there (or already absent) changes nothing. With " +
 			"--json it prints the item.\n\n" + evidenceRefHelp + "\n\n" + example,
 		Args: cobra.ExactArgs(1),

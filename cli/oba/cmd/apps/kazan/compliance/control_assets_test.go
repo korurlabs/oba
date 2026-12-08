@@ -18,32 +18,38 @@ func protecting(item string) string {
 
 const mfaLabel = `KCTL-01 "MFA enforced" (` + idMFA + `)`
 
-func controlAssetsAPI(t *testing.T, list ...string) *clitest.MockAPI {
+// controlAssetsAPI serves the control fixtures, the live update schema and the two asset keys the
+// --asset tests name.
+func controlAssetsAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	api := newAPI(t)
-	api.Respond("GET "+controlsURL+"?key=KCTL-01", http.StatusOK, `{"data":[`+mfaJSON+`]}`)
+	api.ServeDocs("testdata/api-docs-compliance.json")
 	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(aksJSON))
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(cloudJSON))
-	api.Respond("GET "+assetsURL, http.StatusOK, data(list...))
 	return api
 }
 
+// --asset replaces assetIds in the one control update, with the version given and the other
+// fields and links of the detail.
 func TestControlUpdateAssetReplacesTheControlsAssets(t *testing.T) {
-	api := controlAssetsAPI(t, protecting(aksJSON), withKey(protecting(cloudJSON), idCloud, "a9", "KAST-04", "KAST-09"))
-	api.Respond(controlRoute("PUT", idMFA, "/assets"), http.StatusOK, `{"data":[]}`)
-	out, _, err := runCLI(t, "{}", "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "kast-03",
+	api := controlAssetsAPI(t)
+	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, `{"data":`+strings.Replace(mfaJSON, `"version":3`, `"version":4`, 1)+`}`)
+	out, _, err := runCLI(t, `{"version": 3}`, "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "kast-03",
 		"--asset", "KAST-04")
-	if err != nil || out != "Set the assets of control "+mfaLabel+": KAST-03, KAST-04\n" {
+	if err != nil || out != "Updated control "+mfaLabel+" (version 4)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	if body := api.Request(controlRoute("PUT", idMFA, "/assets")).Body; body != `{"assetIds":["`+idAKS+`","`+idCloud+`"]}` {
+	want := `{"assetIds":["` + idAKS + `","` + idCloud + `"],"category":"IDENTITY","description":"Why",` +
+		`"expected":"Every account signs in with MFA","name":"MFA enforced","outcome":"PASS","requirementIds":["` + idNIS2 + `"],` +
+		`"version":3,"weight":10}`
+	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
-	// With --json the control stays the result, as without --asset.
+	// With --json the updated control is the result.
 	var buf bytes.Buffer
 	jsonout.Start(&buf)
 	t.Cleanup(jsonout.Stop)
-	if _, _, err := runCLI(t, "{}", "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03"); err != nil {
+	if _, _, err := runCLI(t, `{"version": 3}`, "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03"); err != nil {
 		t.Fatal(err)
 	}
 	if err := jsonout.Flush(); err != nil {
@@ -55,9 +61,11 @@ func TestControlUpdateAssetReplacesTheControlsAssets(t *testing.T) {
 }
 
 func TestControlUpdateAssetWritesNothingWhenTheSetIsTheSame(t *testing.T) {
-	api := controlAssetsAPI(t, protecting(cloudJSON), protecting(aksJSON))
-	out, _, err := runCLI(t, "{}", "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03,KAST-04")
-	if err != nil || out != "Nothing to change: control "+mfaLabel+" already protects KAST-03, KAST-04.\n" {
+	api := controlAssetsAPI(t)
+	protected := strings.Replace(mfaJSON, `"assetIds":[]`, `"assetIds":["`+idCloud+`","`+idAKS+`"]`, 1)
+	api.Respond(controlRoute("GET", idMFA, ""), http.StatusOK, `{"data":`+protected+`}`)
+	out, _, err := runCLI(t, `{"version": 3}`, "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03,KAST-04")
+	if err != nil || out != "Nothing to update: control "+mfaLabel+" already has these values.\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	assertOnlyReads(t, api.Calls())
@@ -65,24 +73,36 @@ func TestControlUpdateAssetWritesNothingWhenTheSetIsTheSame(t *testing.T) {
 
 func TestControlUpdateFieldsAndAssetsTogether(t *testing.T) {
 	api := controlAssetsAPI(t)
-	api.ServeDocs("testdata/api-docs-control-update.json")
-	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
-	api.Respond(controlRoute("PUT", idMFA, "/assets"), http.StatusOK, `{"data":[]}`)
+	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, `{"data":`+mfaJSON+`}`)
 	out, _, err := runCLI(t, `{"version": 3, "weight": 20}`, "kazan", "compliance", "control", "update", "KCTL-01",
 		"--asset", "KAST-03")
-	if err != nil || out != "Updated control "+mfaLabel+" (version 4)\nSet the assets of control "+mfaLabel+": KAST-03\n" {
+	if err != nil || out != "Updated control "+mfaLabel+" (version 3)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	if body := api.Request(controlRoute("PUT", idMFA, "/assets")).Body; body != `{"assetIds":["`+idAKS+`"]}` {
+	body := api.Request(controlRoute("PUT", idMFA, "")).Body
+	if !strings.Contains(body, `"assetIds":["`+idAKS+`"]`) || !strings.Contains(body, `"weight":20`) {
 		t.Errorf("body = %s", body)
 	}
+	if n := strings.Count(strings.Join(api.Calls(), "\n"), "PUT "); n != 1 {
+		t.Errorf("%d writes, want 1: %v", n, api.Calls())
+	}
+}
+
+// --asset still needs the version: the update replaces the control's links against it.
+func TestControlUpdateAssetWithoutVersionWritesNothing(t *testing.T) {
+	api := controlAssetsAPI(t)
+	_, _, err := runCLI(t, "{}", "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03")
+	if err == nil || !strings.Contains(err.Error(), `"version" is required`) {
+		t.Errorf("err = %v", err)
+	}
+	assertOnlyReads(t, api.Calls())
 }
 
 // An asset key that matches nothing exactly is refused before any write.
 func TestControlUpdateUnknownAssetWritesNothing(t *testing.T) {
 	api := controlAssetsAPI(t)
 	api.Respond("GET "+assetsURL+"?key=KAST-30", http.StatusOK, data())
-	_, _, err := runCLI(t, "{}", "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03,KAST-30")
+	_, _, err := runCLI(t, `{"version": 3}`, "kazan", "compliance", "control", "update", "KCTL-01", "--asset", "KAST-03,KAST-30")
 	if err == nil || !strings.Contains(err.Error(), "asset KAST-30 not found") {
 		t.Errorf("err = %v", err)
 	}

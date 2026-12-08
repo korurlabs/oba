@@ -20,22 +20,25 @@ const (
 	kast03JSON = `{"id":"` + idKAST03 + `","key":"KAST-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
 		`"ownerRole":"Kalseer Lead Engineer","location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
 		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retirementReason":null,` +
-		`"risks":[],"controls":[],"updatedAt":"2026-12-05T10:00:00Z"}`
+		`"risks":[],"controls":[],"version":5,"updatedAt":"2026-12-05T10:00:00Z"}`
 	kast04JSON = `{"id":"` + idKAST04 + `","key":"KAST-04","number":4,"name":"Old cloud","category":"THIRD_PARTY_SERVICE",` +
 		`"ownerRole":"CISO","location":null,"confidentiality":"HIGH","integrity":"MEDIUM","availability":"LOW",` +
 		`"criticality":"MEDIUM","description":"Was the old cloud","status":"RETIRED","retirementReason":"Moved off it",` +
-		`"risks":[],"controls":[],"updatedAt":"2026-12-05T10:00:00Z"}`
+		`"risks":[],"controls":[],"version":2,"updatedAt":"2026-12-05T10:00:00Z"}`
 	krsk07JSON = `{"id":"` + idKRSK07 + `","key":"KRSK-07","number":7,"title":"Single source","category":"Configuration",` +
 		`"description":null,"ownerRole":"CISO","likelihood":4,"impact":4,"score":16,"level":"CRITICAL","treatment":"REDUCTION",` +
 		`"treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"APPROVED","approvedOn":"2026-11-18",` +
 		`"approvedBy":"CISO and CEO","acceptanceJustification":null,` +
 		`"assets":[{"id":"` + idKAST03 + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
-		`"requirements":[],"controls":[],"vulnerabilities":[],"updatedAt":"2026-12-05T10:00:00Z"}`
+		`"requirements":[],"controls":[],"vulnerabilities":[],"assetIds":["` + idKAST03 + `"],"requirementIds":[],` +
+		`"vulnerabilityIds":[],"version":4,"updatedAt":"2026-12-05T10:00:00Z"}`
 	kevd03JSON = `{"id":"` + idKEVD03 + `","key":"KEVD-03","number":3,"title":"Logs outside the cluster","description":null,` +
 		`"type":"PULL_REQUEST","pullRequestId":"` + idPRShare + `","ticketId":null,"backupRunId":null,"collectedAt":"2026-12-05",` +
 		`"collectedById":null,"collectedByFirstName":null,"collectedByLastName":null,"validUntil":null,"controls":[],` +
-		`"updatedAt":"2026-12-05T10:00:00Z"}`
+		`"controlIds":[],"version":6,"updatedAt":"2026-12-05T10:00:00Z"}`
 )
+
+// The ids of the risk and evidence fixtures are read by id after the key finds them.
 
 func one(item string) string {
 	return `{"data":` + item + `}`
@@ -81,13 +84,13 @@ func TestAssetUpdatePartialKeepsTheOtherFields(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(kast03JSON))
 	api.Respond("PUT "+assetsURL+"/"+idKAST03, http.StatusOK, one(kast03JSON))
-	out, _, err := runCLI(t, `{"availability": "MEDIUM", "location": null}`, "kazan", "compliance", "asset", "update", "kast-03")
+	out, _, err := runCLI(t, `{"version": 5, "availability": "MEDIUM", "location": null}`, "kazan", "compliance", "asset", "update", "kast-03")
 	if err != nil || out != `Updated asset KAST-03 "AKS production cluster" (`+idKAST03+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"availability":"MEDIUM","category":"INFRASTRUCTURE","confidentiality":"HIGH","description":null,` +
 		`"integrity":"HIGH","location":null,"name":"AKS production cluster","ownerRole":"Kalseer Lead Engineer",` +
-		`"retirementReason":null,"status":"ACTIVE"}`
+		`"retirementReason":null,"status":"ACTIVE","version":5}`
 	if body := api.Request("PUT " + assetsURL + "/" + idKAST03).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -97,7 +100,7 @@ func TestAssetUpdateActiveClearsTheRetirementReason(t *testing.T) {
 	api := newWriteAPI(t)
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(kast04JSON))
 	api.Respond("PUT "+assetsURL+"/"+idKAST04, http.StatusOK, one(kast04JSON))
-	if _, _, err := runCLI(t, `{"status": "ACTIVE"}`, "kazan", "compliance", "asset", "update", "KAST-04"); err != nil {
+	if _, _, err := runCLI(t, `{"version": 2, "status": "ACTIVE"}`, "kazan", "compliance", "asset", "update", "KAST-04"); err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + assetsURL + "/" + idKAST04).Body
@@ -158,16 +161,16 @@ func TestRiskCreateRefusals(t *testing.T) {
 
 func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-07", http.StatusOK, data(krsk07JSON))
+	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond("PUT "+risksURL+"/"+idKRSK07, http.StatusOK, one(krsk07JSON))
-	out, _, err := runCLI(t, `{"likelihood": 2}`, "kazan", "compliance", "risk", "update", "KRSK-07")
+	out, _, err := runCLI(t, `{"version": 4, "likelihood": 2}`, "kazan", "compliance", "risk", "update", "KRSK-07")
 	if err != nil || out != `Updated risk KRSK-07 "Single source" (`+idKRSK07+"), score 16 (CRITICAL)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"acceptanceJustification":null,"approval":"APPROVED","approvedBy":"CISO and CEO","approvedOn":"2026-11-18",` +
 		`"assetIds":["` + idKAST03 + `"],"category":"Configuration","description":null,"impact":4,"likelihood":2,` +
-		`"ownerRole":"CISO","residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
-		`"treatment":"REDUCTION","treatmentPlan":null}`
+		`"ownerRole":"CISO","requirementIds":[],"residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
+		`"treatment":"REDUCTION","treatmentPlan":null,"version":4,"vulnerabilityIds":[]}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -175,9 +178,9 @@ func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 
 func TestRiskUpdateDraftClearsTheApproval(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-07", http.StatusOK, data(krsk07JSON))
+	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond("PUT "+risksURL+"/"+idKRSK07, http.StatusOK, one(krsk07JSON))
-	if _, _, err := runCLI(t, `{"approval": "DRAFT"}`, "kazan", "compliance", "risk", "update", "KRSK-07"); err != nil {
+	if _, _, err := runCLI(t, `{"version": 4, "approval": "DRAFT"}`, "kazan", "compliance", "risk", "update", "KRSK-07"); err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body
@@ -188,12 +191,12 @@ func TestRiskUpdateDraftClearsTheApproval(t *testing.T) {
 	}
 }
 
-func TestRiskUpdateAssetFlagWithAnEmptyObjectReplacesTheAssets(t *testing.T) {
+func TestRiskUpdateAssetFlagWithOnlyTheVersionReplacesTheAssets(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-07", http.StatusOK, data(krsk07JSON))
+	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(kast04JSON))
 	api.Respond("PUT "+risksURL+"/"+idKRSK07, http.StatusOK, one(krsk07JSON))
-	if _, _, err := runCLI(t, `{}`, "kazan", "compliance", "risk", "update", "KRSK-07", "--asset", "KAST-04"); err != nil {
+	if _, _, err := runCLI(t, `{"version": 4}`, "kazan", "compliance", "risk", "update", "KRSK-07", "--asset", "KAST-04"); err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body
@@ -204,14 +207,12 @@ func TestRiskUpdateAssetFlagWithAnEmptyObjectReplacesTheAssets(t *testing.T) {
 
 func TestRiskUpdateEqualValuesSendsNoPut(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+risksURL+"?key=KRSK-07", http.StatusOK, data(krsk07JSON))
-	out, _, err := runCLI(t, `{"likelihood": 4, "assetIds": ["`+idKAST03+`"]}`, "kazan", "compliance", "risk", "update", "KRSK-07")
-	if err != nil || out != `Nothing to update: KRSK-07 "Single source" (`+idKRSK07+") already has these values.\n" {
+	serveItem(api, risksURL, "KRSK-07", idKRSK07, krsk07JSON)
+	out, _, err := runCLI(t, `{"version": 4, "likelihood": 4, "assetIds": ["`+idKAST03+`"]}`, "kazan", "compliance", "risk", "update", "KRSK-07")
+	if err != nil || out != `Nothing to update: risk KRSK-07 "Single source" (`+idKRSK07+") already has these values.\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	if calls := api.Calls(); len(calls) != 1 {
-		t.Errorf("calls = %v", calls)
-	}
+	assertOnlyReads(t, api.Calls())
 }
 
 func TestRiskUpdateRefusals(t *testing.T) {
@@ -243,14 +244,14 @@ func TestEvidenceCreateRefusals(t *testing.T) {
 
 func TestEvidenceUpdatePartialKeepsTheSource(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-03", http.StatusOK, data(kevd03JSON))
+	serveItem(api, evidenceURL, "KEVD-03", idKEVD03, kevd03JSON)
 	api.Respond("PUT "+evidenceURL+"/"+idKEVD03, http.StatusOK, one(kevd03JSON))
-	out, _, err := runCLI(t, `{"validUntil": "2027-03-31"}`, "kazan", "compliance", "evidence", "update", "KEVD-03")
+	out, _, err := runCLI(t, `{"version": 6, "validUntil": "2027-03-31"}`, "kazan", "compliance", "evidence", "update", "KEVD-03")
 	if err != nil || out != `Updated evidence KEVD-03 "Logs outside the cluster" (`+idKEVD03+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"backupRunId":null,"collectedAt":"2026-12-05","description":null,"pullRequestId":"` + idPRShare + `",` +
-		`"ticketId":null,"title":"Logs outside the cluster","type":"PULL_REQUEST","validUntil":"2027-03-31"}`
+	want := `{"backupRunId":null,"collectedAt":"2026-12-05","controlIds":[],"description":null,"pullRequestId":"` + idPRShare + `",` +
+		`"ticketId":null,"title":"Logs outside the cluster","type":"PULL_REQUEST","validUntil":"2027-03-31","version":6}`
 	if body := api.Request("PUT " + evidenceURL + "/" + idKEVD03).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
@@ -258,9 +259,9 @@ func TestEvidenceUpdatePartialKeepsTheSource(t *testing.T) {
 
 func TestEvidenceUpdateNewTypeClearsTheOldSource(t *testing.T) {
 	api := newWriteAPI(t)
-	api.Respond("GET "+evidenceURL+"?key=KEVD-03", http.StatusOK, data(kevd03JSON))
+	serveItem(api, evidenceURL, "KEVD-03", idKEVD03, kevd03JSON)
 	api.Respond("PUT "+evidenceURL+"/"+idKEVD03, http.StatusOK, one(kevd03JSON))
-	if _, _, err := runCLI(t, `{"type": "TICKET", "ticketId": "`+idTicket+`"}`, "kazan", "compliance", "evidence",
+	if _, _, err := runCLI(t, `{"version": 6, "type": "TICKET", "ticketId": "`+idTicket+`"}`, "kazan", "compliance", "evidence",
 		"update", "KEVD-03"); err != nil {
 		t.Fatal(err)
 	}

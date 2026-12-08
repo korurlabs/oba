@@ -66,7 +66,7 @@ func evidenceTarget(arg string) (*client.Client, client.ComplianceEvidence, erro
 	if err != nil {
 		return nil, client.ComplianceEvidence{}, err
 	}
-	e, err := compliance.ResolveEvidence(c, arg)
+	e, err := compliance.ResolveEvidenceRow(c, arg)
 	if err != nil {
 		return nil, client.ComplianceEvidence{}, err
 	}

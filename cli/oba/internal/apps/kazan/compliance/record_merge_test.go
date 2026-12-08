@@ -34,14 +34,20 @@ func TestMergeUpdateRefusesAFieldTheRecordLacks(t *testing.T) {
 
 func TestChangesComparesDecodedJSON(t *testing.T) {
 	stored := map[string]json.RawMessage{"weight": raw(`10`), "ids": raw(`["a","b"]`)}
-	if changes(stored, map[string]json.RawMessage{"weight": raw(` 10.0 `), "ids": raw(`[ "a", "b" ]`)}) {
+	if changes(stored, map[string]json.RawMessage{"weight": raw(` 10.0 `), "ids": raw(`[ "a", "b" ]`)}, nil) {
 		t.Error("equal values counted as a change")
 	}
-	if !changes(stored, map[string]json.RawMessage{"ids": raw(`["b","a"]`)}) {
-		t.Error("a new order of ids is a change")
+	if !changes(stored, map[string]json.RawMessage{"ids": raw(`["b","a"]`)}, nil) {
+		t.Error("a new order of a plain list is a change")
 	}
-	if !changes(stored, map[string]json.RawMessage{"name": raw(`"x"`)}) {
+	if changes(stored, map[string]json.RawMessage{"ids": raw(`["B","a","a"]`)}, []string{"ids"}) {
+		t.Error("a link set in another order counted as a change")
+	}
+	if !changes(stored, map[string]json.RawMessage{"name": raw(`"x"`)}, nil) {
 		t.Error("a key the record lacks is a change")
+	}
+	if changes(stored, map[string]json.RawMessage{"version": raw(`4`)}, nil) {
+		t.Error("the version alone counted as a change")
 	}
 }
 

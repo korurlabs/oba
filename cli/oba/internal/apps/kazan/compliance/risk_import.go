@@ -108,6 +108,9 @@ type RiskImportItem struct {
 type RiskImportPlan struct {
 	FrameworkKey string           `json:"frameworkKey"`
 	Items        []RiskImportItem `json:"items"`
+	// frameworkIDs are the requirements of the framework: a risk's links to other frameworks are
+	// sent back as they are, since the update replaces the links over every framework.
+	frameworkIDs map[string]bool
 }
 
 func (p RiskImportPlan) importItems() []ImportItem {
@@ -302,6 +305,10 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		return RiskImportPlan{}, &ImportError{What: "risk", Problems: problems}
 	}
 	sort.SliceStable(plan.Items, func(i, j int) bool { return plan.Items[i].number < plan.Items[j].number })
+	plan.frameworkIDs = map[string]bool{}
+	for _, r := range d.Requirements {
+		plan.frameworkIDs[r.ID] = true
+	}
 	return plan, nil
 }
 
@@ -399,7 +406,7 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	if err != nil {
 		return RiskImportPlan{}, err
 	}
-	allAssets, err := lookup.ListComplianceAssets(client.ComplianceListQuery{})
+	allAssets, err := lookup.ListAllComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return RiskImportPlan{}, err
 	}
@@ -427,16 +434,20 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 }
 
 // ApplyRiskImport creates the missing risks in ascending number of the Kalkan keys and updates the
-// changed ones, then replaces the requirement and vulnerability links that differ, and returns how many
-// risks were written. A created risk takes the ID and Kazan key of the create's answer, and its
-// links are set through that ID.
+// changed ones, and returns how many risks were written. A risk whose fields or links change is sent
+// as one update with the version of its detail, read out of --json just before (a created risk
+// takes the detail the create answered): its links to other frameworks go back as they are, and a
+// link set the file leaves alone is sent back unchanged. A risk changed between that read and the
+// update is refused with the stale-version message.
 func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
+	lookup := c.Unrecorded()
 	applied := 0
 	for i := range plan.Items {
 		it := &plan.Items[i]
 		if it.Action == ActionUnchanged {
 			continue
 		}
+		var detail client.ComplianceRisk
 		if it.Action == ActionCreate {
 			created, err := c.CreateComplianceRisk(it.request)
 			if err != nil {
@@ -446,26 +457,53 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 			it.Key = created.Key
 			it.setRequirements = len(it.requirementIDs) > 0
 			it.setVulnerabilities = len(it.vulnerabilityIDs) > 0
-		} else if it.fieldsChanged {
-			if _, err := c.UpdateComplianceRisk(it.ID, it.request); err != nil {
+			if !it.setRequirements && !it.setVulnerabilities {
+				applied++
+				continue
+			}
+			detail = created
+		} else {
+			read, err := lookup.GetComplianceRisk(it.ID)
+			if err != nil {
 				return applied, fmt.Errorf("risk %s: %w", it.Key, err)
 			}
+			detail = read
 		}
-		if it.setRequirements {
-			if _, err := c.SetComplianceRiskRequirements(it.ID, client.ComplianceRiskRequirementsRequest{
-				FrameworkKey: plan.FrameworkKey, RequirementIDs: it.requirementIDs}); err != nil {
-				return applied, fmt.Errorf("requirements of risk %s: %w", it.Key, err)
-			}
-		}
-		if it.setVulnerabilities {
-			if _, err := c.SetComplianceRiskVulnerabilities(it.ID, client.ComplianceRiskVulnerabilitiesRequest{
-				VulnerabilityIDs: it.vulnerabilityIDs}); err != nil {
-				return applied, fmt.Errorf("vulnerabilities of risk %s: %w", it.Key, err)
-			}
+		if _, err := c.UpdateComplianceRisk(it.ID, it.updateRequest(detail, plan.frameworkIDs)); err != nil {
+			return applied, fmt.Errorf("risk %s: %w", it.Key, explainStale(err, it.Key))
 		}
 		applied++
 	}
 	return applied, nil
+}
+
+// updateRequest is the update of the risk detail describes: the file's fields when they changed,
+// else the stored ones; the framework's requirement links of the file, when they changed, next to
+// the links to other frameworks; the file's vulnerabilities when they changed; and the detail's
+// version.
+func (it RiskImportItem) updateRequest(detail client.ComplianceRisk, frameworkIDs map[string]bool) client.ComplianceRiskUpdateRequest {
+	req := client.ComplianceRiskUpdateRequest{
+		ComplianceRiskRequest: riskRequest(detail),
+		RequirementIDs:        detail.RequirementIDs,
+		VulnerabilityIDs:      detail.VulnerabilityIDs,
+		Version:               detail.Version,
+	}
+	if it.Action == ActionCreate || it.fieldsChanged {
+		req.ComplianceRiskRequest = it.request
+	}
+	if it.setRequirements {
+		ids := []string{}
+		for _, id := range detail.RequirementIDs {
+			if !frameworkIDs[id] {
+				ids = append(ids, id)
+			}
+		}
+		req.RequirementIDs = append(ids, it.requirementIDs...)
+	}
+	if it.setVulnerabilities {
+		req.VulnerabilityIDs = it.vulnerabilityIDs
+	}
+	return req
 }
 
 // PrintRiskImportPlan writes the plan per risk with its link changes, and the totals.

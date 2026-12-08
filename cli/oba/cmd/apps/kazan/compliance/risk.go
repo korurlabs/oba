@@ -145,7 +145,7 @@ func newRiskCreateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVar(&assets, "asset", nil, "asset key, such as KAST-03; repeat or separate with commas; replaces assetIds")
-	cmd.SetHelpFunc(fieldHelp(riskCreateHelp, compliance.RiskFields, true))
+	cmd.SetHelpFunc(fieldHelp(riskCreateHelp, compliance.RiskCreateFields, true))
 	return cmd
 }
 
@@ -158,7 +158,7 @@ func runRiskCreate(cmd *cobra.Command, assets []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := compliance.LoadFields(c, compliance.RiskFields)
+	fields, err := compliance.LoadFields(c, compliance.RiskCreateFields)
 	if err != nil {
 		return err
 	}
@@ -172,9 +172,13 @@ func runRiskCreate(cmd *cobra.Command, assets []string) error {
 }
 
 const riskUpdateHelp = `Changes only the fields given in one JSON object on stdin; every other field keeps its value.
-The command reads the risk, lays the keys over its current values and sends every field back,
-since the API replaces them all; the assets too, unless assetIds is given or --asset names assets,
-which then replace them (with --asset alone, pass {}). null clears an optional field. An approval
+"version" is required: the risk's version as 'risk get --json' prints it. When someone changed
+the risk since that read, nothing is written and the command says so; run get again and redo the
+edit. The command reads the risk, lays the keys over its current values and sends every field
+back, since the API replaces them all. Its links go back too: the assets unless assetIds is given
+or --asset names assets, which then replace them (with --asset alone, pass only the version), and
+the requirements and vulnerabilities unless requirementIds or vulnerabilityIds is given; [] unlinks
+all, though a risk keeps at least one asset. null clears an optional field. An approval
 of DRAFT clears the approval date and approvers unless they are given. A change of likelihood or
 impact does not reset the approval. A key the API does not know is refused before anything is
 sent, and when every key already has its value nothing is sent.
@@ -183,7 +187,7 @@ Agents and scripts pass the object as a quoted heredoc: stdin does not show in '
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
   oba kazan compliance risk update KRSK-07 <<'EOF'
-  {"likelihood": 2, "residualLevel": "LOW", "approval": "APPROVED", "approvedOn": "2026-11-18",
+  {"version": 5, "likelihood": 2, "residualLevel": "LOW", "approval": "APPROVED", "approvedOn": "2026-11-18",
    "approvedBy": "Merthan Tukus (CISO) and Berkhan Tukus (CEO)"}
   EOF
 
@@ -198,7 +202,7 @@ func newRiskUpdateCmd() *cobra.Command {
 	var assets []string
 	cmd := &cobra.Command{
 		Use:   "update <key|id> [--asset KAST-03]...",
-		Short: "Change the given fields of a risk from one JSON object on stdin",
+		Short: "Change the given fields of a risk from one JSON object on stdin, with its version",
 		Long:  riskUpdateHelp,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -206,7 +210,7 @@ func newRiskUpdateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVar(&assets, "asset", nil, "asset key, such as KAST-03; repeat or separate with commas; replaces the assets")
-	cmd.SetHelpFunc(fieldHelp(riskUpdateHelp, compliance.RiskFields, false))
+	cmd.SetHelpFunc(fieldHelp(riskUpdateHelp, compliance.RiskUpdateFields, false))
 	return cmd
 }
 
@@ -219,7 +223,11 @@ func runRiskUpdate(cmd *cobra.Command, arg string, assets []string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := compliance.UpdateRisk(c, arg, given, assets)
+	fields, err := compliance.LoadFields(c, compliance.RiskUpdateFields)
+	if err != nil {
+		return err
+	}
+	result, sent, err := compliance.UpdateRisk(c, fields, arg, given, assets)
 	if err != nil {
 		return err
 	}
@@ -248,7 +256,7 @@ func newRiskDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ok, err := confirmDelete(cmd, yes, fmt.Sprintf("Delete risk %s?", compliance.RiskLabel(r)))
+			ok, err := confirmWrite(cmd, yes, fmt.Sprintf("Delete risk %s?", compliance.RiskLabel(r)))
 			if err != nil || !ok {
 				return err
 			}
@@ -275,8 +283,8 @@ func newRiskLinkCmd(add bool) *cobra.Command {
 		Use:   use + " <key|id> [--asset KAST-03]... [--requirement A.8.13]... [--vulnerability KVE-03]...",
 		Short: short,
 		Long: verb + " the named links of a risk and keeps the others. Every key and code is resolved exactly before " +
-			"any write; each kind whose links change is written with one call, and a link already there (or " +
-			"already absent) changes nothing. Requirements belong to --framework. A risk keeps at least one " +
+			"the write, which sends every link of the risk with one call against the version just read; a link " +
+			"already there (or already absent) changes nothing. Requirements belong to --framework. A risk keeps at least one " +
 			"asset, so unlinking its last asset is refused. With --json it prints the risk.\n\n" + riskRefHelp +
 			"\n\n" + example,
 		Args: cobra.ExactArgs(1),
@@ -290,14 +298,7 @@ func newRiskLinkCmd(add bool) *cobra.Command {
 			}
 			res, err := compliance.LinkRisk(c, args[0], l, add)
 			if err != nil {
-				if !res.Changed {
-					return err
-				}
-				// The links written before the failure stay written; the result says which.
-				if setErr := jsonresult.SetPartial(res.Risk.Raw); setErr != nil {
-					return setErr
-				}
-				return fmt.Errorf("%w (%s were written before the failure)", err, res.Written())
+				return err
 			}
 			if err := jsonresult.Set(res.Risk.Raw); err != nil {
 				return err
