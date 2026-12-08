@@ -443,7 +443,7 @@ class BackupSourceServiceImplUnitTest {
             Instant newest = NOW.minus(Duration.ofHours(2));
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findExternalNamesBySourceId(sourceId)).thenReturn(Set.of("known"));
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(newest));
             Instant restore = NOW.minus(Duration.ofDays(7));
 
@@ -488,7 +488,7 @@ class BackupSourceServiceImplUnitTest {
             Instant storedNewest = NOW.minus(Duration.ofDays(3));
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findExternalNamesBySourceId(sourceId)).thenReturn(Set.of("old"));
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(storedNewest));
 
             // Act
@@ -511,7 +511,8 @@ class BackupSourceServiceImplUnitTest {
             BackupSource source = postgresSource();
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findExternalNamesBySourceId(sourceId)).thenReturn(Set.of());
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId)).thenReturn(Optional.empty());
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
+                    .thenReturn(Optional.empty());
 
             // Act
             service.recordSyncSucceeded(sourceId, new AzurePostgresServerPayload(7, false, null), List.of());
@@ -547,7 +548,7 @@ class BackupSourceServiceImplUnitTest {
         private void stubSourceAndNoStoredRuns(BackupSource source) {
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findBySourceId(sourceId)).thenReturn(new ArrayList<>());
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(finishedAt));
             when(runRepository.findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(sourceId))
                     .thenReturn(Optional.empty());
@@ -591,7 +592,7 @@ class BackupSourceServiceImplUnitTest {
                     .status(BackupRunStatus.IN_PROGRESS).syncedAt(NOW.minusSeconds(3600)).build();
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findBySourceId(sourceId)).thenReturn(List.of(stored));
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(finishedAt));
             when(runRepository.findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(sourceId))
                     .thenReturn(Optional.of(stored));
@@ -625,7 +626,7 @@ class BackupSourceServiceImplUnitTest {
                     .syncedAt(NOW.minusSeconds(3600)).build();
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findBySourceId(sourceId)).thenReturn(List.of(stored));
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(finishedAt));
             when(runRepository.findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(sourceId))
                     .thenReturn(Optional.of(stored));
@@ -790,7 +791,7 @@ class BackupSourceServiceImplUnitTest {
             BackupRun failed = BackupRun.builder().status(BackupRunStatus.FAILED).finishedAt(NOW).build();
             when(sourceValidator.ensureSourceStillFollowed(sourceId)).thenReturn(source);
             when(runRepository.findBySourceId(sourceId)).thenReturn(new ArrayList<>());
-            when(runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId))
+            when(runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED))
                     .thenReturn(Optional.of(finishedAt));
             when(runRepository.findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(sourceId))
                     .thenReturn(Optional.of(failed));

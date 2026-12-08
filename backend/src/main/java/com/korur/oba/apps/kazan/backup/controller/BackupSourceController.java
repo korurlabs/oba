@@ -122,13 +122,13 @@ public class BackupSourceController {
             + "names of its connection and subscription")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, "
+                    + "or malformed source id (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "GUEST role (ORG_SEC_003), no access to Kazan "
                     + "(APP_SEC_001), not a member, or membership or organization disabled (ORG_SEC_001, "
                     + "ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
                     + "(KAZ_NOT_023)"),
-            @ApiResponse(responseCode = "422", description = "Malformed source id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<BackupSourceDetailResponse>> getSource(
@@ -192,7 +192,8 @@ public class BackupSourceController {
             + "the error code in lastError. Organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Sync ran; see status and lastError"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, "
+                    + "or malformed source id (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
                     + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
                     + "(ORG_SEC_001, ORG_SEC_005)"),
@@ -239,7 +240,8 @@ public class BackupSourceController {
             + "evidence that is not deleted refers to one of its runs. Organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, "
+                    + "or malformed source id (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
                     + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
                     + "(ORG_SEC_001, ORG_SEC_005)"),
