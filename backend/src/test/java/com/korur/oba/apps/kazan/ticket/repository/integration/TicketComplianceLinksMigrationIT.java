@@ -27,16 +27,16 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Proves V1_2_189 (the vulnerability and risk a ticket links to) on a scratch database: the schema is migrated to
- * 1.2.188, tickets as they existed are seeded and the migration is applied. It checks that existing tickets stay
+ * 1.2.187, tickets as they existed are seeded and the migration is applied. It checks that existing tickets stay
  * unlinked, the constraint and index names, the foreign keys that refuse an unknown target, and that a hard delete
  * of a vulnerability or a risk keeps its tickets and clears only the link.
  *
- * The schema at 1.2.188 is built once for the class and every test migrates its own copy on the server of the
+ * The schema at 1.2.187 is built once for the class and every test migrates its own copy on the server of the
  * application's database (see ScratchDatabases), so the database the application runs on is never touched.
  */
 class TicketComplianceLinksMigrationIT extends ObaIntegrationTest {
 
-    private static final String BEFORE = "1.2.188";
+    private static final String BEFORE = "1.2.187";
     private static final String AFTER = "1.2.189";
 
     private static ScratchDatabases databases;
