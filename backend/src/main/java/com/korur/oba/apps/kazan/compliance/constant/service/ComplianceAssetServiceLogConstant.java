@@ -80,4 +80,16 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged after the detail of an asset is put together, with the number of its risks and controls.
     public static final String ASSET_DETAIL_BUILT = "Asset detail built: id={}, organizationId={}, risks={}, controls={}";
+
+    // Logged when another domain asks for the summaries of linked assets.
+    public static final String ASSET_SUMMARIES_READING = "Reading asset summaries: organizationId={}, requested={}";
+
+    // Logged after the summaries of linked assets are read, with how many of the requested assets exist.
+    public static final String ASSET_SUMMARIES_READ = "Asset summaries read: organizationId={}, found={}";
+
+    // Logged when another domain asks which assets it may link.
+    public static final String LINKABLE_ASSETS_FINDING = "Finding linkable assets: organizationId={}, requested={}";
+
+    // Logged after the linkable assets are found, with how many of the requested assets may be linked.
+    public static final String LINKABLE_ASSETS_FOUND = "Linkable assets found: organizationId={}, linkable={}";
 }
