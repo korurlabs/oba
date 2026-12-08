@@ -19,7 +19,7 @@ const policyRefHelp = "A policy is named by its key, such as KPOL-07, read throu
 func newPolicyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "policy",
-		Short: "List, read, create, change, review and delete the policies of the register",
+		Short: "List, read, create, change, review, delete and import the policies of the register",
 		Long: "A policy is a text the organization commits to: its key (such as KPOL-07, handed out by the API), " +
 			"title, owner (a role), text in Markdown, the months between two reviews with the last and next " +
 			"review day, and the controls it covers. A policy that exists is in force; one entered by mistake " +
@@ -27,7 +27,7 @@ func newPolicyCmd() *cobra.Command {
 			"its next review one interval later.\n\n" + policyRefHelp,
 	}
 	cmd.AddCommand(newPolicyListCmd(), newPolicyGetCmd(), newPolicyCreateCmd(), newPolicyUpdateCmd(),
-		newPolicyReviewCmd(), newPolicyDeleteCmd())
+		newPolicyReviewCmd(), newPolicyDeleteCmd(), newPolicyImportCmd())
 	return cmd
 }
 
@@ -312,5 +312,61 @@ func newPolicyDeleteCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "delete without asking for confirmation")
+	return cmd
+}
+
+func newPolicyImportCmd() *cobra.Command {
+	var dryRun, yes, deleteKalkan bool
+	cmd := &cobra.Command{
+		Use:   "import",
+		Short: "Create policies from the Kalkan policy pages",
+		Long: "Reads every Kalkan page directly below " + compliance.KalkanPoliciesPath + " whose slug is a POL key, " +
+			"such as POL-09, with its English title and text, and creates the policy KPOL-09 (with the policy key " +
+			"prefix of the settings): the title without its POL key, the owner CISO, a review every 12 months and " +
+			"the English text as the body, with no controls. Policies are created like any other, so their review " +
+			"dates start today. A page without an English title and text refuses the whole run, before any write, " +
+			"also in a dry run.\n\n" +
+			"A page whose key a policy with the same title (trimmed, case ignored) has is unchanged, so a second run " +
+			"creates nothing; a policy with that key and another title refuses the run. The API hands out the next " +
+			"number: pages are created in ascending number and the Kalkan number is kept when the counter lines up; " +
+			"otherwise the plan shows the key the page will get, and a page whose key no policy has is found by its " +
+			"title. A create answered with another key than planned stops the run.\n\n" +
+			"The plan also lists every other Kalkan page whose text names a POL key, such as a link to " +
+			compliance.KalkanPoliciesPath + "/POL-09, with the Kazan key that replaces each one. With " +
+			"--delete-kalkan, and only after every create succeeded, each imported page moves to the Kalkan trash " +
+			"with the pages below it.\n\n" +
+			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
+			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts, " +
+			"the plan and the referring pages.\n\n" +
+			"  oba kazan compliance policy import --dry-run\n" +
+			"  oba kazan compliance policy import --delete-kalkan --yes",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := session.OrganizationClient()
+			if err != nil {
+				return err
+			}
+			plan, err := compliance.LoadPolicyImport(c, deleteKalkan)
+			if err != nil {
+				return err
+			}
+			what := "policy"
+			if deleteKalkan {
+				what = "write"
+			}
+			return runImport(cmd, importRun{
+				what:         what,
+				writes:       plan.Writes(),
+				print:        func() { compliance.PrintPolicyImportPlan(cmd.OutOrStdout(), plan) },
+				report:       func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
+				apply:        func() (int, error) { return compliance.ApplyPolicyImport(c, plan) },
+				printApplied: func() { compliance.PrintPolicyImportResult(cmd.OutOrStdout(), plan) },
+			}, dryRun, yes)
+		},
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the plan and change nothing")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without asking for confirmation")
+	cmd.Flags().BoolVar(&deleteKalkan, "delete-kalkan", false,
+		"after every create succeeded, move the imported Kalkan pages to the Kalkan trash")
 	return cmd
 }
