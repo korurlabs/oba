@@ -239,6 +239,14 @@ public final class AgentRunConstant {
     public static final Set<AgentTicketStage> STATUSES_LEFT_ON_START = Set.of(AgentTicketStage.TODO);
 
     /**
+     * The statuses a drill's build run that finishes without a pull request moves its ticket out of, to
+     * IN_REVIEW, where a person checks the reported results and closes the drill. A ticket a person already
+     * moved on, to DONE above all, stays where they put it.
+     */
+    public static final Set<AgentTicketStage> STATUSES_LEFT_ON_DRILL_FINISH =
+            Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS);
+
+    /**
      * The statuses a failed run moves its ticket out of, back to TODO. A ticket a person moved elsewhere,
      * DONE above all, stays where they put it.
      */

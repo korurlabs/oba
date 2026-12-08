@@ -145,10 +145,12 @@ public interface AgentRunService {
     /**
      * Ends the agent's RUNNING run as SUCCEEDED for its session, which frees one of the agent's slots, so
      * its next queued run is fired after the commit. The ticket keeps its status: the pull request's CI
-     * moves it on.
+     * moves it on. A BUILD run on a drill ticket that reports no pull request moves the ticket from TODO or
+     * IN_PROGRESS to IN_REVIEW instead, since no CI will: a person checks the drill's results and closes it.
      *
      * A PLAN run must have submitted a plan. A BUILD run reports the pull request it opened, which must be
-     * a GitHub pull request in the repository of the approved plan, and no other run reports one. The pull
+     * a GitHub pull request in the repository of the approved plan, and no other run reports one; a drill's
+     * BUILD run may report none, since its steps change no code. The pull
      * request is read from GitHub and linked to the ticket only when the organization owns the GitHub
      * integration, the repository is one of the GitHub organization's and the head branch is the run's, in
      * that repository and not in a fork; the link stores the repository as GitHub spells it. Any refusal leaves the run RUNNING and stores nothing.

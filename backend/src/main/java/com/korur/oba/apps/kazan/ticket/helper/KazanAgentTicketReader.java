@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.dto.projection.AgentTicketProjection;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
@@ -84,6 +85,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
     private static AgentTicketView toView(AgentTicketProjection ticket) {
         return new AgentTicketView(ticket.getId(), ticket.getKey(), ticket.getTitle(), ticket.getDescription(),
                 AgentTicketStageMapper.toStage(TicketStatus.valueOf(ticket.getStatus())), ticket.getDeleted(),
-                ticket.getBoardId(), ticket.getOrganizationId());
+                ticket.getBoardId(), ticket.getOrganizationId(),
+                TicketType.valueOf(ticket.getType()) == TicketType.DRILL);
     }
 }
