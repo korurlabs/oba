@@ -1,10 +1,23 @@
 package com.korur.oba.apps.kazan.backup.enums;
 
 /**
- * The kind of system a backup source is, which decides how its backups are read.
+ * Purpose:
+ * The kind of system a backup source is, which decides how its backups are read. It is a fixed list
+ * and holds no data: the source is the one real resource (the server contoso-postgres, the storage
+ * account contosodocs), and many sources share one system.
  *
- * A value is named after the protected resource as Azure names it, never after the vault or service
- * that backs it up, so a second way of backing up the same resource keeps the same value.
+ * Bigger picture:
+ * The two kinds are read differently because Azure backs them up differently. A PostgreSQL flexible
+ * server backs itself up, so Kazan asks the server. A storage account needs an Azure Backup vault to
+ * make its off-site copy, so Kazan reads the vault; see
+ * {@link com.korur.oba.apps.kazan.backup.entity.BackupVault} for the full story. A value is named
+ * after the protected resource as Azure names it, never after the vault or service that backs it
+ * up, so a second way of backing up the same resource keeps the same value.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-08
  */
 public enum BackupSystem {
 

@@ -40,9 +40,19 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the Azure Backup vaults an organization follows. Following a vault adds a backup source for
- * every storage account it backs up, and the hourly job adds the ones backed up later. Only organization admins may
- * follow a vault. Everything is read from Azure; Oba never changes a vault or a backup.
+ * Purpose:
+ * REST controller for the Azure Backup vaults an organization follows. Adding one vault creates one backup source
+ * per storage account it protects, and the hourly job adds the accounts it starts protecting later.
+ *
+ * Bigger picture:
+ * The vault is not a source: it is where Kazan reads the backups of the storage accounts it protects; see
+ * {@link com.korur.oba.apps.kazan.backup.entity.BackupVault} for why. Only organization admins may follow a
+ * vault. Everything is read from Azure; Oba never changes a vault or a backup.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
  */
 @RestController
 @RequiredArgsConstructor

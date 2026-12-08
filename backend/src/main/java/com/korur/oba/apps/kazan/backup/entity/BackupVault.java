@@ -50,10 +50,29 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * and soft delete live inside the account itself and only help while the account exists.
  *
  * Bigger picture:
- * The vault is never a source itself: what Kazan checks and shows is each protected account. The
- * vault row is there so the hourly discovery job can find new backup instances, so it exists only
- * while it has a live source and is deleted with its last one; deleting it keeps its sources. The resource id is kept as entered (trimmed) and is
- * unique in the organization with case ignored, because Azure compares resource ids without case.
+ * Kazan has this class because Azure backs up a storage account differently from a database. A
+ * PostgreSQL flexible server backs itself up: Kazan asks the server which backups it has and needs
+ * nothing else. A storage account makes no off-site copy of its own. A separate Azure resource, the
+ * Backup vault, makes it, and the vault holds everything about that copy: what it protects (the
+ * backup instances), the schedule and how long copies are kept (the backup policy), and every
+ * backup job. So to know whether the files were backed up, Kazan reads the vault, not the storage
+ * account.
+ *
+ * In short: the source is what is protected (the storage account); the vault is who protects it,
+ * and where Kazan looks for the backup information. A row here means "this organization follows
+ * this vault": its Azure resource id and the Azure connection Kazan reads it through. Adding a vault
+ * asks it which storage accounts it protects and creates one {@link BackupSource} per account, with
+ * the system AZURE_STORAGE_BLOB; those
+ * sources, with their containers and runs, are what the Backups page shows. A vault is neither a
+ * source nor a system, and PostgreSQL has no vault because Azure keeps a server's backups inside
+ * the server.
+ *
+ * The row is kept, and not used once and forgotten, so that a storage account the vault starts
+ * protecting later also appears in Kazan without anyone adding it by hand: the hourly discovery job
+ * reads the vault's backup instances again. The row exists only while it has a live source and is
+ * deleted with its last one; deleting it keeps its sources. The resource id is kept as entered
+ * (trimmed) and is unique in the organization with case ignored, because Azure compares resource
+ * ids without case.
  *
  * @see BackupSource
  * @see "Azure Blob backup overview: https://learn.microsoft.com/en-us/azure/backup/blob-backup-overview"

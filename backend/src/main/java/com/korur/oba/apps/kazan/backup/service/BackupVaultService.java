@@ -15,9 +15,19 @@ import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Write service of the backup vaults an organization follows and of the sources their discovery adds. Each method
- * runs in one short transaction and never calls Azure; {@link BackupVaultDiscoveryService} reads Azure first and
- * records the result here.
+ * Purpose:
+ * Write service of the backup vaults an organization follows and of the sources their discovery adds.
+ *
+ * Bigger picture:
+ * A followed vault is kept as a row so that storage accounts it protects later appear in Kazan by themselves; see
+ * {@link com.korur.oba.apps.kazan.backup.entity.BackupVault} for the full model. Each method runs in one short
+ * transaction and never calls Azure; {@link BackupVaultDiscoveryService} reads Azure first and records the result
+ * here.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
  */
 public interface BackupVaultService {
 

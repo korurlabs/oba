@@ -13,9 +13,19 @@ import com.korur.oba.apps.kazan.backup.dto.request.BackupVaultCreateRequest;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Follows backup vaults and discovers the storage accounts they back up. The Azure reads run outside any database
- * transaction, so no row lock is held during a call; the result is then recorded through
- * {@link BackupVaultService} in a short transaction of its own.
+ * Purpose:
+ * Follows backup vaults and discovers the storage accounts they back up.
+ *
+ * Bigger picture:
+ * The vault row is kept after the first discovery so that a storage account the vault protects later appears in
+ * Kazan by itself, without anyone adding it; see {@link com.korur.oba.apps.kazan.backup.entity.BackupVault} for the
+ * full model. The Azure reads run outside any database transaction, so no row lock is held during a call; the
+ * result is then recorded through {@link BackupVaultService} in a short transaction of its own.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
  */
 public interface BackupVaultDiscoveryService {
 

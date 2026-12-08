@@ -35,7 +35,12 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * vault backs up.
  *
  * Bigger picture:
- * A source is always the protected resource, never the vault. The resource id is kept as entered
+ * A source is what is protected: one row per real resource, such as the server contoso-postgres or
+ * the storage account contosodocs, with its own status, runs, containers and last successful
+ * backup. Many sources share one {@link BackupSystem}; the system field says which kind of resource
+ * this is and so which Azure reads the hourly check uses. A PostgreSQL server backs itself up, while
+ * a storage account source is protected by a followed {@link BackupVault}, which is never a source
+ * itself; that class explains why the vault exists. The resource id is kept as entered
  * (trimmed) and unique among the organization's live sources case ignored, and its subscription,
  * resource group and resource name are kept split out. The settings are copied from Azure by a
  * check and stay null until the first one succeeds; the vault settings stay null for PostgreSQL.
