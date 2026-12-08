@@ -62,14 +62,13 @@ export const REQUIREMENT_KEYS = {
  * assets), so a write to either refreshes both roots. Evidence stands alone.
  * The list keys hold the whole request object; React Query hashes it by
  * value, and a missing filter is simply absent from it. `detail` holds one
- * item as read by id, with the version and link ids an edit is based on;
- * `inventory` holds every page of the asset list, which the pickers offer.
+ * item as read by id, with the version and link ids an edit is based on.
  */
 
 export const ASSET_KEYS = {
   all: ["compliance-assets"] as const,
-  list: (params: AssetListParams) => [...ASSET_KEYS.all, "list", params] as const,
-  inventory: () => [...ASSET_KEYS.all, "inventory"] as const,
+  lists: () => [...ASSET_KEYS.all, "list"] as const,
+  list: (params: AssetListParams) => [...ASSET_KEYS.lists(), params] as const,
   detail: (assetId: string) => [...ASSET_KEYS.all, "detail", assetId] as const,
 };
 

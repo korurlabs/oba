@@ -13,8 +13,12 @@ import {
   ASSET_PAGE_SIZE_DEFAULT,
   ASSET_PAGE_SIZE_MAX,
   ASSET_SORT_BY,
+  ASSET_RESOURCE_TYPES,
   ASSET_SOURCES,
   ASSET_STATUSES,
+  ASSET_TABS,
+  AssetDiscoveryStatus,
+  AssetTab,
   EVIDENCE_SORT_BY,
   EVIDENCE_TYPES,
   RISK_SORT_BY,
@@ -24,7 +28,7 @@ import {
   RISK_TREATMENTS,
   SortDirectionSchema,
   type AssetCategory,
-  type AssetDiscoveryStatus,
+  type AssetResourceType,
   type AssetSource,
   type AssetListParams,
   type AssetSortBy,
@@ -65,10 +69,11 @@ const sortDirection = (fallback: SortDirection) =>
 
 /**
  * The asset list is the one register the server pages: `page` is 1-based and
- * `amount` holds the rows per page. `source` and `discoveryStatus` narrow it
- * to discovered finds, which is where they are reviewed.
+ * `amount` holds the rows per page. `tab` chooses the inventory or the finds
+ * to review; `discoveryStatus` narrows the finds, which are new by default.
  */
 export const assetFilterParams = {
+  tab: parseAsStringEnum<AssetTab>([...ASSET_TABS]).withDefault(AssetTab.inventory),
   page: parseAsInteger.withOptions({ scroll: true }).withDefault(1),
   amount: parseAsInteger.withDefault(ASSET_PAGE_SIZE_DEFAULT),
   search: parseAsString,
@@ -76,6 +81,7 @@ export const assetFilterParams = {
   status: parseAsStringEnum<AssetStatus>([...ASSET_STATUSES]),
   source: parseAsStringEnum<AssetSource>([...ASSET_SOURCES]),
   discoveryStatus: parseAsStringEnum<AssetDiscoveryStatus>([...ASSET_DISCOVERY_STATUSES]),
+  resourceType: parseAsStringEnum<AssetResourceType>([...ASSET_RESOURCE_TYPES]),
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
   selected: parseAsId,
@@ -123,7 +129,8 @@ function searchOf(value: string | null): string | undefined {
 /**
  * The asset list request of the URL state; a missing filter is left out. A
  * page or page size the server would refuse, as a hand-edited URL may hold,
- * is brought into its range instead.
+ * is brought into its range instead. The inventory tab sends `inventory` and
+ * its own filters; the finds tab sends the review state, new by default.
  */
 export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   const params: AssetListParams = {
@@ -134,10 +141,15 @@ export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   };
   const search = searchOf(filters.search);
   if (search) params.search = search;
+  if (filters.source) params.source = filters.source;
+  if (filters.resourceType) params.resourceType = filters.resourceType;
+  if (filters.tab === AssetTab.new) {
+    params.discoveryStatus = filters.discoveryStatus ?? AssetDiscoveryStatus.NEW;
+    return params;
+  }
+  params.inventory = true;
   if (filters.category) params.category = filters.category;
   if (filters.status) params.status = filters.status;
-  if (filters.source) params.source = filters.source;
-  if (filters.discoveryStatus) params.discoveryStatus = filters.discoveryStatus;
   return params;
 }
 

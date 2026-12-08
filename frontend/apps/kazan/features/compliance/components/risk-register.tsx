@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { useAssetInventory } from "../hooks/use-assets";
+import { useAssetDetail } from "../hooks/use-assets";
+import { useAssetPicker } from "../hooks/use-asset-picker";
+import { assetOption } from "../lib/asset-inventory";
 import { useDeleteRisk, useRisks } from "../hooks/use-risks";
 import { useRiskColumns } from "../hooks/use-risk-columns";
 import { useRiskFilterParams } from "../hooks/use-risk-filter-params";
@@ -75,15 +77,20 @@ export function RiskRegister() {
   );
   const selectedRisk = risks.find((risk) => risk.id === filters.selected);
 
-  const assetsQuery = useAssetInventory();
-  const assetOptions = useMemo(
-    (): SelectOption[] =>
-      (assetsQuery.data?.data ?? []).map((asset) => ({
-        value: asset.id,
-        label: asset.key ? `${asset.key} · ${asset.name}` : asset.name,
-      })),
-    [assetsQuery.data?.data]
+  // The filtered asset is read by id, so a link to it shows its label
+  // whatever page of the inventory the picker holds.
+  const filteredAssetQuery = useAssetDetail(filters.asset);
+  const filteredAsset = filteredAssetQuery.data?.data;
+  const filteredAssetOptions = useMemo(
+    (): SelectOption[] => (filteredAsset ? [assetOption(filteredAsset)] : []),
+    [filteredAsset]
   );
+  const selectedAssetIds = useMemo(() => (filters.asset ? [filters.asset] : []), [filters.asset]);
+  const assetPicker = useAssetPicker({
+    selectedIds: selectedAssetIds,
+    known: filteredAssetOptions,
+  });
+  const assetsQuery = assetPicker.query;
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RiskListResponse | undefined>(undefined);
@@ -245,15 +252,19 @@ export function RiskRegister() {
           <SelectFieldStandalone
             value={filters.asset ?? ""}
             onValueChange={(value) => void setFilters({ asset: value === "" ? null : value })}
-            options={assetOptions}
+            options={assetPicker.options}
             placeholder={t("filter.assetAll")}
-            isLoading={assetsQuery.isPending}
+            isLoading={assetPicker.isLoading}
+            onSearchChange={assetPicker.onSearchChange}
             clearable
           />
-          {assetsQuery.isError && (
+          {(assetsQuery.isError || filteredAssetQuery.isError) && (
             <PickerLoadError
-              isRetrying={assetsQuery.isFetching}
-              onRetry={() => void assetsQuery.refetch()}
+              isRetrying={assetsQuery.isFetching || filteredAssetQuery.isFetching}
+              onRetry={() => {
+                if (assetsQuery.isError) void assetsQuery.refetch();
+                if (filteredAssetQuery.isError) void filteredAssetQuery.refetch();
+              }}
             />
           )}
         </div>

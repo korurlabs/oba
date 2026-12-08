@@ -4,8 +4,10 @@ import { createAssetReviewFormSchema, type AssetReviewFormInput } from "../schem
 import {
   assetReviewFormDefaults,
   assetReviewFormToRequest,
+  canHaveParts,
   isDiscoveredAsset,
   reviewLevelsRequired,
+  unlinkPartRequest,
 } from "./asset-review";
 
 const complete = {
@@ -106,5 +108,29 @@ describe("asset review", () => {
     expect(
       assetReviewFormToRequest({ ...values, discoveryStatus: "IGNORED" }, [complete])
     ).toMatchObject({ partOfAssetId: null, reviewNote: "left over", ownerRole: null });
+  });
+});
+
+describe("canHaveParts", () => {
+  test("only an asset of the inventory can have parts", () => {
+    expect(canHaveParts({ source: "MANUAL", discoveryStatus: null })).toBe(true);
+    expect(canHaveParts({ source: "AZURE", discoveryStatus: "IN_SCOPE" })).toBe(true);
+    expect(canHaveParts({ source: "GITHUB", discoveryStatus: "LINKED" })).toBe(false);
+    expect(canHaveParts({ source: "AZURE", discoveryStatus: "NEW" })).toBe(false);
+  });
+});
+
+describe("unlinkPartRequest", () => {
+  test("sets the part back to new, based on the version it was read with", () => {
+    expect(unlinkPartRequest({ id: "part-1", version: 4 })).toEqual({
+      assets: [{ assetId: "part-1", version: 4 }],
+      discoveryStatus: "NEW",
+      ownerRole: null,
+      confidentiality: null,
+      integrity: null,
+      availability: null,
+      partOfAssetId: null,
+      reviewNote: null,
+    });
   });
 });

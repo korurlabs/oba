@@ -11,7 +11,7 @@ import type { RiskDetailResponse } from "../schemas";
 // queries are replaced. The form body is real.
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
-const actualAssets = { ...(await import("../hooks/use-assets")) };
+const actualAssetPicker = { ...(await import("../hooks/use-asset-picker")) };
 const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
 const actualVulnerabilities = {
   ...(await import("@/features/vulnerabilities/hooks/use-vulnerabilities")),
@@ -49,7 +49,16 @@ mock.module("../hooks/use-risks", () => ({
   useUpdateRisk: idleMutation,
   useRiskDetail: detailQuery,
 }));
-mock.module("../hooks/use-assets", () => ({ ...actualAssets, useAssetInventory: emptyQuery }));
+const emptyPicker = () => ({
+  options: [],
+  onSearchChange: () => undefined,
+  isLoading: false,
+  query: emptyQuery(),
+});
+mock.module("../hooks/use-asset-picker", () => ({
+  ...actualAssetPicker,
+  useAssetPicker: emptyPicker,
+}));
 mock.module("../hooks/use-statement-of-applicability", () => ({
   ...actualSoa,
   useRequirements: emptyQuery,
@@ -61,7 +70,7 @@ mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => ({
 afterAll(() => {
   mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
-  mock.module("../hooks/use-assets", () => actualAssets);
+  mock.module("../hooks/use-asset-picker", () => actualAssetPicker);
   mock.module("../hooks/use-statement-of-applicability", () => actualSoa);
   mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => actualVulnerabilities);
 });

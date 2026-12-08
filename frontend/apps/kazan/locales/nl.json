@@ -1921,7 +1921,15 @@
         "criticality": "Kriticiteit",
         "status": "Status",
         "actions": "Acties",
-        "source": "Bron"
+        "source": "Bron",
+        "resourceType": "Type",
+        "resourceName": "Resource",
+        "providerScope": "Groep of organisatie",
+        "region": "Regio",
+        "firstSeen": "Eerst gezien",
+        "lastSeen": "Laatst gezien",
+        "discoveryStatus": "Beoordeling",
+        "partOf": "Onderdeel van"
       },
       "filter": {
         "search": "Assets zoeken",
@@ -1929,7 +1937,7 @@
         "statusAll": "Alle statussen",
         "clear": "Filters wissen",
         "sourceAll": "Alle bronnen",
-        "discoveryStatusAll": "Alle beoordelingen"
+        "resourceTypeAll": "Alle typen"
       },
       "fields": {
         "name": "Naam",
@@ -1948,7 +1956,20 @@
       },
       "detail": {
         "risks": "Risico's op deze asset",
-        "noRisks": "Nog geen risico's op deze asset."
+        "noRisks": "Nog geen risico's op deze asset.",
+        "provider": "Van de provider",
+        "externalId": "Provider-ID",
+        "openIn": {
+          "AZURE": "Openen in de Azure-portal",
+          "GITHUB": "Openen op GitHub"
+        },
+        "providerDetail": "Detail",
+        "tags": "Tags",
+        "parts": "Onderdelen",
+        "noParts": "Er zijn geen vondsten aan deze asset gekoppeld.",
+        "moreParts": "{shown} van {total} onderdelen getoond.",
+        "unlink": "Ontkoppelen",
+        "unlinkTitle": "{name} ontkoppelen"
       },
       "categories": {
         "SOFTWARE": "Software",
@@ -2078,7 +2099,26 @@
           "cooldownSeconds": "Elke bron is een paar minuten geleden gesynchroniseerd. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
           "cooldownMinutes": "Elke bron is een paar minuten geleden gesynchroniseerd. Probeer het over {minutes, plural, one {# minuut} other {# minuten}} opnieuw.",
           "notAllowed": "Alleen organisatiebeheerders kunnen synchroniseren."
-        }
+        },
+        "notSeenSince": "Niet gezien sinds {date}",
+        "retiredButSeen": "Buiten gebruik maar nog gezien"
+      },
+      "tabs": {
+        "inventory": "Inventaris",
+        "new": "Ontdekt",
+        "newCount": "{count, plural, one {# nieuwe vondst} other {# nieuwe vondsten}}"
+      },
+      "emptyFinds": "Geen vondsten om te beoordelen",
+      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt.",
+      "resourceTypes": {
+        "AZURE_SUBSCRIPTION": "Azure-abonnement",
+        "AZURE_AKS_CLUSTER": "AKS-cluster",
+        "AZURE_CONTAINER_REGISTRY": "Containerregister",
+        "AZURE_KEY_VAULT": "Key vault",
+        "AZURE_POSTGRESQL_SERVER": "PostgreSQL-server",
+        "AZURE_STORAGE_ACCOUNT": "Opslagaccount",
+        "GITHUB_ORGANIZATION": "GitHub-organisatie",
+        "GITHUB_REPOSITORY": "GitHub-repository"
       }
     },
     "risks": {

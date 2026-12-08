@@ -1921,7 +1921,15 @@
         "criticality": "Criticality",
         "status": "Status",
         "actions": "Actions",
-        "source": "Source"
+        "source": "Source",
+        "resourceType": "Type",
+        "resourceName": "Resource",
+        "providerScope": "Group or organization",
+        "region": "Region",
+        "firstSeen": "First seen",
+        "lastSeen": "Last seen",
+        "discoveryStatus": "Review",
+        "partOf": "Part of"
       },
       "filter": {
         "search": "Search assets",
@@ -1929,7 +1937,7 @@
         "statusAll": "All statuses",
         "clear": "Clear filters",
         "sourceAll": "All sources",
-        "discoveryStatusAll": "All review states"
+        "resourceTypeAll": "All types"
       },
       "fields": {
         "name": "Name",
@@ -1948,7 +1956,20 @@
       },
       "detail": {
         "risks": "Risks on this asset",
-        "noRisks": "No risks on this asset yet."
+        "noRisks": "No risks on this asset yet.",
+        "provider": "From the provider",
+        "externalId": "Provider ID",
+        "openIn": {
+          "AZURE": "Open in the Azure portal",
+          "GITHUB": "Open on GitHub"
+        },
+        "providerDetail": "Detail",
+        "tags": "Tags",
+        "parts": "Parts",
+        "noParts": "No finds are linked to this asset.",
+        "moreParts": "Showing {shown} of {total} parts.",
+        "unlink": "Unlink",
+        "unlinkTitle": "Unlink {name}"
       },
       "categories": {
         "SOFTWARE": "Software",
@@ -2078,7 +2099,26 @@
           "cooldownSeconds": "Every source synced a few minutes ago. Try again in {seconds, plural, one {# second} other {# seconds}}.",
           "cooldownMinutes": "Every source synced a few minutes ago. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
           "notAllowed": "Only organization admins can sync."
-        }
+        },
+        "notSeenSince": "Not seen since {date}",
+        "retiredButSeen": "Retired but still seen"
+      },
+      "tabs": {
+        "inventory": "Inventory",
+        "new": "Discovered",
+        "newCount": "{count, plural, one {# new find} other {# new finds}}"
+      },
+      "emptyFinds": "No finds to review",
+      "emptyFindsDescription": "Discovery adds what it finds in Azure and GitHub here after each sync.",
+      "resourceTypes": {
+        "AZURE_SUBSCRIPTION": "Azure subscription",
+        "AZURE_AKS_CLUSTER": "AKS cluster",
+        "AZURE_CONTAINER_REGISTRY": "Container registry",
+        "AZURE_KEY_VAULT": "Key vault",
+        "AZURE_POSTGRESQL_SERVER": "PostgreSQL server",
+        "AZURE_STORAGE_ACCOUNT": "Storage account",
+        "GITHUB_ORGANIZATION": "GitHub organization",
+        "GITHUB_REPOSITORY": "GitHub repository"
       }
     },
     "risks": {

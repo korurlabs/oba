@@ -47,6 +47,31 @@ function SourceState({ source }: { source: DiscoverySourceResponse }) {
 }
 
 /**
+ * A failed read of the sync state, with a retry. The sync bar and the
+ * warnings on the inventory both depend on it.
+ */
+export function DiscoverySourcesLoadError() {
+  const t = useTranslations("compliance.assets.discovery");
+  const query = useDiscoverySources();
+  return (
+    <p role="alert" className="text-destructive flex items-center gap-2 text-sm">
+      <AlertCircle aria-hidden className="size-4 shrink-0" />
+      <span>{t("loadError")}</span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto p-0"
+        disabled={query.isFetching}
+        onClick={() => void query.refetch()}
+      >
+        {t("retry")}
+      </Button>
+    </p>
+  );
+}
+
+/**
  * The sync state of the Azure and GitHub discovery sources, with "Sync now"
  * for admins. Hidden while no source is set up, since there is nothing to
  * sync then. The daily run keeps the finds current; a manual sync is for a
@@ -58,24 +83,7 @@ export function DiscoverySyncBar({ canManage }: DiscoverySyncBarProps) {
   const sync = useSyncDiscovery();
   const sources = query.data?.data ?? [];
 
-  if (query.isError) {
-    return (
-      <p role="alert" className="text-destructive flex items-center gap-2 text-sm">
-        <AlertCircle aria-hidden className="size-4 shrink-0" />
-        <span>{t("loadError")}</span>
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="h-auto p-0"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          {t("retry")}
-        </Button>
-      </p>
-    );
-  }
+  if (query.isError) return <DiscoverySourcesLoadError />;
   if (query.isPending || sources.length === 0) return null;
 
   const allRunning = sources.every((source) => source.running);

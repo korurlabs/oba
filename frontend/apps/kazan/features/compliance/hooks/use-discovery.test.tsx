@@ -6,6 +6,7 @@ import { ApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import en from "@/locales/en.json";
 import type { AssetListResponse, AssetReviewRequest, DiscoverySourceResponse } from "../schemas";
+import { assetPickerParams } from "../lib/asset-inventory";
 
 // The review and sync go through stand-ins for the API and the toasts are
 // recorded; the hooks, the query cache and the messages are real.
@@ -46,7 +47,13 @@ afterAll(() => {
   mock.module("sonner", () => actualSonner);
 });
 
-const { DISCOVERY_KEYS, useReviewAssets, useSyncDiscovery } = await import("./use-discovery");
+const {
+  DISCOVERY_KEYS,
+  NEW_FIND_COUNT_PARAMS,
+  useNewFindCount,
+  useReviewAssets,
+  useSyncDiscovery,
+} = await import("./use-discovery");
 const { ASSET_KEYS } = await import("./query-keys");
 
 const messages = en.compliance.assets;
@@ -105,6 +112,8 @@ function refusal(status: number, code: string, headers: Record<string, string> =
   return new ApiError("refused", { status, code, cause: { response: { status, headers } } });
 }
 
+const pickerParams = assetPickerParams("");
+
 beforeEach(() => {
   toasts = [];
   reviewed = [];
@@ -115,7 +124,7 @@ beforeEach(() => {
 describe("useReviewAssets", () => {
   test("a stale review shows the stale toast with Reload and refetches the asset lists", async () => {
     const queryClient = newCache();
-    queryClient.setQueryData(ASSET_KEYS.inventory(), ok([]));
+    queryClient.setQueryData(ASSET_KEYS.list(pickerParams), ok([]));
     reviewAnswer = async () => {
       throw refusal(409, "KAZ_STA_032");
     };
@@ -126,7 +135,7 @@ describe("useReviewAssets", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.message).toBe(messages.review.errors.stale);
     expect(toasts[0]?.action?.label).toBe(en.compliance.toast.reload);
-    expect(queryClient.getQueryState(ASSET_KEYS.inventory())?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(ASSET_KEYS.list(pickerParams))?.isInvalidated).toBe(true);
   });
 
   test("a known refusal is named in the app's words", async () => {
@@ -135,6 +144,30 @@ describe("useReviewAssets", () => {
     };
     await expect(renderHook(newCache(), useReviewAssets).mutateAsync(request)).rejects.toThrow();
     expect(toasts.map((toast) => toast.message)).toEqual([messages.review.errors.hasRisks]);
+  });
+});
+
+describe("useNewFindCount", () => {
+  test("asks for one new find and counts them all from the page total", () => {
+    expect(NEW_FIND_COUNT_PARAMS).toMatchObject({ page: 1, amount: 1, discoveryStatus: "NEW" });
+    const queryClient = newCache();
+    queryClient.setQueryData(ASSET_KEYS.list(NEW_FIND_COUNT_PARAMS), {
+      ...ok([]),
+      pagination: {
+        totalElements: 7,
+        totalPages: 7,
+        currentPage: 1,
+        pageSize: 1,
+        first: true,
+        last: false,
+        empty: false,
+      },
+    });
+    expect(renderHook(queryClient, useNewFindCount).count).toBe(7);
+  });
+
+  test("counts none while the total is unknown", () => {
+    expect(renderHook(newCache(), useNewFindCount).count).toBe(0);
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import {
@@ -19,7 +19,7 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { useAssetInventory } from "../hooks/use-assets";
+import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useReviewAssets } from "../hooks/use-discovery";
 import {
   assetReviewFormDefaults,
@@ -77,29 +77,29 @@ export function AssetReviewDialog({
   const review = useReviewAssets();
   const isPending = review.isPending;
   const isLinking = status === AssetDiscoveryStatus.LINKED;
-  const inventory = useAssetInventory({ enabled: open && isLinking });
 
   const ciaOptions = useMemo(
     (): SelectOption[] => CIA_LEVELS.map((value) => ({ value, label: tAssets(`cia.${value}`) })),
     [tAssets]
   );
-  // A find can become part of a keyed, active asset of the inventory only;
-  // never of itself or of another asset of the same review.
-  const parentOptions = useMemo((): SelectOption[] => {
-    const selectedIds = new Set(assets.map((asset) => asset.id));
-    const options: SelectOption[] = [];
-    for (const asset of inventory.data?.data ?? []) {
-      if (!asset.key || asset.status !== AssetStatus.ACTIVE || selectedIds.has(asset.id)) continue;
-      options.push({ value: asset.id, label: `${asset.key} ${asset.name}` });
-    }
-    return options;
-  }, [assets, inventory.data?.data]);
-
   const form = useForm<AssetReviewFormInput, unknown, AssetReviewFormValues>({
     resolver: zodResolver(schema),
     defaultValues: assetReviewFormDefaults(status),
     mode: "onChange",
   });
+
+  // A find can become part of an active asset of the inventory only, which
+  // always has a key; never of itself or of another asset of the same review.
+  const partOfAssetId = useWatch({ control: form.control, name: "partOfAssetId" });
+  const selectedParentIds = useMemo(() => (partOfAssetId ? [partOfAssetId] : []), [partOfAssetId]);
+  const reviewedIds = useMemo(() => assets.map((asset) => asset.id), [assets]);
+  const parentPicker = useAssetPicker({
+    selectedIds: selectedParentIds,
+    excludeIds: reviewedIds,
+    status: AssetStatus.ACTIVE,
+    enabled: open && isLinking,
+  });
+  const inventory = parentPicker.query;
 
   // The dialog stays mounted between uses, so each opening starts empty for
   // the status it was opened for.
@@ -193,8 +193,9 @@ export function AssetReviewDialog({
                   label={tReview("fields.partOf")}
                   control={form.control}
                   required
-                  options={parentOptions}
-                  isLoading={inventory.isPending}
+                  options={parentPicker.options}
+                  isLoading={parentPicker.isLoading}
+                  onSearchChange={parentPicker.onSearchChange}
                   disabled={isPending}
                 />
               ))}

@@ -1921,7 +1921,15 @@
         "criticality": "Kritiklik",
         "status": "Durum",
         "actions": "İşlemler",
-        "source": "Kaynak"
+        "source": "Kaynak",
+        "resourceType": "Tür",
+        "resourceName": "Kaynak adı",
+        "providerScope": "Grup veya organizasyon",
+        "region": "Bölge",
+        "firstSeen": "İlk görülme",
+        "lastSeen": "Son görülme",
+        "discoveryStatus": "İnceleme",
+        "partOf": "Parçası olduğu"
       },
       "filter": {
         "search": "Varlık ara",
@@ -1929,7 +1937,7 @@
         "statusAll": "Tüm durumlar",
         "clear": "Filtreleri temizle",
         "sourceAll": "Tüm kaynaklar",
-        "discoveryStatusAll": "Tüm inceleme durumları"
+        "resourceTypeAll": "Tüm türler"
       },
       "fields": {
         "name": "Ad",
@@ -1948,7 +1956,20 @@
       },
       "detail": {
         "risks": "Bu varlıktaki riskler",
-        "noRisks": "Bu varlıkta henüz risk yok."
+        "noRisks": "Bu varlıkta henüz risk yok.",
+        "provider": "Sağlayıcıdan",
+        "externalId": "Sağlayıcı kimliği",
+        "openIn": {
+          "AZURE": "Azure portalında aç",
+          "GITHUB": "GitHub'da aç"
+        },
+        "providerDetail": "Ayrıntı",
+        "tags": "Etiketler",
+        "parts": "Parçalar",
+        "noParts": "Bu varlığa bağlı bulgu yok.",
+        "moreParts": "{total} parçadan {shown} tanesi gösteriliyor.",
+        "unlink": "Bağlantıyı kaldır",
+        "unlinkTitle": "{name} bağlantısını kaldır"
       },
       "categories": {
         "SOFTWARE": "Yazılım",
@@ -2078,7 +2099,26 @@
           "cooldownSeconds": "Her kaynak birkaç dakika önce senkronize edildi. {seconds, plural, one {# saniye} other {# saniye}} sonra yeniden deneyin.",
           "cooldownMinutes": "Her kaynak birkaç dakika önce senkronize edildi. {minutes, plural, one {# dakika} other {# dakika}} sonra yeniden deneyin.",
           "notAllowed": "Yalnızca kuruluş yöneticileri senkronize edebilir."
-        }
+        },
+        "notSeenSince": "{date} tarihinden beri görülmedi",
+        "retiredButSeen": "Kullanım dışı ama hâlâ görülüyor"
+      },
+      "tabs": {
+        "inventory": "Envanter",
+        "new": "Keşfedilen",
+        "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}"
+      },
+      "emptyFinds": "İncelenecek bulgu yok",
+      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını buraya ekler.",
+      "resourceTypes": {
+        "AZURE_SUBSCRIPTION": "Azure aboneliği",
+        "AZURE_AKS_CLUSTER": "AKS kümesi",
+        "AZURE_CONTAINER_REGISTRY": "Container kayıt defteri",
+        "AZURE_KEY_VAULT": "Key vault",
+        "AZURE_POSTGRESQL_SERVER": "PostgreSQL sunucusu",
+        "AZURE_STORAGE_ACCOUNT": "Depolama hesabı",
+        "GITHUB_ORGANIZATION": "GitHub organizasyonu",
+        "GITHUB_REPOSITORY": "GitHub deposu"
       }
     },
     "risks": {

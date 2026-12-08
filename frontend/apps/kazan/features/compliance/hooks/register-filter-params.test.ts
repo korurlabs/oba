@@ -20,10 +20,11 @@ const ASSET_ID = "3f2b8c1e-6d4a-4f7b-9c2e-1a5d8e9f0b7c";
 const SEEDED_ID = "b0000000-0000-0000-0000-000000000001";
 
 describe("toAssetListParams", () => {
-  test("an empty URL asks for every asset by key", () => {
+  test("an empty URL asks for the inventory by key", () => {
     expect(toAssetListParams(loadAssetFilterParams(""))).toEqual({
       page: 1,
       amount: 25,
+      inventory: true,
       sortBy: "key",
       sortDirection: "asc",
     });
@@ -38,6 +39,7 @@ describe("toAssetListParams", () => {
       page: 1,
       amount: 25,
       search: "vault",
+      inventory: true,
       category: "INFORMATION",
       status: "ACTIVE",
       sortBy: "name",
@@ -45,13 +47,34 @@ describe("toAssetListParams", () => {
     });
   });
 
-  test("sends the source and the review state, which narrow the list to finds", () => {
+  test("the inventory tab sends no review state, the finds tab no inventory filter", () => {
+    const inventory = toAssetListParams(
+      loadAssetFilterParams("?source=AZURE&discoveryStatus=IGNORED&resourceType=AZURE_KEY_VAULT")
+    );
+    expect(inventory).toMatchObject({
+      inventory: true,
+      source: "AZURE",
+      resourceType: "AZURE_KEY_VAULT",
+    });
+    expect(inventory).not.toContainKey("discoveryStatus");
+
+    const finds = toAssetListParams(
+      loadAssetFilterParams("?tab=new&source=GITHUB&category=SOFTWARE&status=ACTIVE")
+    );
+    expect(finds).toMatchObject({ source: "GITHUB", discoveryStatus: "NEW" });
+    expect(finds).not.toContainKeys(["inventory", "category", "status"]);
+  });
+
+  test("the finds tab shows new finds unless another review state is chosen", () => {
     expect(
-      toAssetListParams(loadAssetFilterParams("?source=AZURE&discoveryStatus=NEW"))
-    ).toMatchObject({ source: "AZURE", discoveryStatus: "NEW" });
+      toAssetListParams(loadAssetFilterParams("?tab=new&discoveryStatus=LINKED"))
+    ).toMatchObject({ discoveryStatus: "LINKED" });
     expect(
-      toAssetListParams(loadAssetFilterParams("?source=AWS&discoveryStatus=OLD"))
-    ).not.toContainKeys(["source", "discoveryStatus"]);
+      toAssetListParams(loadAssetFilterParams("?tab=new&source=AWS&discoveryStatus=OLD"))
+    ).toMatchObject({ discoveryStatus: "NEW" });
+    expect(
+      toAssetListParams(loadAssetFilterParams("?tab=new&source=AWS&resourceType=VM"))
+    ).not.toContainKeys(["source", "resourceType"]);
   });
 
   test("an unknown filter or sort value falls back to the default", () => {
@@ -59,7 +82,7 @@ describe("toAssetListParams", () => {
       toAssetListParams(
         loadAssetFilterParams("?category=CAR&status=gone&sortBy=weight&sortDirection=up&search=%20")
       )
-    ).toEqual({ page: 1, amount: 25, sortBy: "key", sortDirection: "asc" });
+    ).toEqual({ page: 1, amount: 25, inventory: true, sortBy: "key", sortDirection: "asc" });
   });
 
   test("sends the page and the page size, kept within what the server accepts", () => {

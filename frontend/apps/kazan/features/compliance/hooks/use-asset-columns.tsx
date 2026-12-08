@@ -6,22 +6,148 @@ import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { DiscoveryWarningChips } from "../components/discovery-chips";
 import { CiaTriple, CriticalityChip } from "../components/register-chips";
 import { assetLabel } from "../lib/asset-inventory";
+import { assetProviderScope, type LastSucceededBySource } from "../lib/asset-discovery";
 import { NO_VALUE } from "../lib/display";
-import { AssetStatus, type AssetListResponse } from "../schemas";
+import { AssetStatus, AssetTab, type AssetListResponse } from "../schemas";
 
 export interface AssetColumnsOptions {
+  /** The inventory, or the finds to review, which show their provider data. */
+  tab: AssetTab;
   canManage: boolean;
+  /** When each source last read everything, to flag the finds it no longer returns. */
+  lastSucceeded: LastSucceededBySource;
   onEdit: (asset: AssetListResponse) => void;
   onDelete: (asset: AssetListResponse) => void;
 }
 
 /** Columns of the asset table; a sortable column's id is the server's `sortBy` value. */
-export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOptions) {
+export function useAssetColumns({
+  tab,
+  canManage,
+  lastSucceeded,
+  onEdit,
+  onDelete,
+}: AssetColumnsOptions) {
   const t = useTranslations("compliance.assets");
+  const { formatDate } = useDateFormat();
 
   return useMemo<ColumnDef<AssetListResponse, unknown>[]>(() => {
+    if (tab === AssetTab.new) {
+      // A find has no key, owner or levels before review; it is read by
+      // what its provider says about it. Discovered assets are reviewed,
+      // never deleted, so the finds have no row actions.
+      const finds: ColumnDef<AssetListResponse, unknown>[] = [
+        {
+          id: "source",
+          accessorKey: "source",
+          header: t("columns.source"),
+          size: 100,
+          cell: ({ row }) => (
+            <span className="text-muted-foreground text-sm">
+              {t(`sources.${row.original.source}`)}
+            </span>
+          ),
+        },
+        {
+          id: "resourceType",
+          accessorKey: "resourceType",
+          header: t("columns.resourceType"),
+          size: 160,
+          cell: ({ row }) => (
+            <span className="text-sm">
+              {row.original.resourceType
+                ? t(`resourceTypes.${row.original.resourceType}`)
+                : NO_VALUE}
+            </span>
+          ),
+        },
+        {
+          id: "name",
+          accessorKey: "name",
+          header: t("columns.resourceName"),
+          meta: { flex: true },
+          cell: ({ row }) => (
+            <span className="text-foreground text-sm font-medium break-all">
+              {row.original.resourceName ?? row.original.name}
+            </span>
+          ),
+        },
+        {
+          id: "providerScope",
+          header: t("columns.providerScope"),
+          size: 170,
+          enableSorting: false,
+          cell: ({ row }) => (
+            <span className="text-muted-foreground text-sm break-all">
+              {assetProviderScope(row.original) ?? NO_VALUE}
+            </span>
+          ),
+        },
+        {
+          id: "region",
+          header: t("columns.region"),
+          size: 110,
+          enableSorting: false,
+          cell: ({ row }) => <span className="text-sm">{row.original.region ?? NO_VALUE}</span>,
+        },
+        {
+          id: "firstSeenAt",
+          accessorKey: "firstSeenAt",
+          header: t("columns.firstSeen"),
+          size: 110,
+          cell: ({ row }) => (
+            <span className="text-sm whitespace-nowrap">
+              {row.original.firstSeenAt ? formatDate(row.original.firstSeenAt) : NO_VALUE}
+            </span>
+          ),
+        },
+        {
+          id: "lastSeenAt",
+          accessorKey: "lastSeenAt",
+          header: t("columns.lastSeen"),
+          size: 150,
+          cell: ({ row }) => (
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm whitespace-nowrap">
+                {row.original.lastSeenAt ? formatDate(row.original.lastSeenAt) : NO_VALUE}
+              </span>
+              <DiscoveryWarningChips asset={row.original} lastSucceeded={lastSucceeded} />
+            </span>
+          ),
+        },
+        {
+          id: "discoveryStatus",
+          accessorKey: "discoveryStatus",
+          header: t("columns.discoveryStatus"),
+          size: 110,
+          cell: ({ row }) =>
+            row.original.discoveryStatus ? (
+              <span className="kazan-grid-chip">
+                {t(`discoveryStatuses.${row.original.discoveryStatus}`)}
+              </span>
+            ) : (
+              NO_VALUE
+            ),
+        },
+        {
+          id: "partOf",
+          header: t("columns.partOf"),
+          size: 120,
+          enableSorting: false,
+          cell: ({ row }) => (
+            <span className="font-mono text-xs whitespace-nowrap">
+              {row.original.partOfAssetKey ?? row.original.partOfAssetName ?? NO_VALUE}
+            </span>
+          ),
+        },
+      ];
+      return finds;
+    }
+
     const columns: ColumnDef<AssetListResponse, unknown>[] = [
       {
         id: "key",
@@ -58,17 +184,13 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
         id: "source",
         accessorKey: "source",
         header: t("columns.source"),
-        size: 140,
+        size: 160,
         cell: ({ row }) => (
           <span className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-sm">
               {t(`sources.${row.original.source}`)}
             </span>
-            {row.original.discoveryStatus && (
-              <span className="kazan-grid-chip self-start">
-                {t(`discoveryStatuses.${row.original.discoveryStatus}`)}
-              </span>
-            )}
+            <DiscoveryWarningChips asset={row.original} lastSucceeded={lastSucceeded} />
           </span>
         ),
       },
@@ -152,5 +274,5 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
       });
     }
     return columns;
-  }, [t, canManage, onEdit, onDelete]);
+  }, [t, formatDate, tab, canManage, lastSucceeded, onEdit, onDelete]);
 }

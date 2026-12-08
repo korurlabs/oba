@@ -23,9 +23,10 @@ import {
 } from "@oba/shared/features/form";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
-import { useAssetInventory } from "../hooks/use-assets";
+import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useCreateRisk, useRiskDetail, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
 import { useRequirements } from "../hooks/use-statement-of-applicability";
+import { assetOption } from "../lib/asset-inventory";
 import { controlKeyHref } from "../lib/compliance-routes";
 import { riskLevelFromScore } from "../lib/risk-register";
 import {
@@ -130,7 +131,6 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const target = saved ?? risk;
   const isPending = createRisk.isPending || updateRisk.isPending;
 
-  const assetsQuery = useAssetInventory();
   const requirementsQuery = useRequirements({
     frameworkKey: ISO27001_FRAMEWORK_KEY,
     sortBy: RequirementSortBySchema.enum.code,
@@ -145,20 +145,6 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     search: vulnerabilitySearch.trim() || undefined,
   });
 
-  const assetOptions = useMemo(
-    () =>
-      mergeOptions(
-        (target?.assets ?? []).map((asset) => ({
-          value: asset.id,
-          label: `${asset.key} · ${asset.name}`,
-        })),
-        (assetsQuery.data?.data ?? []).map((asset) => ({
-          value: asset.id,
-          label: asset.key ? `${asset.key} · ${asset.name}` : asset.name,
-        }))
-      ),
-    [target?.assets, assetsQuery.data?.data]
-  );
   const requirementOptions = useMemo(
     () =>
       mergeOptions(
@@ -218,10 +204,17 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     defaultValues: riskFormDefaults(risk),
     mode: "onChange",
   });
-  const [approval, treatment] = useWatch({
+  const [approval, treatment, assetIds] = useWatch({
     control: form.control,
-    name: ["approval", "treatment"],
+    name: ["approval", "treatment", "assetIds"],
   });
+  // The saved links keep their labels while the search shows other assets.
+  const linkedAssetOptions = useMemo(
+    () => (target?.assets ?? []).map((asset) => assetOption(asset)),
+    [target?.assets]
+  );
+  const assetPicker = useAssetPicker({ selectedIds: assetIds, known: linkedAssetOptions });
+  const assetsQuery = assetPicker.query;
 
   // A failed request is surfaced by the mutation's toast; the dialog then
   // stays open with the entered values, except after a stale save, which
@@ -297,9 +290,10 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
               description={tRisks("fields.assetsHint")}
               control={form.control}
               required
-              options={assetOptions}
+              options={assetPicker.options}
               placeholder={tRisks("fields.assetsPlaceholder")}
-              isLoading={assetsQuery.isPending}
+              isLoading={assetPicker.isLoading}
+              onSearchChange={assetPicker.onSearchChange}
               disabled={isPending}
             />
             {assetsQuery.isError && (

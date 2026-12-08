@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { listDiscoverySources, reviewAssets, syncDiscovery } from "../api";
+import { listAssets, listDiscoverySources, reviewAssets, syncDiscovery } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import {
   assetReviewErrorKey,
@@ -11,7 +11,13 @@ import {
   retryAfterSeconds,
   syncCooldownMessage,
 } from "../lib/discovery-errors";
-import type { AssetReviewRequest } from "../schemas";
+import {
+  AssetDiscoveryStatus,
+  AssetSortBy,
+  SortDirection,
+  type AssetListParams,
+  type AssetReviewRequest,
+} from "../schemas";
 import { ASSET_KEYS, DISCOVERY_KEYS } from "./query-keys";
 
 export { DISCOVERY_KEYS };
@@ -28,6 +34,27 @@ export function useDiscoverySources(options?: { enabled?: boolean }) {
     queryFn: listDiscoverySources,
     enabled: options?.enabled ?? true,
   });
+}
+
+/** One row of the new finds: its total is the count, and the row is never shown. */
+export const NEW_FIND_COUNT_PARAMS: AssetListParams = {
+  page: 1,
+  amount: 1,
+  discoveryStatus: AssetDiscoveryStatus.NEW,
+  sortBy: AssetSortBy.key,
+  sortDirection: SortDirection.asc,
+};
+
+/**
+ * The number of finds waiting for review, for the badge of the finds tab.
+ * Read as an asset list, so every review, sync and asset write refreshes it.
+ */
+export function useNewFindCount() {
+  const query = useQuery({
+    queryKey: ASSET_KEYS.list(NEW_FIND_COUNT_PARAMS),
+    queryFn: () => listAssets(NEW_FIND_COUNT_PARAMS),
+  });
+  return { count: query.data?.pagination?.totalElements ?? 0, query };
 }
 
 /*

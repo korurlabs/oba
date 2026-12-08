@@ -641,6 +641,15 @@ export type AssetSortBy = z.infer<typeof AssetSortBySchema>;
 export const AssetSortBy = AssetSortBySchema.enum;
 export const ASSET_SORT_BY: readonly AssetSortBy[] = AssetSortBySchema.options;
 
+/**
+ * The two lists of the Assets page: the inventory (assets added by hand and
+ * finds taken into scope) and the finds discovery brought, to review.
+ */
+export const AssetTabSchema = z.enum(["inventory", "new"]);
+export type AssetTab = z.infer<typeof AssetTabSchema>;
+export const AssetTab = AssetTabSchema.enum;
+export const ASSET_TABS: readonly AssetTab[] = AssetTabSchema.options;
+
 /** Rows per page of the asset list; the server accepts 1 to 50. */
 export const ASSET_PAGE_SIZE_MAX = 50;
 export const ASSET_PAGE_SIZE_OPTIONS = [10, 25, ASSET_PAGE_SIZE_MAX];
@@ -663,6 +672,10 @@ export const assetListParamsSchema = z.object({
   source: AssetSourceSchema.optional(),
   discoveryStatus: AssetDiscoveryStatusSchema.optional(),
   resourceType: AssetResourceTypeSchema.optional(),
+  /** True keeps the inventory alone: manual assets and finds taken into scope. */
+  inventory: z.boolean().optional(),
+  /** The parts of one asset: the finds linked to it. */
+  partOfAssetId: z.string().optional(),
   sortBy: AssetSortBySchema,
   sortDirection: SortDirectionSchema,
 });

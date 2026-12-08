@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assetLabel, isInventoryAsset } from "./asset-inventory";
+import { assetLabel, assetOption, assetPickerParams } from "./asset-inventory";
 
 describe("assetLabel", () => {
   test("names an asset by its key", () => {
@@ -11,15 +11,37 @@ describe("assetLabel", () => {
   });
 });
 
-describe("isInventoryAsset", () => {
-  test("an asset added by hand belongs to the inventory", () => {
-    expect(isInventoryAsset({ source: "MANUAL", discoveryStatus: null })).toBe(true);
+describe("assetOption", () => {
+  test("labels an asset by key and name, a find without a key by its name", () => {
+    expect(assetOption({ id: "a1", key: "KAST-07", name: "Domain names" })).toEqual({
+      value: "a1",
+      label: "KAST-07 · Domain names",
+    });
+    expect(assetOption({ id: "a2", key: null, name: "korur-prod-aks" }).label).toBe(
+      "korur-prod-aks"
+    );
+  });
+});
+
+describe("assetPickerParams", () => {
+  test("asks the server for the first page of the inventory by key", () => {
+    expect(assetPickerParams("")).toEqual({
+      page: 1,
+      amount: 50,
+      inventory: true,
+      sortBy: "key",
+      sortDirection: "asc",
+    });
   });
 
-  test("a discovered asset belongs to it only once taken into scope", () => {
-    expect(isInventoryAsset({ source: "AZURE", discoveryStatus: "IN_SCOPE" })).toBe(true);
-    expect(isInventoryAsset({ source: "GITHUB", discoveryStatus: "NEW" })).toBe(false);
-    expect(isInventoryAsset({ source: "AZURE", discoveryStatus: "LINKED" })).toBe(false);
-    expect(isInventoryAsset({ source: "GITHUB", discoveryStatus: "IGNORED" })).toBe(false);
+  test("sends a trimmed search and the status, and no blank search", () => {
+    const params = assetPickerParams("  vault ", "ACTIVE");
+    expect(params.search).toBe("vault");
+    expect(params.status).toBe("ACTIVE");
+    expect("search" in assetPickerParams("   ")).toBe(false);
+  });
+
+  test("cuts a search to the server's limit", () => {
+    expect(assetPickerParams("x".repeat(300)).search).toHaveLength(255);
   });
 });

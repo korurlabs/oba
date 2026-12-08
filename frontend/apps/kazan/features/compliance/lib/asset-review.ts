@@ -12,6 +12,15 @@ type ReviewedAsset = Pick<
   "id" | "version" | "ownerRole" | "confidentiality" | "integrity" | "availability"
 >;
 
+/** True for an asset of the inventory, the only kind that can have parts. */
+export function canHaveParts(
+  asset: Pick<AssetListResponse, "source" | "discoveryStatus">
+): boolean {
+  return (
+    asset.source === AssetSource.MANUAL || asset.discoveryStatus === AssetDiscoveryStatus.IN_SCOPE
+  );
+}
+
 /** True for an asset discovery found; only these can be reviewed. */
 export function isDiscoveredAsset(asset: Pick<AssetListResponse, "source">): boolean {
   return asset.source !== AssetSource.MANUAL;
@@ -62,5 +71,25 @@ export function assetReviewFormToRequest(
     availability: inScope ? orNull(values.availability) : null,
     partOfAssetId: status === AssetDiscoveryStatus.LINKED ? orNull(values.partOfAssetId) : null,
     reviewNote: status === AssetDiscoveryStatus.IGNORED ? orNull(values.reviewNote) : null,
+  };
+}
+
+/**
+ * The review that unlinks a part from its asset: back to new, based on the
+ * version of the part as last read, so a change someone else made since is
+ * refused instead of overwritten.
+ */
+export function unlinkPartRequest(
+  part: Pick<AssetListResponse, "id" | "version">
+): AssetReviewRequest {
+  return {
+    assets: [{ assetId: part.id, version: part.version }],
+    discoveryStatus: AssetDiscoveryStatus.NEW,
+    ownerRole: null,
+    confidentiality: null,
+    integrity: null,
+    availability: null,
+    partOfAssetId: null,
+    reviewNote: null,
   };
 }
