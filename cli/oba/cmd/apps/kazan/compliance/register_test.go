@@ -39,7 +39,7 @@ const (
 // krsk01Detail and kevd01Detail are the details of KRSK-01 and KEVD-01, as GET by id and every
 // write answer them: the list row with the stored link sets and the version.
 func krsk01Detail() string {
-	return strings.TrimSuffix(krsk01JSON, "}") + `,"assetIds":["` + idAKS + `"],"requirementIds":["` + idA516 + `"],` +
+	return strings.TrimSuffix(krsk01JSON, "}") + `,"assetIds":["` + idAKS + `"],"controlIds":["` + idMFA + `"],` +
 		`"vulnerabilityIds":[],"version":2}`
 }
 
@@ -258,20 +258,21 @@ func TestRiskLinkResolvesExactlyAndReplaces(t *testing.T) {
 	api := newAPI(t)
 	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(cloudJSON))
-	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
+	api.Respond("GET "+controlsURL+"?key=KCTL-02", http.StatusOK, data(backupRowJSON))
+	api.Respond("GET "+controlsURL+"?key=KCTL-01", http.StatusOK, data(mfaRowJSON))
 	api.Respond("PUT "+risksURL+"/"+idKRSK01, http.StatusOK, `{"data":`+krsk01Detail()+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--asset", "KAST-04",
-		"--requirement", "A.8.13,A.5.16")
+		"--control", "kctl-02,KCTL-01")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Linked assets KAST-04; requirements A.8.13, A.5.16 on risk KRSK-01") {
+	if !strings.Contains(out, "Linked assets KAST-04; controls KCTL-02, KCTL-01 on risk KRSK-01") {
 		t.Errorf("out = %s", out)
 	}
 	want := `{"title":"Single source","category":"Configuration","description":null,"ownerRole":"CISO","likelihood":4,` +
 		`"impact":4,"treatment":"REDUCTION","treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED",` +
 		`"approval":"DRAFT","approvedOn":null,"approvedBy":null,"acceptanceJustification":null,` +
-		`"assetIds":["` + idAKS + `","` + idCloud + `"],"requirementIds":["` + idA516 + `","` + idA813 + `"],` +
+		`"assetIds":["` + idAKS + `","` + idCloud + `"],"controlIds":["` + idMFA + `","` + idBackup + `"],` +
 		`"vulnerabilityIds":[],"version":2}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK01).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -315,6 +316,47 @@ func TestRiskGetPrintsLinks(t *testing.T) {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
 		}
+	}
+	// The controls treat the risk; the requirements they meet follow them.
+	if strings.Index(out, "Controls:") > strings.Index(out, "Requirements:") {
+		t.Errorf("controls are not printed before the requirements:\n%s", out)
+	}
+}
+
+// --control names a control by key or id for a write, never by its name, which may change or
+// repeat; a key no control has exits 2.
+func TestRiskLinkControlResolvesExactly(t *testing.T) {
+	api := newAPI(t)
+	serveItem(api, risksURL, "KRSK-01", idKRSK01, krsk01Detail())
+	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--control", "MFA enforced")
+	if err == nil || !strings.Contains(err.Error(), `--control "MFA enforced" is not a control key, such as KCTL-01, or a control id`) {
+		t.Errorf("err = %v", err)
+	}
+	api.Respond("GET "+controlsURL+"?key=KCTL-09", http.StatusOK, data())
+	_, _, err = runCLI(t, "", "kazan", "compliance", "risk", "link", "KRSK-01", "--control", "KCTL-09")
+	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "control KCTL-09 not found in this organization") {
+		t.Errorf("err = %v", err)
+	}
+	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
+	api.Respond("PUT "+risksURL+"/"+idKRSK01, http.StatusOK, `{"data":`+krsk01Detail()+`}`)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "risk", "unlink", "KRSK-01", "--control", idMFA); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request("PUT " + risksURL + "/" + idKRSK01).Body; !strings.Contains(body, `"controlIds":[]`) {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestRiskListControlFiltersByID(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+controlsURL+"?key=KCTL-02", http.StatusOK, data(backupRowJSON))
+	api.Respond("GET "+risksURL+"?controlId="+idBackup, http.StatusOK, data(krsk01JSON))
+	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list", "--control", "KCTL-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "KRSK-01") {
+		t.Errorf("out = %s", out)
 	}
 }
 

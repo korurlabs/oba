@@ -74,9 +74,9 @@ interface RiskDetailSheetProps {
 
 /**
  * The risk's assessment and links in a panel beside the register: its
- * assets, its Annex A requirements, the Kazan controls derived through them
- * (read-only, each a link to the control list) and the vulnerabilities that
- * make it more likely.
+ * assets, the organization's controls chosen to treat it (each a link to the
+ * control list), the Annex A requirements those controls meet (derived,
+ * read-only) and the vulnerabilities that make it more likely.
  */
 export function RiskDetailSheet({
   risk: current,
@@ -185,28 +185,10 @@ export function RiskDetailSheet({
               </DetailSection>
 
               <DetailSection
-                title={t("detail.requirements")}
-                empty={t("detail.noRequirements")}
-                isEmpty={risk.requirements.length === 0}
-              >
-                <ul className="flex flex-col gap-1">
-                  {risk.requirements.map((requirement) => (
-                    <li key={requirement.id} className="flex gap-2 text-sm">
-                      <span className="font-mono text-xs font-semibold">{requirement.code}</span>
-                      <span lang="en" className="min-w-0">
-                        {requirement.title}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </DetailSection>
-
-              <DetailSection
                 title={t("detail.controls")}
                 empty={t("detail.noControls")}
                 isEmpty={risk.controls.length === 0}
               >
-                <p className="text-muted-foreground text-xs">{t("detail.controlsHint")}</p>
                 <ul className="divide-border flex flex-col divide-y">
                   {risk.controls.map((control) => (
                     <li key={control.id} className="flex items-center gap-3 py-2">
@@ -218,6 +200,24 @@ export function RiskDetailSheet({
                       </Link>
                       <span className="min-w-0 flex-1 truncate text-sm">{control.name}</span>
                       <ControlOutcomeChip outcome={control.outcome} />
+                    </li>
+                  ))}
+                </ul>
+              </DetailSection>
+
+              <DetailSection
+                title={t("detail.requirements")}
+                empty={t("detail.noRequirements")}
+                isEmpty={risk.requirements.length === 0}
+              >
+                <p className="text-muted-foreground text-xs">{t("detail.requirementsHint")}</p>
+                <ul className="flex flex-col gap-1">
+                  {risk.requirements.map((requirement) => (
+                    <li key={requirement.id} className="flex gap-2 text-sm">
+                      <span className="font-mono text-xs font-semibold">{requirement.code}</span>
+                      <span lang="en" className="min-w-0">
+                        {requirement.title}
+                      </span>
                     </li>
                   ))}
                 </ul>

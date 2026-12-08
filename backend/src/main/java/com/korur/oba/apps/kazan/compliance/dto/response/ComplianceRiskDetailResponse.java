@@ -20,7 +20,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 /**
  * Purpose:
  * Returns one risk with everything its edit form needs: the fields of the list row
- * ({@link ComplianceRiskListResponse}), the IDs of its assets, requirements and
+ * ({@link ComplianceRiskListResponse}), the IDs of its assets, controls and
  * vulnerabilities, and the version.
  *
  * Bigger picture:
@@ -36,7 +36,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  * @param id the risk ID
  * @param key the risk key, such as KRSK-07
  * @param number the number the key is built from
@@ -57,15 +57,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param approvedBy the approvers with their roles, or null for a draft
  * @param acceptanceJustification why the risk is accepted, or null
  * @param assets the assets the risk is a scenario on
- * @param requirements the requirements the risk relates to
- * @param controls the controls linked to those requirements
+ * @param requirements the requirements met by the risk's controls, derived
+ * @param controls the controls chosen to treat the risk
  * @param vulnerabilities the vulnerabilities that make the risk more likely
  * @param updatedById the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
  * @param assetIds IDs of every asset the risk is a scenario on, sorted; never null
- * @param requirementIds IDs of every requirement the risk relates to, of every framework, sorted; empty when none
+ * @param controlIds IDs of every control linked to the risk, sorted; empty when none
  * @param vulnerabilityIds IDs of every vulnerability linked to the risk, sorted; empty when none
  * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
@@ -159,15 +159,15 @@ public record ComplianceRiskDetailResponse(
                         + "production cluster (Azure Kubernetes Service)\", \"criticality\": \"HIGH\"}]")
         List<ComplianceAssetSummaryResponse> assets,
 
-        // The requirements the risk relates to.
-        @Schema(description = "Linked requirements, in framework and document order",
+        // The requirements the risk's controls meet; derived, never stored on the risk.
+        @Schema(description = "Requirements met by the risk's controls, distinct, in framework and document "
+                + "order; derived, read-only",
                 example = "[{\"id\": \"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\", \"key\": \"ISO27001:2022/A.8.13\", "
                         + "\"code\": \"A.8.13\", \"title\": \"Information backup\"}]")
         List<ComplianceControlRequirementResponse> requirements,
 
-        // The controls linked to those requirements.
-        @Schema(description = "Controls linked to any of the risk's requirements, distinct, by control number; "
-                + "derived, read-only",
+        // The controls chosen to treat the risk.
+        @Schema(description = "Controls chosen to treat the risk, by control number",
                 example = "[{\"id\": \"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\", \"key\": \"KCTL-51\", \"name\": "
                         + "\"Immutable database backups\", \"outcome\": \"PASS\"}]")
         List<ComplianceRequirementControlResponse> controls,
@@ -200,10 +200,10 @@ public record ComplianceRiskDetailResponse(
                 example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
         List<UUID> assetIds,
 
-        // The risk's full requirement set, sorted, never null; sent back as the update's requirementIds.
-        @Schema(description = "IDs of every requirement the risk relates to, of every framework, sorted; "
-                + "empty when none", example = "[\"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\"]")
-        List<UUID> requirementIds,
+        // The risk's full control set, sorted, never null; sent back as the update's controlIds.
+        @Schema(description = "IDs of every linked control, sorted; empty when none",
+                example = "[\"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\"]")
+        List<UUID> controlIds,
 
         // The risk's full vulnerability set, sorted, never null; sent back as the update's vulnerabilityIds.
         @Schema(description = "IDs of every vulnerability linked to the risk, sorted; empty when none",

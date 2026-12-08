@@ -60,10 +60,13 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @updated 2026-12-06
      * @param firstAsset ID of the asset of KRSK-01 and KRSK-03
      * @param secondAsset ID of the asset of the other risks
-     * @param requirement ID of requirement A.5.9, linked to KRSK-03
+     * @param requirement ID of requirement A.5.9, met by both controls linked to KRSK-03
+     * @param firstControl ID of the first control linked to KRSK-03, meeting A.5.9
+     * @param secondControl ID of the second control linked to KRSK-03, meeting A.5.9
      * @param vulnerability ID of the vulnerability linked to KRSK-04
      */
-    private record Register(String firstAsset, String secondAsset, String requirement, String vulnerability) {
+    private record Register(String firstAsset, String secondAsset, String requirement, String firstControl,
+                            String secondControl, String vulnerability) {
     }
 
     /**
@@ -102,11 +105,11 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Turns a risk create body into an update body: the same fields and assets, the given requirement and
+     * Turns a risk create body into an update body: the same fields and assets, the given control and
      * vulnerability lists, and the version the edit is based on.
      *
      * Bigger picture:
-     * Requirements and vulnerabilities are linked through the risk update, which carries every field, so the seeded
+     * Controls and vulnerabilities are linked through the risk update, which carries every field, so the seeded
      * score, owner and status must be sent unchanged for the filters to see them.
      *
      * @docType STANDARD
@@ -114,14 +117,14 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param createBody the body the risk was created with
-     * @param requirementIds the JSON array of requirement IDs
+     * @param controlIds the JSON array of control IDs
      * @param vulnerabilityIds the JSON array of vulnerability IDs
      * @param version the risk version the edit is based on
      * @return the JSON body
      */
-    private static String withLinks(String createBody, String requirementIds, String vulnerabilityIds, long version) {
+    private static String withLinks(String createBody, String controlIds, String vulnerabilityIds, long version) {
         int end = createBody.lastIndexOf('}');
-        return createBody.substring(0, end) + ",\"requirementIds\":" + requirementIds + ",\"vulnerabilityIds\":"
+        return createBody.substring(0, end) + ",\"controlIds\":" + controlIds + ",\"vulnerabilityIds\":"
                 + vulnerabilityIds + ",\"version\":" + version + "}";
     }
 
@@ -143,6 +146,32 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      */
     private String create(Tenant tenant, String body) throws Exception {
         return createdId(postAsAdmin(tenant, RISKS, body));
+    }
+
+    /**
+     * Purpose:
+     * Creates a control that meets the given requirement through the API as the admin.
+     *
+     * Bigger picture:
+     * A risk is treated by controls, and its requirements follow from them, so the filter tests need controls
+     * that meet a seeded requirement.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param tenant the organization and its members
+     * @param name the control name
+     * @param requirementId ID of the requirement the control meets
+     * @return the control ID
+     * @throws Exception if the request cannot be performed
+     */
+    private String aControlMeeting(Tenant tenant, String name, String requirementId) throws Exception {
+        String control = createControl(tenant, name);
+        putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"" + name + "\",\"expected\":\"expected\","
+                + "\"weight\":5,\"requirementIds\":" + idArray(requirementId) + ",\"assetIds\":[],\"version\":0}")
+                .andExpect(status().isOk());
+        return control;
     }
 
     /**
@@ -256,7 +285,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
      * Purpose:
      * Seeds KRSK-01 "Data leak" (CISO, 16, REDUCTION, OPEN, first asset), KRSK-02 "100% outage" (CTO, 10,
      * TRANSFER, IN_TREATMENT, APPROVED, second asset), KRSK-03 "Backup_restore gap" (CISO, 16, AVOIDANCE, CONTROLLED,
-     * first asset, requirement A.5.9), KRSK-04 "Phishing" (Lead Engineer, 1, REDUCTION, OPEN, second asset, one
+     * first asset, two controls that both meet requirement A.5.9), KRSK-04 "Phishing" (Lead Engineer, 1, REDUCTION, OPEN, second asset, one
      * vulnerability) and KRSK-10 "Malware" (Lead Engineer, 6, REDUCTION, IN_TREATMENT, second asset). All but KRSK-02
      * are drafts.
      *
@@ -286,12 +315,14 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         create(tenant, body("Malware", "Lead Engineer", 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
 
         String requirement = requirementId(tenant, "A.5.9");
-        putAsAdmin(tenant, RISKS + "/" + third, withLinks(thirdBody, idArray(requirement), "[]", 0))
+        String firstControl = aControlMeeting(tenant, "Backup policy", requirement);
+        String secondControl = aControlMeeting(tenant, "Backup review", requirement);
+        putAsAdmin(tenant, RISKS + "/" + third, withLinks(thirdBody, idArray(firstControl, secondControl), "[]", 0))
                 .andExpect(status().isOk());
         String vulnerability = createVulnerability(tenant, "Open port");
         putAsAdmin(tenant, RISKS + "/" + fourth, withLinks(fourthBody, "[]", idArray(vulnerability), 0))
                 .andExpect(status().isOk());
-        return new Register(firstAsset, secondAsset, requirement, vulnerability);
+        return new Register(firstAsset, secondAsset, requirement, firstControl, secondControl, vulnerability);
     }
 
     // -------------------------------------------------------------------------
@@ -365,7 +396,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("Each filter alone keeps only the matching risks: status, treatment, approval, exact owner role, asset, requirement and vulnerability")
+        @DisplayName("Each filter alone keeps only the matching risks: status, treatment, approval, exact owner role, asset, control, requirement and vulnerability")
         void eachFilterAlone_keepsOnlyTheMatchingRisks() throws Exception {
             // Arrange: a new organization with the five seeded risks and their links.
             Tenant tenant = newTenant();
@@ -379,6 +410,9 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             List<String> risksOfAPartialOwnerRole = keys(tenant, "?ownerRole=CIS");
             List<String> risksOnTheFirstAsset = keys(tenant, "?assetId=" + register.firstAsset());
             List<String> risksOfTheRequirement = keys(tenant, "?requirementId=" + register.requirement());
+            List<String> risksOfTheFirstControl = keys(tenant, "?controlId=" + register.firstControl());
+            List<String> risksOfTheSecondControl = keys(tenant, "?controlId=" + register.secondControl());
+            List<String> risksOfAnUnknownControl = keys(tenant, "?controlId=" + UUID.randomUUID());
             List<String> risksOfTheVulnerability = keys(tenant, "?vulnerabilityId=" + register.vulnerability());
             List<String> risksOnAnUnknownAsset = keys(tenant, "?assetId=" + UUID.randomUUID());
 
@@ -389,7 +423,11 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
             assertThat(risksOwnedByTheCiso).containsExactly("KRSK-01", "KRSK-03");
             assertThat(risksOfAPartialOwnerRole).isEmpty();
             assertThat(risksOnTheFirstAsset).containsExactly("KRSK-01", "KRSK-03");
+            // The requirement is met by two controls of the risk, yet the risk is listed once.
             assertThat(risksOfTheRequirement).containsExactly("KRSK-03");
+            assertThat(risksOfTheFirstControl).containsExactly("KRSK-03");
+            assertThat(risksOfTheSecondControl).containsExactly("KRSK-03");
+            assertThat(risksOfAnUnknownControl).isEmpty();
             assertThat(risksOfTheVulnerability).containsExactly("KRSK-04");
             assertThat(risksOnAnUnknownAsset).isEmpty();
         }

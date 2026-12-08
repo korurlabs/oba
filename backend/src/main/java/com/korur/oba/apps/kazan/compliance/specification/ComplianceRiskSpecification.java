@@ -26,8 +26,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  *
  * Bigger picture:
  * Every public builder starts with {@link #byOrganization}, so a risk is only ever listed
- * within its own organization. The filters on linked assets, requirements and
- * vulnerabilities are EXISTS subqueries on the risk's own join tables. Deleted
+ * within its own organization. The filters on linked assets, controls and
+ * vulnerabilities are EXISTS subqueries on the risk's own join tables; the requirement
+ * filter goes through the risk's controls. Deleted
  * risks, and links to deleted vulnerabilities, are left out by the Hibernate
  * soft-delete restriction. Uses {@link #noOp()} with cb.conjunction() for null parameters to
  * ensure correct AND chaining.
@@ -35,7 +36,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 public final class ComplianceRiskSpecification {
 
@@ -266,20 +267,57 @@ public final class ComplianceRiskSpecification {
 
     /**
      * Purpose:
-     * Keeps the risks linked to this requirement. Returns no-op if requirementId is null.
+     * Keeps the risks linked to this control. Returns no-op if controlId is null.
      *
      * Bigger picture:
-     * Shows on a framework requirement the risks it treats.
+     * Shows on a control the risks it was chosen to treat.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param controlId the linked control
+     * @return the control filter
+     */
+    private static Specification<ComplianceRisk> byControl(UUID controlId) {
+        return byLinked(ComplianceRiskConstant.FIELD_CONTROLS, controlId);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the risks with a linked control that meets this requirement. Returns no-op if
+     * requirementId is null.
+     *
+     * Bigger picture:
+     * Shows on a framework requirement the risks it answers. A risk stores no requirements:
+     * they follow from the controls chosen to treat it, so the filter goes from the risk
+     * through its controls to their requirements. The subquery has its own risk root
+     * matched by ID, for the reason {@link #byLinked} gives, and EXISTS lists a risk once
+     * even when two of its controls meet the requirement.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirementId the linked requirement
+     * @updated 2026-12-09
+     * @param requirementId the requirement a linked control meets
      * @return the requirement filter
      */
     private static Specification<ComplianceRisk> byRequirement(UUID requirementId) {
-        return byLinked(ComplianceRiskConstant.FIELD_REQUIREMENTS, requirementId);
+        // No requirement chosen means the filter adds no condition, so the list is not narrowed by it.
+        if (requirementId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> links = query.subquery(UUID.class);
+            Root<ComplianceRisk> risk = links.from(ComplianceRisk.class);
+            Join<ComplianceRisk, Object> control = risk.join(ComplianceRiskConstant.FIELD_CONTROLS);
+            Join<Object, Object> requirement = control.join(ComplianceRiskConstant.FIELD_REQUIREMENTS);
+            links.select(risk.get(ComplianceRiskConstant.FIELD_ID))
+                    .where(cb.equal(risk.get(ComplianceRiskConstant.FIELD_ID),
+                                    root.get(ComplianceRiskConstant.FIELD_ID)),
+                            cb.equal(requirement.get(ComplianceRiskConstant.FIELD_ID), requirementId));
+            return cb.exists(links);
+        };
     }
 
     /**
@@ -303,7 +341,7 @@ public final class ComplianceRiskSpecification {
 
     /**
      * Background:
-     * The risk list filters on a linked asset, requirement or vulnerability with an
+     * The risk list filters on a linked asset, control or vulnerability with an
      * EXISTS subquery on the risk's own join table, so a risk is listed once; no-op
      * when linkedId is null.
      *
@@ -314,8 +352,8 @@ public final class ComplianceRiskSpecification {
      * when it adds the join to the vulnerability and its soft-delete restriction.
      *
      * Troubleshoot:
-     * The asset and requirement filters, whose targets are not soft deleted, worked
-     * with the correlated root; only the vulnerability filter failed.
+     * Filters whose targets are not soft deleted, such as the asset filter, work with
+     * the correlated root; only the vulnerability filter fails.
      *
      * Solution:
      * The subquery has its own risk root, matched to the outer risk by ID, as the
@@ -327,7 +365,7 @@ public final class ComplianceRiskSpecification {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param association name of the association on the risk
-     * @param linkedId    ID of the linked asset, requirement or vulnerability
+     * @param linkedId    ID of the linked asset, control or vulnerability
      * @return the filter, or no-op when linkedId is null
      */
     private static Specification<ComplianceRisk> byLinked(String association, UUID linkedId) {
@@ -378,6 +416,7 @@ public final class ComplianceRiskSpecification {
                 .and(byOwnerRole(request.getOwnerRole()))
                 .and(bySearch(request.getSearch()))
                 .and(byAsset(request.getAssetId()))
+                .and(byControl(request.getControlId()))
                 .and(byRequirement(request.getRequirementId()))
                 .and(byVulnerability(request.getVulnerabilityId()));
     }

@@ -146,6 +146,18 @@ describe("toRiskListParams", () => {
       )
     );
   });
+
+  test("sends the control filter as controlId and drops one that is not a UUID", () => {
+    expect(toRiskListParams(loadRiskFilterParams(`?control=${SEEDED_ID}`))).toEqual({
+      controlId: SEEDED_ID,
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+    expect(toRiskListParams(loadRiskFilterParams("?control=KCTL-01"))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
 });
 
 describe("toPolicyListParams", () => {

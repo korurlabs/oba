@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
@@ -37,20 +37,20 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
  * computed by the database, never taken from a body. The assets of a create request,
- * and the asset, requirement and vulnerability sets of an update request, are written
+ * and the asset, control and vulnerability sets of an update request, are written
  * as links by the service, never by this mapper. The
  * version is never mapped from a request: Hibernate counts it, and the detail
  * response returns it for the client's next write. Texts are copied as sent: stripping
  * them, and storing a blank optional text as null, is input normalisation the command
  * service does, not a field copy. The level of the score, the severities of the
- * vulnerabilities, the controls of the risk and the sorted ID lists are derived by the
- * caller on every read and passed in, so a changed control link shows on the risk at
- * once and this mapper only copies.
+ * vulnerabilities, the requirements of the risk (those met by its controls) and the
+ * sorted ID lists are derived by the caller on every read and passed in, so a changed
+ * requirement of a control shows on the risk at once and this mapper only copies.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceRiskMapper {
@@ -74,7 +74,7 @@ public interface ComplianceRiskMapper {
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "assets", ignore = true)
-    @Mapping(target = "requirements", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -107,7 +107,7 @@ public interface ComplianceRiskMapper {
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "assets", ignore = true)
-    @Mapping(target = "requirements", ignore = true)
+    @Mapping(target = "controls", ignore = true)
     @Mapping(target = "vulnerabilities", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -128,9 +128,9 @@ public interface ComplianceRiskMapper {
      *
      * Bigger picture:
      * Shapes the rows of GET /kazan/compliance/risks. The level, the asset criticalities,
-     * the vulnerability severities and the controls (the distinct controls of the risk's
-     * requirements) come from the caller, which holds the calculators and the link
-     * queries, so the mapper stays free of rules. The requirement links are copied through
+     * the vulnerability severities, the controls chosen to treat the risk and the
+     * requirements (the distinct requirements those controls meet) come from the caller,
+     * which holds the calculators and the link queries, so the mapper stays free of rules. The requirement links are copied through
      * {@link #toRequirementResponses}. The editor's id is the risk's own
      * {@link ComplianceRisk#getUpdatedById()}; its name comes from the {@link User} the caller
      * resolved, for a whole page at once, through
@@ -144,8 +144,8 @@ public interface ComplianceRiskMapper {
      * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
-     * @param requirementLinks the risk's requirement links, in framework and document order
-     * @param controls         the distinct controls of the risk's requirements, by control number
+     * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
+     * @param controls         the controls chosen to treat the risk, by control number
      * @param vulnerabilities  the risk's live vulnerabilities with their severity, by vulnerability number
      * @return the list row
      */
@@ -187,7 +187,7 @@ public interface ComplianceRiskMapper {
      * Purpose:
      * Maps a risk, its links and the values its caller derived to its
      * {@link ComplianceRiskDetailResponse}: the fields of its list row, the sorted IDs of its
-     * assets, requirements and vulnerabilities, and its version.
+     * assets, controls and vulnerabilities, and its version.
      *
      * Bigger picture:
      * Shapes the single risk that GET and PUT /kazan/compliance/risks/{riskId} and
@@ -205,11 +205,11 @@ public interface ComplianceRiskMapper {
      * @param updatedBy        the {@link User} behind the risk's updatedById, or null when there is none
      * @param level            the level of the risk's score
      * @param assets           the risk's assets with their criticality, by asset number
-     * @param requirementLinks the risk's requirement links, in framework and document order
-     * @param controls         the distinct controls of the risk's requirements, by control number
+     * @param requirementLinks the distinct requirements met by the risk's controls, in framework and document order
+     * @param controls         the controls chosen to treat the risk, by control number
      * @param vulnerabilities  the risk's live vulnerabilities with their severity, by vulnerability number
      * @param assetIds         the IDs of the risk's assets, sorted, never null
-     * @param requirementIds   the IDs of the risk's requirements, of every framework, sorted, never null
+     * @param controlIds       the IDs of the risk's controls, sorted, never null
      * @param vulnerabilityIds the IDs of the risk's vulnerabilities, sorted, never null
      * @return the detail response
      */
@@ -242,7 +242,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "createdAt", source = "risk.createdAt")
     @Mapping(target = "updatedAt", source = "risk.updatedAt")
     @Mapping(target = "assetIds", source = "assetIds")
-    @Mapping(target = "requirementIds", source = "requirementIds")
+    @Mapping(target = "controlIds", source = "controlIds")
     @Mapping(target = "vulnerabilityIds", source = "vulnerabilityIds")
     @Mapping(target = "version", source = "risk.version")
     ComplianceRiskDetailResponse toDetailResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
@@ -250,7 +250,7 @@ public interface ComplianceRiskMapper {
                                                   List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                                   List<ComplianceRequirementControlResponse> controls,
                                                   List<ComplianceRiskVulnerabilityResponse> vulnerabilities,
-                                                  List<UUID> assetIds, List<UUID> requirementIds,
+                                                  List<UUID> assetIds, List<UUID> controlIds,
                                                   List<UUID> vulnerabilityIds);
 
     /**
@@ -258,8 +258,8 @@ public interface ComplianceRiskMapper {
      * Maps a requirement link to the linked requirement as the risk shows it.
      *
      * Bigger picture:
-     * Shows on a risk a requirement it relates to, without loading the requirement
-     * entity. {@link #toRequirementResponses} calls it for each link.
+     * Shows on a risk a requirement one of its controls meets, without loading the
+     * requirement entity. {@link #toRequirementResponses} calls it for each link.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -295,25 +295,24 @@ public interface ComplianceRiskMapper {
 
     /**
      * Purpose:
-     * Maps a requirement's control link to the control as the risk shows it.
+     * Maps a control link of a risk to the control as the risk shows it.
      *
      * Bigger picture:
-     * The caller picks the distinct controls of the risk's requirements from the control
-     * links and maps each with this method, so the rule which controls treat a risk stays
-     * with the caller.
+     * Shows on a risk a control chosen to treat it, without loading the control entity.
+     * The caller maps each link of the risk's control link query with this method.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param link the control link of one of the risk's requirements
+     * @updated 2026-12-09
+     * @param link the control link of the risk
      * @return the control summary
      */
     @Mapping(target = "id", source = "controlId")
     @Mapping(target = "key", source = "controlKey")
     @Mapping(target = "name", source = "controlName")
     @Mapping(target = "outcome", source = "outcome")
-    ComplianceRequirementControlResponse toControlResponse(ComplianceRequirementControlLinkProjection link);
+    ComplianceRequirementControlResponse toControlResponse(ComplianceControlLinkProjection link);
 
     /**
      * Purpose:

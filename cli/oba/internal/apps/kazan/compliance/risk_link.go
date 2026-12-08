@@ -7,26 +7,24 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
+	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
 
-var errNothingToLink = errors.New("name at least one --asset, --requirement or --vulnerability")
+var errNothingToLink = errors.New("name at least one --asset, --control or --vulnerability")
 
-// RiskLinks is what risk link adds or risk unlink removes: asset keys, requirement codes of
-// Framework and vulnerability keys.
+// RiskLinks is what risk link adds or risk unlink removes: asset keys, control keys or ids and
+// vulnerability keys. A risk links to the organization's controls that treat it; its requirements
+// follow from those controls and are never linked directly.
 type RiskLinks struct {
 	Assets          []string
-	Requirements    []string
+	Controls        []string
 	Vulnerabilities []string
-	Framework       string
 }
 
 // Check refuses links that name nothing, before any call.
 func (l RiskLinks) Check() error {
-	if len(l.Assets) == 0 && len(l.Requirements) == 0 && len(l.Vulnerabilities) == 0 {
+	if len(l.Assets) == 0 && len(l.Controls) == 0 && len(l.Vulnerabilities) == 0 {
 		return errNothingToLink
-	}
-	if len(l.Requirements) > 0 && strings.TrimSpace(l.Framework) == "" {
-		return errors.New("--framework cannot be empty")
 	}
 	return nil
 }
@@ -35,7 +33,7 @@ func (l RiskLinks) Check() error {
 // write (the stored risk when nothing changed).
 type LinkResult struct {
 	Assets          []string
-	Requirements    []string
+	Controls        []string
 	Vulnerabilities []string
 	Risk            client.ComplianceRisk
 	Changed         bool
@@ -68,9 +66,9 @@ func newLinks(current, ids []string, add bool) ([]string, bool) {
 	return out, changed
 }
 
-// LinkRisk adds (add true) or removes the links l names to the risk arg names. Every key and code
-// is resolved exactly before any write: assets and vulnerabilities through the exact key filter,
-// requirements by code within the framework. The new sets go in one update with the risk's fields
+// LinkRisk adds (add true) or removes the links l names to the risk arg names. Every key is
+// resolved exactly before any write: assets, controls and vulnerabilities through the exact key
+// filter, a control also by its id. The new sets go in one update with the risk's fields
 // as stored and the version of the detail read first, so a change made since by someone else is
 // refused, not undone; a link already there, or absent on unlink, changes nothing, and when no set
 // changes nothing is written. Removing the last asset is refused, since every risk is a scenario on
@@ -108,39 +106,21 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 		}
 	}
 
-	var requirementIDs []string
-	requirementsChanged := false
-	framework := strings.TrimSpace(l.Framework)
-	if len(l.Requirements) > 0 {
-		catalogue, err := frameworkRequirements(c, framework)
-		if err != nil {
-			return LinkResult{}, err
-		}
-		inFramework := map[string]bool{}
-		for _, r := range catalogue {
-			inFramework[r.ID] = true
-		}
-		var current, others []string
-		for _, id := range risk.RequirementIDs {
-			if inFramework[id] {
-				current = append(current, id)
-			} else {
-				others = append(others, id)
-			}
-		}
+	var controlIDs []string
+	controlsChanged := false
+	if len(l.Controls) > 0 {
 		var ids []string
-		for _, code := range l.Requirements {
-			r, err := matchRequirement(catalogue, strings.TrimSpace(code))
+		for _, arg := range l.Controls {
+			ct, err := resolveControlRef(c, arg)
 			if err != nil {
 				return LinkResult{}, err
 			}
-			ids = append(ids, r.ID)
-			res.Requirements = append(res.Requirements, r.Code)
+			ids = append(ids, ct.ID)
+			res.Controls = append(res.Controls, ct.Key)
 		}
-		requirementIDs, requirementsChanged = newLinks(current, ids, add)
-		requirementIDs = append(others, requirementIDs...)
-		if !requirementsChanged {
-			res.Requirements = nil
+		controlIDs, controlsChanged = newLinks(risk.ControlIDs, ids, add)
+		if !controlsChanged {
+			res.Controls = nil
 		}
 	}
 
@@ -162,21 +142,21 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 		}
 	}
 
-	if !assetsChanged && !requirementsChanged && !vulnerabilitiesChanged {
+	if !assetsChanged && !controlsChanged && !vulnerabilitiesChanged {
 		res.Risk = risk
 		return res, nil
 	}
 	req := client.ComplianceRiskUpdateRequest{
 		ComplianceRiskRequest: riskRequest(risk),
-		RequirementIDs:        risk.RequirementIDs,
+		ControlIDs:            risk.ControlIDs,
 		VulnerabilityIDs:      risk.VulnerabilityIDs,
 		Version:               risk.Version,
 	}
 	if assetsChanged {
 		req.AssetIDs = assetIDs
 	}
-	if requirementsChanged {
-		req.RequirementIDs = requirementIDs
+	if controlsChanged {
+		req.ControlIDs = controlIDs
 	}
 	if vulnerabilitiesChanged {
 		req.VulnerabilityIDs = vulnerabilityIDs
@@ -190,13 +170,13 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 	return res, nil
 }
 
-// Summary describes what a link result changed, such as "assets KAST-03; requirements A.8.13".
+// Summary describes what a link result changed, such as "assets KAST-03; controls KCTL-01".
 func (r LinkResult) Summary() string {
 	var parts []string
 	for _, p := range []struct {
 		label string
 		keys  []string
-	}{{"assets", r.Assets}, {"requirements", r.Requirements}, {"vulnerabilities", r.Vulnerabilities}} {
+	}{{"assets", r.Assets}, {"controls", r.Controls}, {"vulnerabilities", r.Vulnerabilities}} {
 		if len(p.keys) > 0 {
 			parts = append(parts, p.label+" "+strings.Join(p.keys, ", "))
 		}
@@ -210,4 +190,16 @@ func upper(values []string) []string {
 		out[i] = strings.ToUpper(strings.TrimSpace(v))
 	}
 	return out
+}
+
+// resolveControlRef finds the control a --control value names for a write: an id among the
+// organization's controls, or a key through the exact key filter. A name is refused, since a link
+// must not depend on a name someone may change or reuse.
+func resolveControlRef(c *client.Client, arg string) (client.ComplianceControlListItem, error) {
+	arg = strings.TrimSpace(arg)
+	if _, ok := controlKey(arg); !ok && !userinput.IsID(arg) {
+		return client.ComplianceControlListItem{}, fmt.Errorf("--control %q is not a control key, such as KCTL-01, or a control id",
+			guardrail.OneLine(arg))
+	}
+	return ResolveControl(c, arg)
 }

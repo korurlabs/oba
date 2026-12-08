@@ -24,7 +24,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
  * Purpose:
- * Carries the new fields of a risk, its full sets of linked assets, requirements and
+ * Carries the new fields of a risk, its full sets of linked assets, controls and
  * vulnerabilities, and the version they were edited against, the body
  * of PUT /kazan/compliance/risks/{riskId}, served by
  * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController#updateRisk}.
@@ -35,10 +35,11 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * new ones are added and missing ones are removed, so the client sends exactly what it
  * shows. Every list is required, since a missing list would be ambiguous: assetIds
  * names at least one asset of the organization (GEN_VAL_001, KAZ_VAL_072), as a risk is
- * a scenario on an asset; an empty requirementIds or vulnerabilityIds unlinks them all.
- * requirementIds spans every framework at once, so it names no framework key; every
- * ID must be a requirement (KAZ_VAL_068), every vulnerability a live one of the
- * organization (KAZ_VAL_071), and duplicate IDs collapse. Fields and links arrive in
+ * a scenario on an asset; an empty controlIds or vulnerabilityIds unlinks them all.
+ * controlIds names the organization's controls that treat the risk; the requirements of
+ * the risk follow from them and are never sent. Every control must be one of the
+ * organization (KAZ_VAL_076), every vulnerability a live one of the organization
+ * (KAZ_VAL_071), and duplicate IDs collapse. Fields and links arrive in
  * one body, so one write is checked against one version. The version is
  * the one the client read from the risk response: when the risk changed since, the
  * edit is refused with 409 and the stored version instead of overwriting the newer
@@ -49,7 +50,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  * @param title the risk title
  * @param category the category, free text; optional
  * @param description the description in Markdown; optional
@@ -65,8 +66,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT
  * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
  * @param assetIds the IDs of the assets the risk is about; at least one, a full replace
- * @param requirementIds the IDs of the requirements the risk relates to, of any framework; a full
- *        replace, empty unlinks all
+ * @param controlIds the IDs of the organization's controls that treat the risk; a full replace,
+ *        empty unlinks all
  * @param vulnerabilityIds the IDs of live vulnerabilities that make the risk more likely; a full
  *        replace, empty unlinks all
  * @param version the risk version the edit is based on
@@ -170,13 +171,13 @@ public record ComplianceRiskUpdateRequest(
                 message = ComplianceRiskConstant.ASSET_IDS_SIZE_MESSAGE)
         List<@NotNull(message = ComplianceRiskConstant.LINK_ID_REQUIRED_MESSAGE) UUID> assetIds,
 
-        // Full new set of the requirements the risk relates to, across every framework; empty unlinks them all.
-        @Schema(description = "IDs of the requirements the risk relates to, of any framework; the full new set, "
-                + "empty unlinks all, duplicates collapse", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "[\"3f6c1d2e-8a4b-4c5d-9e0f-1a2b3c4d5e6f\"]")
+        // Full new set of the organization's controls that treat the risk; empty unlinks them all.
+        @Schema(description = "IDs of the organization's controls that treat the risk; the full new set, empty "
+                + "unlinks all, duplicates collapse; the risk's requirements follow from these controls",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c\"]")
         @NotNull(message = ComplianceRiskConstant.LINK_IDS_REQUIRED_MESSAGE)
         @Size(max = ComplianceRiskConstant.LINK_IDS_MAX_SIZE, message = ComplianceRiskConstant.LINK_IDS_SIZE_MESSAGE)
-        List<@NotNull(message = ComplianceRiskConstant.LINK_ID_REQUIRED_MESSAGE) UUID> requirementIds,
+        List<@NotNull(message = ComplianceRiskConstant.LINK_ID_REQUIRED_MESSAGE) UUID> controlIds,
 
         // Full new set of the live vulnerabilities that make the risk more likely; empty unlinks them all.
         @Schema(description = "IDs of live vulnerabilities of the organization; the full new set, empty unlinks "

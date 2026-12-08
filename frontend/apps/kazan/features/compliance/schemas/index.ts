@@ -122,8 +122,8 @@ export const RISK_ERROR_CODES = {
   assetNotFound: "KAZ_VAL_072",
   /** A linked asset is a discovered find that is not in the inventory (422). */
   assetNotInInventory: "KAZ_VAL_080",
-  /** No requirement has a linked id (422). */
-  requirementNotFound: "KAZ_VAL_068",
+  /** A linked control is not a control of the organization (422). */
+  controlNotFound: "KAZ_VAL_076",
   /** Someone changed the risk after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_033",
   /** The member is not an organization admin (403). */
@@ -997,7 +997,7 @@ export const RISK_OWNER_ROLE_MAX_LENGTH = 100;
 export const RISK_TEXT_MAX_LENGTH = 20000;
 export const RISK_APPROVED_BY_MAX_LENGTH = 255;
 export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
-/** Most ids one link list of a risk may hold: assets, requirements or vulnerabilities. */
+/** Most ids one link list of a risk may hold: assets, controls or vulnerabilities. */
 export const RISK_LINKS_MAX = 200;
 
 /** Likelihood and impact are each rated 1 to 5; their product is the score. */
@@ -1054,6 +1054,9 @@ export const riskListParamsSchema = z.object({
   approval: RiskApprovalSchema.optional(),
   ownerRole: z.string().optional(),
   assetId: z.string().optional(),
+  /** Keeps the risks linked to this control. */
+  controlId: z.string().optional(),
+  /** Keeps the risks with a linked control that meets this requirement. */
   requirementId: z.string().optional(),
   vulnerabilityId: z.string().optional(),
   sortBy: RiskSortBySchema,
@@ -1062,7 +1065,7 @@ export const riskListParamsSchema = z.object({
 
 /**
  * Body of create, with the asset links: a risk is a scenario on at least one
- * asset. The request has no key, number or score. Requirement and
+ * asset. The request has no key, number or score. Control and
  * vulnerability links are set by the update.
  */
 export const riskCreateRequestSchema = z.object({
@@ -1087,10 +1090,11 @@ export const riskCreateRequestSchema = z.object({
  * Body of the full edit, based on the version of the risk copy it was filled
  * from. Each link list is the full new set, not a delta: the server replaces
  * the stored set with it, so an edit that does not touch a list sends the set
- * it read back unchanged. `requirementIds` covers every framework.
+ * it read back unchanged. `controlIds` are the organization's controls that
+ * treat the risk; its requirements follow from them and are never sent.
  */
 export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
-  requirementIds: z.array(z.string()).max(RISK_LINKS_MAX),
+  controlIds: z.array(z.string()).max(RISK_LINKS_MAX),
   vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX),
   version: registerVersionSchema,
 });
@@ -1143,7 +1147,7 @@ export const createRiskFormSchema = (t: (key: string) => string, today: string =
         .array(z.string())
         .min(1, t("risks.errors.assetRequired"))
         .max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
-      requirementIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
+      controlIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
       vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
     })
     .superRefine((values, ctx) => {
@@ -1198,7 +1202,7 @@ export const riskRequirementSchema = z.object({
   title: z.string(),
 });
 
-/** A Kazan control derived through the risk's requirements; read-only here. */
+/** A control of the organization chosen to treat the risk. */
 export const riskControlSchema = linkedControlSchema;
 
 export const riskVulnerabilitySchema = z.object({
@@ -1211,9 +1215,10 @@ export const riskVulnerabilitySchema = z.object({
 
 /**
  * A risk row as the server returns it. `score` (likelihood × impact) and
- * `level` are derived; `controls` are the distinct controls linked to any of
- * the risk's requirements. A row has no version and no link ids: an edit
- * first reads the risk's detail.
+ * `level` are derived. `controls` are the controls chosen to treat the risk,
+ * by control number; `requirements` are the distinct requirements those
+ * controls meet, derived and read-only. A row has no version and no link
+ * ids: an edit first reads the risk's detail.
  */
 export const riskListResponseSchema = z.object({
   id: z.string(),
@@ -1249,7 +1254,7 @@ export const riskListResponseSchema = z.object({
  */
 export const riskDetailResponseSchema = riskListResponseSchema.extend({
   assetIds: z.array(z.string()),
-  requirementIds: z.array(z.string()),
+  controlIds: z.array(z.string()),
   vulnerabilityIds: z.array(z.string()),
   /** The version to send with the next write of the risk. */
   version: z.number().int(),

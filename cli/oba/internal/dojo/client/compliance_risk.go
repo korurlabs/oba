@@ -2,7 +2,7 @@ package client
 
 import "encoding/json"
 
-// ComplianceRiskRequirement is a requirement linked to a risk.
+// ComplianceRiskRequirement is a requirement met by one of a risk's controls.
 type ComplianceRiskRequirement struct {
 	ID    string `json:"id"`
 	Key   string `json:"key"`
@@ -21,9 +21,10 @@ type ComplianceRiskVulnerability struct {
 
 // ComplianceRisk is one risk of the register. As a list row (ComplianceRiskListResponse) it has no
 // version and no id lists; the detail of GET by id, POST and PUT (ComplianceRiskDetailResponse)
-// adds AssetIDs, RequirementIDs and VulnerabilityIDs, the stored link sets an update sends back,
-// and Version. Score is likelihood × impact and Level its band, both derived by the API; Controls
-// are derived through the requirements. Raw keeps the risk as the API sent it.
+// adds AssetIDs, ControlIDs and VulnerabilityIDs, the stored link sets an update sends back, and
+// Version. Score is likelihood × impact and Level its band, both derived by the API. Controls are
+// the organization's controls chosen to treat the risk; Requirements are the distinct requirements
+// those controls meet, derived by the API and never sent. Raw keeps the risk as the API sent it.
 type ComplianceRisk struct {
 	ID                      string                        `json:"id"`
 	Key                     string                        `json:"key"`
@@ -49,7 +50,7 @@ type ComplianceRisk struct {
 	Controls                []ComplianceItemControl       `json:"controls"`
 	Vulnerabilities         []ComplianceRiskVulnerability `json:"vulnerabilities"`
 	AssetIDs                []string                      `json:"assetIds"`
-	RequirementIDs          []string                      `json:"requirementIds"`
+	ControlIDs              []string                      `json:"controlIds"`
 	VulnerabilityIDs        []string                      `json:"vulnerabilityIds"`
 	Version                 int64                         `json:"version"`
 	UpdatedAt               string                        `json:"updatedAt"`
@@ -89,12 +90,12 @@ type ComplianceRiskRequest struct {
 	AssetIDs                []string `json:"assetIds"`
 }
 
-// ComplianceRiskUpdateRequest is the body of PUT /risks/{id}: every field, the full sets of
-// requirement links over every framework and of vulnerabilities, and the version the change is
-// based on. The sets replace the stored ones.
+// ComplianceRiskUpdateRequest is the body of PUT /risks/{id}: every field, the full sets of the
+// controls that treat the risk and of its vulnerabilities, and the version the change is based on.
+// The sets replace the stored ones; the risk's requirements follow from its controls.
 type ComplianceRiskUpdateRequest struct {
 	ComplianceRiskRequest
-	RequirementIDs   []string `json:"requirementIds"`
+	ControlIDs       []string `json:"controlIds"`
 	VulnerabilityIDs []string `json:"vulnerabilityIds"`
 	Version          int64    `json:"version"`
 }
@@ -105,7 +106,7 @@ func (r ComplianceRiskUpdateRequest) MarshalJSON() ([]byte, error) {
 	type plain ComplianceRiskUpdateRequest
 	body := plain(r)
 	body.AssetIDs = orEmpty(body.AssetIDs)
-	body.RequirementIDs = orEmpty(body.RequirementIDs)
+	body.ControlIDs = orEmpty(body.ControlIDs)
 	body.VulnerabilityIDs = orEmpty(body.VulnerabilityIDs)
 	return json.Marshal(body)
 }

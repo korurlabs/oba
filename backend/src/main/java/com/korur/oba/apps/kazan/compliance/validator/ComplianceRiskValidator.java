@@ -10,24 +10,17 @@ import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -39,18 +32,18 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks risk lookups, the approval and acceptance rules, and the requirements a risk links to.
+ * Checks risk lookups and the approval and acceptance rules.
  *
  * Bigger picture:
  * Holds the business rules of the risk register, so the risk and risk link services ask one place. It reads no
  * other domain, so the risk query service can use {@link #ensureRiskExists} while the vulnerability domain reads
- * risks through that query service; the vulnerability links of a risk are checked by
+ * risks through that query service; the control and vulnerability links of a risk are checked by
  * {@link ComplianceRiskLinkValidator} instead.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @Component
 @RequiredArgsConstructor
@@ -61,9 +54,6 @@ public class ComplianceRiskValidator {
 
     // Reads live risks scoped by organization.
     private final ComplianceRiskRepository riskRepository;
-
-    // Reads the framework requirements a risk is linked to.
-    private final ComplianceRequirementRepository requirementRepository;
 
     // UTC clock that decides what today is for the approval date.
     private final Clock clock;
@@ -204,49 +194,5 @@ public class ComplianceRiskValidator {
                 ComplianceRiskExceptionLogConstant.RISK_ACCEPTANCE_JUSTIFICATION_MISSING, treatment);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED,
                 Map.of(ComplianceRiskConstant.FIELD_TREATMENT, treatment));
-    }
-
-    /**
-     * Purpose:
-     * Ensures every ID is a requirement of the catalogue and returns those requirements. Duplicate IDs count once.
-     *
-     * Bigger picture:
-     * Used before the requirements of a risk are replaced. Requirements are shared catalogue rows of every framework,
-     * so the check is by ID alone; the controls of a risk are derived from these requirements.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirementIds the requirement IDs
-     * @param riskId ID of the risk being linked, for the log
-     * @param organizationId organization of the request, for the log
-     * @return the requirements; empty for no IDs
-     * @throws ValidationException if an ID is no requirement, naming the IDs
-     */
-    public List<ComplianceRequirement> ensureRequirementsExist(Collection<UUID> requirementIds, UUID riskId,
-                                                               UUID organizationId) {
-        Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
-        List<ComplianceRequirement> requirements = new ArrayList<>();
-        // No IDs means no links to check, so the query is skipped.
-        if (wanted.isEmpty()) {
-            return requirements;
-        }
-        requirements = requirementRepository.findAllById(wanted);
-        // Every distinct ID was found, so all of them are requirements of the catalogue.
-        if (requirements.size() == wanted.size()) {
-            return requirements;
-        }
-
-        // Goal: the refusal names exactly the IDs that are no requirement, so the client can fix its list.
-        // Every ID that was found is taken out of the wanted set; what stays is unknown.
-        for (ComplianceRequirement requirement : requirements) {
-            // What stays in the wanted set after the loop is unknown to the catalogue.
-            wanted.remove(requirement.getId());
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
-                Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
     }
 }

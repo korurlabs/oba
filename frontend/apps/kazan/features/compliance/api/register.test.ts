@@ -144,7 +144,7 @@ describe("register API", () => {
       approvedBy: null,
       acceptanceJustification: null,
       assetIds: ["a-1"],
-      requirementIds: ["q-1"],
+      controlIds: ["c-1"],
       vulnerabilityIds: [],
       version: 0,
     };

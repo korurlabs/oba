@@ -12,7 +12,7 @@ import type { RiskDetailResponse } from "../schemas";
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualRisks = { ...(await import("../hooks/use-risks")) };
 const actualAssetPicker = { ...(await import("../hooks/use-asset-picker")) };
-const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
+const actualControls = { ...(await import("../hooks/use-controls")) };
 const actualVulnerabilities = {
   ...(await import("@/features/vulnerabilities/hooks/use-vulnerabilities")),
 };
@@ -59,9 +59,15 @@ mock.module("../hooks/use-asset-picker", () => ({
   ...actualAssetPicker,
   useAssetPicker: emptyPicker,
 }));
-mock.module("../hooks/use-statement-of-applicability", () => ({
-  ...actualSoa,
-  useRequirements: emptyQuery,
+// The organization's controls the picker offers; none here, so a linked
+// control's label can only come from the risk itself.
+const controlsQuery = () => ({
+  ...emptyQuery(),
+  data: { success: true, message: "ok", data: [] },
+});
+mock.module("../hooks/use-controls", () => ({
+  ...actualControls,
+  useControls: controlsQuery,
 }));
 mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => ({
   ...actualVulnerabilities,
@@ -71,7 +77,7 @@ afterAll(() => {
   mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("../hooks/use-risks", () => actualRisks);
   mock.module("../hooks/use-asset-picker", () => actualAssetPicker);
-  mock.module("../hooks/use-statement-of-applicability", () => actualSoa);
+  mock.module("../hooks/use-controls", () => actualControls);
   mock.module("@/features/vulnerabilities/hooks/use-vulnerabilities", () => actualVulnerabilities);
 });
 
@@ -105,7 +111,7 @@ function makeRisk(overrides: Partial<RiskDetailResponse> = {}): RiskDetailRespon
     controls: [],
     vulnerabilities: [],
     assetIds: ["asset-1"],
-    requirementIds: [],
+    controlIds: [],
     vulnerabilityIds: [],
     updatedById: null,
     updatedByFirstName: null,
@@ -179,23 +185,44 @@ describe("RiskDialog acceptance justification", () => {
   });
 });
 
-describe("RiskDialog derived controls", () => {
-  test("each derived control links to the control list by its exact key", () => {
+describe("RiskDialog control picker", () => {
+  test("a new risk picks controls, not requirements", () => {
+    const html = render();
+    expect(html).toContain(fields.controls);
+    expect(html).toContain(fields.controlsHint);
+    expect(html).not.toContain("ISO 27001 requirements");
+  });
+
+  test("a linked control keeps its label while the picker has not loaded it", () => {
     const html = render(
       makeRisk({
-        controls: [
-          { id: "c-1", key: "KCTL-1", name: "Backups", outcome: "PASS" },
-          { id: "c-2", key: "KCTL-12", name: "Key rotation", outcome: "TODO" },
+        controls: [{ id: "c-1", key: "KCTL-01", name: "Backups", outcome: "PASS" }],
+        controlIds: ["c-1"],
+      })
+    );
+    expect(html).toContain("KCTL-01 · Backups");
+  });
+});
+
+describe("RiskDialog derived requirements", () => {
+  test("shows the requirements the saved controls meet, read-only", () => {
+    const html = render(
+      makeRisk({
+        controls: [{ id: "c-1", key: "KCTL-01", name: "Backups", outcome: "PASS" }],
+        controlIds: ["c-1"],
+        requirements: [
+          { id: "q-1", key: "ISO27001", code: "A.8.13", title: "Information backup" },
+          { id: "q-2", key: "ISO27001", code: "A.8.14", title: "Redundancy" },
         ],
       })
     );
-    expect(html).toContain(fields.derivedControls);
-    expect(html).toContain('href="/compliance/controls?key=KCTL-1"');
-    expect(html).toContain('href="/compliance/controls?key=KCTL-12"');
-    expect(html).toContain('title="Key rotation"');
+    expect(html).toContain(fields.derivedRequirements);
+    expect(html).toContain("A.8.13");
+    expect(html).toContain("Information backup");
+    expect(html).toContain("A.8.14");
   });
 
-  test("a risk without derived controls shows no such section", () => {
-    expect(render(makeRisk())).not.toContain(fields.derivedControls);
+  test("a risk without derived requirements shows no such section", () => {
+    expect(render(makeRisk())).not.toContain(fields.derivedRequirements);
   });
 });

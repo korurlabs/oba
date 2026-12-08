@@ -20,7 +20,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateReque
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
@@ -74,7 +74,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     // Checks that the risk exists and that its approval and acceptance are consistent.
     private final ComplianceRiskValidator riskValidator;
 
-    // Resolves the asset, requirement and vulnerability IDs of a write and applies them to the risk's link sets.
+    // Resolves the asset, control and vulnerability IDs of a write and applies them to the risk's link sets.
     private final ComplianceRiskMapperHelper riskMapperHelper;
 
     // Builds the answer of a write in the same shape as a register row.
@@ -165,7 +165,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     }
 
     /**
-     * Replaces the fields and the asset, requirement and vulnerability links of a risk of
+     * Replaces the fields and the asset, control and vulnerability links of a risk of
      * the organization; the key and the number stay.
      *
      * Step 1 - Load the risk and check its version:
@@ -182,8 +182,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Step 3 - Replace the three link sets:
      * One {@link ComplianceRiskMapperHelper} call per list makes each set exactly the
      * requested one: {@link ComplianceRiskMapperHelper#replaceAssets} (at least one asset of
-     * the organization), {@link ComplianceRiskMapperHelper#replaceRequirements} (any
-     * requirement of the catalogue) and {@link ComplianceRiskMapperHelper#replaceVulnerabilities}
+     * the organization), {@link ComplianceRiskMapperHelper#replaceControls} (controls of the
+     * organization that treat the risk) and {@link ComplianceRiskMapperHelper#replaceVulnerabilities}
      * (live vulnerabilities of the organization, read through their own query service). A
      * foreign or unknown ID refuses the whole edit, so nothing is half saved.
      *
@@ -195,11 +195,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-09
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the new risk fields, the asset, requirement and vulnerability IDs and the version they are
+     * @param request        the new risk fields, the asset, control and vulnerability IDs and the version they are
      *                       based on
      * @return the updated risk
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
@@ -224,11 +224,11 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         validateAssessment(risk);
 
         // 3. Replace the three link sets
-        // Make the assets, requirements and vulnerabilities match the request, each within the organization.
+        // Make the assets, controls and vulnerabilities match the request, each within the organization.
         ComplianceLinkReplacementInternal<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
                 request.assetIds());
-        ComplianceLinkReplacementInternal<ComplianceRequirement> requirements = riskMapperHelper.replaceRequirements(
-                organizationId, risk, request.requirementIds());
+        ComplianceLinkReplacementInternal<ComplianceControl> controls = riskMapperHelper.replaceControls(
+                organizationId, risk, request.controlIds());
         ComplianceLinkReplacementInternal<Vulnerability> vulnerabilities = riskMapperHelper.replaceVulnerabilities(
                 organizationId, risk, request.vulnerabilityIds());
 
@@ -238,7 +238,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk = riskRepository.saveAndFlush(risk);
         // Record the score and how many links of each kind the risk keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
-                assets.linked().size(), requirements.linked().size(), vulnerabilities.linked().size());
+                assets.linked().size(), controls.linked().size(), vulnerabilities.linked().size());
         // Answer in the same shape as a register row, with the new version for the next update.
         return riskQueryService.toDetailResponse(organizationId, risk);
     }
