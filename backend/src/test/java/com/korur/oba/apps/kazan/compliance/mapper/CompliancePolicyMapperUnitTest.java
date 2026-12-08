@@ -139,7 +139,7 @@ class CompliancePolicyMapperUnitTest {
      * Pins the mapping of a full update.
      *
      * Bigger picture:
-     * An edit overwrites the text in place but must not move the policy through its lifecycle.
+     * An edit overwrites the text in place but must not move the review dates, key or number.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Add Compliance Policies
--- V1_2_176__Kazan_Add_Compliance_Policies.sql
+-- V1_2_184__Kazan_Add_Compliance_Policies.sql
 --
 -- kazan.compliance_policies is the policy register of an organization: the written
 -- policies that the controls of its ISMS refer to. A policy has a title, an owner

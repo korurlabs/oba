@@ -41,7 +41,7 @@ public interface CompliancePolicyService {
      *
      * Bigger picture:
      * The number and key come from the organization's compliance setting counter, so a key is never handed
-     * out twice. A policy is in force from its creation, which is also the moment its text was last approved.
+     * out twice. A policy is in force from its creation.
      *
      * @docType STANDARD
      * @author Merthan Tukus
