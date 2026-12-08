@@ -28,6 +28,9 @@ public enum TicketType {
     // Code restructuring with no change in behaviour.
     REFACTOR,
 
+    // A run of a compliance drill, executed by its agent; created only by a drill's Start.
+    DRILL,
+
     /**
      * Former name of FEATURE, kept so older CLIs and scripts that still send it keep working.
      *

@@ -72,6 +72,7 @@ public interface TicketMapper {
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "percentage", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
+    @Mapping(target = "drillId", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
     /**
@@ -158,6 +159,7 @@ public interface TicketMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
+    @Mapping(target = "drillId", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 

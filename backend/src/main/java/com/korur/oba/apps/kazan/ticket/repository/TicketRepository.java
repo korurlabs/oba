@@ -486,6 +486,16 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                                              @Param("organizationId") UUID organizationId);
 
     /**
+     * Finds a live ticket of the drill that is not DONE, the drill's open ticket. A drill has at most
+     * one, which the partial unique index tickets_drill_id_open_uk guarantees.
+     *
+     * @param drillId the drill
+     * @param status  the status that closes a drill ticket, DONE
+     * @return the drill's open ticket, or empty when it has none
+     */
+    Optional<Ticket> findFirstByDrillIdAndStatusNot(UUID drillId, TicketStatus status);
+
+    /**
      * Finds tickets of one organization with the fields agent work reads, deleted ones included, so the
      * runs of a deleted ticket still name it. Uses a native query to bypass the Hibernate @SoftDelete
      * filter, and reads the rows as they are now, not as an entity loaded earlier holds them.
@@ -500,6 +510,7 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    t.title AS title,
                    t.description AS description,
                    CAST(t.status AS text) AS status,
+                   CAST(t.type AS text) AS type,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
                    b.organization_id AS organizationId

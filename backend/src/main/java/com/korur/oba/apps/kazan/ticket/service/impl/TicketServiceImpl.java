@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
+import com.korur.oba.apps.kazan.ticket.dto.command.DrillTicketCommand;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
@@ -145,6 +146,9 @@ public class TicketServiceImpl implements TicketService {
         if (request.status() == TicketStatus.DONE) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
         }
+
+        // Only a drill's Start creates a DRILL ticket.
+        ticketValidator.ensureDrillTypeNotChanged(request.type(), null);
 
         // Auto-generate the ticket key from board prefix + atomic counter.
         long nextNumber = boardRepository.incrementAndGetTicketCounter(boardId);
@@ -314,6 +318,9 @@ public class TicketServiceImpl implements TicketService {
                 || changesText(request.description(), ticket.getDescription())) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
+
+        // A ticket never becomes a DRILL ticket by an edit, and a DRILL ticket keeps its type.
+        ticketValidator.ensureDrillTypeNotChanged(request.type(), ticket.getType());
 
         ticketMapper.updateEntity(ticket, request);
 
@@ -511,7 +518,7 @@ public class TicketServiceImpl implements TicketService {
         Ticket ticket = found.get();
         TicketStatus previousStatus = ticket.getStatus();
         ticket.setStatus(AgentTicketStageMapper.toStatus(targetStage));
-        // A top-level backlog ticket stays TODO, whatever the run does.
+        // A top-level backlog ticket stays TODO, whatever the run does, unless it is a DRILL ticket.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
         if (ticket.getStatus() == previousStatus) {
             return false;
@@ -519,6 +526,11 @@ public class TicketServiceImpl implements TicketService {
         ticketRepository.save(ticket);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
                 ticketId, agentUserId, previousStatus, ticket.getStatus());
+        // A finished drill run closes its ticket; what follows a ticket's DONE runs as after a person's move.
+        if (ticket.getStatus() == TicketStatus.DONE) {
+            applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(
+                    ticket.getBoard().getOrganizationId(), ticketId, agentUserId));
+        }
         return true;
     }
 
@@ -619,6 +631,9 @@ public class TicketServiceImpl implements TicketService {
             TicketType type,
             TicketPriority priority) {
 
+        // A suggestion's type comes from the client, and only a drill's Start creates a DRILL ticket.
+        ticketValidator.ensureDrillTypeNotChanged(type, null);
+
         Ticket ticket = saveTodoBacklogTicket(board, backlog, title, description, key, type, priority,
                 created -> created.setCreatedBy(user));
 
@@ -687,6 +702,81 @@ public class TicketServiceImpl implements TicketService {
         publishIncidentOpened(ticket, organizationId, null);
 
         return IncidentOutcome.CREATED;
+    }
+
+    @Override
+    @Transactional
+    public Ticket openDrillTicket(User user, UUID organizationId, UUID boardId, DrillTicketCommand command) {
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.DRILL_TICKET_OPENING, command.drillId(), boardId);
+
+        // No verifyBoardAccess: an admin chose the drill's board, as no board membership is needed to
+        // report an incident. The board and its backlog are checked before the lock, so a misconfigured
+        // board fails without holding a row lock, and a board of another organization is a missing one.
+        boardValidator.ensureBoardInOrganization(organizationId, boardId);
+        Backlog backlog = backlogValidator.ensureBacklogExistsByBoardId(boardId);
+
+        // Serializes Starts on this board, so the open-ticket check and the insert below cannot
+        // interleave and open two tickets for one drill.
+        Board board = boardQueryService.lockForUpdate(boardId);
+
+        // A drill runs one ticket at a time.
+        ticketValidator.ensureDrillHasNoOpenTicket(command.drillId());
+
+        // The agent and the reviewer follow the rules of any ticket's assignee and reviewer.
+        ensureDrillTicketPeopleAllowed(user, organizationId, command);
+
+        // Auto-generate the ticket key from board prefix + atomic counter.
+        long nextNumber = boardRepository.incrementAndGetTicketCounter(boardId);
+        String ticketKey = board.getPrefix() + "-" + nextNumber;
+
+        // Store the ticket in the backlog with the drill, the agent and the reviewer on it.
+        User assignee = userQueryService.getUserEntityById(command.assigneeId());
+        User reviewer = userQueryService.getUserEntityById(command.reviewerId());
+        Ticket ticket = saveTodoBacklogTicket(board, backlog, command.title(), command.description(), ticketKey,
+                TicketType.DRILL, TicketPriority.MEDIUM,
+                (Ticket created) -> fillDrillTicket(created, user, command.drillId(), assignee, reviewer));
+
+        // Announce the agent, so its drill run is queued and fired after the commit.
+        publishAssigneesAdded(ticket, organizationId, user, List.of(command.assigneeId()));
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.DRILL_TICKET_OPENED,
+                ticket.getKey(), command.drillId(), boardId, command.assigneeId());
+        return ticket;
+    }
+
+    /**
+     * Applies the assignee and reviewer rules of a created ticket to a drill ticket's agent and
+     * reviewer: both active members of the organization who may open Kazan, an agent named only by a
+     * person, and no agent as the reviewer.
+     */
+    private void ensureDrillTicketPeopleAllowed(User user, UUID organizationId, DrillTicketCommand command) {
+        boardValidator.ensureUserIsOrganizationMember(organizationId, command.assigneeId());
+        boardValidator.ensureUserIsOrganizationMember(organizationId, command.reviewerId());
+        agentValidator.ensureCallerNamesNoAgent(user, List.of(command.assigneeId()),
+                AgentConstant.ACTION_TICKET_AGENT_ASSIGNEE);
+        agentValidator.ensureNoAgentAmong(List.of(command.reviewerId()), AgentConstant.ACTION_TICKET_REVIEWER);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN,
+                List.of(command.assigneeId(), command.reviewerId()));
+    }
+
+    /**
+     * Sets what a drill ticket carries beyond a direct creation: its creator, its drill, its agent and
+     * its reviewer. The people are added before the save, so the persist gives them their ids.
+     */
+    private static void fillDrillTicket(Ticket ticket, User creator, UUID drillId, User assignee, User reviewer) {
+        ticket.setCreatedBy(creator);
+        ticket.setDrillId(drillId);
+        TicketAssignee ticketAssignee = TicketAssignee.builder()
+                .ticket(ticket)
+                .user(assignee)
+                .build();
+        ticket.getAssignees().add(ticketAssignee);
+        TicketReviewer ticketReviewer = TicketReviewer.builder()
+                .ticket(ticket)
+                .user(reviewer)
+                .build();
+        ticket.getReviewers().add(ticketReviewer);
     }
 
     /**

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,7 +21,9 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -174,18 +177,62 @@ public class TicketValidator {
      * be TODO. A placement move into the backlog resets the status silently through
      * {@link com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer}; a write that sets the
      * status itself is refused instead, so the caller learns that the change did not stick.
-     * Sub-tickets are exempt, because their status is the completion checkbox of their parent.
+     * Sub-tickets are exempt, because their status is the completion checkbox of their parent, and so
+     * are DRILL tickets, which live in the backlog while their status follows the drill's agent run.
      *
      * @param ticket the ticket with its placement and its requested status applied
-     * @throws ValidationException if the ticket has no sprint and no parent and is not TODO
+     * @throws ValidationException if the ticket has no sprint and no parent, is no DRILL ticket and is
+     *                             not TODO
      */
     public void ensureBacklogTicketStatusAllowed(Ticket ticket) {
         boolean isTopLevelBacklogTicket = ticket.getSprint() == null && ticket.getParentTicket() == null;
-        if (isTopLevelBacklogTicket && ticket.getStatus() != TicketStatus.TODO) {
+        boolean isDrillTicket = ticket.getType() == TicketType.DRILL;
+        if (isTopLevelBacklogTicket && !isDrillTicket && ticket.getStatus() != TicketStatus.TODO) {
             throw new ValidationException(
                     ExceptionDomainKazanError.VAL_TICKET_BACKLOG_STATUS,
                     Map.of(TicketConstant.FIELD_TICKET_KEY, String.valueOf(ticket.getKey()),
                             TicketConstant.FIELD_STATUS, String.valueOf(ticket.getStatus())));
+        }
+    }
+
+    /**
+     * Refuses a ticket write that sets the DRILL type or changes the type of a DRILL ticket.
+     *
+     * A DRILL ticket runs a compliance drill: only the drill's Start creates one, with its drill
+     * linked, and its status follows the drill's agent run. A person's create or edit can therefore
+     * neither make a ticket a drill ticket nor turn a drill ticket into another type. Sending a DRILL
+     * ticket's own type back unchanged is no change and passes, so a full edit form still saves.
+     *
+     * @param requestedType the type the write sends, or null when it keeps the type
+     * @param currentType   the stored type, or null on create
+     * @throws ValidationException if the write sets DRILL, or another type on a DRILL ticket
+     */
+    public void ensureDrillTypeNotChanged(TicketType requestedType, TicketType currentType) {
+        if (requestedType == null || requestedType == currentType) {
+            return;
+        }
+        if (requestedType == TicketType.DRILL || currentType == TicketType.DRILL) {
+            throw new ValidationException(
+                    ExceptionDomainKazanError.VAL_TICKET_DRILL_TYPE_NOT_SETTABLE,
+                    Map.of(TicketConstant.FIELD_TYPE, requestedType.name()));
+        }
+    }
+
+    /**
+     * Refuses to open a ticket for a drill that still has an open one.
+     *
+     * A drill runs one ticket at a time, so its run history stays one ticket per run and two agent
+     * runs never execute the same drill at once. A DONE ticket and a deleted one no longer count.
+     *
+     * @param drillId the drill about to get a ticket
+     * @throws ConflictException naming the open ticket's key when the drill has an open ticket
+     */
+    public void ensureDrillHasNoOpenTicket(UUID drillId) {
+        Optional<Ticket> openTicket = ticketRepository.findFirstByDrillIdAndStatusNot(drillId, TicketStatus.DONE);
+        if (openTicket.isPresent()) {
+            throw new ConflictException(
+                    ExceptionDomainKazanError.STA_DRILL_HAS_OPEN_TICKET,
+                    Map.of(TicketConstant.FIELD_OPEN_TICKET_KEY, openTicket.get().getKey()));
         }
     }
 

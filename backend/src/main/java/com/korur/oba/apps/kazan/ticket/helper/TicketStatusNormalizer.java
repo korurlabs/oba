@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -56,14 +57,18 @@ public class TicketStatusNormalizer {
      * A ticket is considered backlog-placed when it is a top-level ticket with
      * no sprint. Tickets that belong to a sprint keep whatever status they were
      * given, and so do sub-tickets, whose status is completion tracking for
-     * their parent rather than a position on the backlog board. The reset is
-     * applied in place on the passed entity, so the caller must invoke this
-     * before saving.
+     * their parent rather than a position on the backlog board. A DRILL ticket
+     * keeps its status too: it lives in the backlog and its status follows the
+     * agent run that executes the drill. The reset is applied in place on the
+     * passed entity, so the caller must invoke this before saving.
      *
      * @param ticket the ticket to normalize, ignored when null
      */
     public void normalizeBacklogStatus(Ticket ticket) {
         if (ticket == null || ticket.getSprint() != null || ticket.getParentTicket() != null) {
+            return;
+        }
+        if (ticket.getType() == TicketType.DRILL) {
             return;
         }
 

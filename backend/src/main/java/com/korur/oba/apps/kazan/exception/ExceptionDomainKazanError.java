@@ -134,6 +134,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // The reviewer follows and may cancel a run, so it must be a person who is an active member.
     VAL_COMPLIANCE_DRILL_REVIEWER_NOT_ACTIVE_PERSON("KAZ_VAL_084", "The reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
 
+    // A drill ticket's status follows its agent run and its drill, so only a drill's Start makes one, and its type stays.
+    VAL_TICKET_DRILL_TYPE_NOT_SETTABLE("KAZ_VAL_085", "The Drill type is set only by starting a drill, and a drill ticket keeps its type.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -223,6 +226,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_DRILL_VERSION_OUTDATED("KAZ_STA_037", "The drill was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting a risk would leave the drills that test its treatment without their risk.
     STA_COMPLIANCE_RISK_HAS_DRILLS("KAZ_STA_038", "Drills test this risk. Delete them or point them at another risk first.", ExceptionCategory.STA),
+    // A drill runs one ticket at a time, so a second Start waits until the open ticket is DONE.
+    STA_DRILL_HAS_OPEN_TICKET("KAZ_STA_039", "This drill already has an open ticket. Finish it before starting the drill again.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

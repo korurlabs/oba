@@ -29,6 +29,7 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -103,6 +104,11 @@ public class Ticket extends SoftDeleteBaseEntity {
     // the incident's open ticket.
     @Column(name = "incident_key", length = 64, nullable = true)
     private String incidentKey;
+
+    // The compliance drill this ticket runs, set only when a drill's Start opens the ticket. A ticket
+    // has it exactly when its type is DRILL, and it never changes, so the drill's run history holds.
+    @Column(name = "drill_id", nullable = true, updatable = false)
+    private UUID drillId;
 
     /**
      * The moment the ticket last reached DONE, or null while it is not DONE. The home

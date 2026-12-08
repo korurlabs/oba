@@ -134,6 +134,10 @@ public record TicketDetailResponse(
 
         // Backlog the ticket belongs to. Exactly one of sprint / backlog is set.
         @Schema(description = "Backlog", nullable = true)
-        TicketBacklogResponse backlog
+        TicketBacklogResponse backlog,
+
+        // The compliance drill a DRILL ticket runs; null on every other type.
+        @Schema(description = "Compliance drill the ticket runs", nullable = true)
+        UUID drillId
 ) {
 }

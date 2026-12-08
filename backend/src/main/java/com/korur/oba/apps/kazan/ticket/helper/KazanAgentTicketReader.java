@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.dto.projection.AgentTicketProjection;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
@@ -33,7 +34,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * The tickets are read from Kazan's own rows each time, with native queries that see the rows as they are
  * now, so agent work never acts on ticket data that fell behind, and every read is limited to the
  * organization of the ticket's board. The status is passed on as the stage of the same name through
- * {@link AgentTicketStageMapper}, so Kazan's ticket entity never leaves this app.
+ * {@link AgentTicketStageMapper}, and the type only as whether the ticket runs a drill, so Kazan's ticket
+ * entity never leaves this app.
  */
 @Component
 @RequiredArgsConstructor
@@ -82,8 +84,9 @@ public class KazanAgentTicketReader implements AgentTicketReader {
     }
 
     private static AgentTicketView toView(AgentTicketProjection ticket) {
+        boolean drill = TicketType.valueOf(ticket.getType()) == TicketType.DRILL;
         return new AgentTicketView(ticket.getId(), ticket.getKey(), ticket.getTitle(), ticket.getDescription(),
                 AgentTicketStageMapper.toStage(TicketStatus.valueOf(ticket.getStatus())), ticket.getDeleted(),
-                ticket.getBoardId(), ticket.getOrganizationId());
+                ticket.getBoardId(), ticket.getOrganizationId(), drill);
     }
 }

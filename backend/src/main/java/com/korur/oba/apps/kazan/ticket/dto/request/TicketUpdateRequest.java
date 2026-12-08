@@ -35,7 +35,7 @@ public record TicketUpdateRequest(
         String description,
 
         // Updated ticket type if provided.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM or REFACTOR. TASK is a deprecated alias of FEATURE and is stored as FEATURE", nullable = true)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM or REFACTOR. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL is refused, and a drill ticket keeps its type", nullable = true)
         TicketType type,
 
         // Updated ticket status if provided.

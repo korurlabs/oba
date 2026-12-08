@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
+import com.korur.oba.apps.kazan.ticket.dto.command.DrillTicketCommand;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -109,6 +111,27 @@ public interface TicketService {
             boolean ticketCreationAllowed);
 
     /**
+     * Opens the ticket of a compliance drill's run: a DRILL ticket of priority MEDIUM in the board's
+     * backlog, assigned to the drill's agent and reviewed by its reviewer, with the drill linked. The
+     * agent is announced as an added assignee, so its run starts after the commit as on any ticket an
+     * agent is assigned to.
+     *
+     * The caller is the drill's Start, which an admin calls and which has already checked that the
+     * agent can be fired. No board membership is needed: the drill's board was chosen by an admin. The
+     * board row is locked for the rest of the transaction, so two Starts of one drill cannot both
+     * open a ticket. A board of another organization is refused as not found.
+     *
+     * @param user           the admin who starts the drill, recorded as the ticket's creator
+     * @param organizationId the organization of the drill and the board
+     * @param boardId        the drill's board
+     * @param command        the drill, the rendered title and description, the agent and the reviewer
+     * @return the stored ticket
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException when the drill already
+     *                                                                         has an open ticket
+     */
+    Ticket openDrillTicket(User user, UUID organizationId, UUID boardId, DrillTicketCommand command);
+
+    /**
      * Bulk-moves tickets to a different sprint or backlog within the same
      * or across boards. DELETE action is not allowed.
      *
@@ -152,17 +175,22 @@ public interface TicketService {
 
     /**
      * Moves a ticket for an agent's run, in the agent's name: a run that starts moves its ticket from
-     * TODO to IN_PROGRESS, a run that fails moves it back to TODO. The move happens only from one of the
-     * given statuses, so a person's later move is never undone, and a top-level backlog ticket stays
-     * TODO. A run never moves a ticket to DONE, which stays a person's decision.
+     * TODO to IN_PROGRESS, a run that fails moves it back to TODO, and a finished drill run moves its
+     * DRILL ticket to DONE. The move happens only from one of the given statuses, so a person's later
+     * move is never undone, and a top-level backlog ticket other than a DRILL ticket stays TODO. Every
+     * other ticket's DONE stays a person's decision.
+     *
+     * A move to DONE publishes {@link com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent} with
+     * the agent as the actor, as a person's move to DONE does, so what follows a finished ticket (the
+     * drill's evidence) runs in the same transaction.
      *
      * Performs no access check: the caller is the run service, which acts for an agent assigned to the
      * ticket.
      *
      * @param ticketId     the ticket
-     * @param agentUserId  the agent the move is made for, recorded in the log
+     * @param agentUserId  the agent the move is made for, recorded in the log and the DONE event
      * @param fromStages  the stages the ticket may be in for the move, by the names of its statuses
-     * @param targetStage the stage to move to, never DONE
+     * @param targetStage the stage to move to; DONE only for a finished drill run
      * @return true when the ticket moved; false when it is gone or in another status
      */
     boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,

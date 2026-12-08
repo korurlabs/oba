@@ -98,6 +98,11 @@ public final class TicketConstant {
     public static final String FIELD_INCIDENT_KEY = "incidentKey";
 
     /**
+     * Field name constant for the key of the open ticket that refuses a drill's second Start.
+     */
+    public static final String FIELD_OPEN_TICKET_KEY = "ticketKey";
+
+    /**
      * Field name constant for the sub-ticket move mode of a move request.
      */
     public static final String FIELD_SUB_TICKET_MODE = "subTicketMode";

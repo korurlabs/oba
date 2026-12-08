@@ -39,5 +39,7 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_PERCENTAGE_SYNCED = "Ticket {} percentage set to {} from a daily update";
     public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}";
     public static final String INCIDENT_OPENED_PUBLISHED = "Urgent incident {} on board {} at priority {} published for the board members' alert";
+    public static final String DRILL_TICKET_OPENING = "Opening drill ticket for drill {} on board {}";
+    public static final String DRILL_TICKET_OPENED = "Drill ticket {} opened for drill {} on board {}, assigned to agent {}";
     public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident {} on board {} already has open ticket {}, nothing written";
 }

@@ -10,13 +10,14 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Published inside the transaction of a ticket update that moves the ticket to DONE. Only a person
- * moves a ticket to DONE, and the work is then finished, so an agent's open run on it is cancelled in
- * the same transaction.
+ * Published inside the transaction of a ticket write that moves the ticket to DONE: a person's update,
+ * or the finish of a drill run, which moves its DRILL ticket in the agent's name. The work is then
+ * finished, so an agent's open run on it is cancelled in the same transaction, and a finished drill
+ * ticket becomes the drill's evidence.
  *
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket
- * @param actorId        the person who moved it
+ * @param actorId        the person who moved it, or the agent whose drill run finished
  */
 public record TicketMovedToDoneEvent(UUID organizationId, UUID ticketId, UUID actorId) {
 }

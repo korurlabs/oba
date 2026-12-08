@@ -582,6 +582,65 @@ class TicketServiceImplUnitAgentTest {
     }
 
     /**
+     * A DRILL ticket lives in the backlog while its run moves it, so the run's start moves it to IN_PROGRESS without
+     * a DONE event.
+     */
+    @Test
+    void moveForAgentRun_backlogDrillTicket_movesToInProgressWithoutDoneEvent() {
+        // Arrange
+        Ticket ticket = drillTicket(TicketStatus.TODO);
+
+        // Act
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.IN_PROGRESS);
+
+        // Assert
+        assertThat(moved).isTrue();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+        verify(ticketRepository).save(ticket);
+        verify(applicationEventPublisher, never()).publishEvent(any(TicketMovedToDoneEvent.class));
+    }
+
+    /**
+     * A finished drill run moves its ticket to DONE in the agent's name and publishes the move to DONE with the agent
+     * as the actor, so what follows a finished ticket runs in the same transaction.
+     */
+    @Test
+    void moveForAgentRun_drillTicketToDone_publishesMovedToDoneWithTheAgent() {
+        // Arrange
+        Ticket ticket = drillTicket(TicketStatus.IN_PROGRESS);
+
+        // Act
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
+                Set.of(AgentTicketStage.IN_PROGRESS), AgentTicketStage.DONE);
+
+        // Assert
+        assertThat(moved).isTrue();
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+        InOrder order = inOrder(ticketRepository, applicationEventPublisher);
+        order.verify(ticketRepository).save(ticket);
+        order.verify(applicationEventPublisher)
+                .publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(), agent.getId()));
+    }
+
+    /**
+     * A ticket already DONE is not moved again, so no second DONE event is published.
+     */
+    @Test
+    void moveForAgentRun_ticketAlreadyDone_publishesNothing() {
+        // Arrange
+        Ticket ticket = drillTicket(TicketStatus.DONE);
+
+        // Act
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
+                Set.of(AgentTicketStage.IN_PROGRESS), AgentTicketStage.DONE);
+
+        // Assert
+        assertThat(moved).isFalse();
+        verifyNoInteractions(applicationEventPublisher);
+    }
+
+    /**
      * A run whose ticket no longer exists moves nothing: the call returns false and nothing is saved.
      */
     @Test
@@ -592,6 +651,14 @@ class TicketServiceImplUnitAgentTest {
         assertThat(ticketService.moveForAgentRun(ticketId, agent.getId(), Set.of(AgentTicketStage.TODO),
                 AgentTicketStage.IN_PROGRESS)).isFalse();
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    private Ticket drillTicket(TicketStatus status) {
+        Ticket ticket = storedTicket(status);
+        ticket.setType(TicketType.DRILL);
+        ticket.setDrillId(UUID.randomUUID());
+        when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+        return ticket;
     }
 
     private Ticket sprintTicket(TicketStatus status) {
