@@ -18,6 +18,11 @@ import {
   type EvidenceFormValues,
   type EvidenceCreateRequest,
   type EvidenceUpdateRequest,
+  type PolicyDetailResponse,
+  type PolicyFormInput,
+  type PolicyFormValues,
+  type PolicyCreateRequest,
+  type PolicyUpdateRequest,
   type RiskDetailResponse,
   type RiskFormInput,
   type RiskFormValues,
@@ -26,7 +31,7 @@ import {
 } from "../schemas";
 
 /*
- * Defaults and request bodies of the asset, risk and evidence dialogs. Text
+ * Defaults and request bodies of the asset, risk, evidence and policy dialogs. Text
  * fields hold "" for no value; the request sends null for it, which clears
  * the stored value. An edit carries the version of the copy the form was
  * filled from, so the server refuses the save when someone changed the item
@@ -258,4 +263,51 @@ export function evidenceFormToUpdateRequest(
   version: number
 ): EvidenceUpdateRequest {
   return { ...evidenceFormToRequest(values), controlIds: values.controlIds, version };
+}
+
+// ── Policy ──────────────────────────────────────────────────────────
+
+/** Owner role a new policy starts with: the CISO owns the security policies. */
+export const POLICY_DEFAULT_OWNER_ROLE = "CISO";
+
+/** Review interval a new policy starts with: ISO 27001 expects at least a yearly review. */
+export const POLICY_DEFAULT_REVIEW_INTERVAL_MONTHS = 12;
+
+/** Form values of the create dialog, or of the edit dialog for `policy`. */
+export function policyFormDefaults(policy?: PolicyDetailResponse): PolicyFormInput {
+  if (!policy) {
+    return {
+      title: "",
+      ownerRole: POLICY_DEFAULT_OWNER_ROLE,
+      reviewIntervalMonths: String(POLICY_DEFAULT_REVIEW_INTERVAL_MONTHS),
+      body: "",
+      controlIds: [],
+    };
+  }
+  return {
+    title: policy.title,
+    ownerRole: policy.ownerRole,
+    reviewIntervalMonths: String(policy.reviewIntervalMonths),
+    body: policy.body,
+    controlIds: [...policy.controlIds],
+  };
+}
+
+/** The request body. The Markdown text is sent as written, so its layout is kept. */
+export function policyFormToRequest(values: PolicyFormValues): PolicyCreateRequest {
+  return {
+    title: values.title,
+    ownerRole: values.ownerRole,
+    reviewIntervalMonths: values.reviewIntervalMonths,
+    body: values.body,
+    controlIds: values.controlIds,
+  };
+}
+
+/** The edit request body, based on the policy copy at `version`, with the full set of controls. */
+export function policyFormToUpdateRequest(
+  values: PolicyFormValues,
+  version: number
+): PolicyUpdateRequest {
+  return { ...policyFormToRequest(values), version };
 }

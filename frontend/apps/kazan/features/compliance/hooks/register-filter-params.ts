@@ -22,6 +22,7 @@ import {
   AssetTab,
   EVIDENCE_SORT_BY,
   EVIDENCE_TYPES,
+  POLICY_SORT_BY,
   RISK_SORT_BY,
   RISK_APPROVALS,
   RISK_STATUSES,
@@ -37,6 +38,8 @@ import {
   type EvidenceListParams,
   type EvidenceSortBy,
   type EvidenceType,
+  type PolicyListParams,
+  type PolicySortBy,
   type RiskApproval,
   type RiskListParams,
   type RiskSortBy,
@@ -46,7 +49,7 @@ import {
 } from "../schemas";
 
 /*
- * The URL state of the Assets, Risks and Evidence pages. Kept out of a
+ * The URL state of the Assets, Risks, Policies and Evidence pages. Kept out of a
  * "use client" module so a server page can parse the same keys. Search,
  * filters and sort go to the server; the heat map cell (`likelihood`,
  * `impact`) narrows the loaded risks in the browser. `selected` is the id of
@@ -104,6 +107,18 @@ export const riskFilterParams = {
   selected: parseAsId,
 };
 
+/**
+ * In key order, as policies are cited. `reviewDue` is only ever true or
+ * absent: the server adds no filter for false.
+ */
+export const policyFilterParams = {
+  search: parseAsString,
+  reviewDue: parseAsBoolean,
+  sortBy: parseAsStringEnum<PolicySortBy>([...POLICY_SORT_BY]).withDefault("key"),
+  sortDirection: sortDirection("asc"),
+  selected: parseAsId,
+};
+
 /** The latest collected first. */
 export const evidenceFilterParams = {
   search: parseAsString,
@@ -114,10 +129,12 @@ export const evidenceFilterParams = {
 
 export type AssetFilterParams = Values<typeof assetFilterParams>;
 export type RiskFilterParams = Values<typeof riskFilterParams>;
+export type PolicyFilterParams = Values<typeof policyFilterParams>;
 export type EvidenceFilterParams = Values<typeof evidenceFilterParams>;
 
 export const loadAssetFilterParams = createLoader(assetFilterParams);
 export const loadRiskFilterParams = createLoader(riskFilterParams);
+export const loadPolicyFilterParams = createLoader(policyFilterParams);
 export const loadEvidenceFilterParams = createLoader(evidenceFilterParams);
 
 /**
@@ -167,6 +184,18 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   if (filters.treatment) params.treatment = filters.treatment;
   if (filters.approval) params.approval = filters.approval;
   if (filters.asset) params.assetId = filters.asset;
+  return params;
+}
+
+/** The policy list request of the URL state; a missing or false filter is left out. */
+export function toPolicyListParams(filters: PolicyFilterParams): PolicyListParams {
+  const params: PolicyListParams = {
+    sortBy: filters.sortBy,
+    sortDirection: filters.sortDirection,
+  };
+  const search = searchOf(filters.search);
+  if (search) params.search = search;
+  if (filters.reviewDue) params.reviewDue = true;
   return params;
 }
 

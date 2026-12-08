@@ -30,6 +30,7 @@ import {
 } from "../hooks/use-controls";
 import { isControlNotFound } from "../lib/control-errors";
 import { ComplianceLoadError } from "./compliance-load-error";
+import { ControlPoliciesSection } from "./control-policies-section";
 import {
   controlFormDefaults,
   controlFormToRequest,
@@ -307,6 +308,8 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
                 disabled={isDisabled}
               />
             </div>
+
+            {control && <ControlPoliciesSection controlId={control.id} />}
 
             <DialogFooter>
               <Button

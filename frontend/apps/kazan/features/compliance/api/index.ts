@@ -21,6 +21,12 @@ import type {
   RiskListParams,
   RiskCreateRequest,
   RiskUpdateRequest,
+  PolicyDetailResponse,
+  PolicyListResponse,
+  PolicyListParams,
+  PolicyCreateRequest,
+  PolicyUpdateRequest,
+  PolicyReviewRequest,
   FrameworkListResponse,
   RequirementDetailResponse,
   RequirementListResponse,
@@ -256,6 +262,58 @@ export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
 
 export async function deleteRisk(riskId: string): Promise<void> {
   await api.delete(API_ROUTES.compliance.riskDetail(riskId));
+}
+
+// ── Policies ────────────────────────────────────────────────────────
+
+/** The organization's policies, without their text, filtered and sorted on the server; not paged. */
+export async function listPolicies(params: PolicyListParams) {
+  const res = await api.get<ApiResponse<PolicyListResponse[]>>(API_ROUTES.compliance.policies, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+/** One policy with its text, controls and version; 404 `KAZ_NOT_030` when it is gone. */
+export async function getPolicy(policyId: string) {
+  const res = await api.get<ApiResponse<PolicyDetailResponse>>(
+    API_ROUTES.compliance.policyDetail(policyId)
+  );
+  return res.data;
+}
+
+export async function createPolicy(data: PolicyCreateRequest) {
+  const res = await api.post<ApiResponse<PolicyDetailResponse>>(
+    API_ROUTES.compliance.policies,
+    data
+  );
+  return res.data;
+}
+
+/**
+ * Replaces the policy's fields, text and controls in one write. 409
+ * `KAZ_STA_035` when `data.version` is not the stored version; nothing is
+ * written then.
+ */
+export async function updatePolicy(policyId: string, data: PolicyUpdateRequest) {
+  const res = await api.put<ApiResponse<PolicyDetailResponse>>(
+    API_ROUTES.compliance.policyDetail(policyId),
+    data
+  );
+  return res.data;
+}
+
+/** Marks the policy reviewed today; both review dates move. 409 `KAZ_STA_035` when stale. */
+export async function reviewPolicy(policyId: string, data: PolicyReviewRequest) {
+  const res = await api.post<ApiResponse<PolicyDetailResponse>>(
+    API_ROUTES.compliance.policyReview(policyId),
+    data
+  );
+  return res.data;
+}
+
+export async function deletePolicy(policyId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.policyDetail(policyId));
 }
 
 // ── Evidence ────────────────────────────────────────────────────────
