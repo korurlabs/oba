@@ -104,7 +104,7 @@ public class ComplianceDiscoveryValidator {
                 ComplianceDiscoveryExceptionLogConstant.SYNC_NOW_COOLING_DOWN,
                 organizationId, retryAfter.toSeconds());
         // The wait goes only in the Retry-After header; a 429 body carries no error values.
-        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, null, retryAfter);
+        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, retryAfter);
     }
 
     /**
