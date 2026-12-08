@@ -25,7 +25,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 import com.korur.oba.support.ScratchDatabases;
 
 /**
- * Proves the data conversion of V1_2_184 and V1_2_185 (storage account sources, vaults, run status) on a
+ * Proves the data conversion of V1_2_186 and V1_2_187 (storage account sources, vaults, run status) on a
  * scratch database: the schema is migrated to 1.2.183, sources and runs as they existed are seeded, and the two
  * migrations are applied. It checks every old status and run kind, the renamed and new columns, and the
  * constraints and delete rules that follow.
@@ -36,7 +36,7 @@ import com.korur.oba.support.ScratchDatabases;
 class BackupVaultSourcesMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.183";
-    private static final String AFTER = "1.2.185";
+    private static final String AFTER = "1.2.187";
 
     private static ScratchDatabases databases;
 

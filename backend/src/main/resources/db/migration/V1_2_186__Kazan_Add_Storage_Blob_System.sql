@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Add Storage Blob Backup System
--- V1_2_184__Kazan_Add_Storage_Blob_System.sql
+-- V1_2_186__Kazan_Add_Storage_Blob_System.sql
 --
 -- kazan_backup_system_enum gains AZURE_STORAGE_BLOB: the blob service of an Azure storage
 -- account, backed up as a blob backup instance of an Azure Backup vault. A value is named

@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Backup Vault Sources
--- V1_2_185__Kazan_Backup_Vault_Sources.sql
+-- V1_2_187__Kazan_Backup_Vault_Sources.sql
 --
 -- Kazan follows storage accounts backed up by an Azure Backup vault next to PostgreSQL
 -- servers. A source stays the protected resource (never the vault); the vault is a row of
