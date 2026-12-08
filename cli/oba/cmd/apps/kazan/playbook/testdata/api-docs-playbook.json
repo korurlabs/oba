@@ -1,0 +1,19 @@
+{"openapi": "3.1.0", "info": {"title": "Oba API", "version": "v1"}, "paths": {}, "components": {"schemas": {
+  "PlaybookCreateRequest": {"type": "object", "description": "Playbook create request", "required": ["steps", "title"], "properties": {
+    "title": {"type": "string", "description": "Title", "maxLength": 255, "minLength": 0},
+    "description": {"type": ["string", "null"], "description": "Description, Markdown", "maxLength": 20000, "minLength": 0},
+    "steps": {"type": "array", "description": "Steps in the order the agent works them, 1 to 50", "items": {"$ref": "#/components/schemas/PlaybookStep"}, "maxItems": 50, "minItems": 1}
+  }},
+  "PlaybookUpdateRequest": {"type": "object", "description": "Playbook update request", "required": ["steps", "title", "version"], "properties": {
+    "title": {"type": "string", "description": "Title", "maxLength": 255, "minLength": 0},
+    "description": {"type": ["string", "null"], "description": "Description, Markdown", "maxLength": 20000, "minLength": 0},
+    "steps": {"type": "array", "description": "Steps in the order the agent works them, 1 to 50", "items": {"$ref": "#/components/schemas/PlaybookStep"}, "maxItems": 50, "minItems": 1},
+    "version": {"type": "integer", "format": "int64", "description": "The playbook version the change is based on"}
+  }},
+  "PlaybookStep": {"type": "object", "description": "A playbook step the agent performs", "required": ["expectedOutcome", "instructions", "title"], "properties": {
+    "title": {"type": "string", "description": "Title of the step", "maxLength": 255, "minLength": 0},
+    "instructions": {"type": "string", "description": "Instructions, Markdown", "maxLength": 5000, "minLength": 0},
+    "command": {"type": ["string", "null"], "description": "Shell command the agent runs; null for a step without one", "maxLength": 5000, "minLength": 0},
+    "expectedOutcome": {"type": "string", "description": "Outcome that passes the step", "maxLength": 1000, "minLength": 0}
+  }}
+}}}
