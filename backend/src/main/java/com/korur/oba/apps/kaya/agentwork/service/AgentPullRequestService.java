@@ -49,12 +49,13 @@ public interface AgentPullRequestService {
                       String before, String headSha);
 
     /**
-     * Applies the end of a pull request. A merge into the repository's default branch moves the ticket to
-     * DONE, from TODO, IN_PROGRESS or IN_REVIEW, after moving a backlog ticket into its board's ACTIVE
-     * sprint, while the agent is still assigned to it; marks the pull request's shares in the pull requests
-     * channel MERGED; comments; and ends the wait of builds on the same files. A merge into another branch
-     * is recorded and commented only, since only the default branch is behind the repository's review
-     * rules. A close without a merge also cancels the ticket's open run and moves the ticket back to TODO.
+     * Closes an agent's pull request that GitHub reports merged or closed. A merge into the repository's
+     * default branch moves the ticket to DONE, from TODO, IN_PROGRESS or IN_REVIEW, after moving a backlog
+     * ticket into its board's ACTIVE sprint, while the agent is still assigned to it; marks the pull request's
+     * shares in the pull requests channel MERGED; comments; and ends the wait of builds on the same files. A
+     * merge into another branch is recorded and commented only, since only the default branch is behind the
+     * repository's review rules. A close without a merge also cancels the ticket's open run and moves the
+     * ticket back to TODO.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
@@ -64,10 +65,10 @@ public interface AgentPullRequestService {
      * @param baseRef            the branch the pull request merges into
      * @param defaultBranch      the repository's default branch as the delivery names it; null when it names
      *                           none, and a merge then does not count as shipped
-     * @return true when the pull request is an agent run's and ended now
+     * @return true when the pull request is an agent run's and closed now
      */
-    boolean applyClose(UUID organizationId, String deliveryId, String repositoryFullName, int number, boolean merged,
-                       String baseRef, String defaultBranch);
+    boolean closePullRequest(UUID organizationId, String deliveryId, String repositoryFullName, int number,
+                             boolean merged, String baseRef, String defaultBranch);
 
     /**
      * Reads the CI verdict of each open pull request of an agent run whose head is the commit of

@@ -623,7 +623,7 @@ class TicketServiceImplUnitAgentTest {
             Sprint activeSprint = anActiveSprintStartingAt("2026-12-01T08:00:00Z");
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of(activeSprint));
             // A person's move into a sprint, which the run takes too, places the ticket alone in that sprint.
-            doAnswer((InvocationOnMock invocation) -> {
+            doAnswer((InvocationOnMock _) -> {
                 ticket.setSprint(activeSprint);
                 return List.of();
             }).when(ticketHelper).moveTickets(List.of(ticket), SubTicketMoveMode.NONE, null,

@@ -52,8 +52,10 @@ public class AgentPullRequestReviewerSelector {
      *                           {@link com.korur.oba.apps.kazan.pullrequest.validator.PullRequestShareValidator#findEligibleReviewers}
      * @return the reviewer IDs, each once, at most the share's reviewer limit; empty when nobody fits
      */
-    public List<UUID> select(List<UUID> ticketReviewers, Collection<String> labelNames, List<String> fileScope,
-                             Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty, Set<UUID> eligibleUsers) {
+    public List<UUID> selectReviewers(List<UUID> ticketReviewers, Collection<String> labelNames,
+                                      List<String> fileScope,
+                                      Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty,
+                                      Set<UUID> eligibleUsers) {
         // The ticket's own reviewers come first, then the board's members of the kinds of work the ticket names,
         // then every board member of a review specialty; only users who may review the share count.
         Set<UUID> chosenReviewers = selectReviewersByPreference(ticketReviewers, labelNames, fileScope,

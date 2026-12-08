@@ -207,8 +207,8 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     }
 
     @Nested
-    @DisplayName("Applying the merge of an agent's pull request")
-    class ApplyClose {
+    @DisplayName("Closing an agent's pull request that GitHub reports merged")
+    class ClosePullRequest {
 
         @Test
         @DisplayName("A ticket that sits in the backlog when its agent's pull request merges is moved, alone, into "
@@ -221,7 +221,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
             theTicketBackInTheBacklogWhileTheSprintStarted();
 
             // Act: GitHub reports the pull request merged into the default branch.
-            agentPullRequestService.applyClose(tenant.organization().getId(), UUID.randomUUID().toString(),
+            agentPullRequestService.closePullRequest(tenant.organization().getId(), UUID.randomUUID().toString(),
                     APPROVAL_REPOSITORY, number, true, "main", "main");
 
             // Assert: the ticket is DONE in the ACTIVE sprint and left the backlog.
@@ -243,7 +243,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
             theTicketBackInTheBacklogWhileTheSprintStarted();
 
             // Act: GitHub reports the pull request merged into the default branch.
-            agentPullRequestService.applyClose(tenant.organization().getId(), UUID.randomUUID().toString(),
+            agentPullRequestService.closePullRequest(tenant.organization().getId(), UUID.randomUUID().toString(),
                     APPROVAL_REPOSITORY, number, true, "main", "main");
 
             // Assert

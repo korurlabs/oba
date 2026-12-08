@@ -171,7 +171,7 @@ public class AgentPullRequestShareListener {
      * @throws NotFoundException NOT_TICKET_FOUND when the ticket was deleted since the run linked it
      */
     private ShareTicket findShareTicket(UUID ticketId) {
-        return transactionTemplate.execute((TransactionStatus status) ->
+        return transactionTemplate.execute((TransactionStatus _) ->
                 buildShareTicket(ticketQueryService.getEntityById(ticketId)));
     }
 
@@ -183,7 +183,7 @@ public class AgentPullRequestShareListener {
      */
     private void shareOrReportTheFailure(AgentPullRequestLinkedEvent event, User agent, ShareTicket ticket) {
         try {
-            share(event, agent, ticket);
+            sharePullRequestForReview(event, agent, ticket);
         } catch (RuntimeException failure) {
             // Logged at error for the alerting, and put on the ticket so the team shares the pull request by hand.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_FAILED, failure, event.ticketId(),
@@ -198,11 +198,11 @@ public class AgentPullRequestShareListener {
      * Shares the pull request in the agent's name with status IN_REVIEW, the ticket's key as note and the
      * reviewers the ticket and its board call for. The share service logs the share it creates.
      */
-    private void share(AgentPullRequestLinkedEvent event, User agent, ShareTicket ticket) {
+    private void sharePullRequestForReview(AgentPullRequestLinkedEvent event, User agent, ShareTicket ticket) {
         List<UUID> possibleReviewers = findPossibleReviewers(event, ticket);
         Set<UUID> reviewersWhoMayReview = pullRequestShareValidator.findEligibleReviewers(event.organizationId(),
                 agent, possibleReviewers);
-        List<UUID> chosenReviewers = agentPullRequestReviewerSelector.select(ticket.ticketReviewers(),
+        List<UUID> chosenReviewers = agentPullRequestReviewerSelector.selectReviewers(ticket.ticketReviewers(),
                 ticket.labelNames(), event.fileScope(), ticket.membersBySpecialty(), reviewersWhoMayReview);
         // The channel is open to every member who may open Kazan, guests included, while the ticket may sit on a
         // board only some of them may read. So the note holds only the key and no related ticket is named: each

@@ -90,17 +90,18 @@ class AgentRunGithubListenerUnitTest {
     class OnPullRequest {
 
         @Test
-        @DisplayName("A closed delivery of a merged pull request applies its end with the merge flag, the base branch "
-                + "and the repository's default branch, which decide whether the merge closes the ticket")
-        void closedAfterAMerge_appliesTheEndWithTheMergeFlagAndBothBranches() {
+        @DisplayName("A closed delivery of a merged pull request closes the agent's pull request with the merge flag, "
+                + "the base branch and the repository's default branch, which decide whether the merge closes the "
+                + "ticket")
+        void closedAfterAMerge_closesThePullRequestWithTheMergeFlagAndBothBranches() {
             // Arrange: a closed delivery of a merged pull request into main, in a repository whose default is trunk.
             GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
 
             // Act: the listener handles the delivery.
             listener.onPullRequest(pullRequest(context, null, true));
 
-            // Assert: the end is applied with the merge flag, the base branch and the default branch.
-            verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true,
+            // Assert: the pull request is closed with the merge flag, the base branch and the default branch.
+            verify(agentPullRequestService).closePullRequest(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true,
                     "main", "trunk");
         }
     }

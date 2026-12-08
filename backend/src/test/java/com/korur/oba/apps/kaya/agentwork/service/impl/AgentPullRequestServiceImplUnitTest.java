@@ -655,8 +655,8 @@ class AgentPullRequestServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Applying the end of an agent's pull request")
-    class ApplyClose {
+    @DisplayName("Closing an agent's pull request that GitHub reports merged or closed")
+    class ClosePullRequest {
 
         @Test
         @DisplayName("A merge into the default branch moves the ticket to DONE in the agent's name, from TODO, "
@@ -670,7 +670,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the ticket moves to DONE in the agent's name.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
@@ -688,7 +688,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the shares of this pull request are marked MERGED.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
@@ -706,10 +706,10 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
             // Act: the pull request merges into the default branch.
-            boolean endedNow = service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            boolean closedNow = service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the pull request ended now as MERGED, and the ticket carries the merge comment.
-            assertTrue(endedNow);
+            assertTrue(closedNow);
             assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_MERGED, 7));
@@ -722,7 +722,7 @@ class AgentPullRequestServiceImplUnitTest {
             aFirstDeliveryForTheAgentsPullRequest();
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: no queued or running run of the ticket is cancelled.
             verify(agentRunService, never()).cancelOpenRuns(any(UUID.class), any(UUID.class), anyString());
@@ -739,7 +739,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.empty());
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the ticket is neither moved nor commented and no assignment is read, but the shares are marked.
             verifyNoInteractions(agentRunTicketReporter, agentTicketReader);
@@ -757,7 +757,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
             // Act: the pull request merges into a stacked branch, while the default branch is another one.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
 
             // Assert: the ticket is not moved, its assignment is not even read, and no share is marked MERGED.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
@@ -776,7 +776,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
             // Act: the pull request merges into a stacked branch, while the default branch is another one.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
 
             // Assert: the pull request is recorded MERGED, and the ticket carries the merge comment.
             assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
@@ -794,7 +794,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
             // Act: the pull request merges, and the delivery leaves the repository's default branch out.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, null);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, null);
 
             // Assert: the ticket is not moved and no share is marked MERGED.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
@@ -814,7 +814,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(false);
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the ticket is not moved.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
@@ -833,7 +833,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(false);
 
             // Act: the pull request merges into the default branch.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
             // Assert: the shares of this pull request are marked MERGED.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
@@ -849,7 +849,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
             // Act: the pull request closes without a merge.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
 
             // Assert: the ticket goes back from IN_PROGRESS or IN_REVIEW to TODO.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
@@ -863,7 +863,7 @@ class AgentPullRequestServiceImplUnitTest {
             aFirstDeliveryForTheAgentsPullRequest();
 
             // Act: the pull request closes without a merge.
-            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
+            service.closePullRequest(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
 
             // Assert: no share is marked MERGED.
             verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));

@@ -41,7 +41,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
 
     @Nested
     @DisplayName("Choosing the reviewers of an agent's pull request share")
-    class Select {
+    class SelectReviewers {
 
         @Test
         @DisplayName("A ticket reviewer who may review decides: only the ticket's reviewers are asked")
@@ -49,7 +49,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the ticket has a reviewer who may review, a backend label and a frontend file.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(ticketReviewer), List.of("backend"),
+            List<UUID> reviewers = selector.selectReviewers(List.of(ticketReviewer), List.of("backend"),
                     List.of("frontend/app.tsx"), members, everyone);
 
             // Assert: only the ticket's reviewer is asked.
@@ -63,8 +63,8 @@ class AgentPullRequestReviewerSelectorUnitTest {
             Set<UUID> everyoneButTheTicketReviewer = Set.of(backendMember, frontendMember, devopsMember);
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(ticketReviewer), List.of("Frontend"), List.of(), members,
-                    everyoneButTheTicketReviewer);
+            List<UUID> reviewers = selector.selectReviewers(List.of(ticketReviewer), List.of("Frontend"), List.of(),
+                    members, everyoneButTheTicketReviewer);
 
             // Assert: the frontend developer is asked.
             assertThat(reviewers).containsExactly(frontendMember);
@@ -76,7 +76,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the labels name infrastructure and backend work in mixed case, beside a label of no kind.
 
             // Act: the reviewers are chosen with a frontend file in the plan.
-            List<UUID> reviewers = selector.select(List.of(), List.of("INFRA", " Backend ", "bug"),
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of("INFRA", " Backend ", "bug"),
                     List.of("frontend/app.tsx"), members, everyone);
 
             // Assert: the backend and devops members are asked, in the order of the review specialties.
@@ -89,7 +89,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the only label names no kind, and the plan changes a web page and a pipeline.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(), List.of("bug"),
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of("bug"),
                     List.of("frontend/apps/web/page.tsx", ".github/workflows/ci.yml"), members, everyone);
 
             // Assert: the frontend and devops members are asked.
@@ -119,7 +119,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the ticket has no reviewer and no label, and the plan changes one file.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(), List.of(), List.of(path), members, everyone);
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of(), List.of(path), members, everyone);
 
             // Assert: the member of the file's kind of work is asked.
             assertThat(reviewers).containsExactly(members.get(expected).getFirst());
@@ -131,7 +131,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the plan holds a blank path beside a frontend file.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(), List.of(), List.of(" ", "frontend/package.json"),
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of(), List.of(" ", "frontend/package.json"),
                     members, everyone);
 
             // Assert: only the frontend developer is asked.
@@ -151,7 +151,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             Set<UUID> eligible = Set.of(fullStack, backendMember, frontendMember);
 
             // Act: the reviewers are chosen for a frontend and backend ticket.
-            List<UUID> reviewers = selector.select(List.of(), List.of("frontend", "backend"), List.of(),
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of("frontend", "backend"), List.of(),
                     boardMembers, eligible);
 
             // Assert: the full-stack member is asked once, with the backend members first.
@@ -166,7 +166,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             Set<UUID> everyoneButTheBackendMember = Set.of(frontendMember, devopsMember);
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(), List.of("backend"), List.of(), members,
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of("backend"), List.of(), members,
                     everyoneButTheBackendMember);
 
             // Assert: the frontend and devops members are asked.
@@ -179,7 +179,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the ticket has no reviewer, no label and no planned file.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(), List.of(), List.of(), members, everyone);
+            List<UUID> reviewers = selector.selectReviewers(List.of(), List.of(), List.of(), members, everyone);
 
             // Assert: the backend, frontend and devops members are asked, in that order.
             assertThat(reviewers).containsExactly(backendMember, frontendMember, devopsMember);
@@ -191,8 +191,8 @@ class AgentPullRequestReviewerSelectorUnitTest {
             // Arrange: the ticket has a reviewer and a backend label, but nobody may review.
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(List.of(ticketReviewer), List.of("backend"), List.of(), members,
-                    Set.of());
+            List<UUID> reviewers = selector.selectReviewers(List.of(ticketReviewer), List.of("backend"), List.of(),
+                    members, Set.of());
 
             // Assert: the list is empty.
             assertThat(reviewers).isEmpty();
@@ -209,7 +209,7 @@ class AgentPullRequestReviewerSelectorUnitTest {
             }
 
             // Act: the reviewers are chosen.
-            List<UUID> reviewers = selector.select(ticketReviewers, List.of(), List.of(), members,
+            List<UUID> reviewers = selector.selectReviewers(ticketReviewers, List.of(), List.of(), members,
                     new HashSet<>(ticketReviewers));
 
             // Assert: the first ten are asked, in the ticket's order.
