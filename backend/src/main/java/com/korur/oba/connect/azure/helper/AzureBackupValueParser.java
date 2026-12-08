@@ -57,7 +57,8 @@ public final class AzureBackupValueParser {
      * The fraction of a second is dropped.
      *
      * @param text the duration as Azure writes it, possibly null
-     * @return the whole seconds, or null when the duration is absent or malformed
+     * @return the whole seconds, or null when the duration is absent, malformed or has a days part
+     *         too long to count
      */
     public static Long parseDurationSeconds(String text) {
         // A job without a duration has none to show.
@@ -69,18 +70,33 @@ public final class AzureBackupValueParser {
         if (!matcher.matches()) {
             return null;
         }
-        long days = 0L;
-        // The days part is written only for a job that ran a day or longer.
-        if (matcher.group(DURATION_DAYS_GROUP) != null) {
-            days = Long.parseLong(matcher.group(DURATION_DAYS_GROUP));
+        // A duration in the documented form is counted in whole seconds.
+        return countDurationSeconds(matcher);
+    }
+
+    /**
+     * Counts the whole seconds of a time span that matched the documented form, or null when its days
+     * part is too long to count.
+     */
+    private static Long countDurationSeconds(Matcher matcher) {
+        try {
+            long days = 0L;
+            // The days part is written only for a job that ran a day or longer.
+            if (matcher.group(DURATION_DAYS_GROUP) != null) {
+                days = Long.parseLong(matcher.group(DURATION_DAYS_GROUP));
+            }
+            long hours = Long.parseLong(matcher.group(DURATION_HOURS_GROUP));
+            long minutes = Long.parseLong(matcher.group(DURATION_MINUTES_GROUP));
+            long seconds = Long.parseLong(matcher.group(DURATION_SECONDS_GROUP));
+            // Exact arithmetic, because a days part that fits a long can still overflow once counted in seconds.
+            long total = Math.multiplyExact(days, AzureResourceManagerConstant.SECONDS_PER_DAY);
+            total = Math.addExact(total, Math.multiplyExact(hours, AzureResourceManagerConstant.SECONDS_PER_HOUR));
+            total = Math.addExact(total, Math.multiplyExact(minutes, AzureResourceManagerConstant.SECONDS_PER_MINUTE));
+            return Math.addExact(total, seconds);
+        } catch (NumberFormatException | ArithmeticException exception) {
+            // rule-10-no-op -- reason: a days part too long to count reads as unknown; the client logs the value it left out
+            return null;
         }
-        long hours = Long.parseLong(matcher.group(DURATION_HOURS_GROUP));
-        long minutes = Long.parseLong(matcher.group(DURATION_MINUTES_GROUP));
-        long seconds = Long.parseLong(matcher.group(DURATION_SECONDS_GROUP));
-        return days * AzureResourceManagerConstant.SECONDS_PER_DAY
-                + hours * AzureResourceManagerConstant.SECONDS_PER_HOUR
-                + minutes * AzureResourceManagerConstant.SECONDS_PER_MINUTE
-                + seconds;
     }
 
     /**

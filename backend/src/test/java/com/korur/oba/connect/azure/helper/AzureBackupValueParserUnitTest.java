@@ -102,6 +102,32 @@ class AzureBackupValueParserUnitTest {
             // Assert: nothing is returned.
             assertThat(result).isNull();
         }
+
+        @Test
+        @DisplayName("A duration whose days part is too long to count reads as unknown")
+        void daysPartTooLong_givesNull() {
+            // Arrange: a time span with a days part of 20 digits.
+            String text = "12345678901234567890.00:00:00";
+
+            // Act: read it.
+            Long result = AzureBackupValueParser.parseDurationSeconds(text);
+
+            // Assert: nothing is returned.
+            assertThat(result).isNull();
+        }
+
+        @Test
+        @DisplayName("A days part that fits a long but overflows in seconds reads as unknown")
+        void daysPartOverflowsInSeconds_givesNull() {
+            // Arrange: a time span whose days part is the largest long.
+            String text = "9223372036854775807.00:00:00";
+
+            // Act: read it.
+            Long result = AzureBackupValueParser.parseDurationSeconds(text);
+
+            // Assert: nothing is returned.
+            assertThat(result).isNull();
+        }
     }
 
     @Nested
