@@ -27,6 +27,7 @@ const { PullRequestShareContent } = await import("./pull-request-message-card");
 const share: PullRequestShareResponse = {
   id: "s1",
   authorId: "u-author",
+  authorKind: "HUMAN",
   repositoryFullName: "acme/api",
   number: 42,
   title: "Add the export",

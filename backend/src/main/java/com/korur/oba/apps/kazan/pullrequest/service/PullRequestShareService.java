@@ -101,4 +101,16 @@ public interface PullRequestShareService {
      *         SEC_NOT_PULL_REQUEST_REVIEWER when the user is not a reviewer
      */
     PullRequestShareResponse setApproval(User user, UUID organizationId, UUID shareId, boolean approved);
+
+    /**
+     * Sets every live share of a pull request that was merged on GitHub to MERGED, so the channel stops asking
+     * for a review of work that is already in. The server makes this change, not a user, so no user's rights
+     * are checked and the share is not marked edited: as for an approval, the card's readers are told to
+     * refetch it. Note and reviewers stay as they are, and a share already MERGED is left alone.
+     *
+     * @param organizationId     organization of the shares
+     * @param repositoryFullName the repository as "owner/name"
+     * @param number             the pull request's number in the repository
+     */
+    void markMerged(UUID organizationId, String repositoryFullName, int number);
 }

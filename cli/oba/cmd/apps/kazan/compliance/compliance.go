@@ -1,7 +1,8 @@
 // Package compliance builds the oba kazan compliance commands: read the compliance score of the
 // organization and its trend, list, read, create, change and delete the controls behind it, and
 // read the frameworks and the Statement of Applicability and import the control links to them, and
-// manage the asset inventory, the risk register and the evidence behind the controls.
+// manage the asset inventory, the risk register, the evidence behind the controls and the
+// policies.
 package compliance
 
 import (
@@ -27,17 +28,18 @@ var stdinIsTerminal = terminal.StdinIsTerminal
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "compliance",
-		Short: "Read the compliance score of the organization and manage its controls and settings",
+		Short: "Read the compliance score of the organization and manage its controls",
 		Long: "Reads the compliance score of the current organization: the weighted result of its controls, " +
 			"with a level, one percentage per category and a daily trend, and the organization's readiness " +
 			"against frameworks such as ISO/IEC 27001 with its Statement of Applicability. It belongs to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
-			"Every member may read the score, the controls, the settings and the requirements; only an owner or " +
-			"admin may change the controls, the settings, applicability, the links, the assets, the risks and the " +
-			"evidence.",
+			"Every member may read the score, the controls and the requirements; only an owner or admin may " +
+			"change the controls, applicability, the links, the assets, the risks, the evidence and the " +
+			"policies. The prefixes of new control, risk, asset, evidence and policy keys are the " +
+			"organization's key prefixes, which 'oba ulak settings' reads and sets.",
 	}
-	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd(),
-		newFrameworkCmd(), newRequirementCmd(), newMappingCmd(), newAssetCmd(), newRiskCmd(), newEvidenceCmd())
+	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(),
+		newFrameworkCmd(), newRequirementCmd(), newMappingCmd(), newAssetCmd(), newRiskCmd(), newEvidenceCmd(), newPolicyCmd())
 	return cmd
 }
 
@@ -57,13 +59,4 @@ func interactive() bool {
 func confirm(cmd *cobra.Command, question string) (bool, error) {
 	src := cmd.InOrStdin()
 	return terminal.Confirm(bufio.NewReader(src), src, cmd.OutOrStdout(), question)
-}
-
-// changed returns the flag's value when the flag was given, else nil, so that an empty value
-// given on purpose is still sent.
-func changed(cmd *cobra.Command, name, value string) *string {
-	if !cmd.Flags().Changed(name) {
-		return nil
-	}
-	return &value
 }

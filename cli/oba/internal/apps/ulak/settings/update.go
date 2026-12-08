@@ -3,79 +3,96 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
+	"sort"
+	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// Update changes only the given keys of the settings app keeps for the client's organization:
-// it reads the settings, lays the given keys over their current values and sends every field of
-// the update schema with PUT, since the API replaces them all. Values reach the API as given, so
-// the API alone decides whether they are valid and whether the caller's role may change them.
-// The bool reports whether a call was sent: when every given key already has its value, nothing
-// is, and the settings as read are returned.
-func Update(c *client.Client, app App, given map[string]json.RawMessage) (map[string]json.RawMessage, bool, error) {
-	fields, err := LoadFields(c, app)
+// Update sets the prefixes given as kind to prefix, such as {"POLICY": "KPOL"}, for the client's
+// organization. The kinds are the ones the API lists, typed exactly as it lists them; any other
+// kind, or a prefix that is not a JSON string, is refused before anything is sent. A prefix
+// reaches the API as given, so the API alone decides whether it is valid and whether the caller's
+// role may change it. Only the given kinds are sent; the API keeps the others. The bool reports
+// whether a call was sent: when every given kind already has its prefix, nothing is, and the
+// prefixes as read are returned.
+func Update(c *client.Client, given map[string]json.RawMessage) ([]client.KeyPrefix, bool, error) {
+	current, err := c.Unrecorded().ListKeyPrefixes()
 	if err != nil {
 		return nil, false, err
 	}
-	if err := apidocs.CheckKeys(given, fields); err != nil {
-		return nil, false, err
-	}
-	current, err := c.GetAppSettings(app.Path)
+	prefixes, err := givenPrefixes(current, given)
 	if err != nil {
 		return nil, false, err
 	}
-	if !changes(current, given) {
+	if !changes(current, prefixes) {
 		return current, false, nil
 	}
-	body, err := mergeUpdate(app, current, given, fields)
-	if err != nil {
-		return nil, false, err
-	}
-	updated, err := c.UpdateAppSettings(app.Path, body)
+	updated, err := c.UpdateKeyPrefixes(prefixes)
 	if err != nil {
 		return nil, false, err
 	}
 	return updated, true, nil
 }
 
-// changes reports whether any given key differs from its current value. Values are compared as
-// decoded JSON, so spacing and key order do not count as a change.
-func changes(current, given map[string]json.RawMessage) bool {
-	for key, value := range given {
-		old, ok := current[key]
-		if !ok || !sameJSON(old, value) {
+// givenPrefixes checks every given kind and prefix against the prefixes as read and returns the
+// PUT list: the given kinds in the API's order, each with its prefix as given.
+func givenPrefixes(current []client.KeyPrefix, given map[string]json.RawMessage) ([]client.KeyPrefix, error) {
+	kinds := make([]string, 0, len(current))
+	for _, p := range current {
+		kinds = append(kinds, p.Kind)
+	}
+	values := make(map[string]string, len(given))
+	keys := make([]string, 0, len(given))
+	for kind := range given {
+		keys = append(keys, kind)
+	}
+	sort.Strings(keys)
+	for _, kind := range keys {
+		stored := client.KeyPrefixOf(current, kind)
+		if stored == "" {
+			return nil, unknownKind(kind, kinds)
+		}
+		prefix, ok := stringValue(given[kind])
+		if !ok {
+			return nil, fmt.Errorf("the prefix of %s must be a JSON string, such as %q", kind, stored)
+		}
+		values[kind] = prefix
+	}
+	prefixes := make([]client.KeyPrefix, 0, len(values))
+	for _, kind := range kinds {
+		if prefix, ok := values[kind]; ok {
+			prefixes = append(prefixes, client.KeyPrefix{Kind: kind, Prefix: prefix})
+		}
+	}
+	return prefixes, nil
+}
+
+// stringValue is the text of a JSON string; null and every other JSON value are refused.
+func stringValue(raw json.RawMessage) (string, bool) {
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return "", false
+	}
+	text, ok := value.(string)
+	return text, ok
+}
+
+// changes reports whether any given prefix differs from the stored one.
+func changes(current, given []client.KeyPrefix) bool {
+	for _, p := range given {
+		if client.KeyPrefixOf(current, p.Kind) != p.Prefix {
 			return true
 		}
 	}
 	return false
 }
 
-func sameJSON(a, b json.RawMessage) bool {
-	var left, right any
-	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
-		return false
+// unknownKind refuses kind, with the closest listed kind when there is one.
+func unknownKind(kind string, kinds []string) error {
+	if suggestion := apidocs.Suggest(kind, kinds); suggestion != "" {
+		return fmt.Errorf("unknown kind %q. Did you mean %q?", kind, suggestion) //nolint:staticcheck // ST1005: the question is the hint
 	}
-	return reflect.DeepEqual(left, right)
-}
-
-// mergeUpdate builds the PUT body: every update field with its current value and the given keys
-// laid over it. A field the settings as read do not carry, and that was not given, is refused:
-// the PUT would clear it without the user asking.
-func mergeUpdate(app App, current, given map[string]json.RawMessage, fields []apidocs.Field) (map[string]json.RawMessage, error) {
-	body := make(map[string]json.RawMessage, len(fields))
-	for _, field := range fields {
-		if value, ok := given[field.Name]; ok {
-			body[field.Name] = value
-			continue
-		}
-		value, ok := current[field.Name]
-		if !ok {
-			return nil, fmt.Errorf("cannot keep field %q: the %s settings as read have no such field; give its value", field.Name, app.Name)
-		}
-		body[field.Name] = value
-	}
-	return body, nil
+	return fmt.Errorf("unknown kind %q; kinds: %s", kind, strings.Join(kinds, ", "))
 }

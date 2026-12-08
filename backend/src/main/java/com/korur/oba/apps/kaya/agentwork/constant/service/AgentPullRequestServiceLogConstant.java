@@ -18,8 +18,13 @@ public final class AgentPullRequestServiceLogConstant {
                     + "headSha={}, recordedHeadSha={}";
     public static final String HEAD_MOVED =
             "Agent pull request head moved, CI is watched again: pullRequestId={}, number={}, headSha={}";
+    public static final String PULL_REQUEST_CLOSING =
+            "Closing an agent pull request GitHub reports closed: repository={}, number={}, merged={}, baseRef={}, "
+                    + "defaultBranch={}, delivery={}";
+    public static final String PULL_REQUEST_CLOSED =
+            "Agent pull request close handled: pullRequestId={}, repository={}, number={}, merged={}, closedNow={}";
     public static final String PULL_REQUEST_ENDED =
-            "Agent pull request ended: pullRequestId={}, number={}, state={}, ticketId={}";
+            "Agent pull request ended: pullRequestId={}, number={}, state={}, ticketId={}, closedNow={}";
     public static final String CI_DEFERRED_RUN_OPEN =
             "CI verdict deferred, the ticket has an open run: pullRequestId={}, ticketId={}";
     public static final String CI_VERDICT =
@@ -53,8 +58,6 @@ public final class AgentPullRequestServiceLogConstant {
                     + "number={}, recordedHeadSha={}, headSha={}, status={}";
     public static final String WAIT_ENDED =
             "Build run no longer waits for the ticket of an ended pull request: runId={}, waitingForTicketId={}";
-    public static final String RUN_OF_PULL_REQUEST_MISSING =
-            "The run that opened an agent pull request is gone, nothing is written in its name: pullRequestId={}, runId={}";
     public static final String PULL_REQUEST_GONE_ON_GITHUB =
             "Agent pull request not found on GitHub, left as it is: pullRequestId={}, repository={}, number={}";
 }

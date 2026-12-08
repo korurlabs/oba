@@ -15,9 +15,9 @@ import (
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ulak",
-		Short: "Ulak: create organizations, manage who belongs to them and set app settings",
+		Short: "Ulak: create organizations, manage who belongs to them and set key prefixes",
 		Long: "Ulak creates Oba organizations and manages their members and invitations. " +
-			"'oba ulak settings' reads and changes the organization's settings of each app. " +
+			"'oba ulak settings' reads and sets the organization's key prefixes. " +
 			"Every rule on who may do what is the API's, checked against your role in the organization.",
 	}
 	cmd.AddCommand(org.NewCmd(), member.NewCmd(), invite.NewCmd(), settings.NewCmd())

@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,8 +18,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
@@ -47,6 +50,13 @@ class TicketValidatorUnitTest {
 
     private Ticket ticket(TicketType type, TicketStatus status) {
         return Ticket.builder().title("T").key("B-1").type(type).status(status).build();
+    }
+
+    private Ticket incident(TicketStatus status, String rca, String lessonsLearned) {
+        Ticket ticket = ticket(TicketType.INCIDENT, status);
+        ticket.setRca(rca);
+        ticket.setLessonsLearned(lessonsLearned);
+        return ticket;
     }
 
     @Nested
@@ -98,13 +108,6 @@ class TicketValidatorUnitTest {
 
     @Nested
     class EnsureIncidentCanBeClosed {
-
-        private Ticket incident(TicketStatus status, String rca, String lessonsLearned) {
-            Ticket ticket = ticket(TicketType.INCIDENT, status);
-            ticket.setRca(rca);
-            ticket.setLessonsLearned(lessonsLearned);
-            return ticket;
-        }
 
         private void assertMissing(Ticket ticket, TicketStatus previous, List<String> expectedMissing) {
             assertThatThrownBy(() -> ticketValidator.ensureIncidentCanBeClosed(ticket, previous))
@@ -166,5 +169,94 @@ class TicketValidatorUnitTest {
             assertThatCode(() -> ticketValidator.ensureIncidentCanBeClosed(ticket, TicketStatus.TODO))
                     .doesNotThrowAnyException();
         }
+    }
+
+    @Nested
+    @DisplayName("Asking whether an incident's review is written")
+    class IsIncidentReviewWritten {
+
+        @Test
+        @DisplayName("An incident with both its RCA and its lessons learned has its review written")
+        void bothTextsWritten_isTrue() {
+            // Arrange: an incident with both texts.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, "cause", "lessons");
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident, UUID.randomUUID());
+
+            // Assert: the review is written.
+            assertThat(reviewWritten).isTrue();
+        }
+
+        @Test
+        @DisplayName("An incident without its RCA has no written review")
+        void rcaMissing_isFalse() {
+            // Arrange: an incident with lessons learned but no RCA.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, null, "lessons");
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident, UUID.randomUUID());
+
+            // Assert: the review is not written.
+            assertThat(reviewWritten).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", "\n\t"})
+        @DisplayName("An incident whose lessons learned is empty or only whitespace has no written review")
+        void lessonsLearnedBlank_isFalse(String blank) {
+            // Arrange: an incident with an RCA and blank lessons learned.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, "cause", blank);
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident, UUID.randomUUID());
+
+            // Assert: the review is not written.
+            assertThat(reviewWritten).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether a backlog ticket's board runs an ACTIVE sprint to finish it in")
+    class IsBoardRunningAnActiveSprint {
+
+        @Test
+        @DisplayName("A board with an ACTIVE sprint lets an agent's run finish its backlog ticket")
+        void activeSprintFound_isTrue() {
+            // Arrange: a backlog ticket whose board runs an ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+            Sprint startedFirst = Sprint.builder().build();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint =
+                    ticketValidator.isBoardRunningAnActiveSprint(startedFirst, backlogTicket, UUID.randomUUID());
+
+            // Assert: it does.
+            assertThat(boardRunsAnActiveSprint).isTrue();
+        }
+
+        @Test
+        @DisplayName("A board without an ACTIVE sprint keeps its backlog ticket from being finished by an agent's run")
+        void noActiveSprint_isFalse() {
+            // Arrange: a backlog ticket whose board runs no ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint =
+                    ticketValidator.isBoardRunningAnActiveSprint(null, backlogTicket, UUID.randomUUID());
+
+            // Assert: it does not.
+            assertThat(boardRunsAnActiveSprint).isFalse();
+        }
+    }
+
+    /** A top-level backlog ticket in TODO on a stored board. */
+    private Ticket aBacklogTicketOnABoard() {
+        Board board = Board.builder().name("Board").prefix("B").build();
+        board.setId(UUID.randomUUID());
+        Ticket backlogTicket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+        backlogTicket.setId(UUID.randomUUID());
+        backlogTicket.setBoard(board);
+        return backlogTicket;
     }
 }

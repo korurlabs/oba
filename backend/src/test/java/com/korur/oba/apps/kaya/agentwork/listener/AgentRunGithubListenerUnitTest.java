@@ -6,6 +6,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -83,16 +85,25 @@ class AgentRunGithubListenerUnitTest {
                 "main", OTHER_SHA, HEAD_SHA);
     }
 
-    /**
-     * A closed delivery of a merged pull request applies the end of the pull request with the merge flag set.
-     */
-    @Test
-    void onPullRequest_closed_appliesTheEndWithTheMergeFlag() {
-        GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
+    @Nested
+    @DisplayName("Handling a pull request delivery")
+    class OnPullRequest {
 
-        listener.onPullRequest(pullRequest(context, null, true));
+        @Test
+        @DisplayName("A closed delivery of a merged pull request closes the agent's pull request with the merge flag, "
+                + "the base branch and the repository's default branch, which decide whether the merge closes the "
+                + "ticket")
+        void closedAfterAMerge_closesThePullRequestWithTheMergeFlagAndBothBranches() {
+            // Arrange: a closed delivery of a merged pull request into main, in a repository whose default is trunk.
+            GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
 
-        verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true);
+            // Act: the listener handles the delivery.
+            listener.onPullRequest(pullRequest(context, null, true));
+
+            // Assert: the pull request is closed with the merge flag, the base branch and the default branch.
+            verify(agentPullRequestService).closePullRequest(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true,
+                    "main", "trunk");
+        }
     }
 
     /**
@@ -178,6 +189,7 @@ class AgentRunGithubListenerUnitTest {
     }
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {
-        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before);
+        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before,
+                "trunk");
     }
 }

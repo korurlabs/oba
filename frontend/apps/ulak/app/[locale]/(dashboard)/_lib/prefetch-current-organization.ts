@@ -18,7 +18,7 @@ import {
   ORGANIZATION_KEYS,
 } from "@/features/organizations/hooks/query-keys";
 import { listAgents } from "@/features/agents/api";
-import { getComplianceSettings, getKazanSettings } from "@/features/app-settings/api";
+import { getKeyPrefixes } from "@/features/app-settings/api";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
 import { listAzureConnections } from "@/features/integrations/api";
@@ -30,19 +30,12 @@ interface OrganizationQuery {
   queryFn: () => Promise<unknown>;
 }
 
-/**
- * Kazan's settings, which the Kazan API answers only to a viewer who can open
- * Kazan; for anyone else the refusal is logged and the client shows no access.
- */
+/** The organization's key prefixes, which Kazan's settings show. */
 function kazanSettingsQueries(organizationId: string): OrganizationQuery[] {
   return [
     {
-      queryKey: APP_SETTING_KEYS.kazan(organizationId),
-      queryFn: () => getKazanSettings(organizationId),
-    },
-    {
-      queryKey: APP_SETTING_KEYS.kazanCompliance(organizationId),
-      queryFn: () => getComplianceSettings(organizationId),
+      queryKey: APP_SETTING_KEYS.keyPrefixes(organizationId),
+      queryFn: () => getKeyPrefixes(organizationId),
     },
   ];
 }

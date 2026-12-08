@@ -65,6 +65,7 @@ describe("ComplianceNavItem", () => {
       'href="/compliance/assets"',
       'href="/compliance/risks"',
       'href="/compliance/requirements"',
+      'href="/compliance/policies"',
       'href="/compliance/controls"',
       'href="/compliance/evidence"',
     ].map((href) => html.indexOf(href));
@@ -82,6 +83,8 @@ describe("ComplianceNavItem", () => {
       "complianceRisksHint",
       "complianceRequirements",
       "complianceRequirementsHint",
+      "compliancePolicies",
+      "compliancePoliciesHint",
       "complianceControls",
       "complianceControlsHint",
       "complianceEvidence",

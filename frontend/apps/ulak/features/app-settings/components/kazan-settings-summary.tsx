@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { isApiError } from "@oba/shared/api/axios";
 import { Button } from "@oba/ui/sky/button";
 import { useCanOpenApp } from "../hooks/use-can-open-app";
-import { useComplianceSettings, useKazanSettings } from "../hooks/use-kazan-settings";
+import { useKeyPrefixes } from "../hooks/use-key-prefixes";
 import { ACCESS_HREF, SETTINGS_HREF_OF } from "../lib/app-catalog";
-import { APP_ACCESS_DENIED } from "../schemas";
+import { prefixOf } from "../lib/key-prefixes";
+import { KAZAN_KEY_PREFIX_CARDS } from "./kazan-settings-section";
 
 interface KazanSettingsSummaryProps {
   organizationId: string;
@@ -19,11 +19,11 @@ interface KazanSettingsSummaryProps {
 }
 
 /**
- * Kazan's settings on its overview card, the vulnerability and the control key
- * prefix, with the way to change them. The
- * Kazan API checks the viewer's own access, so a viewer who cannot open Kazan
- * gets no request and is sent to the Access page instead; a load failure
- * stays inside this card, so the other apps' cards remain usable.
+ * Kazan's settings on its overview card, its six key prefixes in the order of
+ * the settings cards, with the way to change them. They are shown only to a viewer
+ * who can open Kazan; anyone else gets no request and is sent to the Access
+ * page instead. A load failure stays inside this card, so the other apps'
+ * cards remain usable.
  */
 export function KazanSettingsSummary({
   organizationId,
@@ -31,22 +31,10 @@ export function KazanSettingsSummary({
 }: KazanSettingsSummaryProps) {
   const t = useTranslations("appSettings");
   const canOpenKazan = useCanOpenApp(organizationId, "KAZAN");
-  const vulnerability = useKazanSettings(organizationId, canOpenKazan);
-  const compliance = useComplianceSettings(organizationId, canOpenKazan);
-  const { data } = vulnerability;
-  const isPending = vulnerability.isPending || compliance.isPending;
-  const vulnerabilityFailed = vulnerability.isError && !vulnerability.data;
-  const complianceFailed = compliance.isError && !compliance.data;
-  const refetch = () => {
-    if (vulnerabilityFailed) void vulnerability.refetch();
-    if (complianceFailed) void compliance.refetch();
-  };
+  const { data, isPending, isError, refetch } = useKeyPrefixes(organizationId, canOpenKazan);
+  const prefixes = data?.data;
 
-  if (
-    !canOpenKazan ||
-    isApiError(vulnerability.error, APP_ACCESS_DENIED) ||
-    isApiError(compliance.error, APP_ACCESS_DENIED)
-  ) {
+  if (!canOpenKazan) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm">{t("noAccess.description")}</p>
@@ -63,11 +51,11 @@ export function KazanSettingsSummary({
     return <p className="text-muted-foreground text-sm">{t("loadingSettings")}</p>;
   }
 
-  if (vulnerabilityFailed || complianceFailed) {
+  if (isError && !data) {
     return (
       <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">{t("loadError")}</p>
-        <Button variant="outline" size="sm" onClick={refetch}>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
           {t("retry")}
         </Button>
       </div>
@@ -77,14 +65,12 @@ export function KazanSettingsSummary({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("kazan.vulnerabilityKeyPrefix")}: </span>
-          <span className="font-mono">{data?.data?.vulnerabilityKeyPrefix}</span>
-        </p>
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("kazan.controlKeyPrefix")}: </span>
-          <span className="font-mono">{compliance.data?.data?.controlKeyPrefix}</span>
-        </p>
+        {KAZAN_KEY_PREFIX_CARDS.map(({ kind, texts }) => (
+          <p key={kind} className="text-sm">
+            <span className="text-muted-foreground">{t(`kazan.${texts.label}`)}: </span>
+            <span className="font-mono">{prefixOf(prefixes, kind)}</span>
+          </p>
+        ))}
       </div>
       <Button asChild variant="outline" size="sm">
         <Link href={SETTINGS_HREF_OF.kazan ?? ""}>{t("overview.openSettings")}</Link>

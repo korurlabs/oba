@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { userKindSchema } from "@oba/shared/features/users/schema";
 // Type-only: the chat schemas embed the share response, so a value import
 // would make the two schema modules import each other.
 import type { ChatLinkedTicketResponse } from "@/features/chat/schemas";
@@ -191,6 +192,8 @@ export const pullRequestShareTicketResponseSchema = z.object({
 export const pullRequestShareResponseSchema = z.object({
   id: z.string(),
   authorId: z.string(),
+  /** AGENT when an agent posted the share, so the channel never reads it as a colleague's. */
+  authorKind: userKindSchema,
   repositoryFullName: z.string(),
   number: z.number(),
   title: z.string(),

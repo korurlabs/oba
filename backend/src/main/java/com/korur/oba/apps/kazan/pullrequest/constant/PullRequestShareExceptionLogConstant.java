@@ -73,4 +73,39 @@ public final class PullRequestShareExceptionLogConstant {
      * Log message for when GitHub has no such pull request.
      */
     public static final String GITHUB_PULL_REQUEST_NOT_FOUND = "GitHub pull request not found: repository={}, number={}";
+
+    /**
+     * Log message for when an agent may not share a pull request in the organization in its own name.
+     */
+    public static final String AGENT_MAY_NOT_SHARE = "Agent may not share in the organization: agentUserId={}, organizationId={}, reason={}";
+
+    /**
+     * Reason in that message when the agent no longer belongs to the organization.
+     */
+    public static final String REASON_AGENT_GONE = "agent gone from the organization";
+
+    /**
+     * Reason in that message when the agent's account is not ACTIVE.
+     */
+    public static final String REASON_USER_NOT_ACTIVE = "agent user not active";
+
+    /**
+     * Reason in that message when the agent's membership is missing or not ACTIVE.
+     */
+    public static final String REASON_MEMBERSHIP_NOT_ACTIVE = "membership missing or not active";
+
+    /**
+     * Reason in that message when the organization is not ACTIVE.
+     */
+    public static final String REASON_ORGANIZATION_NOT_ACTIVE = "organization not active";
+
+    /**
+     * Reason in that message when the agent's role is below MEMBER.
+     */
+    public static final String REASON_ROLE_TOO_LOW = "role below MEMBER";
+
+    /**
+     * Reason in that message when the agent may not open Kazan in the organization.
+     */
+    public static final String REASON_NO_KAZAN_ACCESS = "no Kazan access";
 }

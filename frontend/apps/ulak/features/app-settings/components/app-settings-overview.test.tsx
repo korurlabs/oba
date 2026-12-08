@@ -6,7 +6,7 @@ import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import appEn from "@/locales/en.json";
 
-// The grants query, the viewer's Kazan access and the Kazan settings query are
+// The grants query, the viewer's Kazan access and the key prefixes query are
 // stand-ins the test sets. The cards, their badges, the summary and the
 // messages are real.
 interface Grant {
@@ -23,17 +23,14 @@ interface Query {
 
 let grants: Query;
 let canOpenKazan: boolean;
-let settings: Query;
-let settingsRequested: boolean[];
+let prefixes: Query;
+let prefixesRequested: boolean[];
 let grantsRefetches: number;
-let settingsRefetches: number;
-let compliance: Query;
-let complianceRequested: boolean[];
-let complianceRefetches: number;
+let prefixesRefetches: number;
 
 const actualGrants = { ...(await import("@/features/organizations/hooks/use-app-access")) };
 const actualCanOpen = { ...(await import("../hooks/use-can-open-app")) };
-const actualSettings = { ...(await import("../hooks/use-kazan-settings")) };
+const actualPrefixes = { ...(await import("../hooks/use-key-prefixes")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 
 mock.module("@/features/organizations/hooks/use-app-access", () => ({
@@ -44,24 +41,15 @@ mock.module("../hooks/use-can-open-app", () => ({
   ...actualCanOpen,
   useCanOpenApp: () => canOpenKazan,
 }));
-mock.module("../hooks/use-kazan-settings", () => ({
-  ...actualSettings,
-  useKazanSettings: (_organizationId: string, canOpen: boolean) => {
-    settingsRequested.push(canOpen);
+mock.module("../hooks/use-key-prefixes", () => ({
+  ...actualPrefixes,
+  useKeyPrefixes: (_organizationId: string, enabled: boolean) => {
+    prefixesRequested.push(enabled);
     return {
       isPending: false,
       isLoading: false,
-      ...settings,
-      refetch: () => void (settingsRefetches += 1),
-    };
-  },
-  useComplianceSettings: (_organizationId: string, canOpen: boolean) => {
-    complianceRequested.push(canOpen);
-    return {
-      isPending: false,
-      isLoading: false,
-      ...compliance,
-      refetch: () => void (complianceRefetches += 1),
+      ...prefixes,
+      refetch: () => void (prefixesRefetches += 1),
     };
   },
 }));
@@ -77,7 +65,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 afterAll(() => {
   mock.module("@/features/organizations/hooks/use-app-access", () => actualGrants);
   mock.module("../hooks/use-can-open-app", () => actualCanOpen);
-  mock.module("../hooks/use-kazan-settings", () => actualSettings);
+  mock.module("../hooks/use-key-prefixes", () => actualPrefixes);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
 });
 
@@ -102,13 +90,22 @@ function show(): Promise<Screen> {
 beforeEach(() => {
   grants = loadedGrants([]);
   canOpenKazan = true;
-  settings = { data: { data: { vulnerabilityKeyPrefix: "KSE" } }, isError: false };
-  settingsRequested = [];
+  prefixes = {
+    data: {
+      data: [
+        { kind: "CONTROL", prefix: "CTL" },
+        { kind: "ASSET", prefix: "AST" },
+        { kind: "RISK", prefix: "RSK" },
+        { kind: "EVIDENCE", prefix: "EVD" },
+        { kind: "POLICY", prefix: "POL" },
+        { kind: "VULNERABILITY", prefix: "KSE" },
+      ],
+    },
+    isError: false,
+  };
+  prefixesRequested = [];
   grantsRefetches = 0;
-  settingsRefetches = 0;
-  compliance = { data: { data: { controlKeyPrefix: "CTL" } }, isError: false };
-  complianceRequested = [];
-  complianceRefetches = 0;
+  prefixesRefetches = 0;
 });
 
 afterEach(cleanup);
@@ -147,10 +144,20 @@ describe("AppSettingsOverview", () => {
     expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(3);
   });
 
-  test("the Kazan summary shows both prefixes and a link to its settings", async () => {
+  test("the Kazan summary shows the six prefixes in card order and a link to its settings", async () => {
     const screen = await show();
-    expect(screen.text()).toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
-    expect(screen.text()).toContain(`${texts.kazan.controlKeyPrefix}: CTL`);
+    const text = screen.text();
+    const lines = [
+      `${texts.kazan.controlKeyPrefix}: CTL`,
+      `${texts.kazan.assetKeyPrefix}: AST`,
+      `${texts.kazan.riskKeyPrefix}: RSK`,
+      `${texts.kazan.evidenceKeyPrefix}: EVD`,
+      `${texts.kazan.policyKeyPrefix}: POL`,
+      `${texts.kazan.vulnerabilityKeyPrefix}: KSE`,
+    ];
+    const positions = lines.map((line) => text.indexOf(line));
+    expect(positions.every((position) => position > -1)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     const link = screen.byAttribute("href", "/settings/apps/kazan")[0];
     expect(link?.text).toBe(overview.openSettings);
   });
@@ -177,36 +184,20 @@ describe("AppSettingsOverview", () => {
   });
 
   test("a Kazan load error stays on its card, with Try again, and the other cards remain", async () => {
-    settings = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
+    prefixes = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
     const screen = await show();
     expect(screen.byTag("h2")).toHaveLength(4);
     expect(screen.text()).toContain(texts.loadError);
     expect(screen.text().match(/No settings yet\./g)).toHaveLength(3);
     await screen.byText(texts.retry)?.click();
-    expect(settingsRefetches).toBe(1);
+    expect(prefixesRefetches).toBe(1);
   });
 
-  test("a compliance settings load error stays on the Kazan card and retries only that request", async () => {
-    compliance = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
-    const screen = await show();
-    expect(screen.byTag("h2")).toHaveLength(4);
-    expect(screen.text()).toContain(texts.loadError);
-    await screen.byText(texts.retry)?.click();
-    expect(complianceRefetches).toBe(1);
-    expect(settingsRefetches).toBe(0);
-  });
-
-  test("shows the loading line in the Kazan card while the compliance settings load", async () => {
-    compliance = { isPending: true };
+  test("shows the loading line in the Kazan card while the prefixes load", async () => {
+    prefixes = { isPending: true };
     const screen = await show();
     expect(screen.text()).toContain(texts.loadingSettings);
     expect(screen.text()).not.toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
-  });
-
-  test("shows the loading line in the Kazan card while its settings load", async () => {
-    settings = { isPending: true };
-    const screen = await show();
-    expect(screen.text()).toContain(texts.loadingSettings);
     expect(screen.byTag("h2")).toHaveLength(4);
   });
 
@@ -215,8 +206,7 @@ describe("AppSettingsOverview", () => {
     const screen = await show();
     expect(screen.text()).toContain(texts.noAccess.description);
     expect(screen.byAttribute("href", "/settings/apps/kazan")).toHaveLength(0);
-    expect(settingsRequested.every((enabled) => enabled === false)).toBe(true);
-    expect(complianceRequested.every((enabled) => enabled === false)).toBe(true);
+    expect(prefixesRequested.every((enabled) => enabled === false)).toBe(true);
   });
 
   test("the no-access line has no second Grant access link on a Not granted Kazan card", async () => {
@@ -232,16 +222,5 @@ describe("AppSettingsOverview", () => {
     grants = loadedGrants([{ id: "g1", app: "KAZAN" }]);
     const screen = await show();
     expect(screen.byAttribute("href", "/access")).toHaveLength(3 + 1);
-  });
-
-  test("an APP_SEC_001 answer shows the no-access line instead of an error", async () => {
-    settings = {
-      data: undefined,
-      isError: true,
-      error: new ApiError("denied", { status: 403, code: "APP_SEC_001" }),
-    };
-    const screen = await show();
-    expect(screen.text()).toContain(texts.noAccess.description);
-    expect(screen.text()).not.toContain(texts.loadError);
   });
 });

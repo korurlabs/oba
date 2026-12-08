@@ -36,7 +36,6 @@ import com.korur.oba.support.AbstractTenantIT;
 class ComplianceControlKeyIT extends AbstractTenantIT {
 
     private static final String CONTROLS = "/kazan/compliance/controls";
-    private static final String SETTINGS = "/kazan/compliance/settings";
 
     private static String body(String name) {
         return "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5}".formatted(name);
@@ -52,8 +51,9 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     private void setPrefix(Tenant tenant, String prefix) throws Exception {
-        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(tenant.admin().getUser()),
-                "{\"controlKeyPrefix\":\"" + prefix + "\"}")).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/key-sequences"),
+                jwtOf(tenant.admin().getUser()),
+                "{\"prefixes\":[{\"kind\":\"CONTROL\",\"prefix\":\"" + prefix + "\"}]}")).andExpect(status().isOk());
     }
 
     private List<String> listKeys(Tenant tenant) throws Exception {
@@ -70,7 +70,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     private void seedKeys(Tenant tenant) throws Exception {
         createKey(tenant, "Multi-factor sign-in");
         createKey(tenant, "Disk encryption");
-        jdbcTemplate.update("UPDATE kazan.compliance_settings SET control_key_counter = 19 WHERE organization_id = ?",
+        jdbcTemplate.update("UPDATE shrine.key_sequences SET counter = 19 WHERE organization_id = ? AND kind = 'CONTROL'",
                 tenant.organization().getId());
         createKey(tenant, "100% patched servers");
         createKey(tenant, "Backup_restore drill");
@@ -78,7 +78,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     @Test
-    void createControl_firstCreateWithoutASettingsRow_getsKctl01AndCreatesTheRow() throws Exception {
+    void createControl_firstCreateWithoutASequenceRow_getsKctl01AndCreatesTheRow() throws Exception {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()), body("First")))
@@ -87,16 +87,16 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.name").value("First"));
 
-        assertThat(count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ? "
-                + "AND control_key_counter = 1 AND control_key_prefix = 'KCTL' AND created_by IS NULL",
+        assertThat(count("SELECT count(*) FROM shrine.key_sequences WHERE organization_id = ? "
+                + "AND kind = 'CONTROL' AND counter = 1 AND prefix = 'KCTL'",
                 tenant.organization().getId())).isEqualTo(1);
     }
 
     @Test
     void createControl_afterTheMigratedControls_continuesTheCounterWithoutPadding() throws Exception {
         Tenant tenant = newTenant();
-        jdbcTemplate.update("INSERT INTO kazan.compliance_settings (organization_id, control_key_counter) "
-                + "VALUES (?, 88)", tenant.organization().getId());
+        jdbcTemplate.update("INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) "
+                + "VALUES (?, 'CONTROL', 'KCTL', 88)", tenant.organization().getId());
 
         assertThat(createKey(tenant, "eighty-nine")).isEqualTo("KCTL-89");
     }
@@ -104,8 +104,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     @Test
     void deleteControl_thenCreate_neverReusesTheNumber() throws Exception {
         Tenant tenant = newTenant();
-        jdbcTemplate.update("INSERT INTO kazan.compliance_settings (organization_id, control_key_counter) "
-                + "VALUES (?, 88)", tenant.organization().getId());
+        jdbcTemplate.update("INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) "
+                + "VALUES (?, 'CONTROL', 'KCTL', 88)", tenant.organization().getId());
         String id = read(create(tenant, "eighty-nine"), "$.data.id");
 
         mockMvc.perform(in(tenant, delete(CONTROLS + "/" + id), jwtOf(tenant.admin().getUser()), null))
@@ -126,7 +126,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
 
         assertThat(createKey(tenant, "three")).isEqualTo("ISMS-03");
         assertThat(listKeys(tenant)).containsExactlyInAnyOrder("KCTL-01", "KCTL-02", "ISMS-03");
-        assertThat(count("SELECT control_key_counter FROM kazan.compliance_settings WHERE organization_id = ?",
+        assertThat(count("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'CONTROL'",
                 tenant.organization().getId())).isEqualTo(3);
     }
 

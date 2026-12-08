@@ -132,6 +132,20 @@ export const RISK_ERROR_CODES = {
   invalid: "GEN_VAL_001",
 } as const;
 
+/** Refusals of a policy write that the client names in its own words. */
+export const POLICY_ERROR_CODES = {
+  /** The policy is gone, or belongs to another organization (404). */
+  notFound: "KAZ_NOT_030",
+  /** A linked control is not a control of the organization (422). */
+  controlNotFound: "KAZ_VAL_076",
+  /** Someone changed the policy after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_035",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
 /** Refusals of an evidence write that the client names in its own words. */
 export const EVIDENCE_ERROR_CODES = {
   /** The evidence is gone, or belongs to another organization (404). */
@@ -1254,6 +1268,119 @@ export type RiskControl = z.infer<typeof riskControlSchema>;
 export type RiskVulnerability = z.infer<typeof riskVulnerabilitySchema>;
 export type RiskListResponse = z.infer<typeof riskListResponseSchema>;
 export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
+
+// ══ Policies ═══════════════════════════════════════════════════════
+
+// ── Limits (mirror the policy request on the server) ─────────────────
+
+export const POLICY_TITLE_MAX_LENGTH = 255;
+export const POLICY_OWNER_ROLE_MAX_LENGTH = 100;
+export const POLICY_BODY_MAX_LENGTH = 100000;
+export const POLICY_CONTROLS_MAX = 200;
+
+// ── Enum Schemas ────────────────────────────────────────────────────
+
+/** Server sort keys of the policy list; `key` sorts by the number behind it. */
+export const PolicySortBySchema = z.enum(["key", "title", "updatedAt"]);
+export type PolicySortBy = z.infer<typeof PolicySortBySchema>;
+export const PolicySortBy = PolicySortBySchema.enum;
+export const POLICY_SORT_BY: readonly PolicySortBy[] = PolicySortBySchema.options;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/** Query of the policy list, which is not paged. `key` and `ownerRole` are exact matches. */
+export const policyListParamsSchema = z.object({
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
+  ownerRole: z.string().max(POLICY_OWNER_ROLE_MAX_LENGTH).optional(),
+  controlId: z.string().optional(),
+  sortBy: PolicySortBySchema,
+  sortDirection: SortDirectionSchema,
+});
+
+/** Body of create. The server sets the key. `controlIds` may be empty. */
+export const policyCreateRequestSchema = z.object({
+  title: z.string().min(1).max(POLICY_TITLE_MAX_LENGTH),
+  ownerRole: z.string().min(1).max(POLICY_OWNER_ROLE_MAX_LENGTH),
+  body: z.string().min(1).max(POLICY_BODY_MAX_LENGTH),
+  controlIds: z.array(z.string()).max(POLICY_CONTROLS_MAX),
+});
+
+/**
+ * Body of the full edit, based on the version of the policy copy it was
+ * filled from. `controlIds` is the full new set, not a delta.
+ */
+export const policyUpdateRequestSchema = policyCreateRequestSchema.extend({
+  version: registerVersionSchema,
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/** The policy form with translated messages; `t` is the `compliance` translator. */
+export const createPolicyFormSchema = (t: (key: string) => string) =>
+  z.object({
+    title: z
+      .string()
+      .trim()
+      .min(1, t("policies.errors.titleRequired"))
+      .max(POLICY_TITLE_MAX_LENGTH, t("policies.errors.tooLong")),
+    ownerRole: z
+      .string()
+      .trim()
+      .min(1, t("policies.errors.ownerRoleRequired"))
+      .max(POLICY_OWNER_ROLE_MAX_LENGTH, t("policies.errors.tooLong")),
+    body: z
+      .string()
+      .refine((value) => value.trim().length > 0, t("policies.errors.bodyRequired"))
+      .refine((value) => value.length <= POLICY_BODY_MAX_LENGTH, t("policies.errors.tooLong")),
+    controlIds: z.array(z.string()).max(POLICY_CONTROLS_MAX, t("policies.errors.tooManyControls")),
+  });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+/** A control the policy covers, with its outcome. */
+export const policyControlSchema = linkedControlSchema;
+
+/**
+ * A policy row as the server returns it: no text, no controls and no
+ * version, so the panel and an edit first read the policy's detail. A policy
+ * has no status: one that exists is in force.
+ */
+export const policyListResponseSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  ownerRole: z.string(),
+  ...registerAuditFields,
+});
+
+/**
+ * One policy as read by id, created or saved: the row plus its
+ * Markdown text, its controls (by control number), the stored control ids an
+ * edit sends back, its creator and the version the next write is based on.
+ */
+export const policyDetailResponseSchema = policyListResponseSchema.extend({
+  body: z.string(),
+  controls: z.array(policyControlSchema),
+  controlIds: z.array(z.string()),
+  createdById: z.string().nullable(),
+  createdByFirstName: z.string().nullable(),
+  createdByLastName: z.string().nullable(),
+  /** The version to send with the next write of the policy. */
+  version: z.number().int(),
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type PolicyListParams = z.infer<typeof policyListParamsSchema>;
+export type PolicyCreateRequest = z.infer<typeof policyCreateRequestSchema>;
+export type PolicyUpdateRequest = z.infer<typeof policyUpdateRequestSchema>;
+export type PolicyFormInput = z.input<ReturnType<typeof createPolicyFormSchema>>;
+export type PolicyFormValues = z.output<ReturnType<typeof createPolicyFormSchema>>;
+export type PolicyControl = z.infer<typeof policyControlSchema>;
+export type PolicyListResponse = z.infer<typeof policyListResponseSchema>;
+export type PolicyDetailResponse = z.infer<typeof policyDetailResponseSchema>;
 
 // ══ Evidence ═══════════════════════════════════════════════════════
 

@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -25,6 +27,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -239,5 +242,43 @@ class AgentRunValidatorUnitTest {
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.CANCELLED.name());
                 });
+    }
+
+    @Nested
+    @DisplayName("Asking whether the run that opened an agent's pull request still exists")
+    class IsRunOfThePullRequestFound {
+
+        @Test
+        @DisplayName("A pull request whose opening run exists has an agent to write in the name of")
+        void openingRunExists_isTrue() {
+            // Arrange: an agent's pull request and the run that opened it.
+            AgentRun openingRun = AgentRun.builder().id(UUID.randomUUID()).agentUserId(agentId).build();
+            AgentPullRequest pullRequest = anAgentPullRequestOpenedBy(openingRun.getId());
+
+            // Act: ask whether the opening run exists.
+            boolean runFound = validator.isRunOfThePullRequestFound(openingRun, pullRequest);
+
+            // Assert: it does.
+            assertThat(runFound).isTrue();
+        }
+
+        @Test
+        @DisplayName("A pull request whose opening run is gone has no agent to write in the name of")
+        void openingRunGone_isFalse() {
+            // Arrange: an agent's pull request whose opening run is gone.
+            AgentPullRequest pullRequest = anAgentPullRequestOpenedBy(UUID.randomUUID());
+
+            // Act: ask whether the opening run exists.
+            boolean runFound = validator.isRunOfThePullRequestFound(null, pullRequest);
+
+            // Assert: it does not.
+            assertThat(runFound).isFalse();
+        }
+    }
+
+    /** An agent's pull request on the ticket, opened by the given run. */
+    private AgentPullRequest anAgentPullRequestOpenedBy(UUID openingRunId) {
+        return AgentPullRequest.builder().id(UUID.randomUUID()).agentRunId(openingRunId).ticketId(ticketId).number(7)
+                .build();
     }
 }

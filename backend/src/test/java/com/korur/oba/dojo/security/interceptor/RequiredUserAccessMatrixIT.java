@@ -522,7 +522,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
             if (controller.equals("ComplianceScoreController") || controller.equals("ComplianceControlController")
-                    || controller.equals("ComplianceSettingController")
                     || controller.equals("ComplianceFrameworkController")
                     || controller.equals("ComplianceRequirementController")
                     || controller.equals("ComplianceAssetController")
@@ -563,10 +562,37 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceEvidenceController#deleteEvidence", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceFrameworkController#listFrameworks", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
-                Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
-                Map.entry("ComplianceSettingController#getComplianceSetting", OrganizationMemberRole.MEMBER),
-                Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
+                Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN))),
                 "The compliance handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Purpose:
+     * Pins the minimum role of the key sequence handlers: members and above read the prefixes, admins save them.
+     *
+     * Bigger picture:
+     * Key prefixes shape every key an organization hands out, so a new key sequence handler with another role fails
+     * here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Test
+    void keySequenceController_joinsTheMatrixWithMemberReadAndAdminWrite() {
+        Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
+        for (Target target : annotatedHandlers()) {
+            String controller = target.handler().getBeanType().getSimpleName();
+            if (controller.equals("KeySequenceController")) {
+                pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
+            }
+        }
+
+        assertTrue(pinned.equals(Map.ofEntries(
+                Map.entry("KeySequenceController#listPrefixes", OrganizationMemberRole.MEMBER),
+                Map.entry("KeySequenceController#updatePrefixes", OrganizationMemberRole.ADMIN))),
+                "The key sequence handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     /**

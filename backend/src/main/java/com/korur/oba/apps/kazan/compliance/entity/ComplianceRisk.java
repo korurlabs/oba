@@ -49,7 +49,8 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * The score is a generated column, likelihood x impact, which Hibernate reads back
  * after every insert and update and never writes; its level is derived through the
  * risk level calculator. Number and key come from the organization's risk counter
- * and prefix in {@link ComplianceSetting}, as for controls, and stay unique within
+ * and prefix in {@link com.korur.oba.shrine.keysequence.entity.KeySequence}, as for controls,
+ * and stay unique within
  * the organization with deleted rows included, so neither is ever handed out twice.
  * The risk owns its many-to-many links to assets, requirements and vulnerabilities.
  * A risk is soft deleted, as a {@link Vulnerability} is: the row and its links stay

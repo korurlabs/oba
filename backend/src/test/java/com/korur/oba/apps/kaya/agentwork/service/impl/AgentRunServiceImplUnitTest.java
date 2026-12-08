@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -124,6 +125,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -1313,6 +1315,7 @@ class AgentRunServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finishing an agent run")
     class Finish {
 
         private static final String PLAN_REPOSITORY = "korurlabs/sandbox";
@@ -1323,6 +1326,7 @@ class AgentRunServiceImplUnitTest {
         private static final String BRANCH = AgentRunConstant.BRANCH_PREFIX + "kzn-7";
         private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
         private static final String AUTHOR_LOGIN = "kazan-agent";
+        private static final String[] FILE_SCOPE = {"backend/src/main/java", "frontend/apps/web"};
 
         private final UUID planId = UUID.randomUUID();
 
@@ -1332,7 +1336,8 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
                     .thenReturn(Optional.of(run));
             when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(
-                    AgentPlanVersion.builder().id(planId).repositoryFullName(PLAN_REPOSITORY).build()));
+                    AgentPlanVersion.builder().id(planId).repositoryFullName(PLAN_REPOSITORY).fileScope(FILE_SCOPE)
+                            .build()));
             return run;
         }
 
@@ -1353,7 +1358,7 @@ class AgentRunServiceImplUnitTest {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
                     new GithubPullRequestPayload(NUMBER, TITLE, GithubPullRequestState.OPEN, AUTHOR_LOGIN, NOW,
-                            GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository, null)));
+                            GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository, null, "main")));
         }
 
         private void assertNothingStoredAndRunNotEnded() {
@@ -1404,6 +1409,27 @@ class AgentRunServiceImplUnitTest {
             assertThat(linked.getAuthorLogin()).isEqualTo(AUTHOR_LOGIN);
             assertThat(linked.getState()).isEqualTo(AgentPullRequestState.OPEN);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        @DisplayName("A linked pull request is announced with GitHub's ID of the repository and the plan's file scope, "
+                + "so the ticket app shares it for review in the agent's name")
+        void buildRunWithPullRequestOfItsBranch_announcesTheLinkForSharing() {
+            // Arrange
+            // A RUNNING BUILD run reports an open pull request of its own branch, which GitHub knows.
+            AgentRun run = runningBuild();
+            githubHasThePullRequestFrom(BRANCH);
+            // The run ends SUCCEEDED once the link is stored, and is read back for the answer.
+            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+
+            // Act: the run finishes with the pull request's URL.
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
+
+            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope.
+            verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
+                    ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
         }
 
         // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it
@@ -1532,7 +1558,7 @@ class AgentRunServiceImplUnitTest {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
                     new GithubPullRequestPayload(NUMBER, TITLE, state, AUTHOR_LOGIN, NOW, GITHUB_URL, BRANCH, "main",
-                            HEAD_SHA, GITHUB_REPOSITORY, null)));
+                            HEAD_SHA, GITHUB_REPOSITORY, null, "main")));
         }
 
         // A merged pull request leaves the ticket IN_PROGRESS with nothing to review or watch.

@@ -15,6 +15,7 @@ var staleKinds = map[string]string{
 	client.CodeComplianceAssetStale:    "asset",
 	client.CodeComplianceRiskStale:     "risk",
 	client.CodeComplianceEvidenceStale: "evidence item",
+	client.CodeCompliancePolicyStale:   "policy",
 }
 
 // staleError is the API's refusal of a write based on an older version than the stored one:
