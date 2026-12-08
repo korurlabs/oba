@@ -40,16 +40,16 @@ const source: BackupSourceListResponse = {
 const fileStorage: BackupSourceListResponse = {
   ...source,
   id: "s2",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   status: "HEALTHY",
   statusReason: "RECENT_BACKUP",
   lastError: null,
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 5,
-  vaultName: "senseybackupsa",
+  vaultName: "contoso-backup-vault",
 };
 
 function wrap(children: ReactNode) {

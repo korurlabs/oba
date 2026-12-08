@@ -24,9 +24,9 @@ const run: BackupRunListResponse = {
 
 const fileStorage: BackupSourceListResponse = {
   id: "s1",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   status: "HEALTHY",
   statusReason: "RECENT_BACKUP",
   lastError: null,
@@ -35,14 +35,14 @@ const fileStorage: BackupSourceListResponse = {
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 5,
-  vaultName: "senseybackupsa",
+  vaultName: "contoso-backup-vault",
 };
 
 const postgres: BackupSourceListResponse = {
   ...fileStorage,
-  name: "sensey-prod-postgres",
+  name: "contoso-postgres",
   system: "AZURE_POSTGRESQL_FLEXIBLE",
-  resourceName: "sensey-prod-postgres",
+  resourceName: "contoso-postgres",
   schedulePeriod: null,
   containerCount: null,
   vaultName: null,
@@ -106,9 +106,9 @@ describe("useBackupRunColumns, all sources", () => {
 
   test("a file storage run names the account, its containers and the vault", () => {
     const columns = columnsFor("all", sources);
-    expect(cellMarkup(columns, "source")).toContain("senseyprodsa");
+    expect(cellMarkup(columns, "source")).toContain("contosodocs");
     expect(cellMarkup(columns, "source")).toContain("File storage · 5 containers");
-    expect(cellMarkup(columns, "copiedTo")).toContain("senseybackupsa");
+    expect(cellMarkup(columns, "copiedTo")).toContain("contoso-backup-vault");
     expect(cellMarkup(columns, "copiedTo")).toContain(t.runs.copiedTo.vault);
     expect(cellMarkup(columns, "startedBy")).toContain(t.startedBy.MANUAL);
     expect(cellMarkup(columns, "status")).toContain(t.runStatuses.COMPLETED);

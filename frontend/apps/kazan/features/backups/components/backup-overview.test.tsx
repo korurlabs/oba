@@ -44,13 +44,13 @@ function makeSource(overrides: Partial<BackupSourceListResponse> = {}): BackupSo
 
 const fileStorage = makeSource({
   id: "s2",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 5,
-  vaultName: "senseybackupsa",
+  vaultName: "contoso-backup-vault",
 });
 
 const run: BackupRunListResponse = {
@@ -223,7 +223,7 @@ describe("BackupOverview with sources", () => {
     const html = markup();
     expect(html).toContain("File storage · 5 containers");
     expect(html).toContain("Daily copy · kept 90 days");
-    expect(html).toContain("senseybackupsa");
+    expect(html).toContain("contoso-backup-vault");
     expect(html).toContain(t.runs.copiedTo.vault);
     expect(html).toContain(t.startedBy.MANUAL);
   });

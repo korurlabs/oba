@@ -29,9 +29,9 @@ const ORGANIZATION_ID = "org-1";
 
 const source = {
   id: "s2",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   status: "HEALTHY",
   statusReason: "RECENT_BACKUP",
   lastError: null,
@@ -40,13 +40,13 @@ const source = {
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 0,
-  vaultName: "senseybackupsa",
+  vaultName: "contoso-backup-vault",
   connectionId: "c1",
-  connectionName: "Sensey",
+  connectionName: "Contoso",
   resourceId: "/subscriptions/x/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/a",
   subscriptionId: "00000000-0000-0000-0000-000000000000",
-  subscriptionName: "Sensey",
-  resourceGroup: "sensey-prod-rg",
+  subscriptionName: "Contoso",
+  resourceGroup: "rg-backup",
   geoRedundant: null,
   earliestRestoreAt: null,
   vaultResourceGroup: null,
@@ -199,7 +199,7 @@ async function open(): Promise<Screen> {
   return screen;
 }
 
-const confirmation = t.sources.deleteConfirm.replace("{name}", "senseyprodsa");
+const confirmation = t.sources.deleteConfirm.replace("{name}", "contosodocs");
 
 beforeEach(() => {
   role = "ADMIN";
@@ -266,7 +266,7 @@ describe("Remove on the detail page", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.kind).toBe("error");
     expect(pushed).toEqual([]);
-    expect(screen.text()).toContain("senseyprodsa");
+    expect(screen.text()).toContain("contosodocs");
   });
 
   test("a MEMBER sees neither Remove nor Check Azure now", async () => {

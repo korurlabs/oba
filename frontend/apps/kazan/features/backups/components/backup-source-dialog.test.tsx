@@ -27,14 +27,14 @@ let closed: number;
 
 const SUBSCRIPTION = "00000000-0000-0000-0000-000000000000";
 const POSTGRES_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/rg/providers/Microsoft.DBforPostgreSQL/flexibleServers/prod-db`;
-const VAULT_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/rg/providers/Microsoft.DataProtection/backupVaults/senseybackupsa`;
+const VAULT_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/rg/providers/Microsoft.DataProtection/backupVaults/contoso-backup-vault`;
 
 const connection: AzureConnection = {
   id: "c1",
-  name: "Sensey",
+  name: "Contoso",
   tenantId: "tenant",
   status: "CONNECTED",
-  subscriptions: [{ subscriptionId: SUBSCRIPTION, displayName: "Sensey", state: "Enabled" }],
+  subscriptions: [{ subscriptionId: SUBSCRIPTION, displayName: "Contoso", state: "Enabled" }],
 };
 
 const actualApi = { ...(await import("../api")) };
@@ -145,7 +145,7 @@ beforeEach(() => {
   vaultRequests = [];
   sourceRequests = [];
   closed = 0;
-  vaultAnswer = () => Promise.resolve(ok(vaultResponse("senseybackupsa", ["a", "b", "c"])));
+  vaultAnswer = () => Promise.resolve(ok(vaultResponse("contoso-backup-vault", ["a", "b", "c"])));
 });
 
 describe("BackupSourceDialog target switch", () => {
@@ -187,18 +187,18 @@ describe("BackupSourceDialog submitting a vault", () => {
     await submit(screen);
     expect(vaultRequests).toEqual([{ connectionId: "c1", resourceId: VAULT_ID }]);
     expect(sourceRequests).toEqual([]);
-    expect(toasts).toEqual([{ kind: "success", message: "3 sources added from senseybackupsa" }]);
+    expect(toasts).toEqual([{ kind: "success", message: "3 sources added from contoso-backup-vault" }]);
     expect(closed).toBe(1);
   });
 
   test("a vault that adds nothing shows the none toast", async () => {
-    vaultAnswer = () => Promise.resolve(ok(vaultResponse("senseybackupsa", [])));
+    vaultAnswer = () => Promise.resolve(ok(vaultResponse("contoso-backup-vault", [])));
     const screen = await openDialog();
     await chooseVault(screen);
     await typeResourceId(screen, VAULT_ID);
     await submit(screen);
     expect(toasts).toEqual([
-      { kind: "info", message: t.toast.vaultAddedNone.replace("{vault}", "senseybackupsa") },
+      { kind: "info", message: t.toast.vaultAddedNone.replace("{vault}", "contoso-backup-vault") },
     ]);
     expect(closed).toBe(1);
   });

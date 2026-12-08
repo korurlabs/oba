@@ -24,9 +24,9 @@ const ORGANIZATION_ID = "org-1";
 
 const fileStorage: BackupSourceDetailResponse = {
   id: "s2",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   status: "HEALTHY",
   statusReason: "RECENT_BACKUP",
   lastError: null,
@@ -35,17 +35,17 @@ const fileStorage: BackupSourceDetailResponse = {
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 2,
-  vaultName: "senseybackupsa",
+  vaultName: "contoso-backup-vault",
   connectionId: "c1",
-  connectionName: "Sensey",
+  connectionName: "Contoso",
   resourceId:
-    "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sensey-prod-rg/providers/Microsoft.Storage/storageAccounts/senseyprodsa",
+    "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-backup/providers/Microsoft.Storage/storageAccounts/contosodocs",
   subscriptionId: "00000000-0000-0000-0000-000000000000",
-  subscriptionName: "Sensey",
-  resourceGroup: "sensey-prod-rg",
+  subscriptionName: "Contoso",
+  resourceGroup: "rg-backup",
   geoRedundant: null,
   earliestRestoreAt: null,
-  vaultResourceGroup: "sensey-backup-rg",
+  vaultResourceGroup: "rg-backup-vault",
   backupInstanceId: "instance-1",
   vaultCopyEnabled: true,
   autoProtectContainers: true,
@@ -215,7 +215,7 @@ describe("BackupSourceDetail for file storage", () => {
     expect(html).toContain(t.detail.breadcrumb);
     expect(html).toContain(t.statuses.HEALTHY);
     expect(html).toContain(t.reasons.RECENT_BACKUP);
-    expect(html).toContain("Sensey / sensey-prod-rg");
+    expect(html).toContain("Contoso / rg-backup");
   });
 
   test("shows both protection layers in plain words, each On", () => {
@@ -223,7 +223,7 @@ describe("BackupSourceDetail for file storage", () => {
     expect(html).toContain(t.protection.storageBlob.offsite.title);
     expect(html).toContain(t.protection.storageBlob.builtIn.title);
     expect(html).toContain(
-      "A full copy of all 2 containers is stored in senseybackupsa, separate from the storage account."
+      "A full copy of all 2 containers is stored in contoso-backup-vault, separate from the storage account."
     );
     expect(html).toContain("Made every day at 04:00 UTC; each copy is kept 90 days.");
     expect(html).toContain(
@@ -247,7 +247,7 @@ describe("BackupSourceDetail for file storage", () => {
     expect(runParams?.startedBy).toBeUndefined();
     expect(html).toContain(t.runs.columns.azureJob);
     expect(html).toContain("job-0001");
-    expect(html).toContain("<b>senseybackupsa</b>");
+    expect(html).toContain("<b>contoso-backup-vault</b>");
     expect(html).toContain(t.explainer.restoreVault);
   });
 

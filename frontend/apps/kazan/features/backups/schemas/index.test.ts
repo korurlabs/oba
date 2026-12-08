@@ -15,9 +15,9 @@ import {
 
 const t = (key: string) => key;
 const form = createBackupSourceFormSchema(t);
-const SUBSCRIPTION = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const SUBSCRIPTION = "00000000-0000-0000-0000-000000000000";
 const RESOURCE_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/rg-prod_1.(eu)/providers/Microsoft.DBforPostgreSQL/flexibleServers/prod-db`;
-const VAULT_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/backup/providers/Microsoft.DataProtection/backupVaults/sensey-backups`;
+const VAULT_ID = `/subscriptions/${SUBSCRIPTION}/resourceGroups/backup/providers/Microsoft.DataProtection/backupVaults/contoso-backups`;
 
 function messages(input: unknown): string[] {
   const result = form.safeParse(input);
@@ -71,8 +71,8 @@ describe("BACKUP_VAULT_RESOURCE_ID_PATTERN", () => {
         "Microsoft.DataProtection/backupVaults",
         "Microsoft.RecoveryServices/vaults"
       ),
-      VAULT_ID.replace("sensey-backups", "a".repeat(51)),
-      VAULT_ID.replace("sensey-backups", "a"),
+      VAULT_ID.replace("contoso-backups", "a".repeat(51)),
+      VAULT_ID.replace("contoso-backups", "a"),
       `${VAULT_ID}/backupInstances/x`,
     ]) {
       expect(BACKUP_VAULT_RESOURCE_ID_PATTERN.test(id)).toBe(false);
@@ -143,9 +143,9 @@ describe("createBackupSourceFormSchema", () => {
 
 const LIST_SOURCE = {
   id: "s1",
-  name: "senseyprodsa",
+  name: "contosodocs",
   system: "AZURE_STORAGE_BLOB",
-  resourceName: "senseyprodsa",
+  resourceName: "contosodocs",
   status: "HEALTHY",
   statusReason: "RECENT_BACKUP",
   lastError: null,
@@ -154,7 +154,7 @@ const LIST_SOURCE = {
   retentionDays: 90,
   schedulePeriod: "P1D",
   containerCount: 5,
-  vaultName: "sensey-backups",
+  vaultName: "contoso-backups",
 };
 
 describe("response schemas", () => {
@@ -207,16 +207,16 @@ describe("response schemas", () => {
     const detail = {
       ...LIST_SOURCE,
       connectionId: "c1",
-      connectionName: "Sensey",
+      connectionName: "Contoso",
       resourceId:
-        "/subscriptions/x/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/senseyprodsa",
+        "/subscriptions/x/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/contosodocs",
       subscriptionId: SUBSCRIPTION,
       subscriptionName: "Production",
       resourceGroup: "rg",
       geoRedundant: null,
       earliestRestoreAt: null,
       vaultResourceGroup: "backup",
-      backupInstanceId: `${VAULT_ID}/backupInstances/senseyprodsa`,
+      backupInstanceId: `${VAULT_ID}/backupInstances/contosodocs`,
       vaultCopyEnabled: true,
       autoProtectContainers: true,
       pointInTimeRestoreDays: 7,
@@ -239,7 +239,7 @@ describe("response schemas", () => {
     expect(
       backupVaultDetailResponseSchema.safeParse({
         id: "v1",
-        name: "sensey-backups",
+        name: "contoso-backups",
         resourceId: VAULT_ID,
         sources: [],
       }).success
