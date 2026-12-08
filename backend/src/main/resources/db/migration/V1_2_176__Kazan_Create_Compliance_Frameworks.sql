@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Compliance Frameworks
--- V1_2_165__Kazan_Create_Compliance_Frameworks.sql
+-- V1_2_176__Kazan_Create_Compliance_Frameworks.sql
 --
 -- kazan.compliance_frameworks and kazan.compliance_requirements hold the frameworks
 -- an organization can measure itself against and their requirements, such as
