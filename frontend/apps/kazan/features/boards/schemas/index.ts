@@ -28,6 +28,8 @@ export const BoardMemberSpecialtyTypeSchema = z.enum([
   "DEVOPS_ENGINEER",
   "DESIGNER",
   "ARCHITECT",
+  "BACKEND_DEVELOPER",
+  "FRONTEND_DEVELOPER",
 ]);
 export type BoardMemberSpecialtyType = z.infer<
   typeof BoardMemberSpecialtyTypeSchema

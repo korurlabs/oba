@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.pullrequest.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +66,7 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -81,6 +83,8 @@ class PullRequestShareServiceImplUnitTest {
     private PullRequestShareRepository pullRequestShareRepository;
     @Mock
     private AppAccessValidator appAccessValidator;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
     @Mock
     private PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     @Mock
@@ -111,8 +115,8 @@ class PullRequestShareServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         PullRequestShareMapperImpl mapper = new PullRequestShareMapperImpl();
         PullRequestShareValidator validator = new PullRequestShareValidator(pullRequestShareRepository,
-                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, chatChannelQueryService,
-                githubClient, loggingService);
+                pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, appAccessQueryService,
+                userQueryService, chatChannelQueryService, githubClient, loggingService);
         PullRequestShareMapperHelper helper = new PullRequestShareMapperHelper(mapper, ticketQueryService,
                 new PullRequestShareSummaryRenderer(), chatChannelQueryService, validator);
         service = new PullRequestShareServiceImpl(pullRequestShareRepository, validator, mapper, helper,
@@ -767,6 +771,88 @@ class PullRequestShareServiceImplUnitTest {
             assertThatThrownBy(() -> service.setApproval(reviewerOne, organizationId, shareId, true))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(pullRequestShareReviewerRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking the shares of a merged pull request MERGED")
+    class MarkMerged {
+
+        @Test
+        @DisplayName("Every share of the merged pull request that still waits becomes MERGED")
+        void waitingSharesOfTheMergedPullRequest_becomeMerged() {
+            // Arrange
+            // The pull request has a share IN_REVIEW and one in DISCUSS that still wait.
+            PullRequestShare inReview = PullRequestMocks.share(author, organizationId);
+            PullRequestShare inDiscussion = PullRequestMocks.share(reviewerTwo, organizationId);
+            inDiscussion.setStatus(PullRequestShareStatus.DISCUSS);
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of(inReview, inDiscussion));
+
+            // Act: the merge of the pull request is recorded.
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert: both shares are MERGED.
+            assertThat(inReview.getStatus()).isEqualTo(PullRequestShareStatus.MERGED);
+            assertThat(inDiscussion.getStatus()).isEqualTo(PullRequestShareStatus.MERGED);
+        }
+
+        @Test
+        @DisplayName("A share marked MERGED keeps its note and reviewers and is not marked edited, since no author "
+                + "edited it")
+        void shareMarkedMerged_keepsItsNoteAndReviewersAndIsNotEdited() {
+            // Arrange
+            // The pull request has one waiting share with a note and a reviewer.
+            PullRequestShare share = PullRequestMocks.share(author, organizationId);
+            share.setNote("ACME-241");
+            PullRequestMocks.reviewer(share, reviewerOne, 0, null);
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of(share));
+
+            // Act: the merge of the pull request is recorded.
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert: the note and the reviewer stay, and the share has no edit time.
+            assertThat(share.getNote()).isEqualTo("ACME-241");
+            assertThat(share.getReviewers()).hasSize(1);
+            assertThat(share.getEditedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("The readers of each marked share's card are told to refetch it, as no edit")
+        void sharesMarkedMerged_eachCardIsTouchedWithoutAnEdit() {
+            // Arrange
+            // The pull request has a waiting share with a reviewer and one without.
+            PullRequestShare reviewed = PullRequestMocks.share(author, organizationId);
+            PullRequestMocks.reviewer(reviewed, reviewerOne, 0, null);
+            PullRequestShare unreviewed = PullRequestMocks.share(reviewerTwo, organizationId);
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of(reviewed, unreviewed));
+
+            // Act: the merge of the pull request is recorded.
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert: each card is touched with its own reviewers and without an edit.
+            verify(chatMessageService).touchPullRequestShareMessage(reviewed, Set.of(reviewerOne.getId()), false);
+            verify(chatMessageService).touchPullRequestShareMessage(unreviewed, Set.of(), false);
+        }
+
+        @Test
+        @DisplayName("Without a share that still waits, no card is touched")
+        void noShareLeftToMark_noCardIsTouched() {
+            // Arrange: every share of the pull request is MERGED already, so none waits.
+            when(pullRequestShareRepository.findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+                    organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379, PullRequestShareStatus.MERGED))
+                    .thenReturn(List.of());
+
+            // Act: the merge of the pull request is recorded.
+            service.markMerged(organizationId, PullRequestMocks.REPOSITORY_FULL_NAME, 379);
+
+            // Assert: no reader is told to refetch.
+            verifyNoInteractions(chatMessageService);
         }
     }
 }

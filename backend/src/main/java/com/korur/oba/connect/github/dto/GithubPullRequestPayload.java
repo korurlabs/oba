@@ -28,6 +28,9 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  *                       longer has that repository, as for a deleted fork
  * @param mergeable      whether GitHub can merge the head into the base without conflicts; null when it
  *                       did not say, which it does while it still computes the answer after a push
+ * @param defaultBranch  the default branch of the pull request's own repository, read from its base
+ *                       repository; a merge counts as shipped only into this branch, the one the
+ *                       repository's review rules protect; null when GitHub left it out
  */
 public record GithubPullRequestPayload(
         int number,
@@ -40,6 +43,7 @@ public record GithubPullRequestPayload(
         String baseRef,
         String headSha,
         String headRepository,
-        Boolean mergeable
+        Boolean mergeable,
+        String defaultBranch
 ) {
 }

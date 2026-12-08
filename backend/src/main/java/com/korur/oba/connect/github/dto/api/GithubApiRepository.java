@@ -21,6 +21,9 @@ import java.util.List;
  * @param archived          whether the repository is archived, null when GitHub sends no flag
  * @param topics            the repository's topics, null when GitHub sends none
  * @param owner             the account that owns the repository, null when GitHub sends none
+ * @param defaultBranch     the repository's default branch, such as "main"; GitHub's pull request webhook
+ *                          schema requires it on the base repository of a pull request, and the pull request
+ *                          read returns it there too
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiRepository(
@@ -29,6 +32,7 @@ public record GithubApiRepository(
         @JsonProperty("private") boolean privateRepository,
         @JsonProperty("archived") Boolean archived,
         @JsonProperty("topics") List<String> topics,
-        @JsonProperty("owner") GithubApiRepositoryOwner owner
+        @JsonProperty("owner") GithubApiRepositoryOwner owner,
+        @JsonProperty("default_branch") String defaultBranch
 ) {
 }

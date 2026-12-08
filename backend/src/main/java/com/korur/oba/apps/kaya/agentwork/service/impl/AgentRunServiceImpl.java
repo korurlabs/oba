@@ -92,6 +92,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -320,8 +321,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         // repositories of the GitHub App installation are chosen by an organization Owner on GitHub, so a plan
         // must also name one of those, and it keeps the name as the installation spells it, the name its pull
         // requests carry.
-        String repositoryFullName = installedRepository(run, repository.remoteUrl()
-                .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1));
+        String repositoryFullName = findInstalledRepository(run, repository.remoteUrl()
+                .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1)).fullName();
         agentRunValidator.ensureFileScope(run, request.fileScope());
         // A person's cancel, a session's fail or finish and a ticket change end a run only while they hold
         // its ticket row. Under that row the run's stored state holds until this submit commits, so a run
@@ -657,12 +658,13 @@ public class AgentRunServiceImpl implements AgentRunService {
      * {@link #linkPullRequest} stores the link once the ticket row is locked.
      */
     private PullRequestOnGithub readPullRequest(AgentRun run, PullRequestCoordinates coordinates) {
-        String repository = installedRepository(run, coordinates.repository());
+        GithubRepositoryPayload installed = findInstalledRepository(run, coordinates.repository());
+        String repository = installed.fullName();
         GithubPullRequestPayload pullRequest = agentRunValidator.ensurePullRequestFound(
                 githubClient.getPullRequest(repository, coordinates.number()), run, repository, coordinates.number());
         agentRunValidator.ensurePullRequestNotFromFork(run, pullRequest.headRepository(), repository);
         agentRunValidator.ensurePullRequestOpen(run, pullRequest.state(), repository, coordinates.number());
-        return new PullRequestOnGithub(repository, coordinates, pullRequest);
+        return new PullRequestOnGithub(repository, installed.githubRepositoryId(), coordinates, pullRequest);
     }
 
     /**
@@ -672,22 +674,40 @@ public class AgentRunServiceImpl implements AgentRunService {
      *
      * @param run        the plan or build run, named in a refusal
      * @param repository the repository as "owner/name"
-     * @return the installation's "owner/name" of that repository
+     * @return the installation's repository: its "owner/name" and GitHub's ID of it
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_GITHUB_NOT_CONFIGURED when
      *         the organization has no GitHub connection, or AGW_GITHUB_REPOSITORY_NOT_FOUND when the installation
      *         does not list the repository
      */
-    private String installedRepository(AgentRun run, String repository) {
+    private GithubRepositoryPayload findInstalledRepository(AgentRun run, String repository) {
         agentRunValidator.ensureGithubConfigured(githubClient.isEnabledFor(run.getOrganizationId()), run);
-        return agentRunValidator.ensureRepositoryInstalled(githubClient.listRepositories().stream()
-                .map(GithubRepositoryPayload::fullName)
-                .filter((String fullName) -> fullName.equalsIgnoreCase(repository))
-                .findFirst(), run, repository);
+        GithubRepositoryPayload installed = selectRepositoryNamed(githubClient.listRepositories(), repository);
+        return agentRunValidator.ensureRepositoryInstalled(Optional.ofNullable(installed), run, repository);
+    }
+
+    /**
+     * The first of the installation's repositories whose "owner/name" is the given name in any case; null when
+     * the installation lists none of that name.
+     */
+    private GithubRepositoryPayload selectRepositoryNamed(List<GithubRepositoryPayload> installedRepositories,
+                                                          String repository) {
+        // Look at the installation's repositories in GitHub's order.
+        for (GithubRepositoryPayload installed : installedRepositories) {
+            // GitHub names are case-insensitive, so the first repository of that name in any case is the one meant.
+            if (installed.fullName().equalsIgnoreCase(repository)) {
+                return installed;
+            }
+        }
+        return null;
     }
 
     /**
      * Links the pull request GitHub answered to the run's ticket. The caller holds the ticket row, so the
      * link and the run's end never wait on a ticket change that waits on them.
+     *
+     * Once the link is stored it publishes an {@link AgentPullRequestLinkedEvent}, so the ticket app shares
+     * the pull request for review in the agent's name. The share is made only after the finish commits, so a
+     * finish that rolls back shares nothing and a share that fails leaves the link and the run's end in place.
      */
     private void linkPullRequest(AgentRun run, PullRequestOnGithub found) {
         UUID organizationId = run.getOrganizationId();
@@ -726,6 +746,10 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PULL_REQUEST_LINKED,
                 run.getId(), ticket.id(), repository, coordinates.number());
+        // Ask the ticket app to share the pull request for review in the agent's name once the finish commits.
+        applicationEventPublisher.publishEvent(new AgentPullRequestLinkedEvent(organizationId,
+                run.getAgentUserId(), ticket.id(), repository, found.githubRepositoryId(), coordinates.number(),
+                List.of(coordinates.plan().getFileScope())));
     }
 
     /**
@@ -1142,10 +1166,11 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * A pull request as GitHub answered for a finish, with the repository as the installation spells it.
+     * A pull request as GitHub answered for a finish, with the repository as the installation spells it and
+     * GitHub's ID of it.
      */
-    private record PullRequestOnGithub(String repository, PullRequestCoordinates coordinates,
-                                       GithubPullRequestPayload pullRequest) {
+    private record PullRequestOnGithub(String repository, long githubRepositoryId,
+                                       PullRequestCoordinates coordinates, GithubPullRequestPayload pullRequest) {
     }
 
     /**
