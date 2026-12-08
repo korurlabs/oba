@@ -89,7 +89,7 @@ func (c *Client) GetComplianceControl(id string) (ComplianceControlDetail, error
 }
 
 // GetComplianceSettings reads the compliance settings of the organization: the prefixes of new
-// control, risk, asset and evidence keys. Any member may read them.
+// control, risk, asset, evidence and policy keys. Any member may read them.
 func (c *Client) GetComplianceSettings() (ComplianceSettings, error) {
 	body, err := c.Get(complianceSettingsPath)
 	if err != nil {

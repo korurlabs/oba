@@ -19,6 +19,8 @@ const (
 	riskUpdateSchema     = "ComplianceRiskUpdateRequest"
 	evidenceCreateSchema = "ComplianceEvidenceCreateRequest"
 	evidenceUpdateSchema = "ComplianceEvidenceUpdateRequest"
+	policyCreateSchema   = "CompliancePolicyCreateRequest"
+	policyUpdateSchema   = "CompliancePolicyUpdateRequest"
 )
 
 // FieldSource lists the fields a create or update command accepts from the API document.
@@ -40,6 +42,8 @@ var (
 	RiskUpdateFields     = schemaFields(riskUpdateSchema)
 	EvidenceCreateFields = schemaFields(evidenceCreateSchema)
 	EvidenceUpdateFields = schemaFields(evidenceUpdateSchema)
+	PolicyCreateFields   = schemaFields(policyCreateSchema)
+	PolicyUpdateFields   = schemaFields(policyUpdateSchema)
 )
 
 // LoadFields reads the fields of source from the API, through c; a failure is a FieldListError.

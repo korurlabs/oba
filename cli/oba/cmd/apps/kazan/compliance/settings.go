@@ -10,8 +10,8 @@ import (
 )
 
 const settingsHelp = "Shows the compliance settings of the current organization: the prefix the API puts before " +
-	"the number of a new control, risk, asset and evidence key, such as KCTL in KCTL-07, KRSK in KRSK-07, KAST " +
-	"in KAST-03 and KEVD in KEVD-03 (the defaults). Every member may read the settings; 'settings set' changes them.\n\n" +
+	"the number of a new control, risk, asset, evidence and policy key, such as KCTL in KCTL-07, KRSK in KRSK-07, " +
+	"KAST in KAST-03, KEVD in KEVD-03 and KPOL in KPOL-09 (the defaults). Every member may read the settings; 'settings set' changes them.\n\n" +
 	"  oba kazan compliance settings get\n" +
 	"  oba kazan compliance settings get --json"
 
@@ -38,7 +38,7 @@ func newSettingsCmd() *cobra.Command {
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "get",
-		Short: "Show the prefixes of new control, risk, asset and evidence keys",
+		Short: "Show the prefixes of new control, risk, asset, evidence and policy keys",
 		Long:  settingsHelp,
 		Args:  cobra.NoArgs,
 		RunE:  runSettingsGet,
@@ -47,22 +47,24 @@ func newSettingsCmd() *cobra.Command {
 }
 
 func newSettingsSetCmd() *cobra.Command {
-	var control, risk, asset, evidence string
+	var control, risk, asset, evidence, policy string
 	cmd := &cobra.Command{
-		Use:   "set [--prefix P] [--risk-key-prefix P] [--asset-key-prefix P] [--evidence-key-prefix P]",
-		Short: "Set the prefixes of new control, risk, asset and evidence keys",
-		Long: "Sets the prefixes of the keys of new controls, risks, assets and evidence items; the prefixes not " +
+		Use:   "set [--prefix P] [--risk-key-prefix P] [--asset-key-prefix P] [--evidence-key-prefix P] [--policy-key-prefix P]",
+		Short: "Set the prefixes of new control, risk, asset, evidence and policy keys",
+		Long: "Sets the prefixes of the keys of new controls, risks, assets, evidence items and policies; the prefixes not " +
 			"given keep their values. Existing items keep their keys, and each number keeps counting across " +
 			"prefixes, so a number is never handed out twice. A prefix is 2 to 10 upper-case letters and digits, " +
 			"starting with a letter; it is checked before any call, as the API checks it, and sent as given. Only " +
 			"an owner or admin may change them.\n\n" +
 			"  oba kazan compliance settings set --prefix KCTL\n" +
-			"  oba kazan compliance settings set --risk-key-prefix RSK --asset-key-prefix BM --evidence-key-prefix BW",
+			"  oba kazan compliance settings set --risk-key-prefix RSK --asset-key-prefix BM --evidence-key-prefix BW\n" +
+			"  oba kazan compliance settings set --policy-key-prefix POL",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in := compliance.SettingsInput{
 				Control: changed(cmd, "prefix", control), Risk: changed(cmd, "risk-key-prefix", risk),
 				Asset: changed(cmd, "asset-key-prefix", asset), Evidence: changed(cmd, "evidence-key-prefix", evidence),
+				Policy: changed(cmd, "policy-key-prefix", policy),
 			}
 			if err := in.Check(); err != nil {
 				return err
@@ -85,5 +87,6 @@ func newSettingsSetCmd() *cobra.Command {
 	f.StringVar(&risk, "risk-key-prefix", "", "prefix of new risk keys, such as RSK")
 	f.StringVar(&asset, "asset-key-prefix", "", "prefix of new asset keys, such as BM")
 	f.StringVar(&evidence, "evidence-key-prefix", "", "prefix of new evidence keys, such as BW")
+	f.StringVar(&policy, "policy-key-prefix", "", "prefix of new policy keys, such as POL")
 	return cmd
 }
