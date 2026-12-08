@@ -16,10 +16,22 @@ type ComplianceAssetRisk struct {
 	Level string `json:"level"`
 }
 
+// ComplianceAssetSummary is an asset as another record shows it: an asset of a risk, or the keyed
+// asset a linked find is part of.
+type ComplianceAssetSummary struct {
+	ID          string `json:"id"`
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Criticality string `json:"criticality"`
+}
+
 // ComplianceAsset is one asset (ComplianceAssetListResponse; the detail of GET by id, POST and PUT
 // has the same fields). Key, such as KAST-03, is handed out by the API. A discovered asset that is
 // not in scope yet has no key, owner role or C/I/A levels, and so no criticality: those read as "".
-// Criticality is the median of the three levels, derived by the API. Every row carries Version,
+// Criticality is the median of the three levels, derived by the API. PartOf is the keyed asset a
+// LINKED find is part of, or nil. Missing reports a find the last complete sync of its source no
+// longer returned; PartCount and MissingPartCount count the LINKED finds that are part of this
+// asset and how many of them are missing. Every row carries Version,
 // which an update and a discovery review send back. Raw keeps the asset as the API sent it.
 type ComplianceAsset struct {
 	ID               string                  `json:"id"`
@@ -46,8 +58,10 @@ type ComplianceAsset struct {
 	ResourceGroup    *string                 `json:"resourceGroup"`
 	Region           *string                 `json:"region"`
 	LastSeenAt       *string                 `json:"lastSeenAt"`
-	PartOfAssetID    *string                 `json:"partOfAssetId"`
-	PartOfAssetKey   *string                 `json:"partOfAssetKey"`
+	PartOf           *ComplianceAssetSummary `json:"partOf"`
+	Missing          bool                    `json:"missing"`
+	PartCount        int                     `json:"partCount"`
+	MissingPartCount int                     `json:"missingPartCount"`
 	ReviewNote       *string                 `json:"reviewNote"`
 	Version          int64                   `json:"version"`
 	UpdatedAt        string                  `json:"updatedAt"`

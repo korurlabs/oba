@@ -166,7 +166,7 @@ func PrintReviewedAssets(out io.Writer, reviewed []client.ComplianceAsset) error
 	_, _ = fmt.Fprintln(w, "KEY\tNAME\tREVIEW\tPART OF\tID")
 	for _, a := range reviewed {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", cell(a.Key), guardrail.OneLine(a.Name),
-			cell(deref(a.DiscoveryStatus)), cell(deref(a.PartOfAssetKey)), a.ID)
+			cell(deref(a.DiscoveryStatus)), partOfCell(a.PartOf), a.ID)
 	}
 	return w.Flush()
 }

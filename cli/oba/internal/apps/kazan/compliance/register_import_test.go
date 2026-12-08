@@ -296,13 +296,13 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 		{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source", Category: strPtr("Configuration"), OwnerRole: "CISO",
 			Description: strPtr("Kalkan: R-01"),
 			Likelihood:  4, Impact: 4, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "CONTROLLED", Approval: "DRAFT",
-			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
+			Assets:       []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
 			Requirements: []client.ComplianceRiskRequirement{{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}}},
 		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), OwnerRole: "CISO",
 			Likelihood: 3, Impact: 5, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "IN_TREATMENT",
 			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"), ApprovedBy: strPtr("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
 			Description: strPtr("Summary\n\nScenario\n\nKalkan: R-02"), TreatmentPlan: strPtr("| Action |"),
-			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "KAST-04"}},
+			Assets:       []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}},
 			Requirements: []client.ComplianceRiskRequirement{{ID: "r813", Code: "A.8.13"}}},
 	}
 	again, err := ValidateRiskImport(rows, d)
@@ -337,7 +337,7 @@ func TestValidateRiskImportMatchesByNoteAndLinksKazanKeys(t *testing.T) {
 	d.Risks = []client.ComplianceRisk{
 		{ID: "k3", Key: "KRSK-03", Number: 3, Title: "Old", OwnerRole: "CISO", Description: strPtr("Kalkan: R-07"),
 			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
-			Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "KAST-03"}}},
+			Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}},
 		{ID: "k9", Key: "R-09", Number: 9, Title: "Made by hand", OwnerRole: "CISO",
 			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT"},
 	}
@@ -360,7 +360,7 @@ func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 	d := riskData()
 	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "KRSK-09", Number: 9, Title: "Single source", OwnerRole: "CISO",
 		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
-		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "KAST-03"}}}}
+		Assets: []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}}}}
 	rows := parseRisks(t, ""+
 		"R-01,single source ,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
 		"R-02,Backups untested,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+

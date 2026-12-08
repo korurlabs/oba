@@ -44,21 +44,27 @@ func newAssetListCmd() *cobra.Command {
 		Long: "Lists one page of the assets with their C/I/A, criticality, source and review state. --search " +
 			"matches part of the key or the name, case ignored; --key lists the one asset with exactly that key, " +
 			"or none. --inventory keeps only the inventory: assets made by hand and finds taken in scope. --source, " +
-			"--discovery-status and --type narrow the list to discovered assets. --sort-by " +
+			"--discovery-status and --type narrow the list to discovered assets; --missing keeps the finds the last " +
+			"complete sync of their source no longer returned; --part-of lists the finds linked to one asset, named " +
+			"exactly by key or id; --external-id finds the asset with exactly that provider id, case ignored. The " +
+			"MISSING column marks missing finds, PART OF names the asset a find is linked to, and PARTS counts an " +
+			"asset's linked finds with how many are missing. --sort-by " +
 			"takes " + strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC. --page " +
 			"counts from 1 and --amount is at most " + strconv.Itoa(client.ComplianceAssetPageSize) +
 			"; with --json the page and its pagination are printed.\n\n" +
 			"  oba kazan compliance asset list --inventory --status active\n" +
 			"  oba kazan compliance asset list --source azure --discovery-status new\n" +
+			"  oba kazan compliance asset list --missing\n" +
+			"  oba kazan compliance asset list --part-of KAST-03\n" +
 			"  oba kazan compliance asset list --category software --sort-by name --page 2\n" +
 			"  oba kazan compliance asset list --key KAST-03 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			q, err := f.Query()
+			c, err := session.OrganizationClient()
 			if err != nil {
 				return err
 			}
-			c, err := session.OrganizationClient()
+			q, err := f.Query(c)
 			if err != nil {
 				return err
 			}
@@ -82,6 +88,11 @@ func newAssetListCmd() *cobra.Command {
 	fl.StringVar(&f.ResourceType, "type", "", "filter by resource type: "+strings.Join(compliance.AssetResourceTypes, ", "))
 	fl.BoolVar(&f.Inventory, "inventory", false,
 		"list only the inventory: assets made by hand and finds taken in scope")
+	fl.BoolVar(&f.Missing, "missing", false,
+		"list only the finds the last complete sync of their source no longer returned")
+	fl.StringVar(&f.PartOf, "part-of", "", "list the finds linked to this asset, such as KAST-03, by key or id")
+	fl.StringVar(&f.ExternalID, "external-id", "",
+		"list the asset with exactly this provider id, such as an Azure resource id, case ignored")
 	fl.IntVar(&f.Page, "page", compliance.DefaultAssetPage, "page to show, from 1")
 	fl.IntVar(&f.Amount, "amount", compliance.DefaultAssetAmount,
 		"assets per page, at most "+strconv.Itoa(client.ComplianceAssetPageSize))

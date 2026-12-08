@@ -54,13 +54,19 @@ func TestAssetReviewInScopeSendsEachAssetWithItsVersion(t *testing.T) {
 
 func TestAssetReviewLinkResolvesTheParentExactly(t *testing.T) {
 	api := reviewAPI(t)
-	api.Respond("PUT "+reviewURL, http.StatusOK, data(foundJSON))
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "review", idFound, "--link", "kast-03", "--yes"); err != nil {
+	linked := strings.Replace(strings.Replace(foundJSON, `"NEW"`, `"LINKED"`, 1), `"version":0`, `"version":1,"partOf":{"id":"`+
+		idAKS+`","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}`, 1)
+	api.Respond("PUT "+reviewURL, http.StatusOK, data(linked))
+	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "review", idFound, "--link", "kast-03", "--yes")
+	if err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT " + reviewURL).Body
 	if !strings.Contains(body, `"discoveryStatus":"LINKED"`) || !strings.Contains(body, `"partOfAssetId":"`+idAKS+`"`) {
 		t.Errorf("body = %s", body)
+	}
+	if !strings.Contains(out, "prod-vault  LINKED  KAST-03  "+idFound) {
+		t.Errorf("out =\n%s", out)
 	}
 }
 

@@ -2,14 +2,6 @@ package client
 
 import "encoding/json"
 
-// ComplianceRiskAsset is an asset of a risk, as the risk shows it.
-type ComplianceRiskAsset struct {
-	ID          string `json:"id"`
-	Key         string `json:"key"`
-	Name        string `json:"name"`
-	Criticality string `json:"criticality"`
-}
-
 // ComplianceRiskRequirement is a requirement linked to a risk.
 type ComplianceRiskRequirement struct {
 	ID    string `json:"id"`
@@ -52,7 +44,7 @@ type ComplianceRisk struct {
 	ApprovedOn              *string                       `json:"approvedOn"`
 	ApprovedBy              *string                       `json:"approvedBy"`
 	AcceptanceJustification *string                       `json:"acceptanceJustification"`
-	Assets                  []ComplianceRiskAsset         `json:"assets"`
+	Assets                  []ComplianceAssetSummary      `json:"assets"`
 	Requirements            []ComplianceRiskRequirement   `json:"requirements"`
 	Controls                []ComplianceItemControl       `json:"controls"`
 	Vulnerabilities         []ComplianceRiskVulnerability `json:"vulnerabilities"`

@@ -50,6 +50,9 @@ var (
 		"GITHUB_REPOSITORY"}
 )
 
+// maxExternalIDLength is the longest provider id the API stores, such as a long Azure resource id.
+const maxExternalIDLength = 1024
+
 // The paging of the asset list: page counts from 1, and a page holds at most
 // client.ComplianceAssetPageSize assets.
 const (
@@ -68,13 +71,34 @@ type AssetFilter struct {
 	DiscoveryStatus string
 	ResourceType    string
 	// Inventory keeps only the inventory: assets made by hand and finds reviewed in scope.
-	Inventory       bool
+	Inventory bool
+	// Missing keeps only the finds the last complete sync of their source no longer returned.
+	Missing bool
+	// PartOf names the keyed asset whose linked finds are listed, by key or id.
+	PartOf string
+	// ExternalID is a provider id, such as an Azure resource id, matched exactly with case ignored.
+	ExternalID      string
 	SortBy, SortDir string
 	Page, Amount    int
 }
 
-// Query checks the filter and the paging before any call and returns the API's query for it.
-func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
+// Query checks the filter and the paging and returns the API's query for it, with the asset of
+// PartOf resolved exactly to its id. The resolving read stays out of --json.
+func (f AssetFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
+	q, err := f.query()
+	if err != nil || strings.TrimSpace(f.PartOf) == "" {
+		return q, err
+	}
+	parent, err := ResolveAsset(c, f.PartOf)
+	if err != nil {
+		return q, err
+	}
+	q.Filters["partOfAssetId"] = parent.ID
+	return q, nil
+}
+
+// query checks every filter but PartOf and the paging before any call.
+func (f AssetFilter) query() (client.ComplianceListQuery, error) {
 	q := client.ComplianceListQuery{Filters: map[string]string{}, Page: f.Page, Amount: f.Amount}
 	if f.Page < 1 {
 		return q, fmt.Errorf("--page must be 1 or more, got %d", f.Page)
@@ -108,6 +132,14 @@ func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
 	if f.Inventory {
 		q.Filters["inventory"] = "true"
 	}
+	if f.Missing {
+		q.Filters["missing"] = "true"
+	}
+	externalID := strings.TrimSpace(f.ExternalID)
+	if err := checkLength("--external-id", externalID, maxExternalIDLength); err != nil {
+		return q, err
+	}
+	q.Filters["externalId"] = externalID
 	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, AssetSortFields)
 	return q, err
 }
@@ -142,18 +174,20 @@ func ListAssets(c *client.Client, q client.ComplianceListQuery) (client.Complian
 
 // PrintAssets writes the page of assets as a table, or "No assets found." when there are none, and
 // a footer when there are more pages. A discovered asset not in scope yet has no key, owner, C/I/A
-// or criticality, shown as "-"; its source and review state follow the status.
+// or criticality, shown as "-"; its source and review state follow the status, then whether it is
+// missing at its provider, the asset it is part of and its own parts.
 func PrintAssets(out io.Writer, page client.ComplianceAssetPage) error {
 	if len(page.Assets) == 0 {
 		_, _ = fmt.Fprintln(out, "No assets found.")
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tNAME\tCATEGORY\tOWNER\tC\tI\tA\tCRITICALITY\tSTATUS\tSOURCE\tREVIEW\tID")
+	_, _ = fmt.Fprintln(w, "KEY\tNAME\tCATEGORY\tOWNER\tC\tI\tA\tCRITICALITY\tSTATUS\tSOURCE\tREVIEW\tMISSING\tPART OF\tPARTS\tID")
 	for _, a := range page.Assets {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cell(a.Key), guardrail.OneLine(a.Name),
-			cell(a.Category), cell(a.OwnerRole), cell(a.Confidentiality), cell(a.Integrity), cell(a.Availability),
-			cell(a.Criticality), cell(a.Status), cell(a.Source), cell(deref(a.DiscoveryStatus)), a.ID)
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cell(a.Key),
+			guardrail.OneLine(a.Name), cell(a.Category), cell(a.OwnerRole), cell(a.Confidentiality), cell(a.Integrity),
+			cell(a.Availability), cell(a.Criticality), cell(a.Status), cell(a.Source), cell(deref(a.DiscoveryStatus)),
+			missingCell(a.Missing), partOfCell(a.PartOf), cell(partsText(a)), a.ID)
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -163,6 +197,33 @@ func PrintAssets(out io.Writer, page client.ComplianceAssetPage) error {
 		_, _ = fmt.Fprintf(out, "\nPage %d of %d (%d assets). Use --page for more.\n", p.CurrentPage, p.TotalPages, p.TotalElements)
 	}
 	return nil
+}
+
+// missingCell marks a find its provider no longer returns.
+func missingCell(missing bool) string {
+	if missing {
+		return "yes"
+	}
+	return "-"
+}
+
+// partOfCell is the key of the asset a linked find is part of, or "-".
+func partOfCell(parent *client.ComplianceAssetSummary) string {
+	if parent == nil {
+		return "-"
+	}
+	return cell(parent.Key)
+}
+
+// partsText counts the linked finds that are part of a, such as "3 (1 missing)", or "" for none.
+func partsText(a client.ComplianceAsset) string {
+	if a.PartCount == 0 {
+		return ""
+	}
+	if a.MissingPartCount == 0 {
+		return fmt.Sprintf("%d", a.PartCount)
+	}
+	return fmt.Sprintf("%d (%d missing)", a.PartCount, a.MissingPartCount)
 }
 
 // cell is value on one line for a table cell, or "-" when it is empty.
@@ -212,13 +273,19 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 			_, _ = fmt.Fprintf(out, "  %s  %s  %s\n", guardrail.OneLine(ct.Key), guardrail.OneLine(ct.Outcome), guardrail.OneLine(ct.Name))
 		}
 	}
+	if parts := partsText(a); parts != "" {
+		line("Parts:", parts)
+	}
 	if a.Source != "" && a.Source != "MANUAL" {
 		line("Source:", guardrail.OneLine(a.Source)+" "+orDash(a.ResourceType))
 		line("Resource:", orDash(a.ResourceName))
 		line("External ID:", orDash(a.ExternalID))
 		line("Review:", orDash(a.DiscoveryStatus))
-		if a.PartOfAssetKey != nil || a.PartOfAssetID != nil {
-			line("Part of:", guardrail.OneLine(strings.TrimSpace(deref(a.PartOfAssetKey)+" "+deref(a.PartOfAssetID))))
+		if a.Missing {
+			line("Missing:", "yes, the last complete sync of its source no longer returned it")
+		}
+		if a.PartOf != nil {
+			line("Part of:", Label(a.PartOf.Key, a.PartOf.Name, a.PartOf.ID))
 		}
 		if a.ReviewNote != nil && *a.ReviewNote != "" {
 			line("Review note:", guardrail.OneLine(*a.ReviewNote))

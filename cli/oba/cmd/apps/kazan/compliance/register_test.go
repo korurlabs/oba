@@ -76,8 +76,10 @@ func TestAssetListSendsFiltersAndSort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY      NAME               CATEGORY             OWNER  C     I     A     CRITICALITY  STATUS  SOURCE  REVIEW  ID\n" +
-		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  CISO   HIGH  HIGH  HIGH  HIGH         ACTIVE  -       -       " + idCloud + "\n"
+	want := "KEY      NAME               CATEGORY             OWNER  C     I     A     CRITICALITY  STATUS  SOURCE  REVIEW  " +
+		"MISSING  PART OF  PARTS  ID\n" +
+		"KAST-04  Cloud environment  THIRD_PARTY_SERVICE  CISO   HIGH  HIGH  HIGH  HIGH         ACTIVE  -       -       " +
+		"-        -        -      " + idCloud + "\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
 	}
@@ -131,6 +133,83 @@ func TestAssetListSendsTheInventoryFilter(t *testing.T) {
 	}
 	if calls := api.Calls(); len(calls) != 1 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+// --missing and --external-id go to the API as its parameters; --part-of resolves the asset by its
+// exact key and sends its id.
+func TestAssetListSendsTheMissingPartOfAndExternalIDFilters(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"?key=KAST-03", http.StatusOK, data(aksJSON))
+	api.Respond("GET "+assetsURL+"?amount=25&externalId=%2Fsubscriptions%2Fs1&missing=true&page=1&partOfAssetId="+idAKS,
+		http.StatusOK, data(foundJSON))
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--missing", "--part-of", "kast-03",
+		"--external-id", " /subscriptions/s1 "); err != nil {
+		t.Fatal(err)
+	}
+	calls := api.Calls()
+	if len(calls) != 2 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// A --part-of asset that does not exist exits 2 before the list is read.
+func TestAssetListRefusesAnUnknownPartOf(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"?key=KAST-99", http.StatusOK, data())
+	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--part-of", "KAST-99")
+	if err == nil || !strings.Contains(err.Error(), "asset KAST-99 not found in this organization") {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 1 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestAssetListRefusesATooLongExternalID(t *testing.T) {
+	api := newAPI(t)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--external-id", strings.Repeat("x", 1025))
+	if err == nil || !strings.Contains(err.Error(), "--external-id") {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// The list marks a missing find, names the asset a find is part of and counts an asset's parts.
+func TestAssetListShowsMissingPartOfAndParts(t *testing.T) {
+	api := newAPI(t)
+	linked := strings.Replace(foundJSON, `"version":0`, `"version":0,"missing":true,"partOf":{"id":"`+idAKS+
+		`","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}`, 1)
+	parent := strings.TrimSuffix(aksJSON, "}") + `,"partCount":3,"missingPartCount":1}`
+	api.Respond("GET "+assetsURL+"?amount=25&page=1", http.StatusOK, data(parent, linked))
+	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"-        -        3 (1 missing)  " + idAKS, "yes      KAST-03  -              " + idFound} {
+		if !strings.Contains(out, s) {
+			t.Errorf("out lacks %q:\n%s", s, out)
+		}
+	}
+}
+
+// The detail names the asset a find is part of, marks it missing and counts a parent's parts.
+func TestAssetGetShowsPartOfMissingAndParts(t *testing.T) {
+	api := newAPI(t)
+	linked := strings.Replace(foundJSON, `"version":0`, `"version":0,"missing":true,"partOf":{"id":"`+idAKS+
+		`","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"},"partCount":2,"missingPartCount":0`, 1)
+	api.Respond("GET "+assetsURL+"/"+idFound, http.StatusOK, `{"data":`+linked+`}`)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "get", idFound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Parts:           2\n", "Missing:         yes",
+		`Part of:         KAST-03 "AKS production cluster" (` + idAKS + ")"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("out lacks %q:\n%s", s, out)
+		}
 	}
 }
 
