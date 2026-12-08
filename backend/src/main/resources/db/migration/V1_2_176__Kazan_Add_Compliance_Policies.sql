@@ -100,7 +100,8 @@ CREATE TABLE kazan.compliance_policies (
     CONSTRAINT compliance_policies_title_ck CHECK (btrim(title) <> ''),
     CONSTRAINT compliance_policies_owner_role_ck CHECK (btrim(owner_role) <> ''),
     CONSTRAINT compliance_policies_body_ck CHECK (btrim(body) <> '' AND char_length(body) <= 100000),
-    CONSTRAINT compliance_policies_review_interval_months_ck CHECK (review_interval_months BETWEEN 1 AND 36)
+    CONSTRAINT compliance_policies_review_interval_months_ck CHECK (review_interval_months BETWEEN 1 AND 36),
+    CONSTRAINT compliance_policies_review_dates_ck CHECK (next_review_on > last_reviewed_on)
 );
 
 -- Join table of a policy and the controls it backs; the policy owns it.
