@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
@@ -40,18 +40,18 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Pins what the risk mapper stores and builds: stripped required texts, blank optional texts as none, the fields only
- * the service and the database may set left unset, the level the caller passes placed in the response, the controls of
- * a risk derived from its requirements, and the editor fields of the saved editor.
+ * the service and the database may set left unset, the level the caller passes placed in the response, the controls
+ * chosen to treat a risk and the requirements derived from them, and the editor fields of the saved editor.
  *
  * Bigger picture:
  * The risk register is what an organization presents for ISO/IEC 27001 risk treatment, so the score must come from the
- * database, the key from the counter and the controls from the requirements the risk is linked to, never from the
+ * database, the key from the counter and the requirements from the controls the risk is linked to, never from the
  * request.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 class ComplianceRiskMapperUnitTest {
 
@@ -86,7 +86,7 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts, one asset, one requirement,
+     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts, one asset, one control,
      * one vulnerability and the given version.
      *
      * Bigger picture:
@@ -111,7 +111,7 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Mocks one row of the risk to requirement join, for Annex A control A.5.15.
+     * Mocks one requirement met by a control of the risk, Annex A control A.5.15.
      *
      * Bigger picture:
      * The mapper reads links as projections, so a mock stands in for the query row.
@@ -163,27 +163,25 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Mocks one row of the requirement to control join.
+     * Mocks one row of the risk to control join.
      *
      * Bigger picture:
-     * The controls of a risk come from these rows, filtered by the risk's requirements.
+     * The controls of a risk come from these rows.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirementId the id of the requirement the control satisfies
+     * @updated 2026-12-09
      * @param controlId the id of the control
      * @param controlKey the key of the control
      * @param controlName the name of the control
      * @param outcome the outcome of the control
      * @return the mocked link row
      */
-    private static ComplianceRequirementControlLinkProjection aRequirementControlLink(
-            UUID requirementId, UUID controlId, String controlKey, String controlName,
-            ComplianceControlOutcome outcome) {
-        ComplianceRequirementControlLinkProjection link = mock(ComplianceRequirementControlLinkProjection.class);
-        when(link.getRequirementId()).thenReturn(requirementId);
+    private static ComplianceControlLinkProjection aRiskControlLink(UUID controlId, String controlKey,
+                                                                   String controlName,
+                                                                   ComplianceControlOutcome outcome) {
+        ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn(controlKey);
         when(link.getControlName()).thenReturn(controlName);
@@ -281,7 +279,7 @@ class ComplianceRiskMapperUnitTest {
             assertThat(storedRisk.getDescription()).isNull();
             assertThat(storedRisk.getVersion()).isEqualTo(2);
             assertThat(storedRisk.getAssets()).isEmpty();
-            assertThat(storedRisk.getRequirements()).isEmpty();
+            assertThat(storedRisk.getControls()).isEmpty();
             assertThat(storedRisk.getVulnerabilities()).isEmpty();
         }
     }
@@ -293,8 +291,8 @@ class ComplianceRiskMapperUnitTest {
         @Test
         @DisplayName("A row shows the stored score and places the level, assets, requirements, controls and vulnerabilities the caller decided")
         void linkedRisk_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
-            // Arrange: a risk with score 12 linked to one asset, one requirement with a passing control and one
-            // critical vulnerability.
+            // Arrange: a risk with score 12 linked to one asset, one passing control that meets one requirement and
+            // one critical vulnerability.
             UUID assetId = UUID.randomUUID();
             UUID requirementId = UUID.randomUUID();
             UUID controlId = UUID.randomUUID();
@@ -306,7 +304,7 @@ class ComplianceRiskMapperUnitTest {
             ComplianceAssetSummaryResponse threatenedAsset = new ComplianceAssetSummaryResponse(assetId, "KAST-03",
                     "Oba", ComplianceAssetLevel.HIGH);
             ComplianceRequirementControlResponse treatingControl = riskMapper.toControlResponse(
-                    aRequirementControlLink(requirementId, controlId, "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
+                    aRiskControlLink(controlId, "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
             ComplianceRiskVulnerabilityResponse linkedVulnerability = riskMapper.toVulnerabilityResponse(
                     anOpenHeapOverflowLink(risk.getId(), vulnerabilityId), VulnerabilitySeverity.CRITICAL);
 
@@ -334,12 +332,12 @@ class ComplianceRiskMapperUnitTest {
     class ToControlResponse {
 
         @Test
-        @DisplayName("A control of the risk's requirements is shown with its key, name and outcome")
-        void requirementControlLink_isShownWithKeyNameAndOutcome() {
+        @DisplayName("A control chosen to treat the risk is shown with its key, name and outcome")
+        void riskControlLink_isShownWithKeyNameAndOutcome() {
             // Arrange: a link to the failing Backups control.
             UUID controlId = UUID.randomUUID();
-            ComplianceRequirementControlLinkProjection controlLink = aRequirementControlLink(UUID.randomUUID(),
-                    controlId, "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
+            ComplianceControlLinkProjection controlLink = aRiskControlLink(controlId, "KCTL-02", "Backups",
+                    ComplianceControlOutcome.FAIL);
 
             // Act: the control is described.
             ComplianceRequirementControlResponse treatingControl = riskMapper.toControlResponse(controlLink);
@@ -399,9 +397,9 @@ class ComplianceRiskMapperUnitTest {
         }
 
         @Test
-        @DisplayName("The asset, requirement and vulnerability IDs keep the order the caller sorted them in, and a risk without links still gets lists it can send back")
+        @DisplayName("The asset, control and vulnerability IDs keep the order the caller sorted them in, and a risk without links still gets lists it can send back")
         void givenIds_keepTheCallersOrderAndEmptyStaysEmpty() {
-            // Arrange: the caller sorted two asset IDs and one requirement ID, and found no vulnerability.
+            // Arrange: the caller sorted two asset IDs and one control ID, and found no vulnerability.
             UUID firstId = UUID.randomUUID();
             UUID secondId = UUID.randomUUID();
             ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).build();
@@ -413,7 +411,7 @@ class ComplianceRiskMapperUnitTest {
 
             // Assert: the IDs keep the caller's order and the empty list stays an empty list.
             assertThat(riskDetail.assetIds()).containsExactly(firstId, secondId);
-            assertThat(riskDetail.requirementIds()).containsExactly(secondId);
+            assertThat(riskDetail.controlIds()).containsExactly(secondId);
             assertThat(riskDetail.vulnerabilityIds()).isNotNull().isEmpty();
         }
     }

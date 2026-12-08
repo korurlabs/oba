@@ -12,9 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -23,18 +20,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -46,8 +40,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the risk rules: a lookup never leaks another organization's risk, an approval has its date (not in the future)
- * and approvers and a draft neither, an acceptance has a justification, and linked vulnerabilities and requirements
- * exist where the request says.
+ * and approvers and a draft neither, an acceptance has a justification, and an edit is based on the stored version.
  *
  * Bigger picture:
  * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment; the validator
@@ -56,7 +49,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Risk rules of the compliance register")
@@ -74,10 +67,6 @@ class ComplianceRiskValidatorUnitTest {
     // Answers the risk lookups, scoped to the organization.
     @Mock
     private ComplianceRiskRepository riskRepository;
-
-    // Answers which requirements belong to a framework.
-    @Mock
-    private ComplianceRequirementRepository requirementRepository;
 
     // Takes the refusal logs, which the tests do not check.
     @Mock
@@ -101,7 +90,7 @@ class ComplianceRiskValidatorUnitTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), ZoneOffset.UTC);
-        validator = new ComplianceRiskValidator(riskRepository, requirementRepository, clock, loggingService);
+        validator = new ComplianceRiskValidator(riskRepository, clock, loggingService);
     }
 
     /**
@@ -380,105 +369,6 @@ class ComplianceRiskValidatorUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the check that the requirement IDs a risk is linked to name requirements of the catalogue.
-     *
-     * Bigger picture:
-     * A risk update carries the full requirement set of every framework, so each ID only has to name a requirement;
-     * an unknown ID is refused so the client can fix its list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-07
-     */
-    @Nested
-    @DisplayName("Checking the requirements a risk should link to")
-    class EnsureRequirementsExist {
-
-        /**
-         * Purpose:
-         * Checks that an empty list returns no requirements without a query.
-         *
-         * Bigger picture:
-         * An empty list unlinks every requirement, so it is valid.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-07
-         */
-        @Test
-        @DisplayName("An empty list is accepted without asking the database")
-        void noRequirements_areAcceptedWithoutAQuery() {
-            // Act: a risk update unlinks every requirement.
-            List<ComplianceRequirement> linkedRequirements =
-                    validator.ensureRequirementsExist(List.of(), riskId, organizationId);
-
-            // Assert: nothing comes back, and the requirements were not read.
-            assertThat(linkedRequirements).isEmpty();
-            verify(requirementRepository, never()).findAllById(anyCollection());
-        }
-
-        /**
-         * Purpose:
-         * Checks that known requirements are returned, a duplicate ID counting once.
-         *
-         * Bigger picture:
-         * The service links exactly the requirements the validator returns.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-07
-         */
-        @Test
-        @DisplayName("Known requirements are accepted, and one named twice counts once")
-        void knownRequirements_areAcceptedAndCountedOnce() {
-            // Arrange: the catalogue holds the requirement the request names twice.
-            UUID requirementId = UUID.randomUUID();
-            ComplianceRequirement storedRequirement = ComplianceRequirement.builder().id(requirementId).build();
-            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of(storedRequirement));
-
-            // Act: a risk update checks the requested requirements.
-            List<ComplianceRequirement> linkedRequirements = validator.ensureRequirementsExist(
-                    List.of(requirementId, requirementId), riskId, organizationId);
-
-            // Assert: the requirement comes back once.
-            assertThat(linkedRequirements).containsExactly(storedRequirement);
-        }
-
-        /**
-         * Purpose:
-         * Checks that an unknown requirement ID fails with KAZ_VAL_068 naming the ID under requirementIds.
-         *
-         * Bigger picture:
-         * The client can tell the user which requirement in the list does not exist.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-06
-         * @updated 2026-12-07
-         */
-        @Test
-        @DisplayName("An unknown requirement is refused naming it under requirementIds")
-        void unknownRequirement_isRefusedNamingIt() {
-            // Arrange: the catalogue does not hold the requested requirement.
-            UUID unknownRequirementId = UUID.randomUUID();
-            when(requirementRepository.findAllById(anyCollection())).thenReturn(List.of());
-
-            // Act and Assert: the check refuses with the requirement code and names the unknown ID.
-            assertThatThrownBy(() -> validator.ensureRequirementsExist(List.of(unknownRequirementId), riskId,
-                    organizationId))
-                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND);
-                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
-                                ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, List.of(unknownRequirementId)));
-                    });
         }
     }
 

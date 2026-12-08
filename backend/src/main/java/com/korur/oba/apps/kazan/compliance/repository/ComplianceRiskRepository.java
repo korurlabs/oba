@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
@@ -142,30 +143,62 @@ public interface ComplianceRiskRepository
 
     /**
      * Purpose:
-     * Reads the requirement links of these risks, ordered by framework key and then
-     * by code, whose natural collation follows the requirement's place in its framework.
+     * Reads the control links of these risks with the control's fields, in one
+     * query, ordered by control number.
      *
      * Bigger picture:
-     * Fills the requirements of many risks in one query, from which their controls
-     * are derived; a deleted risk among the IDs yields no links. A requirement holds
-     * its framework as a plain ID, so the framework is joined on that ID to sort by
-     * its key.
+     * Fills the controls chosen to treat many risks at once; a deleted risk among the
+     * IDs yields no links. Both sides are held to the organization, so a link can
+     * never show a control of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId ID of the organization of the request
+     * @param riskIds        IDs of the risks
+     * @return one entry per link, owned by the risk
+     */
+    @Query("""
+            SELECT r.id AS ownerId, c.id AS controlId, c.key AS controlKey, c.name AS controlName,
+                c.outcome AS outcome
+            FROM ComplianceRisk r
+            JOIN r.controls c
+            WHERE r.organizationId = :organizationId AND c.organizationId = :organizationId AND r.id IN :riskIds
+            ORDER BY c.number ASC
+            """)
+    List<ComplianceControlLinkProjection> findControlLinksByRiskIds(@Param("organizationId") UUID organizationId,
+                                                          @Param("riskIds") Collection<UUID> riskIds);
+
+    /**
+     * Purpose:
+     * Reads the requirements met by the controls of these risks, ordered by framework
+     * key and then by code, whose natural collation follows the requirement's place in
+     * its framework.
+     *
+     * Bigger picture:
+     * A risk stores no requirements: they follow from the controls chosen to treat
+     * it. This fills them for many risks in one query; a requirement met by two
+     * controls of the same risk arrives once per control, and the caller keeps the
+     * first. A deleted risk among the IDs yields no links. A requirement holds its
+     * framework as a plain ID, so the framework is joined on that ID to sort by its key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-09
      * @param organizationId ID of the organization of the request
      * @param riskIds        IDs of the risks
-     * @return one entry per link
+     * @return one entry per control and requirement it meets
      */
     @Query("""
             SELECT r.id AS riskId, q.id AS requirementId, q.key AS requirementKey, q.code AS code,
                 q.title AS title
             FROM ComplianceRisk r
-            JOIN r.requirements q
+            JOIN r.controls c
+            JOIN c.requirements q
             JOIN ComplianceFramework f ON f.id = q.frameworkId
-            WHERE r.organizationId = :organizationId AND r.id IN :riskIds
+            WHERE r.organizationId = :organizationId AND c.organizationId = :organizationId AND r.id IN :riskIds
             ORDER BY f.key ASC, q.code ASC
             """)
     List<ComplianceRiskRequirementLinkProjection> findRequirementLinksByRiskIds(

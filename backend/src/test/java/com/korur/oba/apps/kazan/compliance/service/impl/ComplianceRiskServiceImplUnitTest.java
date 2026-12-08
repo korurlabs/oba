@@ -40,6 +40,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
@@ -110,6 +111,10 @@ class ComplianceRiskServiceImplUnitTest {
     @Mock
     private KeySequenceQueryService settingQueryService;
 
+    // Answers which controls of the organization exist, for the control links of an update.
+    @Mock
+    private ComplianceControlRepository controlRepository;
+
     // Answers which live vulnerabilities of the organization exist, for the vulnerability links of an update.
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
@@ -137,8 +142,8 @@ class ComplianceRiskServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskServiceImpl(riskRepository, Mappers.getMapper(ComplianceRiskMapper.class),
-                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator,
-                        new ComplianceRiskLinkValidator(vulnerabilityQueryService, loggingService),
+                riskValidator, new ComplianceRiskMapperHelper(assetValidator,
+                        new ComplianceRiskLinkValidator(controlRepository, vulnerabilityQueryService, loggingService),
                         new ComplianceLinkSetReplacer()),
                 riskQueryService, settingService, settingQueryService, loggingService);
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
@@ -169,7 +174,7 @@ class ComplianceRiskServiceImplUnitTest {
     /**
      * Purpose:
      * Builds the same risk fields as {@link #aCreateRequest} as an update request based on the given version, with
-     * the given assets and no requirements or vulnerabilities.
+     * the given assets and no controls or vulnerabilities.
      *
      * Bigger picture:
      * An update carries the full link lists, which replace the stored links, and names the version it was edited

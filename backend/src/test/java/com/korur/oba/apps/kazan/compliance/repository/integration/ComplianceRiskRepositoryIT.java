@@ -28,19 +28,23 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
@@ -78,9 +82,13 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     @Autowired
     private ComplianceAssetRepository assetRepository;
 
-    // Resolves the seeded requirements that risks are linked to.
+    // Resolves the seeded requirements that the risks' controls meet.
     @Autowired
     private ComplianceRequirementRepository requirementRepository;
+
+    // Saves the controls of the organization that treat the risks.
+    @Autowired
+    private ComplianceControlRepository controlRepository;
 
     // Loads the vulnerabilities that risks are linked to.
     @Autowired
@@ -261,8 +269,34 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Saves a live and a deleted risk, both linked to the same asset, requirement and vulnerability, and returns the
-     * deleted one; the live one is KRSK-2.
+     * Saves a control of the organization that meets the requirement.
+     *
+     * Bigger picture:
+     * A risk stores no requirements: it links controls, and its requirements follow from the ones those controls
+     * meet, so a test that needs a requirement on a risk links such a control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param number the control number, which also forms its key
+     * @param requirementId the requirement the control meets
+     * @return the saved control
+     */
+    private ComplianceControl aControlMeeting(int number, UUID requirementId) {
+        return inTransaction(() -> {
+            ComplianceControl control = ComplianceControl.builder().organizationId(organizationId).number(number)
+                    .key("KCTL-" + number).name("Control " + number).expected("expected").weight(5)
+                    .status(ComplianceControlStatus.DONE).build();
+            control.getRequirements().add(requirementRepository.getReferenceById(requirementId));
+            return controlRepository.saveAndFlush(control);
+        });
+    }
+
+    /**
+     * Purpose:
+     * Saves a live and a deleted risk, both linked to the same asset, a control that meets the requirement and the
+     * vulnerability, and returns the deleted one; the live one is KRSK-2.
      *
      * Bigger picture:
      * Every soft-delete test compares the two, so a read that leaves the deleted risk out but keeps the live one
@@ -273,7 +307,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
      * @since 2026-12-06
      * @updated 2026-12-07
      * @param asset the asset both risks threaten
-     * @param requirementId the requirement both risks are linked to
+     * @param requirementId the requirement the control both risks are linked to meets
      * @param vulnerabilityId the vulnerability both risks are linked to
      * @return the deleted risk
      */
@@ -281,13 +315,14 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             UUID vulnerabilityId) {
         ComplianceRisk deletedRisk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
         ComplianceRisk liveRisk = inTransaction(() -> anOpenDraftRisk(2, 3, 3));
+        ComplianceControl control = aControlMeeting(1, requirementId);
         // Give both risks the same three links, so only the delete tells them apart.
         for (ComplianceRisk risk : List.of(deletedRisk, liveRisk)) {
             inTransaction(() -> {
                 ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
                         .get();
                 managedRisk.getAssets().add(assetRepository.getReferenceById(asset.getId()));
-                managedRisk.getRequirements().add(requirementRepository.getReferenceById(requirementId));
+                managedRisk.getControls().add(controlRepository.getReferenceById(control.getId()));
                 managedRisk.getVulnerabilities().add(vulnerabilityRepository.findById(vulnerabilityId).get());
                 return riskRepository.saveAndFlush(managedRisk);
             });
@@ -370,9 +405,9 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     class SoftDelete {
 
         @Test
-        @DisplayName("A deleted risk keeps its row, marked deleted, and its asset, requirement and vulnerability links, so the audit trail keeps what it was linked to")
+        @DisplayName("A deleted risk keeps its row, marked deleted, and its asset, control and vulnerability links, so the audit trail keeps what it was linked to")
         void deletedRisk_keepsItsRowAndLinks() {
-            // Arrange: an asset, a requirement and a vulnerability to link.
+            // Arrange: an asset, a requirement for the control to meet and a vulnerability to link.
             ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
             UUID requirementId = theFirstSeededRequirement();
             UUID vulnerabilityId = anOpenVulnerability(1);
@@ -386,7 +421,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
                     Boolean.class, deletedRisk.getId()));
             assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_assets WHERE risk_id = ?",
                     Integer.class, deletedRisk.getId()));
-            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_requirements "
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_controls "
                     + "WHERE risk_id = ?", Integer.class, deletedRisk.getId()));
             assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities "
                     + "WHERE risk_id = ?", Integer.class, deletedRisk.getId()));
@@ -412,7 +447,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("Every link query, from either end, returns only the live risk, so no asset, requirement or vulnerability view shows a deleted one")
+        @DisplayName("Every link query, from either end, returns only the live risk, so no asset, control, requirement or vulnerability view shows a deleted one")
         void deletedRisk_isLeftOutOfEveryLinkQuery() {
             // Arrange: a live and a deleted risk with the same links.
             ComplianceAsset threatenedAsset = inTransaction(() -> anActiveAsset(1));
@@ -428,6 +463,8 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
                     organizationId, bothRisks);
             List<ComplianceRiskAssetLinkProjection> risksOfTheAsset = riskRepository.findAssetLinksByAssetIds(
                     organizationId, List.of(threatenedAsset.getId()));
+            List<ComplianceControlLinkProjection> controlsOfTheRisks = riskRepository.findControlLinksByRiskIds(
+                    organizationId, bothRisks);
             List<ComplianceRiskRequirementLinkProjection> requirementsOfTheRisks = riskRepository
                     .findRequirementLinksByRiskIds(organizationId, bothRisks);
             List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilitiesOfTheRisks = riskRepository
@@ -440,6 +477,8 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
             assertEquals(liveRiskId, assetsOfTheRisks.get(0).getRiskId());
             assertEquals(1, risksOfTheAsset.size());
             assertEquals(liveRiskId, risksOfTheAsset.get(0).getRiskId());
+            assertEquals(1, controlsOfTheRisks.size());
+            assertEquals(liveRiskId, controlsOfTheRisks.get(0).getOwnerId());
             assertEquals(1, requirementsOfTheRisks.size());
             assertEquals(liveRiskId, requirementsOfTheRisks.get(0).getRiskId());
             assertEquals(1, vulnerabilitiesOfTheRisks.size());
@@ -638,23 +677,24 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Linking a risk to requirements")
+    @DisplayName("Deriving the requirements of a risk from its controls")
     class RequirementLinks {
 
         @Test
-        @DisplayName("A requirement link saved through the risk is read with the requirement's code and title")
-        void linkSavedThroughTheRisk_carriesTheRequirement() {
-            // Arrange: a risk is linked to the first seeded requirement.
+        @DisplayName("A control linked to the risk gives it the requirement the control meets, with its code and title")
+        void controlSavedThroughTheRisk_carriesItsRequirement() {
+            // Arrange: a risk is linked to a control that meets the first seeded requirement.
             ComplianceRisk risk = inTransaction(() -> anOpenDraftRisk(1, 2, 2));
             UUID requirementId = theFirstSeededRequirement();
+            ComplianceControl control = aControlMeeting(1, requirementId);
             inTransaction(() -> {
                 ComplianceRisk managedRisk = riskRepository.findByIdAndOrganizationId(risk.getId(), organizationId)
                         .get();
-                managedRisk.getRequirements().add(requirementRepository.getReferenceById(requirementId));
+                managedRisk.getControls().add(controlRepository.getReferenceById(control.getId()));
                 return riskRepository.saveAndFlush(managedRisk);
             });
 
-            // Act: the risk's requirement links are read.
+            // Act: the requirements of the risk's controls are read.
             List<ComplianceRiskRequirementLinkProjection> requirementsOfTheRisk = riskRepository
                     .findRequirementLinksByRiskIds(organizationId, List.of(risk.getId()));
 

@@ -21,7 +21,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController}. The risk register
  * records the risk assessment of ISO/IEC 27001 6.1.2 and the treatment of 6.1.3. The links to assets,
- * requirements and vulnerabilities are written together with the fields, and answers go through
+ * controls and vulnerabilities are written together with the fields, and answers go through
  * {@link ComplianceRiskQueryService}.
  *
  * @docType STANDARD
@@ -57,9 +57,9 @@ public interface ComplianceRiskService {
     /**
      * Purpose:
      * Replaces the fields of a risk of the organization, with the same rules as a create, and its full sets
-     * of assets, requirements and vulnerabilities. The asset set must name at least one asset of the
-     * organization, every requirement must exist and every vulnerability must be a live one of the
-     * organization; an empty requirement or vulnerability set unlinks them all. Number and key never change;
+     * of assets, controls and vulnerabilities. The asset set must name at least one asset of the
+     * organization, every control must be one of the organization and every vulnerability must be a live
+     * one of the organization; an empty control or vulnerability set unlinks them all. Number and key never change;
      * the approval is not reset by a change of the assessment.
      *
      * Bigger picture:

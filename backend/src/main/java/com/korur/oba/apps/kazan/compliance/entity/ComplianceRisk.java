@@ -52,7 +52,10 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * and prefix in {@link com.korur.oba.shrine.keysequence.entity.KeySequence}, as for controls,
  * and stay unique within
  * the organization with deleted rows included, so neither is ever handed out twice.
- * The risk owns its many-to-many links to assets, requirements and vulnerabilities.
+ * The risk owns its many-to-many links to assets, controls and vulnerabilities.
+ * A risk is treated by the organization's own controls, as risk treatment chooses
+ * them; the Annex A requirements of the risk are never stored on it but follow from
+ * the requirements those controls meet.
  * A risk is soft deleted, as a {@link Vulnerability} is: the row and its links stay
  * and every read leaves it out. It is deleted through
  * {@link com.korur.oba.dojo.repository.SoftDeleteRepository#deleteByIdWithoutRelations},
@@ -74,7 +77,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 @Entity
 @Table(name = "compliance_risks", schema = "kazan")
@@ -198,13 +201,13 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
             inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
     private Set<ComplianceAsset> assets = new HashSet<>();
 
-    // Requirements of any framework the risk relates to; no cascade, links stay on delete.
+    // Controls of the organization chosen to treat the risk; no cascade, links stay on delete.
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(name = "compliance_risk_requirements", schema = "kazan",
+    @JoinTable(name = "compliance_risk_controls", schema = "kazan",
             joinColumns = @JoinColumn(name = "risk_id", nullable = false),
-            inverseJoinColumns = @JoinColumn(name = "requirement_id", nullable = false))
-    private Set<ComplianceRequirement> requirements = new HashSet<>();
+            inverseJoinColumns = @JoinColumn(name = "control_id", nullable = false))
+    private Set<ComplianceControl> controls = new HashSet<>();
 
     // Vulnerabilities of the organization that make the risk more likely; no cascade, links stay on delete.
     @Builder.Default

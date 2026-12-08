@@ -26,33 +26,32 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 /**
  * Purpose:
- * Pins how {@link ComplianceRiskMapperHelper} resolves the asset, requirement and
+ * Pins how {@link ComplianceRiskMapperHelper} resolves the asset, control and
  * vulnerability IDs of a risk write and changes the risk's link sets.
  *
  * Bigger picture:
  * The risk create and the risk update rely on this helper to keep the links
- * that stay, to replace the requirement links of every framework, to pass every validator
+ * that stay, to replace the control links as a full set, to pass every validator
  * refusal on unchanged, and to report how many links it added and removed, which the services log for the audit trail.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Linking a risk to its assets, requirements and vulnerabilities")
+@DisplayName("Linking a risk to its assets, controls and vulnerabilities")
 class ComplianceRiskMapperHelperUnitTest {
 
     // The organization that owns the risk.
@@ -65,11 +64,7 @@ class ComplianceRiskMapperHelperUnitTest {
     @Mock
     private ComplianceAssetValidator assetValidator;
 
-    // Loads the requested requirements and refuses unknown IDs.
-    @Mock
-    private ComplianceRiskValidator riskValidator;
-
-    // Loads the requested vulnerabilities and refuses unknown, deleted or foreign IDs.
+    // Loads the requested controls and vulnerabilities and refuses unknown, deleted or foreign IDs.
     @Mock
     private ComplianceRiskLinkValidator riskLinkValidator;
 
@@ -229,65 +224,62 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Pins how a risk write replaces the requirements the risk derives controls for.
+     * Pins how a risk update replaces the controls chosen to treat the risk.
      *
      * Bigger picture:
-     * The request carries the full requirement set of the risk over every framework, so the list is a full replace and
-     * never a delta.
+     * The request carries the full control set of the risk, so the list is a full replace and never a delta.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-09
      */
     @Nested
-    @DisplayName("Replacing the requirements a risk is linked to")
-    class ReplaceRequirements {
+    @DisplayName("Replacing the controls that treat a risk")
+    class ReplaceControls {
 
         /**
          * Purpose:
-         * Checks that a requirement replace makes the links exactly the requested set across every framework: a link
-         * left out is removed whatever its framework, a kept one stays and a new one is added, with both counts.
+         * Checks that a control replace makes the links exactly the requested set: a link left out is removed, a
+         * kept one stays and a new one is added, with both counts.
          *
          * Bigger picture:
-         * A requirement missing from the request must stop deriving controls for the risk, in any framework.
+         * A control missing from the request no longer treats the risk, and its requirements leave the risk too.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-07
+         * @updated 2026-12-09
          */
         @Test
-        @DisplayName("The risk then links exactly the requested requirements, whatever their framework, and both counts are reported")
-        void requestedSetAcrossFrameworks_becomesExactlyTheLinks() {
+        @DisplayName("The risk then links exactly the requested controls, and both counts are reported")
+        void requestedSet_becomesExactlyTheLinks() {
             // Arrange
-            // The risk links an ISO requirement the admin drops and a NIS2 requirement the admin keeps.
-            UUID iso = UUID.randomUUID();
-            UUID nis2 = UUID.randomUUID();
-            ComplianceRequirement oldIso = aRequirementOf(iso);
-            ComplianceRequirement keptNis2 = aRequirementOf(nis2);
-            risk.getRequirements().add(oldIso);
-            risk.getRequirements().add(keptNis2);
-            // The admin asks for the kept NIS2 requirement and a new ISO one.
-            ComplianceRequirement newIso = aRequirementOf(iso);
-            List<UUID> requestedRequirements = List.of(keptNis2.getId(), newIso.getId());
-            when(riskValidator.ensureRequirementsExist(requestedRequirements, riskId, organizationId))
-                    .thenReturn(List.of(keptNis2, newIso));
+            // The risk links a control the admin drops and a control the admin keeps.
+            ComplianceControl dropped = aControl();
+            ComplianceControl kept = aControl();
+            risk.getControls().add(dropped);
+            risk.getControls().add(kept);
+            // The admin asks for the kept control and a new one.
+            ComplianceControl added = aControl();
+            List<UUID> requestedControls = List.of(kept.getId(), added.getId());
+            when(riskLinkValidator.ensureControlsExist(organizationId, requestedControls))
+                    .thenReturn(List.of(kept, added));
 
-            // Act: the admin saves the risk with the new requirement list.
-            ComplianceLinkReplacementInternal<ComplianceRequirement> requirementChange = helper.replaceRequirements(
-                    organizationId, risk, requestedRequirements);
+            // Act: the admin saves the risk with the new control list.
+            ComplianceLinkReplacementInternal<ComplianceControl> controlChange = helper.replaceControls(
+                    organizationId, risk, requestedControls);
 
-            // Assert: one link was added and one removed, and the risk links the kept and the new requirement.
-            assertThat(requirementChange.linked()).containsExactly(keptNis2, newIso);
-            assertThat(requirementChange.added()).isEqualTo(1);
-            assertThat(requirementChange.removed()).isEqualTo(1);
-            assertThat(risk.getRequirements()).containsExactlyInAnyOrder(keptNis2, newIso);
+            // Assert: one link was added and one removed, and the risk links the kept and the new control.
+            assertThat(controlChange.linked()).containsExactly(kept, added);
+            assertThat(controlChange.added()).isEqualTo(1);
+            assertThat(controlChange.removed()).isEqualTo(1);
+            assertThat(risk.getControls()).containsExactlyInAnyOrder(kept, added);
         }
 
         /**
          * Purpose:
-         * Checks that an empty requirement list unlinks every requirement of every framework.
+         * Checks that an empty control list unlinks every control.
          *
          * Bigger picture:
          * An empty list is the explicit way to unlink all, since the list is a full replace and never a delta.
@@ -295,25 +287,25 @@ class ComplianceRiskMapperHelperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-07
+         * @updated 2026-12-09
          */
         @Test
-        @DisplayName("An empty list unlinks every requirement of every framework")
-        void emptyList_unlinksEveryRequirement() {
+        @DisplayName("An empty list unlinks every control")
+        void emptyList_unlinksEveryControl() {
             // Arrange
-            // The risk links requirements of two frameworks, and the requested list is empty.
-            risk.getRequirements().add(aRequirementOf(UUID.randomUUID()));
-            risk.getRequirements().add(aRequirementOf(UUID.randomUUID()));
-            when(riskValidator.ensureRequirementsExist(List.of(), riskId, organizationId)).thenReturn(List.of());
+            // The risk links two controls, and the requested list is empty.
+            risk.getControls().add(aControl());
+            risk.getControls().add(aControl());
+            when(riskLinkValidator.ensureControlsExist(organizationId, List.of())).thenReturn(List.of());
 
-            // Act: the admin saves the risk with no requirement.
-            ComplianceLinkReplacementInternal<ComplianceRequirement> requirementChange = helper.replaceRequirements(
+            // Act: the admin saves the risk with no control.
+            ComplianceLinkReplacementInternal<ComplianceControl> controlChange = helper.replaceControls(
                     organizationId, risk, List.of());
 
-            // Assert: nothing was added, both links were removed and the risk links no requirement.
-            assertThat(requirementChange.added()).isZero();
-            assertThat(requirementChange.removed()).isEqualTo(2);
-            assertThat(risk.getRequirements()).isEmpty();
+            // Assert: nothing was added, both links were removed and the risk links no control.
+            assertThat(controlChange.added()).isZero();
+            assertThat(controlChange.removed()).isEqualTo(2);
+            assertThat(risk.getControls()).isEmpty();
         }
     }
 
@@ -476,19 +468,18 @@ class ComplianceRiskMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Builds a requirement of the given framework with its own ID.
+     * Builds a control with its own ID.
      *
      * Bigger picture:
-     * Requirement links span frameworks, so each requirement names the framework it belongs to.
+     * The helper only compares controls by ID, so no other field is needed.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param frameworkId the framework the requirement belongs to
-     * @return the requirement
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @return the control
      */
-    private static ComplianceRequirement aRequirementOf(UUID frameworkId) {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(frameworkId).build();
+    private static ComplianceControl aControl() {
+        return ComplianceControl.builder().id(UUID.randomUUID()).build();
     }
 }

@@ -13,17 +13,16 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 
 /**
  * Purpose:
- * Resolves the asset, requirement and vulnerability IDs of a risk write to entities
+ * Resolves the asset, control and vulnerability IDs of a risk write to entities
  * and applies them to the risk's link sets.
  *
  * Bigger picture:
@@ -32,15 +31,15 @@ import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
  * sets from the same body. This helper does the relational part for
  * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRiskServiceImpl}, so the
  * service makes one call per link set. The IDs are checked against the organization
- * by {@link ComplianceAssetValidator}, {@link ComplianceRiskValidator} and, for
- * vulnerabilities, {@link ComplianceRiskLinkValidator}, which refuse the whole replace
+ * by {@link ComplianceAssetValidator} and, for controls and vulnerabilities,
+ * {@link ComplianceRiskLinkValidator}, which refuse the whole replace
  * when one ID is foreign; the helper only changes the managed sets in place, never
  * replaces them, so Hibernate writes only the join rows that differ.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @Component
 @RequiredArgsConstructor
@@ -49,10 +48,8 @@ public class ComplianceRiskMapperHelper {
     // Resolves asset IDs to assets of the organization and refuses foreign ones.
     private final ComplianceAssetValidator assetValidator;
 
-    // Resolves requirement IDs in the catalogue.
-    private final ComplianceRiskValidator riskValidator;
-
-    // Resolves vulnerability IDs to live vulnerabilities of the organization and refuses the others.
+    // Resolves control IDs to controls of the organization and vulnerability IDs to live vulnerabilities of the
+    // organization, and refuses the others.
     private final ComplianceRiskLinkValidator riskLinkValidator;
 
     // Makes a link set hold exactly the wanted entities and counts the links added and removed.
@@ -94,39 +91,36 @@ public class ComplianceRiskMapperHelper {
 
     /**
      * Purpose:
-     * Replaces the requirements a risk is linked to with the requested ones, across all
-     * frameworks.
+     * Replaces the controls chosen to treat a risk with the requested ones.
      *
      * Bigger picture:
      * One of the calls a risk update makes. The IDs are resolved by
-     * {@link ComplianceRiskValidator#ensureRequirementsExist}, which collapses duplicates
-     * and refuses the whole replace naming the IDs that are no requirement of the
-     * catalogue. The list is the full set of every framework, so a requirement missing
-     * from it is unlinked whatever its framework; the controls a risk is treated by are
-     * derived from these requirements.
+     * {@link ComplianceRiskLinkValidator#ensureControlsExist}, which collapses duplicates
+     * and refuses the whole replace naming the IDs that are no control of the
+     * organization. The requirements of the risk are never stored: they follow from the
+     * requirements these controls meet.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param organizationId the organization of the request, for the log of a refusal
-     * @param risk the risk whose managed requirement set is changed in place
-     * @param requirementIds the requested requirement IDs, possibly with duplicates
-     * @return the linked requirements and how many links were added and removed, as a
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request, which every control must belong to
+     * @param risk the risk whose managed control set is changed in place
+     * @param controlIds the requested control IDs, possibly with duplicates
+     * @return the linked controls and how many links were added and removed, as a
      *         {@link ComplianceLinkReplacementInternal}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no
-     *         requirement of the catalogue
+     *         control of the organization
      */
-    public ComplianceLinkReplacementInternal<ComplianceRequirement> replaceRequirements(UUID organizationId,
-                                                                                ComplianceRisk risk,
-                                                                                List<UUID> requirementIds) {
-        // Resolve the requested requirements in the catalogue;
-        // duplicates collapse and an unknown ID refuses the whole replace.
-        List<ComplianceRequirement> requirements = riskValidator.ensureRequirementsExist(requirementIds, risk.getId(),
-                organizationId);
-        // Make the risk's requirements exactly the wanted ones;
+    public ComplianceLinkReplacementInternal<ComplianceControl> replaceControls(UUID organizationId,
+                                                                        ComplianceRisk risk,
+                                                                        List<UUID> controlIds) {
+        // Resolve the requested controls in the organization;
+        // duplicates collapse and an unknown or foreign ID refuses the whole replace.
+        List<ComplianceControl> controls = riskLinkValidator.ensureControlsExist(organizationId, controlIds);
+        // Make the risk's controls exactly the wanted ones;
         // a kept link stays untouched, so its join row is not rewritten.
-        return linkSetReplacer.replace(risk.getRequirements(), requirements, ComplianceRequirement::getId);
+        return linkSetReplacer.replace(risk.getControls(), controls, ComplianceControl::getId);
     }
 
     /**
