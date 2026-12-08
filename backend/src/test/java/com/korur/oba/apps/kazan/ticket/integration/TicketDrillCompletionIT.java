@@ -35,9 +35,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * A DRILL ticket that reaches DONE, by a person's update or by an agent's move after its merged work, records one
- * TICKET evidence on its controls and opens the next drill ticket in the board's backlog, through the real
- * application and database. The next ticket keeps the agent assignee without queuing a run for it, and the
+ * A DRILL ticket that reaches DONE, by a person's update or by an agent's move after its merged work, opens the
+ * next drill ticket in the board's backlog and records no compliance evidence, through the real application and
+ * database. The next ticket keeps the agent assignee without queuing a run for it, and the
  * database lets one live ticket at most follow a drill ticket. The vendor client is a spy that answers instead of
  * calling Anthropic.
  */
@@ -102,13 +102,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful());
     }
 
-    private long ticketEvidenceCollectedBy(String ticketId, String collectorId) {
-        LocalDate validUntil = LocalDate.now(ZoneOffset.UTC).plusMonths(6);
-        return count("SELECT count(*) FROM kazan.compliance_evidence e "
-                        + "JOIN kazan.compliance_evidence_controls c ON c.evidence_id = e.id "
-                        + "WHERE e.ticket_id = ?::uuid AND e.type::text = 'TICKET' AND e.collected_by_id = ?::uuid "
-                        + "AND e.collected_at = ? AND e.valid_until = ? AND c.control_id = ?::uuid AND NOT e.deleted",
-                ticketId, collectorId, LocalDate.now(ZoneOffset.UTC), validUntil, controlId);
+    private long evidenceCiting(String ticketId) {
+        return count("SELECT count(*) FROM kazan.compliance_evidence WHERE ticket_id = ?::uuid", ticketId);
     }
 
     private long liveSuccessors(String ticketId) {
@@ -122,17 +117,17 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("A person's DONE records the evidence and opens the next drill ticket, which keeps the agent "
-            + "without a run; a reopen and a second DONE add nothing")
-    void personMovesDrillToDone_recordsEvidenceAndOpensTheNextTicket() throws Exception {
+    @DisplayName("A person's DONE opens the next drill ticket, which keeps the agent without a run, and records no "
+            + "evidence; a reopen and a second DONE add nothing")
+    void personMovesDrillToDone_opensTheNextTicketWithoutEvidence() throws Exception {
         // Arrange: a six-month drill ticket in the sprint, assigned to the agent.
         String ticketId = createDrillTicket("TODO", agentId);
 
         // Act: the owner closes the drill.
         moveAsOwner(ticketId, "DONE");
 
-        // Assert: one TICKET evidence on the control, collected by the owner and valid for six months.
-        assertThat(ticketEvidenceCollectedBy(ticketId, tenant.owner().getUser().getId().toString())).isEqualTo(1L);
+        // Assert: no evidence cites the drill ticket; a person records drill evidence by hand.
+        assertThat(evidenceCiting(ticketId)).isZero();
         // Assert: one successor in the backlog, TODO, due at midnight UTC six months ahead, with the same text.
         String nextTicketId = successorOf(ticketId);
         Timestamp dueDate = jdbcTemplate.queryForObject("SELECT due_date FROM kazan.tickets WHERE id = ?::uuid",
@@ -158,16 +153,14 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         moveAsOwner(ticketId, "IN_PROGRESS");
         moveAsOwner(ticketId, "DONE");
 
-        // Assert: still one evidence item and one successor.
-        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE ticket_id = ?::uuid", ticketId))
-                .isEqualTo(1L);
+        // Assert: still no evidence and one successor.
+        assertThat(evidenceCiting(ticketId)).isZero();
         assertThat(liveSuccessors(ticketId)).isEqualTo(1L);
     }
 
     @Test
-    @DisplayName("An agent's DONE after its merged work records the evidence, collected by the agent, and opens the "
-            + "next drill ticket")
-    void agentMovesDrillToDone_recordsEvidenceAndOpensTheNextTicket() throws Exception {
+    @DisplayName("An agent's DONE after its merged work opens the next drill ticket and records no evidence")
+    void agentMovesDrillToDone_opensTheNextTicketWithoutEvidence() throws Exception {
         // Arrange: a drill ticket in review, worked by a person so no run is open on it.
         String ticketId = createDrillTicket("IN_REVIEW", tenant.owner().getUser().getId().toString());
 
@@ -175,9 +168,9 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         boolean moved = ticketService.moveForAgentRun(UUID.fromString(ticketId), UUID.fromString(agentId),
                 Set.of(AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
 
-        // Assert: the ticket is DONE, the agent collected the evidence and the next drill ticket is open.
+        // Assert: the ticket is DONE, no evidence cites it and the next drill ticket is open.
         assertThat(moved).isTrue();
-        assertThat(ticketEvidenceCollectedBy(ticketId, agentId)).isEqualTo(1L);
+        assertThat(evidenceCiting(ticketId)).isZero();
         assertThat(liveSuccessors(ticketId)).isEqualTo(1L);
     }
 

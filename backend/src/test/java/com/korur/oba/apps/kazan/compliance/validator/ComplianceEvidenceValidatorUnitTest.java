@@ -46,6 +46,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -409,6 +410,10 @@ class ComplianceEvidenceValidatorUnitTest {
             assertThatCode(() -> validator.validateSourceMatchesType(
                     ComplianceEvidenceType.TICKET, null, givenSourceId, null)).doesNotThrowAnyException();
 
+            // Act and Assert: a drill item with only its ticket passes.
+            assertThatCode(() -> validator.validateSourceMatchesType(
+                    ComplianceEvidenceType.DRILL, null, givenSourceId, null)).doesNotThrowAnyException();
+
             // Act and Assert: a backup run item with only its run passes.
             assertThatCode(() -> validator.validateSourceMatchesType(
                     ComplianceEvidenceType.BACKUP_RUN, null, null, givenSourceId)).doesNotThrowAnyException();
@@ -437,7 +442,8 @@ class ComplianceEvidenceValidatorUnitTest {
          */
         @ParameterizedTest
         @CsvSource({"PULL_REQUEST, false, false, false", "PULL_REQUEST, true, true, false",
-                "TICKET, true, false, false", "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
+                "TICKET, true, false, false", "DRILL, false, false, false", "DRILL, false, true, true",
+                "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
         @DisplayName("A missing, extra or foreign source for the type is refused naming the type")
         void anotherSourceOrNone_isRefusedNamingTheType(ComplianceEvidenceType type, boolean pullRequest,
                                                         boolean ticket, boolean backupRun) {
@@ -791,6 +797,116 @@ class ComplianceEvidenceValidatorUnitTest {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID);
                         assertThat(exception.getErrorValues()).isEqualTo(Map.of(
                                 ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.TICKET,
+                                ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
+                    });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the rules of {@link ComplianceEvidenceValidator#ensureDrillTicket}.
+     *
+     * Bigger picture:
+     * Drill evidence proves that a drill was run, so it may cite only a DRILL ticket the admin can see; every other
+     * ticket gets one answer, so a hidden ticket does not leak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Nested
+    @DisplayName("Checking the ticket a DRILL evidence item cites")
+    class EnsureDrillTicket {
+
+        // The admin who cites the ticket.
+        private final UUID userId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Pins that a DRILL ticket the admin can see is returned.
+         *
+         * Bigger picture:
+         * The ticket API's rule decides which tickets the admin can see, as for TICKET evidence.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("A DRILL ticket on a board the admin can see is accepted")
+        void drillTicketTheAdminCanSee_isAccepted() {
+            // Arrange: the drill ticket is live, of the organization and on a board the admin is a member of.
+            Ticket ticket = Ticket.builder().id(sourceId).type(TicketType.DRILL).build();
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of(ticket));
+
+            // Act: the admin cites the drill ticket.
+            Ticket citedTicket = validator.ensureDrillTicket(userId, organizationId, sourceId);
+
+            // Assert: the ticket is the one that was read.
+            assertThat(citedTicket).isSameAs(ticket);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a visible ticket of another type is refused with KAZ_VAL_086 naming DRILL and the ticket.
+         *
+         * Bigger picture:
+         * A bug or a task proves no drill, even when the admin can see it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("A visible ticket that is no DRILL ticket is refused with KAZ_VAL_086")
+        void visibleTicketOfAnotherType_isRefused() {
+            // Arrange: the admin can see the ticket, but it is a task.
+            Ticket ticket = Ticket.builder().id(sourceId).type(TicketType.TASK).build();
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of(ticket));
+
+            // Act and Assert
+            assertRefusedAsNoDrillTicket();
+        }
+
+        /**
+         * Purpose:
+         * Pins that a ticket the admin cannot see gets the same KAZ_VAL_086 as a visible ticket of another type.
+         *
+         * Bigger picture:
+         * The lookup answers nothing for an unknown, deleted, foreign or hidden ticket, and the one answer keeps a
+         * hidden drill ticket from leaking.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("A ticket the admin cannot see is refused with the same KAZ_VAL_086")
+        void ticketTheAdminCannotSee_isRefusedTheSameWay() {
+            // Arrange: the lookup finds nothing the admin may see.
+            when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
+                    .thenReturn(List.of());
+
+            // Act and Assert
+            assertRefusedAsNoDrillTicket();
+        }
+
+        /**
+         * Asserts that citing the source ticket is refused with KAZ_VAL_086, naming DRILL and the ticket.
+         */
+        private void assertRefusedAsNoDrillTicket() {
+            assertThatThrownBy(() -> validator.ensureDrillTicket(userId, organizationId, sourceId))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception,
+                                ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.DRILL,
                                 ComplianceEvidenceConstant.FIELD_SOURCE_ID, sourceId));
                     });
         }

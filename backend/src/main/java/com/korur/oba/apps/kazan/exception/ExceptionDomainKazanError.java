@@ -143,6 +143,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Drill details, risks and controls describe a drill only, so another type carries none of them.
     VAL_TICKET_DRILL_NOT_ALLOWED("KAZ_VAL_085", "Only a Drill ticket has drill details, risks and controls.", ExceptionCategory.VAL),
 
+    // Drill evidence proves that a drill was run, so it must cite a drill ticket the person can see in the organization.
+    VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID("KAZ_VAL_086", "Drill evidence must cite a Drill ticket of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

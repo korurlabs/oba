@@ -595,39 +595,4 @@ class ComplianceEvidenceQueryServiceImplUnitTest {
             assertThat(sourceInUse).isTrue();
         }
     }
-
-    @Nested
-    @DisplayName("Checking whether TICKET evidence cites a ticket")
-    class ExistsTicketEvidence {
-
-        @Test
-        @DisplayName("A ticket that live TICKET evidence of the organization cites has evidence")
-        void ticketCitedByEvidence_answersTrue() {
-            // Arrange: the organization has TICKET evidence that cites the ticket.
-            UUID ticketId = UUID.randomUUID();
-            when(evidenceRepository.existsByOrganizationIdAndTicketIdAndType(organizationId, ticketId,
-                    ComplianceEvidenceType.TICKET)).thenReturn(true);
-
-            // Act: the drill completion asks whether the ticket already proves its controls.
-            boolean ticketHasEvidence = service.existsTicketEvidence(organizationId, ticketId);
-
-            // Assert: the ticket has evidence.
-            assertThat(ticketHasEvidence).isTrue();
-        }
-
-        @Test
-        @DisplayName("A ticket that no live TICKET evidence cites has none")
-        void ticketWithoutEvidence_answersFalse() {
-            // Arrange: no evidence cites the ticket.
-            UUID ticketId = UUID.randomUUID();
-            when(evidenceRepository.existsByOrganizationIdAndTicketIdAndType(organizationId, ticketId,
-                    ComplianceEvidenceType.TICKET)).thenReturn(false);
-
-            // Act
-            boolean ticketHasEvidence = service.existsTicketEvidence(organizationId, ticketId);
-
-            // Assert
-            assertThat(ticketHasEvidence).isFalse();
-        }
-    }
 }

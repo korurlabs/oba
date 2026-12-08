@@ -138,23 +138,4 @@ public interface ComplianceEvidenceQueryService {
      * @return true when at least one evidence item refers to one of its runs
      */
     boolean isBackupSourceInUse(UUID organizationId, UUID sourceId);
-
-    /**
-     * Purpose:
-     * Checks whether live TICKET evidence of the organization cites the ticket.
-     *
-     * Bigger picture:
-     * A finished drill ticket proves its controls once. The drill completion asks this before it records the
-     * ticket's evidence, so a ticket reopened and closed again, or one an admin already cited, gets no second
-     * item. Deleted evidence does not count, since it no longer proves anything.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId the organization of the ticket
-     * @param ticketId the ticket
-     * @return true when at least one live TICKET evidence item cites the ticket
-     */
-    boolean existsTicketEvidence(UUID organizationId, UUID ticketId);
 }

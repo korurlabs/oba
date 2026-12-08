@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 public enum ComplianceEvidenceType {
 
@@ -22,6 +22,9 @@ public enum ComplianceEvidenceType {
 
     // A ticket of the organization, incidents included, referenced by the ticket_id column.
     TICKET,
+
+    // A DRILL ticket of the organization that a person ran, referenced by the ticket_id column like TICKET.
+    DRILL,
 
     // A backup run of the organization, referenced by the backup_run_id column.
     BACKUP_RUN,

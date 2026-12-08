@@ -45,6 +45,10 @@ public final class ComplianceEvidenceExceptionLogConstant {
     public static final String EVIDENCE_SOURCE_NOT_FOUND = "Evidence source not found: type={}, sourceId={}, "
             + "organizationId={}";
 
+    // Logged when drill evidence names a ticket that is no live DRILL ticket the user can see in the organization.
+    public static final String EVIDENCE_DRILL_TICKET_INVALID = "Evidence drill ticket invalid: ticketId={}, "
+            + "ticketType={}, organizationId={}";
+
     // Logged when the validity end lies before the collection date.
     public static final String EVIDENCE_VALIDITY_INVALID = "Evidence valid until before collected at: collectedAt={}, "
             + "validUntil={}";

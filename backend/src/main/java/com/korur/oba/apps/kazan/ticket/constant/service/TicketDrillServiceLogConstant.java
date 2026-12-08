@@ -5,8 +5,8 @@ package com.korur.oba.apps.kazan.ticket.constant.service;
  * Holds the log messages of the ticket drill service, which completes a drill ticket that reached DONE.
  *
  * Bigger picture:
- * The completion of a drill ticket logs what was asked at its start and what it recorded at its end, so a
- * missing evidence item or next drill ticket can be traced to the DONE that should have written it. Final
+ * The completion of a drill ticket logs what was asked at its start and what it did at its end, so a missing
+ * next drill ticket can be traced to the DONE that should have opened it. Final
  * with a private constructor, since it only holds constants.
  *
  * @docType STANDARD
@@ -35,7 +35,7 @@ public final class TicketDrillServiceLogConstant {
     public static final String DRILL_TICKET_COMPLETING = "Completing drill ticket: ticketId={}, organizationId={}, "
             + "actorId={}";
 
-    // Logged after the completion, with what it recorded.
+    // Logged after the completion, with whether it opened a next drill ticket.
     public static final String DRILL_TICKET_COMPLETED = "Drill ticket completed: ticketId={}, organizationId={}, "
-            + "drill={}, evidenceRecorded={}, nextTicketOpened={}, nextDueDay={}";
+            + "drill={}, nextTicketOpened={}, nextDueDay={}";
 }

@@ -34,6 +34,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -73,7 +74,7 @@ public class ComplianceEvidenceValidator {
     // Reads pull request shares for PULL_REQUEST evidence.
     private final PullRequestShareQueryService pullRequestShareQueryService;
 
-    // Reads tickets for TICKET evidence.
+    // Reads tickets for TICKET and DRILL evidence.
     private final TicketQueryService ticketQueryService;
 
     // Reads backup runs and locks their source for BACKUP_RUN evidence.
@@ -209,7 +210,7 @@ public class ComplianceEvidenceValidator {
     /**
      * Purpose:
      * Ensures the request names exactly the source of its type: the ID that matches the type is set and the others are
-     * null, and a FILE item names none.
+     * null, and a FILE item names none. TICKET and DRILL items both name a ticket.
      *
      * Bigger picture:
      * Runs before any source is read, so an item never points at a source its type does not show. The database check
@@ -218,7 +219,7 @@ public class ComplianceEvidenceValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param type the evidence type of the request
      * @param pullRequestId the pull request share the request names, or null
      * @param ticketId the ticket the request names, or null
@@ -231,7 +232,7 @@ public class ComplianceEvidenceValidator {
         boolean ticketGiven = ticketId != null;
         boolean backupRunGiven = backupRunId != null;
         boolean matches = pullRequestGiven == (type == ComplianceEvidenceType.PULL_REQUEST)
-                && ticketGiven == (type == ComplianceEvidenceType.TICKET)
+                && ticketGiven == (type == ComplianceEvidenceType.TICKET || type == ComplianceEvidenceType.DRILL)
                 && backupRunGiven == (type == ComplianceEvidenceType.BACKUP_RUN);
         // Exactly the type's own source is set, so the item can be stored as it is and the database check holds.
         if (matches) {
@@ -300,6 +301,50 @@ public class ComplianceEvidenceValidator {
             throw sourceNotFound(ComplianceEvidenceType.TICKET, ticketId, organizationId);
         }
         return ticketsTheUserMaySee.getFirst();
+    }
+
+    /**
+     * Purpose:
+     * Ensures the ticket is a live DRILL ticket on a board of the organization that the user can see, and returns
+     * it.
+     *
+     * Bigger picture:
+     * Used when a DRILL item is created or updated: drill evidence proves that a drill was run, so it may only cite a
+     * drill ticket. Visibility follows {@link #ensureTicket}, since the evidence shows the ticket's key and title to
+     * every member. An unknown, deleted, foreign or hidden ticket and a visible ticket of another type all answer the
+     * same 422, so the answer does not reveal that a hidden ticket exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param userId the user who cites the ticket, whose board memberships decide
+     * @param organizationId organization of the request
+     * @param ticketId ID of the ticket
+     * @return the drill ticket
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID}
+     *         if the organization has no live DRILL ticket with the ID on a board the user can see
+     */
+    public Ticket ensureDrillTicket(UUID userId, UUID organizationId, UUID ticketId) {
+        // Read the ticket only when it is live, of the organization and on a board the user is a member of.
+        List<Ticket> ticketsTheUserMaySee = ticketQueryService.getAccessibleTickets(userId, organizationId,
+                List.of(ticketId));
+        // A visible DRILL ticket is the only source drill evidence may cite.
+        if (!ticketsTheUserMaySee.isEmpty() && ticketsTheUserMaySee.getFirst().getType() == TicketType.DRILL) {
+            return ticketsTheUserMaySee.getFirst();
+        }
+
+        // A missing or hidden ticket logs no type, so the log tells it apart from a visible ticket of another type.
+        TicketType foundType = null;
+        if (!ticketsTheUserMaySee.isEmpty()) {
+            foundType = ticketsTheUserMaySee.getFirst().getType();
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceEvidenceExceptionLogConstant.EVIDENCE_DRILL_TICKET_INVALID, ticketId, foundType,
+                organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID,
+                Map.of(ComplianceEvidenceConstant.FIELD_TYPE, ComplianceEvidenceType.DRILL,
+                        ComplianceEvidenceConstant.FIELD_SOURCE_ID, ticketId));
     }
 
     /**

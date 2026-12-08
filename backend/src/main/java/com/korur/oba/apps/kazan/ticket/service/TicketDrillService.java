@@ -11,15 +11,13 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * Completes a drill ticket that reached DONE: it records the evidence the drill proves and opens the next drill
- * of a recurring series.
+ * Completes a drill ticket that reached DONE: it opens the next drill of a recurring series.
  *
  * Bigger picture:
  * A drill is an ordinary Kazan ticket of type DRILL, so its completion belongs to the ticket domain. The
- * compliance domain creates no tickets, so this service joins the two: it reads the ticket through
- * {@link com.korur.oba.apps.kazan.ticket.service.TicketQueryService} and writes through
- * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService} and
- * {@link com.korur.oba.apps.kazan.ticket.service.TicketService}.
+ * completion records no compliance evidence: a person proves a drill with evidence of type DRILL that cites
+ * the ticket. It reads the ticket through {@link com.korur.oba.apps.kazan.ticket.service.TicketQueryService}
+ * and opens the next ticket through {@link com.korur.oba.apps.kazan.ticket.service.TicketService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -34,11 +32,9 @@ public interface TicketDrillService {
      *
      * Bigger picture:
      * Runs inside the transaction of the move to DONE, whether a person or an agent's merged work made it, so a
-     * failure rolls the move back. The ticket gets one TICKET evidence on its controls, collected by the actor,
-     * valid until the next drill is due (no end for a one-off drill); a ticket without controls or with TICKET
-     * evidence already gets none. A recurring drill opens one next drill ticket, due the completion day in UTC
-     * plus the interval, unless a live one already follows the ticket. Reopening and closing a ticket again so
-     * adds nothing.
+     * failure rolls the move back. A recurring drill opens one next drill ticket, due the completion day in UTC
+     * plus the interval, unless a live one already follows the ticket, so reopening and closing a ticket again
+     * adds nothing. A one-off drill opens none. No evidence is recorded here.
      *
      * @docType STANDARD
      * @author Merthan Tukus

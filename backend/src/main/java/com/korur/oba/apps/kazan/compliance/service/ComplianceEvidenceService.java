@@ -5,15 +5,12 @@ package com.korur.oba.apps.kazan.compliance.service;
 // 2. Third-party
 
 // 3. Java SDK
-import java.time.LocalDate;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -103,32 +100,4 @@ public interface ComplianceEvidenceService {
      * @param evidenceId the evidence
      */
     void deleteEvidence(User user, UUID organizationId, UUID evidenceId);
-
-    /**
-     * Purpose:
-     * Creates the TICKET evidence of a finished drill ticket, collected by the person or agent who moved the
-     * ticket to DONE, with the next evidence number of the organization and the controls the drill proves.
-     *
-     * Bigger picture:
-     * Called by the drill completion inside the transaction that moves the ticket to DONE, so a finished drill
-     * counts as proof that its controls hold. The system writes it in the ticket's own organization, so the
-     * board visibility check of {@link #createEvidence} does not apply; every control must still belong to
-     * the organization. valid_until is never before collected_at.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId the organization of the ticket
-     * @param ticketId the finished drill ticket the evidence cites
-     * @param collectedById the person or agent who moved the ticket to DONE, recorded as collector, creator and
-     *                      last editor
-     * @param title the evidence title, at most the evidence title limit
-     * @param collectedAt the completion day
-     * @param validUntil the due date of the next drill, or null for a one-off drill
-     * @param controlIds the controls the drill proves; not empty
-     * @return the created evidence
-     */
-    ComplianceEvidence createDrillEvidence(UUID organizationId, UUID ticketId, UUID collectedById, String title,
-                                           LocalDate collectedAt, LocalDate validUntil, Set<UUID> controlIds);
 }

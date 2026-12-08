@@ -8,10 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -253,71 +250,6 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     }
 
     /**
-     * Creates the TICKET evidence of a finished drill ticket on the controls the drill proves.
-     *
-     * Step 1 - Check the validity and build the item:
-     * The validity must not end before the collection day. The item cites the ticket directly: the system
-     * writes it in the ticket's own organization, so no board visibility check applies.
-     *
-     * Step 2 - Link the controls:
-     * {@link ComplianceEvidenceMapperHelper#replaceControls} makes the controls exactly the drill's ones, and
-     * refuses a control of another organization, so evidence never proves another tenant's control.
-     *
-     * Step 3 - Take the next number and store the item:
-     * As on {@link #createEvidence}, the number comes from the organization's evidence counter under its row
-     * lock, and the key uses the prefix read after that lock.
-     *
-     * @docType GUIDE
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId the organization of the ticket
-     * @param ticketId       the finished drill ticket
-     * @param collectedById  the person or agent who moved the ticket to DONE
-     * @param title          the evidence title
-     * @param collectedAt    the completion day
-     * @param validUntil     the due date of the next drill, or null for a one-off drill
-     * @param controlIds     the controls the drill proves
-     * @return the created evidence
-     */
-    @Override
-    @Transactional
-    public ComplianceEvidence createDrillEvidence(UUID organizationId, UUID ticketId, UUID collectedById,
-                                                  String title, LocalDate collectedAt, LocalDate validUntil,
-                                                  Set<UUID> controlIds) {
-        // Record which drill ticket records evidence on how many controls, and who finished it.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DRILL_EVIDENCE_CREATING, ticketId, collectedById,
-                organizationId, controlIds.size());
-        // Refuse a validity that ends before the collection, as for any evidence.
-        evidenceValidator.validateValidity(collectedAt, validUntil);
-        // Build a TICKET item that cites the finished drill ticket, with a cleaned title.
-        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceCreateRequest(title, null,
-                ComplianceEvidenceType.TICKET, null, ticketId, null, collectedAt, validUntil));
-        normalizeTexts(evidence);
-        evidence.setTicketId(ticketId);
-        // Link exactly the controls the drill proves, each a control of this organization.
-        evidenceMapperHelper.replaceControls(organizationId, evidence, new ArrayList<>(controlIds));
-        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
-        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.EVIDENCE);
-        // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
-        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE);
-        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
-        String key = String.format(Locale.ROOT, ComplianceEvidenceConstant.KEY_FORMAT, prefix, number);
-        // Set every column the row needs before the first flush, so it is never written without them.
-        evidence.setOrganizationId(organizationId);
-        evidence.setNumber(number);
-        evidence.setKey(key);
-        evidence.setCollectedById(collectedById);
-        evidence.setCreatedById(collectedById);
-        evidence.setUpdatedById(collectedById);
-        evidence = evidenceRepository.saveAndFlush(evidence);
-        // Record the key the drill's evidence was stored with and how long it proves the controls.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DRILL_EVIDENCE_CREATED, evidence.getId(), ticketId,
-                organizationId, key, validUntil);
-        return evidence;
-    }
-
-    /**
      * Purpose:
      * Soft deletes an evidence item of the organization.
      *
@@ -363,13 +295,13 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param user           the admin who saves the item, whose board memberships decide which tickets they may cite
      * @param organizationId the organization of the request
      * @param evidence       the evidence item to set the source on
      * @param type           the evidence type, which names the one source
      * @param pullRequestId  the pull request share of a PULL_REQUEST item, or null
-     * @param ticketId       the ticket of a TICKET item, or null
+     * @param ticketId       the ticket of a TICKET item or the drill ticket of a DRILL item, or null
      * @param backupRunId    the backup run of a BACKUP_RUN item, or null
      */
     private void applySource(User user, UUID organizationId, ComplianceEvidence evidence, ComplianceEvidenceType type,
@@ -388,6 +320,10 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         } else if (type == ComplianceEvidenceType.TICKET) {
             // A TICKET item cites a ticket on a board of this organization that the admin can see.
             Ticket ticket = evidenceValidator.ensureTicket(user.getId(), organizationId, ticketId);
+            evidence.setTicketId(ticket.getId());
+        } else if (type == ComplianceEvidenceType.DRILL) {
+            // A DRILL item cites a DRILL ticket on a board of this organization that the admin can see.
+            Ticket ticket = evidenceValidator.ensureDrillTicket(user.getId(), organizationId, ticketId);
             evidence.setTicketId(ticket.getId());
         } else if (type == ComplianceEvidenceType.BACKUP_RUN) {
             // A BACKUP_RUN item cites a run of a backup source of this organization.

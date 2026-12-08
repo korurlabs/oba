@@ -12,7 +12,9 @@
 -- shrine.key_sequences. It is soft deleted (deleted BOOLEAN): a key once handed out
 -- never points elsewhere.
 --
--- Also here: vulnerabilities.playbook_id (the playbook that responds to a vulnerability).
+-- Also here: vulnerabilities.playbook_id (the playbook that responds to a vulnerability),
+-- and compliance_evidence_type_ck widened so DRILL evidence, like TICKET evidence, sets
+-- ticket_id and no other source.
 --
 -- Delete rules:
 --   playbooks_organization_id_fk ON DELETE CASCADE: deleting an organization deletes its
@@ -130,6 +132,16 @@ ALTER TABLE kazan.tickets
     ADD CONSTRAINT tickets_drill_ck CHECK ((type = 'DRILL') = (drill_type IS NOT NULL AND drill_playbook_id IS NOT NULL)),
     ADD CONSTRAINT tickets_drill_fields_ck CHECK (type = 'DRILL' OR (drill_interval_months IS NULL AND drill_previous_ticket_id IS NULL)),
     ADD CONSTRAINT tickets_drill_interval_months_ck CHECK (drill_interval_months IS NULL OR drill_interval_months BETWEEN 1 AND 36);
+
+-- DRILL evidence cites the drill ticket a person ran, through ticket_id like TICKET evidence.
+-- The application checks that the ticket is a DRILL ticket of the organization.
+ALTER TABLE kazan.compliance_evidence
+    DROP CONSTRAINT compliance_evidence_type_ck,
+    ADD CONSTRAINT compliance_evidence_type_ck CHECK (
+        (type = 'PULL_REQUEST' AND pull_request_id IS NOT NULL AND ticket_id IS NULL AND backup_run_id IS NULL)
+        OR (type IN ('TICKET', 'DRILL') AND ticket_id IS NOT NULL AND pull_request_id IS NULL AND backup_run_id IS NULL)
+        OR (type = 'BACKUP_RUN' AND backup_run_id IS NOT NULL AND pull_request_id IS NULL AND ticket_id IS NULL)
+        OR (type = 'FILE' AND pull_request_id IS NULL AND ticket_id IS NULL AND backup_run_id IS NULL));
 
 -- =====================================================
 -- 4. Create indexes

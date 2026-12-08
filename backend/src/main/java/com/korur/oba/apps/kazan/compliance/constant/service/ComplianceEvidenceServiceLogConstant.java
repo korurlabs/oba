@@ -82,19 +82,4 @@ public final class ComplianceEvidenceServiceLogConstant {
     // Logged after the backup source check, with its answer.
     public static final String BACKUP_SOURCE_USE_CHECKED = "Evidence use of backup source checked: sourceId={}, "
             + "organizationId={}, inUse={}";
-
-    // Logged when the drill completion asks whether evidence already cites a ticket.
-    public static final String TICKET_EVIDENCE_CHECKING = "Checking ticket evidence: ticketId={}, organizationId={}";
-
-    // Logged after the ticket evidence check, with its answer.
-    public static final String TICKET_EVIDENCE_CHECKED = "Ticket evidence checked: ticketId={}, organizationId={}, "
-            + "exists={}";
-
-    // Logged when a finished drill ticket starts to record its evidence.
-    public static final String DRILL_EVIDENCE_CREATING = "Creating drill evidence: ticketId={}, collectedById={}, "
-            + "organizationId={}, controls={}";
-
-    // Logged after the evidence of a finished drill ticket is stored, with its key.
-    public static final String DRILL_EVIDENCE_CREATED = "Drill evidence created: id={}, ticketId={}, organizationId={}, "
-            + "key={}, validUntil={}";
 }
