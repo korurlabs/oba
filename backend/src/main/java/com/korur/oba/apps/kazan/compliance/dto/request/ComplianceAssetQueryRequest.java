@@ -35,7 +35,8 @@ import com.korur.oba.dojo.dto.QueryRequest;
  * (sorted by number), name, category, status, updatedAt, source, discoveryStatus,
  * resourceType, firstSeenAt or lastSeenAt; any other value, or none, sorts by number,
  * discovered assets without a number last. The criticality is derived, not stored, so
- * it does not sort in the database.
+ * it does not sort in the database. inventory=true narrows the list to the assets the
+ * Inventory tab and the risk and control pickers offer.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -85,6 +86,11 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
     @Schema(description = "Filter by resource type; MANUAL assets have none", nullable = true,
             example = "GITHUB_REPOSITORY")
     private ComplianceAssetResourceType resourceType;
+
+    // true keeps only the inventory: hand-made assets and finds reviewed IN_SCOPE; false or null keeps every asset.
+    @Schema(description = "true keeps only the inventory: assets of source MANUAL and finds with discovery status "
+            + "IN_SCOPE; false or absent keeps every asset", nullable = true, example = "true")
+    private Boolean inventory;
 
     /**
      * Purpose:

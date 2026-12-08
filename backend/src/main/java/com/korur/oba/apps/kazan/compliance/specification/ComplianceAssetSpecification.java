@@ -212,6 +212,36 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Purpose:
+     * Keeps only the inventory when inventory is true: assets made by hand, and finds reviewed as IN_SCOPE.
+     * Returns no-op if inventory is null or false.
+     *
+     * Bigger picture:
+     * The database form of
+     * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule#isInTheInventory},
+     * which decides the same question for one loaded asset; a change to the inventory rule changes both. The
+     * Inventory tab and the risk and control pickers list through it, so they offer exactly the assets a risk or
+     * control may link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param inventory true to keep only the inventory; null or false keeps every asset
+     * @return the inventory filter
+     */
+    private static Specification<ComplianceAsset> byInventory(Boolean inventory) {
+        // Only an explicit true narrows the list; false and absent both list every asset.
+        if (!Boolean.TRUE.equals(inventory)) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.or(
+                cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE), ComplianceAssetSource.MANUAL),
+                cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS),
+                        ComplianceAssetDiscoveryStatus.IN_SCOPE));
+    }
+
+    /**
+     * Purpose:
      * Keeps the asset with this key, case ignored. Returns no-op if key is null or blank.
      *
      * Bigger picture:
@@ -269,7 +299,7 @@ public final class ComplianceAssetSpecification {
      * Purpose:
      * Builds the composite specification of the asset list: the assets of the
      * organization, narrowed by the request's category, status, source, discovery
-     * status, resource type, key and search.
+     * status, resource type, inventory, key and search.
      *
      * Bigger picture:
      * The only entry point of the asset list query; the filters combine with AND, so
@@ -278,7 +308,7 @@ public final class ComplianceAssetSpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -295,6 +325,7 @@ public final class ComplianceAssetSpecification {
                 .and(bySource(request.getSource()))
                 .and(byDiscoveryStatus(request.getDiscoveryStatus()))
                 .and(byResourceType(request.getResourceType()))
+                .and(byInventory(request.getInventory()))
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()));
     }

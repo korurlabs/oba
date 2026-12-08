@@ -23,8 +23,9 @@ import java.util.List;
  * Purpose:
  * Pins the asset list against the migrated database: a member reads every asset of the organization by number;
  * the key filter is exact and case ignored (KAST-1 never finds KAST-10); the search is partial over key and name and
- * takes the LIKE wildcards literally; the category and status filters narrow alone and combined; sortBy=name sorts,
- * and an unknown sortBy falls back to the default order; the list is paged with page and amount.
+ * takes the LIKE wildcards literally; the category and status filters narrow alone and combined; inventory=true keeps
+ * only hand-made assets and IN_SCOPE finds; sortBy=name sorts, and an unknown sortBy falls back to the default order;
+ * the list is paged with page and amount.
  *
  * Bigger picture:
  * The asset inventory is where an organization finds the scope of its ISMS, so a key cited in an audit must find
@@ -33,7 +34,7 @@ import java.util.List;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @DisplayName("Asset inventory list")
 class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
@@ -155,6 +156,35 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
 
         // 3. Create KAST-10.
         createdId(postAsAdmin(tenant, ASSETS, body("Laptop", "HARDWARE", "ACTIVE")));
+    }
+
+    /**
+     * Purpose:
+     * Turns the stored asset with this key into an Azure find in the given review state, keeping its key.
+     *
+     * Bigger picture:
+     * A sync stores finds without a key, and only a review gives one; writing the row directly lets the inventory
+     * test hold a find in every review state next to a hand-made asset, each with a key the test can compare.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param tenant the organization and its members
+     * @param key the key of the stored asset
+     * @param discoveryStatus the review state of the find
+     */
+    private void turnIntoAnAzureFind(Tenant tenant, String key, String discoveryStatus) {
+        // An ignored find must carry the reviewer's note.
+        String reviewNote = null;
+        if ("IGNORED".equals(discoveryStatus)) {
+            reviewNote = "Test cluster, out of scope";
+        }
+        jdbcTemplate.update("UPDATE kazan.compliance_assets SET source = 'AZURE', "
+                + "discovery_status = ?::kazan_compliance_asset_discovery_status_enum, "
+                + "resource_type = 'AZURE_AKS_CLUSTER', external_id = key, first_seen_at = now(), "
+                + "last_seen_at = now(), review_note = ? WHERE organization_id = ? AND key = ?",
+                discoveryStatus, reviewNote, tenant.organization().getId(), key);
     }
 
     /**
@@ -358,6 +388,52 @@ class ComplianceAssetListIT extends AbstractComplianceRegisterIT {
             // Assert: the page holds the last ACTIVE asset by name, and the total counts the three ACTIVE ones.
             assertThat(keysOf(page)).containsExactly("KAST-10");
             assertThat(totalOf(page)).isEqualTo(3);
+        }
+
+        /**
+         * Purpose:
+         * Pins that inventory=true keeps a hand-made asset and an IN_SCOPE find and leaves out a NEW and an IGNORED
+         * find, before the paging, while inventory=false keeps every asset.
+         *
+         * Bigger picture:
+         * The Inventory tab and the risk and control pickers list through this filter, so they must offer exactly the
+         * assets a risk or a control may link, page by page.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("inventory=true lists the hand-made asset and the IN_SCOPE find page by page, never a NEW or IGNORED find")
+        void inventoryTrue_pagesThroughTheHandMadeAssetAndTheInScopeFindOnly() throws Exception {
+            // Arrange
+            // The organization has a hand-made asset (KAST-01) and three Azure finds: IN_SCOPE (KAST-02), NEW (KAST-03)
+            // and IGNORED, that is out of scope (KAST-10).
+            Tenant tenant = newTenant();
+            seed(tenant);
+            turnIntoAnAzureFind(tenant, "KAST-02", "IN_SCOPE");
+            turnIntoAnAzureFind(tenant, "KAST-03", "NEW");
+            turnIntoAnAzureFind(tenant, "KAST-10", "IGNORED");
+
+            // Act
+            // A member reads the inventory one asset per page.
+            MvcResult firstPage = mockMvc.perform(in(tenant, get(ASSETS + "?inventory=true&page=1&amount=1"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+            MvcResult secondPage = mockMvc.perform(in(tenant, get(ASSETS + "?inventory=true&page=2&amount=1"),
+                    jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+            // A member lists with inventory=false.
+            List<String> everyAsset = keys(tenant, "?inventory=false");
+
+            // Assert
+            // The pages hold the hand-made asset, then the IN_SCOPE find, and both count the two inventory assets.
+            assertThat(keysOf(firstPage)).containsExactly("KAST-01");
+            assertThat(keysOf(secondPage)).containsExactly("KAST-02");
+            assertThat(totalOf(firstPage)).isEqualTo(2);
+            assertThat(totalOf(secondPage)).isEqualTo(2);
+            // inventory=false adds no filter, so the NEW and IGNORED finds are listed too.
+            assertThat(everyAsset).containsExactly("KAST-01", "KAST-02", "KAST-03", "KAST-10");
         }
 
         /**

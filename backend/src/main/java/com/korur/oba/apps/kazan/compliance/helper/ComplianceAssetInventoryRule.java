@@ -21,7 +21,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
  * by a control or take parts. This is the one definition of the inventory, shared by the link checks of
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator} and the parent check of
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator}, so the rule cannot drift
- * between them.
+ * between them. The asset list asks the same question in the database through the inventory filter of
+ * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification#filterBy}, so the
+ * Inventory tab and the pickers offer exactly the assets these checks accept; a change here changes that filter
+ * too.
  *
  * @docType STANDARD
  * @author Merthan Tukus

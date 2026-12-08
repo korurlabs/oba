@@ -107,7 +107,9 @@ public class ComplianceAssetController {
             + "criticality, risks and controls, by number unless sortBy says otherwise. page starts at 1, amount "
             + "is 1 to 50 (25 when absent). Optional filters, combined: search matches the key or the name, "
             + "partial and case ignored; key keeps the one asset with exactly that key, case ignored; category; "
-            + "status. sortBy is one of key (sorts by number), name, category, status, updatedAt")
+            + "status; inventory=true keeps only the inventory (source MANUAL, or discovery status IN_SCOPE), "
+            + "false or absent keeps every asset. sortBy is one of key (sorts by number), name, category, status, "
+            + "updatedAt")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
