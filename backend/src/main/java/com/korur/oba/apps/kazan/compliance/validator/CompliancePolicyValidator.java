@@ -22,7 +22,6 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePolicyRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -35,13 +34,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks policy lookups, the version a write is based on, the status each action needs,
- * the review interval and the controls a policy links to.
+ * Checks policy lookups, the version a write is based on, the review interval and the
+ * controls a policy links to.
  *
  * Bigger picture:
  * Holds the business rules of the policy register, so the policy services ask one place.
- * A draft is written, activated or deleted; an active policy is written, reviewed or
- * retired; a retired policy is read-only. Every refusal is logged with the values it
+ * A policy that exists is in force; one no longer in force is soft deleted, so no
+ * write depends on a lifecycle state. Every refusal is logged with the values it
  * concerns and thrown with its Kazan code; the policy text is never logged.
  *
  * @docType STANDARD
@@ -129,93 +128,10 @@ public class CompliancePolicyValidator {
 
     /**
      * Purpose:
-     * Ensures the policy is not retired before it is edited, reviewed or linked.
-     *
-     * Bigger picture:
-     * A retired policy is the record of what was once in force, so it stays as it was withdrawn. The current status
-     * prevents the action, hence 409.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId organization of the request, for the log
-     * @param policy the loaded policy
-     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_POLICY_RETIRED} if it is retired
-     */
-    public void ensureNotRetired(UUID organizationId, CompliancePolicy policy) {
-        // A draft or an active policy may still change.
-        if (policy.getStatus() != CompliancePolicyStatus.RETIRED) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CompliancePolicyExceptionLogConstant.POLICY_RETIRED,
-                policy.getId(), organizationId);
-        throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_RETIRED,
-                buildStatusErrorValues(policy));
-    }
-
-    /**
-     * Purpose:
-     * Ensures the policy is a draft before it is activated or deleted.
-     *
-     * Bigger picture:
-     * Activation starts the review cycle of a policy that was never in force. Deletion is only for a draft: a policy
-     * that was ever in force is retired instead, so the register keeps what applied and when.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId organization of the request, for the log
-     * @param policy the loaded policy
-     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_POLICY_NOT_DRAFT} if it is no
-     *         draft
-     */
-    public void ensureDraft(UUID organizationId, CompliancePolicy policy) {
-        // A draft may be activated or deleted.
-        if (policy.getStatus() == CompliancePolicyStatus.DRAFT) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CompliancePolicyExceptionLogConstant.POLICY_NOT_DRAFT,
-                policy.getId(), organizationId, policy.getStatus());
-        throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_DRAFT,
-                buildStatusErrorValues(policy));
-    }
-
-    /**
-     * Purpose:
-     * Ensures the policy is active before it is reviewed or retired.
-     *
-     * Bigger picture:
-     * Only a policy in force has a review cycle to record, and only a policy in force can be withdrawn; a draft is
-     * deleted instead.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param organizationId organization of the request, for the log
-     * @param policy the loaded policy
-     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_POLICY_NOT_ACTIVE} if it is not
-     *         active
-     */
-    public void ensureActive(UUID organizationId, CompliancePolicy policy) {
-        // An active policy may be reviewed or retired.
-        if (policy.getStatus() == CompliancePolicyStatus.ACTIVE) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CompliancePolicyExceptionLogConstant.POLICY_NOT_ACTIVE,
-                policy.getId(), organizationId, policy.getStatus());
-        throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_ACTIVE,
-                buildStatusErrorValues(policy));
-    }
-
-    /**
-     * Purpose:
      * Ensures the review interval lies between 1 and 36 months.
      *
      * Bigger picture:
-     * The next review date is derived from the interval on every activation, review and edit of an active policy. The
+     * The next review date is derived from the interval on every creation, review and edit of a policy. The
      * request DTOs bound it too, but the check here also covers writes that do not come from a bound request, so the
      * service never computes a date the column check would refuse.
      *
@@ -282,27 +198,5 @@ public class CompliancePolicyValidator {
                 CompliancePolicyExceptionLogConstant.POLICY_CONTROLS_NOT_FOUND, wanted, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND,
                 Map.of(CompliancePolicyConstant.FIELD_CONTROL_IDS, new ArrayList<>(wanted)));
-    }
-
-    /**
-     * Purpose:
-     * Builds the error values of a status refusal: the policy ID and its current status.
-     *
-     * Bigger picture:
-     * The client shows which status blocked the action, so the user knows whether to activate, retire or delete
-     * instead.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param policy the refused policy
-     * @return the error values
-     */
-    private static Map<String, Object> buildStatusErrorValues(CompliancePolicy policy) {
-        Map<String, Object> errorValues = new HashMap<>();
-        errorValues.put(CompliancePolicyConstant.FIELD_POLICY_ID, policy.getId().toString());
-        errorValues.put(CompliancePolicyConstant.FIELD_STATUS, policy.getStatus());
-        return errorValues;
     }
 }

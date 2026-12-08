@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 
 /**
  * Purpose:
@@ -36,12 +35,9 @@ import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
  * @param title the policy title
  * @param ownerRole the role accountable for the policy
  * @param body the policy text in Markdown
- * @param status draft, active or retired
  * @param reviewIntervalMonths the months between two reviews
- * @param lastReviewedOn the day of the last review, set only while active
- * @param nextReviewOn the day the next review is due, set only while active
- * @param retiredOn the day the policy was withdrawn, set only when retired
- * @param retiredReason why the policy was withdrawn, set only when retired
+ * @param lastReviewedOn the day of the last review
+ * @param nextReviewOn the day the next review is due
  * @param controls the controls the policy backs, by control number
  * @param controlIds the IDs of those controls, sorted, never null
  * @param createdById the ID of the creator, or null
@@ -82,33 +78,19 @@ public record CompliancePolicyDetailResponse(
                 example = "## Purpose\n\nThis policy sets how Acme protects the information it holds.")
         String body,
 
-        // Draft, active or retired.
-        @Schema(description = "Status", example = "ACTIVE")
-        CompliancePolicyStatus status,
-
         // Months between two reviews.
         @Schema(description = "Months between two reviews, 1 to 36", example = "12")
         int reviewIntervalMonths,
 
-        // The day of the last review, set only while active.
-        @Schema(description = "Day of the last review; set only while ACTIVE", nullable = true,
+        // The day of the last review; the day of creation until the first review.
+        @Schema(description = "Day of the last review; the day of creation until the first review",
                 example = "2026-12-08")
         LocalDate lastReviewedOn,
 
-        // The day the next review is due, set only while active.
-        @Schema(description = "Day the next review is due; set only while ACTIVE", nullable = true,
+        // The day the next review is due, the last review plus the interval.
+        @Schema(description = "Day the next review is due, the last review plus the interval",
                 example = "2027-12-08")
         LocalDate nextReviewOn,
-
-        // The day the policy was withdrawn, set only when retired.
-        @Schema(description = "Day the policy was withdrawn; set only when RETIRED", nullable = true,
-                example = "2027-03-01")
-        LocalDate retiredOn,
-
-        // Why the policy was withdrawn, set only when retired.
-        @Schema(description = "Why the policy was withdrawn; set only when RETIRED", nullable = true,
-                example = "Replaced by the combined access and identity policy.")
-        String retiredReason,
 
         // The controls the policy backs, by control number.
         @Schema(description = "Controls the policy backs, by control number",

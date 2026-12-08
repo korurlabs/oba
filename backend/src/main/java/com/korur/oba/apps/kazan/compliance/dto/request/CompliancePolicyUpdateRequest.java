@@ -23,8 +23,8 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * were edited against, the body of PUT /kazan/compliance/policies/{policyId}.
  *
  * Bigger picture:
- * An edit overwrites the text and fields of a draft or active policy in place; the
- * status stays, and a retired policy is read-only. The control list is a full replace,
+ * An edit overwrites the text and fields of a policy in place; the review dates stay,
+ * apart from the next review that follows a new interval. The control list is a full replace,
  * never a delta: links that stay are kept, new ones are added and missing ones are
  * removed, so an empty list unlinks every control. The version is the one the client
  * read from the policy detail: when the policy changed since, the edit is refused with
@@ -60,8 +60,8 @@ public record CompliancePolicyUpdateRequest(
                 message = CompliancePolicyConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
 
-        // Months between two reviews; an active policy's next review moves with it.
-        @Schema(description = "Months between two reviews, 1 to 36; for an active policy the next review date "
+        // Months between two reviews; the policy's next review moves with it.
+        @Schema(description = "Months between two reviews, 1 to 36; the next review date "
                 + "follows from the last review and this interval", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "12")
         @Min(value = CompliancePolicyConstant.MIN_REVIEW_INTERVAL_MONTHS,

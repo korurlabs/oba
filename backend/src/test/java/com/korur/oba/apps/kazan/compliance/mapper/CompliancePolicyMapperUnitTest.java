@@ -22,7 +22,6 @@ import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResp
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -31,7 +30,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * responses, and what it leaves to the command service.
  *
  * Bigger picture:
- * A client must never set a policy's key, status, review dates or version through a
+ * A client must never set a policy's key, review dates or version through a
  * body, and a list row must never carry the policy text.
  *
  * @docType STANDARD
@@ -47,20 +46,20 @@ class CompliancePolicyMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds an active policy with its review dates.
+     * Builds a stored policy with its review dates.
      *
      * Bigger picture:
-     * An active policy carries every lifecycle field an edit must keep.
+     * A stored policy carries the key, review dates and version an edit must keep.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @return the active policy KPOL-03 at version 4
+     * @return the policy KPOL-03 at version 4
      */
-    private static CompliancePolicy anActivePolicy() {
+    private static CompliancePolicy aStoredPolicy() {
         return CompliancePolicy.builder().id(UUID.randomUUID()).number(3).key("KPOL-03").title("Access policy")
-                .ownerRole("CISO").body("Old text").status(CompliancePolicyStatus.ACTIVE).reviewIntervalMonths(12)
+                .ownerRole("CISO").body("Old text").reviewIntervalMonths(12)
                 .lastReviewedOn(LocalDate.parse("2026-12-01")).nextReviewOn(LocalDate.parse("2027-12-01"))
                 .version(4).build();
     }
@@ -90,7 +89,7 @@ class CompliancePolicyMapperUnitTest {
      * Pins the mapping of a create request.
      *
      * Bigger picture:
-     * A new policy starts as a draft, which the command service sets; the body may not choose another start.
+     * A new policy is in force from creation; the command service sets its review dates, never the body.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -103,10 +102,10 @@ class CompliancePolicyMapperUnitTest {
 
         /**
          * Purpose:
-         * Checks that the client's fields are copied and every lifecycle field stays empty.
+         * Checks that the client's fields are copied and every field the service owns stays empty.
          *
          * Bigger picture:
-         * Key, status and review dates come from the counter and the lifecycle actions, never from a body.
+         * Key and review dates come from the counter and the day of creation, never from a body.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -114,7 +113,7 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("Title, owner, interval and text are copied, while key, status, review dates and controls are left to the service")
+        @DisplayName("Title, owner, interval and text are copied, while key, review dates and controls are left to the service")
         void createRequest_copiesTheClientFieldsOnly() {
             // Arrange: an admin asks for a policy with one control.
             CompliancePolicyCreateRequest request = new CompliancePolicyCreateRequest("Access policy", "CISO", 6,
@@ -129,7 +128,7 @@ class CompliancePolicyMapperUnitTest {
             assertThat(policy.getReviewIntervalMonths()).isEqualTo(6);
             assertThat(policy.getBody()).isEqualTo("## Purpose");
             assertThat(policy.getKey()).isNull();
-            assertThat(policy.getStatus()).isNull();
+            assertThat(policy.getLastReviewedOn()).isNull();
             assertThat(policy.getNextReviewOn()).isNull();
             assertThat(policy.getControls()).isEmpty();
         }
@@ -153,10 +152,10 @@ class CompliancePolicyMapperUnitTest {
 
         /**
          * Purpose:
-         * Checks that an edit replaces the client's fields and keeps key, status, review dates and version.
+         * Checks that an edit replaces the client's fields and keeps key, review dates and version.
          *
          * Bigger picture:
-         * Only the lifecycle actions change the status and dates, and only Hibernate bumps the version.
+         * Only creation and the review action set the dates, and only Hibernate bumps the version.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -164,23 +163,23 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("An edit overwrites the text and fields but keeps the key, status, review dates and stored version")
-        void updateRequest_overwritesTheTextAndKeepsTheLifecycle() {
-            // Arrange: an active policy at version 4 is edited against version 9.
-            CompliancePolicy policy = anActivePolicy();
+        @DisplayName("An edit overwrites the text and fields but keeps the key, review dates and stored version")
+        void updateRequest_overwritesTheTextAndKeepsTheReviewDates() {
+            // Arrange: a policy at version 4 is edited against version 9.
+            CompliancePolicy policy = aStoredPolicy();
             CompliancePolicyUpdateRequest request = new CompliancePolicyUpdateRequest("Access control policy",
                     "CTO", 24, "New text", List.of(), 9);
 
             // Act: the edit is applied.
             policyMapper.updateEntity(policy, request);
 
-            // Assert: the client's fields changed; the lifecycle fields and the version did not.
+            // Assert: the client's fields changed; the key, the review dates and the version did not.
             assertThat(policy.getTitle()).isEqualTo("Access control policy");
             assertThat(policy.getOwnerRole()).isEqualTo("CTO");
             assertThat(policy.getReviewIntervalMonths()).isEqualTo(24);
             assertThat(policy.getBody()).isEqualTo("New text");
             assertThat(policy.getKey()).isEqualTo("KPOL-03");
-            assertThat(policy.getStatus()).isEqualTo(CompliancePolicyStatus.ACTIVE);
+            assertThat(policy.getLastReviewedOn()).isEqualTo(LocalDate.parse("2026-12-01"));
             assertThat(policy.getNextReviewOn()).isEqualTo(LocalDate.parse("2027-12-01"));
             assertThat(policy.getVersion()).isEqualTo(4);
         }
@@ -215,10 +214,10 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("A row shows the key, status, next review and the name of the member who last saved the policy")
-        void activePolicy_showsItsReviewStateAndEditor() {
-            // Arrange: Grace last saved the active policy KPOL-03.
-            CompliancePolicy policy = anActivePolicy();
+        @DisplayName("A row shows the key, next review and the name of the member who last saved the policy")
+        void storedPolicy_showsItsReviewStateAndEditor() {
+            // Arrange: Grace last saved the policy KPOL-03.
+            CompliancePolicy policy = aStoredPolicy();
             User grace = aNamedUser("Grace");
             policy.setUpdatedById(grace.getId());
 
@@ -227,7 +226,6 @@ class CompliancePolicyMapperUnitTest {
 
             // Assert: the row shows the review state and Grace.
             assertThat(row.key()).isEqualTo("KPOL-03");
-            assertThat(row.status()).isEqualTo(CompliancePolicyStatus.ACTIVE);
             assertThat(row.nextReviewOn()).isEqualTo(LocalDate.parse("2027-12-01"));
             assertThat(row.updatedById()).isEqualTo(grace.getId());
             assertThat(row.updatedByFirstName()).isEqualTo("Grace");
@@ -266,7 +264,7 @@ class CompliancePolicyMapperUnitTest {
         @DisplayName("The detail shows the text, the controls and IDs in the caller's order, both users and the version")
         void policyWithControlsAndUsers_showsAllOfThemAndTheVersion() {
             // Arrange: Ada created the policy, Grace last saved it, and it backs one passing control.
-            CompliancePolicy policy = anActivePolicy();
+            CompliancePolicy policy = aStoredPolicy();
             User ada = aNamedUser("Ada");
             User grace = aNamedUser("Grace");
             ComplianceControl control = ComplianceControl.builder().id(UUID.randomUUID()).key("KCTL-82")

@@ -17,7 +17,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 
 /**
  * Purpose:
@@ -95,29 +94,6 @@ public final class CompliancePolicySpecification {
         }
         return (root, query, cb) -> cb.equal(root.get(CompliancePolicyConstant.FIELD_ORGANIZATION_ID),
                 organizationId);
-    }
-
-    /**
-     * Purpose:
-     * Filters by status. Returns no-op if status is null.
-     *
-     * Bigger picture:
-     * Lets the register show the drafts still being written, the policies in force or
-     * the retired ones.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param status the status to keep, or null for all
-     * @return the status filter
-     */
-    private static Specification<CompliancePolicy> byStatus(CompliancePolicyStatus status) {
-        // No status chosen means every status is shown, so the filter adds no condition.
-        if (status == null) {
-            return noOp();
-        }
-        return (root, query, cb) -> cb.equal(root.get(CompliancePolicyConstant.FIELD_STATUS), status);
     }
 
     /**
@@ -236,14 +212,13 @@ public final class CompliancePolicySpecification {
 
     /**
      * Purpose:
-     * Keeps the active policies whose next review is due on or before today.
+     * Keeps the policies whose next review is due on or before today.
      * Returns no-op unless reviewDue is true.
      *
      * Bigger picture:
-     * The list of reviews the policy owners owe. Only an active policy has a next review
-     * date, but the status is checked too, so the filter does not lean on the database
-     * check alone. Today comes from the caller's UTC clock, so the filter and the dates
-     * the service writes agree on the day.
+     * The list of reviews the policy owners owe. Every policy that exists is in force and
+     * carries a next review date. Today comes from the caller's UTC clock, so the filter
+     * and the dates the service writes agree on the day.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -258,9 +233,8 @@ public final class CompliancePolicySpecification {
         if (!Boolean.TRUE.equals(reviewDue)) {
             return noOp();
         }
-        return (root, query, cb) -> cb.and(
-                cb.equal(root.get(CompliancePolicyConstant.FIELD_STATUS), CompliancePolicyStatus.ACTIVE),
-                cb.lessThanOrEqualTo(root.<LocalDate>get(CompliancePolicyConstant.FIELD_NEXT_REVIEW_ON), today));
+        return (root, query, cb) -> cb.lessThanOrEqualTo(
+                root.<LocalDate>get(CompliancePolicyConstant.FIELD_NEXT_REVIEW_ON), today);
     }
 
     /**
@@ -289,7 +263,6 @@ public final class CompliancePolicySpecification {
             return spec;
         }
         return spec
-                .and(byStatus(request.getStatus()))
                 .and(byKey(request.getKey()))
                 .and(byOwnerRole(request.getOwnerRole()))
                 .and(bySearch(request.getSearch()))

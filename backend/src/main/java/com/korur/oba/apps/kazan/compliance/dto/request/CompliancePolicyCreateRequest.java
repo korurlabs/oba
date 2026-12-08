@@ -23,9 +23,9 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * POST /kazan/compliance/policies.
  *
  * Bigger picture:
- * Feeds the policy register. Key, number and status are never sent: the key comes from
- * the organization's policy counter and prefix, and a new policy always starts as a
- * draft without review dates, since it is not in force until an admin activates it. The
+ * Feeds the policy register. Key, number and review dates are never sent: the key comes
+ * from the organization's policy counter and prefix, and a new policy is in force from
+ * creation, so it counts as reviewed today and its next review falls one interval later. The
  * review interval is a primitive, so a missing or null value is refused with 422
  * GEN_VAL_001 naming the field instead of being read as 0. Every control must be a
  * control of the organization; duplicate IDs collapse.

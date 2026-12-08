@@ -38,7 +38,6 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.CompliancePolicyMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
@@ -119,10 +118,11 @@ class CompliancePolicyQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds a policy of the organization with a key and a number.
+     * Builds a policy of the organization with a key, a number and its review dates.
      *
      * Bigger picture:
-     * Each test adds only the fields its rule is about.
+     * Every policy that exists is in force, so it always carries both review dates; each
+     * test adds only the other fields its rule is about.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -134,7 +134,8 @@ class CompliancePolicyQueryServiceImplUnitTest {
     private CompliancePolicy aPolicy(int number) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(number)
                 .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerRole("CISO")
-                .body("## Purpose").status(CompliancePolicyStatus.DRAFT).reviewIntervalMonths(12).build();
+                .body("## Purpose").reviewIntervalMonths(12).lastReviewedOn(LocalDate.parse("2026-11-01"))
+                .nextReviewOn(LocalDate.parse("2027-11-01")).build();
     }
 
     /**
@@ -290,11 +291,10 @@ class CompliancePolicyQueryServiceImplUnitTest {
         @DisplayName("An existing policy answers with its text, review dates, creator, last editor and version")
         void policyExists_answersItsTextDatesUsersAndVersion() {
             // Arrange
-            // KPOL-04 is active at version 5, created by Ada and last saved by Grace.
+            // KPOL-04 is at version 5, created by Ada and last saved by Grace.
             User ada = aNamedUser("Ada", "Lovelace");
             User grace = aNamedUser("Grace", "Hopper");
             CompliancePolicy policy = aPolicy(4);
-            policy.setStatus(CompliancePolicyStatus.ACTIVE);
             policy.setLastReviewedOn(LocalDate.parse("2026-12-01"));
             policy.setNextReviewOn(LocalDate.parse("2027-12-01"));
             policy.setCreatedById(ada.getId());

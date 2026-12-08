@@ -26,7 +26,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePolicyRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -39,8 +38,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the policy rules: a lookup never leaks another organization's policy, a stale
- * version is refused, each action needs its status, the review interval stays within one
- * to 36 months, and linked controls belong to the organization.
+ * version is refused, the review interval stays within one to 36 months, and linked controls belong to the organization.
  *
  * Bigger picture:
  * The policy register is what an organization shows for ISO/IEC 27001 clause 5.2 and
@@ -114,21 +112,19 @@ class CompliancePolicyValidatorUnitTest {
 
     /**
      * Purpose:
-     * Builds a policy of the organization in the given status at version 3.
+     * Builds a policy of the organization at version 3.
      *
      * Bigger picture:
-     * The status and version checks only read these two fields and the ID.
+     * The lookup and version checks only read the ID, the organization and the version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @param status the status of the policy
      * @return the policy
      */
-    private CompliancePolicy buildPolicy(CompliancePolicyStatus status) {
-        return CompliancePolicy.builder().id(policyId).organizationId(organizationId).status(status).version(3L)
-                .build();
+    private CompliancePolicy buildPolicy() {
+        return CompliancePolicy.builder().id(policyId).organizationId(organizationId).version(3L).build();
     }
 
     /**
@@ -164,7 +160,7 @@ class CompliancePolicyValidatorUnitTest {
         @DisplayName("A policy of the organization is returned as stored")
         void policyOfTheOrganization_isReturnedAsStored() {
             // Arrange: the organization owns the policy.
-            CompliancePolicy storedPolicy = buildPolicy(CompliancePolicyStatus.DRAFT);
+            CompliancePolicy storedPolicy = buildPolicy();
             when(policyRepository.findByIdAndOrganizationId(policyId, organizationId))
                     .thenReturn(Optional.of(storedPolicy));
 
@@ -235,7 +231,7 @@ class CompliancePolicyValidatorUnitTest {
         @DisplayName("The stored version passes")
         void storedVersion_passes() {
             // Arrange: the policy is stored at version 3.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.ACTIVE);
+            CompliancePolicy policy = buildPolicy();
 
             // Act and Assert: version 3 passes.
             assertThatCode(() -> validator.ensureVersion(organizationId, policy, 3L)).doesNotThrowAnyException();
@@ -257,7 +253,7 @@ class CompliancePolicyValidatorUnitTest {
         @DisplayName("An older version is refused with the stored one")
         void olderVersion_isRefusedWithTheStoredOne() {
             // Arrange: the policy is stored at version 3.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.ACTIVE);
+            CompliancePolicy policy = buildPolicy();
 
             // Act and Assert: version 2 is refused and the stored version travels back.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId, policy, 2L))
@@ -266,254 +262,6 @@ class CompliancePolicyValidatorUnitTest {
                             ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_VERSION_OUTDATED))
                     .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
                             .containsEntry(CompliancePolicyConstant.FIELD_VERSION, 3L));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the rule that a retired policy is read-only.
-     *
-     * Bigger picture:
-     * Edit, review and link all call this check, so a retired policy keeps its record.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     */
-    @Nested
-    @DisplayName("Keeping a retired policy read-only")
-    class EnsureNotRetired {
-
-        /**
-         * Purpose:
-         * Checks that a draft and an active policy pass.
-         *
-         * Bigger picture:
-         * Both may still be edited.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A draft and an active policy may change")
-        void draftAndActive_pass() {
-            // Arrange: a draft and an active policy.
-            CompliancePolicy draft = buildPolicy(CompliancePolicyStatus.DRAFT);
-            CompliancePolicy active = buildPolicy(CompliancePolicyStatus.ACTIVE);
-
-            // Act and Assert: neither is refused.
-            assertThatCode(() -> validator.ensureNotRetired(organizationId, draft)).doesNotThrowAnyException();
-            assertThatCode(() -> validator.ensureNotRetired(organizationId, active)).doesNotThrowAnyException();
-        }
-
-        /**
-         * Purpose:
-         * Checks that a retired policy answers 409 (KAZ_STA_036).
-         *
-         * Bigger picture:
-         * The record of what was in force is never rewritten.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A retired policy is refused")
-        void retired_isRefused() {
-            // Arrange: a retired policy.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.RETIRED);
-
-            // Act and Assert: the change is refused with the retired code and the status.
-            assertThatThrownBy(() -> validator.ensureNotRetired(organizationId, policy))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_RETIRED))
-                    .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
-                            .containsEntry(CompliancePolicyConstant.FIELD_STATUS, CompliancePolicyStatus.RETIRED));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the rule that only a draft is activated or deleted.
-     *
-     * Bigger picture:
-     * A policy that was ever in force is retired, never deleted.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     */
-    @Nested
-    @DisplayName("Activating or deleting only a draft")
-    class EnsureDraft {
-
-        /**
-         * Purpose:
-         * Checks that a draft passes.
-         *
-         * Bigger picture:
-         * A draft is the only policy that may be activated or deleted.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A draft passes")
-        void draft_passes() {
-            // Arrange: a draft.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.DRAFT);
-
-            // Act and Assert: it passes.
-            assertThatCode(() -> validator.ensureDraft(organizationId, policy)).doesNotThrowAnyException();
-        }
-
-        /**
-         * Purpose:
-         * Checks that an active policy answers 409 (KAZ_STA_037), so it can be neither activated again nor deleted.
-         *
-         * Bigger picture:
-         * Deleting an active policy would erase what is in force.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("An active policy is refused")
-        void active_isRefused() {
-            // Arrange: an active policy.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.ACTIVE);
-
-            // Act and Assert: it is refused with the not-draft code.
-            assertThatThrownBy(() -> validator.ensureDraft(organizationId, policy))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_DRAFT));
-        }
-
-        /**
-         * Purpose:
-         * Checks that a retired policy answers 409 (KAZ_STA_037).
-         *
-         * Bigger picture:
-         * A retired policy stays on record; it is neither reactivated nor deleted.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A retired policy is refused")
-        void retired_isRefused() {
-            // Arrange: a retired policy.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.RETIRED);
-
-            // Act and Assert: it is refused with the not-draft code.
-            assertThatThrownBy(() -> validator.ensureDraft(organizationId, policy))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_DRAFT));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the rule that only an active policy is reviewed or retired.
-     *
-     * Bigger picture:
-     * Only a policy in force has a review cycle, and a draft is deleted instead of retired.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     */
-    @Nested
-    @DisplayName("Reviewing or retiring only an active policy")
-    class EnsureActive {
-
-        /**
-         * Purpose:
-         * Checks that an active policy passes.
-         *
-         * Bigger picture:
-         * An active policy may be reviewed or retired.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("An active policy passes")
-        void active_passes() {
-            // Arrange: an active policy.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.ACTIVE);
-
-            // Act and Assert: it passes.
-            assertThatCode(() -> validator.ensureActive(organizationId, policy)).doesNotThrowAnyException();
-        }
-
-        /**
-         * Purpose:
-         * Checks that a draft answers 409 (KAZ_STA_038).
-         *
-         * Bigger picture:
-         * A draft was never in force, so it is neither reviewed nor retired.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A draft is refused")
-        void draft_isRefused() {
-            // Arrange: a draft.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.DRAFT);
-
-            // Act and Assert: it is refused with the not-active code and the status.
-            assertThatThrownBy(() -> validator.ensureActive(organizationId, policy))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_ACTIVE))
-                    .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
-                            .containsEntry(CompliancePolicyConstant.FIELD_STATUS, CompliancePolicyStatus.DRAFT));
-        }
-
-        /**
-         * Purpose:
-         * Checks that a retired policy answers 409 (KAZ_STA_038).
-         *
-         * Bigger picture:
-         * Retirement is final, so a retired policy is not retired or reviewed again.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A retired policy is refused")
-        void retired_isRefused() {
-            // Arrange: a retired policy.
-            CompliancePolicy policy = buildPolicy(CompliancePolicyStatus.RETIRED);
-
-            // Act and Assert: it is refused with the not-active code.
-            assertThatThrownBy(() -> validator.ensureActive(organizationId, policy))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_NOT_ACTIVE));
         }
     }
 

@@ -56,9 +56,6 @@ public final class CompliancePolicyConstant {
     // Role accountable for the policy, filtered by exact value.
     public static final String FIELD_OWNER_ROLE = "ownerRole";
 
-    // Lifecycle status, filtered by exact value.
-    public static final String FIELD_STATUS = "status";
-
     // Review interval in months, offered as a sort.
     public static final String FIELD_REVIEW_INTERVAL_MONTHS = "reviewIntervalMonths";
 
@@ -124,9 +121,6 @@ public final class CompliancePolicyConstant {
     // Longest policy text in characters; the column check uses the same limit.
     public static final int BODY_MAX_LENGTH = 100000;
 
-    // Longest retirement reason.
-    public static final int RETIRED_REASON_MAX_LENGTH = 2000;
-
     // Shortest review interval in months; the column check uses the same bound.
     public static final int MIN_REVIEW_INTERVAL_MONTHS = 1;
 
@@ -185,11 +179,4 @@ public final class CompliancePolicyConstant {
 
     // A null entry in the control list names no control.
     public static final String CONTROL_ID_REQUIRED_MESSAGE = "A control ID must not be null";
-
-    // A retired policy records why it was withdrawn.
-    public static final String RETIRED_REASON_REQUIRED_MESSAGE = "Reason is required";
-
-    // The reason fits its column.
-    public static final String RETIRED_REASON_SIZE_MESSAGE = "Reason must not exceed " + RETIRED_REASON_MAX_LENGTH
-            + " characters";
 }

@@ -5,8 +5,6 @@ package com.korur.oba.apps.kazan.compliance.entity;
 // 2. Third-party
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
@@ -19,9 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.hibernate.type.SqlTypes;
 
 // 3. Java SDK
@@ -32,21 +28,18 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
  * Purpose:
  * One written policy in an organization's register, known by a key such as KPOL-07:
- * its title, owner role, text, status, review interval and the controls it backs.
+ * its title, owner role, text, review interval and the controls it backs.
  *
  * Bigger picture:
  * ISO/IEC 27001 asks for policies that are in force, owned and reviewed at planned
- * intervals. A draft is being written and has no review dates. An active policy is in
- * force and carries the day it was last reviewed and the day its next review is due,
- * derived from the interval. A retired policy is read-only and carries the day and the
- * reason it was withdrawn. The database checks that these dates and the reason are set
- * exactly in their status.
+ * intervals. A policy that exists is in force from its creation, so it always carries
+ * the day it was last reviewed and the day its next review is due, derived from the
+ * interval. A policy that is no longer in force is soft deleted.
  *
  * Number and key come from the organization's policy counter and prefix in
  * {@link ComplianceSetting}, as for risks, and stay unique within the organization with
@@ -111,21 +104,13 @@ public class CompliancePolicy extends SoftDeleteBaseEntity {
     @Column(name = "review_interval_months", nullable = false)
     private int reviewIntervalMonths;
 
-    // Day of the last review in UTC; set exactly while the policy is active.
-    @Column(name = "last_reviewed_on", nullable = true)
+    // Day of the last review in UTC; the day of creation until the first review.
+    @Column(name = "last_reviewed_on", nullable = false)
     private LocalDate lastReviewedOn;
 
-    // Day the next review is due, the last review plus the interval; set exactly while the policy is active.
-    @Column(name = "next_review_on", nullable = true)
+    // Day the next review is due, the last review plus the interval.
+    @Column(name = "next_review_on", nullable = false)
     private LocalDate nextReviewOn;
-
-    // Day the policy was withdrawn; set exactly when it is retired.
-    @Column(name = "retired_on", nullable = true)
-    private LocalDate retiredOn;
-
-    // Why the policy was withdrawn; set exactly when it is retired.
-    @Column(name = "retired_reason", length = CompliancePolicyConstant.RETIRED_REASON_MAX_LENGTH, nullable = true)
-    private String retiredReason;
 
     // Member who created the policy, as a plain user id; null once that user is deleted, which the foreign key's
     // ON DELETE SET NULL does.
@@ -141,14 +126,6 @@ public class CompliancePolicy extends SoftDeleteBaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private long version;
-
-    // -------------Enums-----------//
-
-    // Draft, active or retired; decides which writes the policy accepts and which dates it carries.
-    @Enumerated(EnumType.STRING)
-    @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "status", nullable = false)
-    private CompliancePolicyStatus status;
 
     // -------------Relations-----------//
 

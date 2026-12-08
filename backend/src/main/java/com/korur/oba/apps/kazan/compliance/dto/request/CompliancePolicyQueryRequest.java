@@ -17,7 +17,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
-import com.korur.oba.apps.kazan.compliance.enums.CompliancePolicyStatus;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.QuerySortRequest;
 
@@ -28,7 +27,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Bigger picture:
  * Not paged: a register holds tens of policies. The policy of one key, and the
  * policies that back one control, are read through this list too. Sorting goes through
- * {@link QuerySortRequest}: sortBy takes key (sorted by number), title, status,
+ * {@link QuerySortRequest}: sortBy takes key (sorted by number), title,
  * reviewIntervalMonths, lastReviewedOn, nextReviewOn or updatedAt; any other value, or
  * none, sorts by number ascending, the order of the register.
  *
@@ -44,7 +43,7 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
 
     // The only fields a client may sort by under their own name; key is offered too and sorts by number.
     private static final Set<String> SORTABLE_FIELDS = Set.of(CompliancePolicyConstant.FIELD_TITLE,
-            CompliancePolicyConstant.FIELD_STATUS, CompliancePolicyConstant.FIELD_REVIEW_INTERVAL_MONTHS,
+            CompliancePolicyConstant.FIELD_REVIEW_INTERVAL_MONTHS,
             CompliancePolicyConstant.FIELD_LAST_REVIEWED_ON, CompliancePolicyConstant.FIELD_NEXT_REVIEW_ON,
             CompliancePolicyConstant.FIELD_UPDATED_AT);
 
@@ -59,10 +58,6 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
     @Size(max = CompliancePolicyConstant.KEY_MAX_LENGTH, message = CompliancePolicyConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
 
-    // Keeps the policies in one lifecycle state; null means every status.
-    @Schema(description = "Filter by status", nullable = true, example = "ACTIVE")
-    private CompliancePolicyStatus status;
-
     // Exact owner role, case ignored, so a role sees the policies it owns.
     @Schema(description = "Filter by owner role, exact and case ignored", nullable = true, example = "CISO")
     @Size(max = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH,
@@ -74,8 +69,8 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
             example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
     private UUID controlId;
 
-    // True keeps the active policies whose next review is due today or earlier; null or false adds no filter.
-    @Schema(description = "Keep the active policies whose next review is due on or before today (UTC)",
+    // True keeps the policies whose next review is due today or earlier; null or false adds no filter.
+    @Schema(description = "Keep the policies whose next review is due on or before today (UTC)",
             nullable = true, example = "true")
     private Boolean reviewDue;
 

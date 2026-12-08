@@ -219,12 +219,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A write of a compliance policy or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
-    // A retired policy stays as it was withdrawn, so the record of what was in force is never rewritten.
-    STA_COMPLIANCE_POLICY_RETIRED("KAZ_STA_036", "This policy is retired and can no longer be changed.", ExceptionCategory.STA),
-    // Only a draft is activated, and only a draft is deleted, since a policy that was ever in force stays on record.
-    STA_COMPLIANCE_POLICY_NOT_DRAFT("KAZ_STA_037", "Only a draft policy can be activated or deleted.", ExceptionCategory.STA),
-    // Only a policy in force is reviewed or retired.
-    STA_COMPLIANCE_POLICY_NOT_ACTIVE("KAZ_STA_038", "Only an active policy can be reviewed or retired.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
