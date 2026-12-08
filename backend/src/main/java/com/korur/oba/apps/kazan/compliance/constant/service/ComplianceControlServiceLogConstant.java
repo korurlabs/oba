@@ -87,4 +87,11 @@ public final class ComplianceControlServiceLogConstant {
     // Logged after the detail of a control is built, with how many requirements and assets it is linked to.
     public static final String CONTROL_DETAIL_BUILT = "Control detail built: id={}, organizationId={}, requirements={}, "
             + "assets={}";
+
+    // Logged when another domain, such as tickets, asks for the summaries of controls it links to.
+    public static final String CONTROL_SUMMARIES_READING = "Reading control summaries by ID: organizationId={}, "
+            + "requested={}";
+
+    // Logged after the control summaries are read; fewer than requested means some controls are deleted or foreign.
+    public static final String CONTROL_SUMMARIES_READ = "Control summaries read by ID: organizationId={}, found={}";
 }

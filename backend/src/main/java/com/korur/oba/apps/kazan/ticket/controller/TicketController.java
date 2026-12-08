@@ -81,6 +81,8 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
+                    + "(KAZ_VAL_090, errorValues.controlId)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> createTicket(
@@ -203,6 +205,8 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
+                    + "(KAZ_VAL_090, errorValues.controlId)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(

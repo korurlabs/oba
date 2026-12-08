@@ -132,6 +132,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_VULNERABILITY_ASSET_NOT_LINKABLE("KAZ_VAL_086", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
     // A backup source is read in Azure through its asset, so it can follow only an active asset of the kind its system backs up.
     VAL_BACKUP_SOURCE_ASSET_NOT_FOLLOWABLE("KAZ_VAL_089", "Follow only an active asset of this organization of the kind the backup reads, such as a discovered PostgreSQL server. Run asset discovery first if it is missing.", ExceptionCategory.VAL),
+    // A ticket may only implement a control of its own organization, so the work behind a control never points at a foreign record.
+    VAL_TICKET_CONTROL_NOT_FOUND("KAZ_VAL_090", "The control must be a control of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

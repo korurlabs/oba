@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
@@ -111,6 +112,12 @@ public record TicketDetailResponse(
         // Milestone the ticket counts towards.
         @Schema(description = "Milestone", nullable = true)
         TicketMilestoneResponse milestone,
+
+        // Control the ticket implements; null without a link, once the control is deleted, or for a reader
+        // who may not see compliance data, such as a guest.
+        @Schema(description = "Control the ticket implements; null without a link, when the control is deleted, "
+                + "or for a guest, who may not see compliance data", nullable = true)
+        ComplianceRequirementControlResponse control,
 
         // Board the ticket belongs to.
         @Schema(description = "Board", nullable = true)

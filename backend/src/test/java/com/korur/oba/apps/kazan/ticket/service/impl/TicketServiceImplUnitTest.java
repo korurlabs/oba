@@ -75,6 +75,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -83,6 +84,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -178,6 +180,12 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+    private TicketLinkValidator ticketLinkValidator;
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
@@ -639,6 +647,7 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.TASK, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
+                    null,
                     null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
@@ -698,6 +707,8 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
+                    null,
+                    null,
                     null, null, null, null, null, null, null, null, null, null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
@@ -724,6 +735,8 @@ class TicketServiceImplUnitTest {
             ticket.setId(ticketId);
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, TicketType.TASK, null, null, null, null, null,
+                    null,
+                    null,
                     null, null, null, null, null, null, null, null, List.of(), null, null);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
@@ -775,6 +788,7 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
+                    null,
                     null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -815,6 +829,8 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.IN_PROGRESS, null, null, null, null,
+                    null,
+                    null,
                     null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -869,6 +885,8 @@ class TicketServiceImplUnitTest {
 
             TicketUpdateRequest request = new TicketUpdateRequest(
                     null, null, null, TicketStatus.DONE, null, null, null, null,
+                    null,
+                    null,
                     null, null, null, null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -922,7 +940,7 @@ class TicketServiceImplUnitTest {
             parentTicket.setId(parentTicketId);
 
             TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, parentTicketId, null, null,
+                    null, null, null, null, null, null, null, null, null, null, parentTicketId, null, null,
                     null, null, null, null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
@@ -1019,6 +1037,8 @@ class TicketServiceImplUnitTest {
         private TicketUpdateRequest updateRequest(TicketType type, TicketStatus status, String rca, String lessons) {
             return new TicketUpdateRequest(
                     null, null, type, status, null, null, null, null,
+                    null,
+                    null,
                     null, null, null, null, null, rca, lessons, null, null, null, null);
         }
 
@@ -1131,6 +1151,7 @@ class TicketServiceImplUnitTest {
                     "T", null, type, null, status,
                     null, null, null, null, null,
                     sprintId, backlogId, null, null, null,
+                    null,
                     null, null, null);
         }
 
@@ -1382,7 +1403,7 @@ class TicketServiceImplUnitTest {
 
         private TicketUpdateRequest milestoneRequest(UUID milestoneId, Boolean clearMilestone) {
             return new TicketUpdateRequest(
-                    null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null,
+                    null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null, null, null,
                     null, null, null, null, null, null, null, null);
         }
 
@@ -1471,7 +1492,7 @@ class TicketServiceImplUnitTest {
 
         private TicketUpdateRequest parentRequest(UUID parentTicketId, Boolean clearParent) {
             return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, parentTicketId, clearParent,
+                    null, null, null, null, null, null, null, null, null, null, parentTicketId, clearParent,
                     null, null, null, null, null, null, null, null, null);
         }
 
@@ -1579,6 +1600,7 @@ class TicketServiceImplUnitTest {
                     "N", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.IN_PROGRESS,
                     null, null, null, null, null,
                     null, requestedBacklogId, ticketId, null, null,
+                    null,
                     null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprint.getId())).thenReturn(sprint);
@@ -1630,13 +1652,14 @@ class TicketServiceImplUnitTest {
                     "T", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
                     sprintId, sprintId == null ? backlogId : null, null, projectId, null,
+                    null,
                     assigneeIds, reviewerIds, labelIds);
         }
 
         private TicketUpdateRequest updateRequest(UUID projectId, List<UUID> assigneeIds, List<UUID> reviewerIds,
                                                   List<UUID> labelIds) {
             return new TicketUpdateRequest(
-                    null, null, null, null, null, projectId, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, projectId, null, null, null, null, null, null, null, null, null, null, null,
                     null, assigneeIds, reviewerIds, labelIds);
         }
 
@@ -1971,7 +1994,7 @@ class TicketServiceImplUnitTest {
             verify(ticketRepository).shiftDisplayOrderUp(boardId, 53, 55, subTicket.getId());
             verify(ticketRepository, never()).shiftDisplayOrderDown(any(), anyInt(), anyInt(), any());
             verify(ticketRepository).save(subTicket);
-            verify(ticketMapper).toDetailResponse(subTicket);
+            verify(ticketMapper).toDetailResponse(eq(subTicket), any());
         }
 
         @Test

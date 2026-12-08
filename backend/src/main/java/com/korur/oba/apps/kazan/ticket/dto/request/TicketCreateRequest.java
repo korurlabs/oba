@@ -96,6 +96,11 @@ public record TicketCreateRequest(
         @Schema(description = "Milestone id", nullable = true, example = "3f6c1d2e-8b7a-4c1e-9f0a-2b3c4d5e6f70")
         UUID milestoneId,
 
+        // Control whose work the ticket carries out; it must be a control of this organization.
+        @Schema(description = "Id of the control the ticket implements; it must be a control of this organization",
+                nullable = true, example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+        UUID controlId,
+
         // List of user identifiers to assign to this ticket.
         @Schema(description = "Assignee user ids", nullable = true)
         List<UUID> assigneeIds,

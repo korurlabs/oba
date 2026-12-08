@@ -57,4 +57,10 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
             "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
                     + "agentUserId={}";
+
+    /**
+     * Log message for when a ticket names a control that is unknown, deleted or of another organization.
+     */
+    public static final String TICKET_CONTROL_NOT_FOUND =
+            "Ticket control is no control of the organization: controlId={}, organizationId={}";
 }

@@ -47,6 +47,7 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
@@ -71,6 +72,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -80,6 +82,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -132,6 +135,10 @@ public class TicketServiceImpl implements TicketService {
     private final TicketValidator ticketValidator;
     private final LabelValidator labelValidator;
     private final MilestoneValidator milestoneValidator;
+    // Checks that the control a ticket links to is a control of its organization.
+    private final TicketLinkValidator ticketLinkValidator;
+    // Reads the control summaries a ticket response shows, once per answer.
+    private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     private final TicketMapper ticketMapper;
     private final TicketHelper ticketHelper;
@@ -210,6 +217,10 @@ public class TicketServiceImpl implements TicketService {
         if (request.milestoneId() != null) {
             ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), board));
         }
+
+        // Link the control whose work the ticket carries out, once it is known as a control of the organization.
+        ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
+        ticket.setControlId(request.controlId());
 
         // Attach labels from the provided label IDs via TicketLabel join entities. Each label
         // must be on a board of the same organization.
@@ -292,7 +303,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, user, ticket);
     }
 
     @Override
@@ -433,6 +444,10 @@ public class TicketServiceImpl implements TicketService {
             ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), ticket.getBoard()));
         }
 
+        // Like the milestone, a null controlId keeps the stored control because partial updates omit it;
+        // clearControl removes it and wins over controlId.
+        updateControlLink(organizationId, ticket, request);
+
         // clearParent wins over parentTicketId so a client can never reparent and unparent at once.
         // A sub-ticket is planned on its own, so neither changes the placement of the ticket or of
         // its sub-tickets. A null parentTicketId alone keeps the parent because partial updates
@@ -485,7 +500,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, user, ticket);
     }
 
     @Override
@@ -688,7 +703,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_MOVED, ticketId, ticket.getId());
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, user, ticket);
     }
 
     @Override
@@ -712,7 +727,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(organizationId, user, ticket);
     }
 
     @Override
@@ -737,7 +752,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, board.getOrganizationId(), user.getId());
         }
 
-        return ticketMapper.toDetailResponse(ticket);
+        return buildDetailResponse(board.getOrganizationId(), user, ticket);
     }
 
     @Override
@@ -1062,6 +1077,37 @@ public class TicketServiceImpl implements TicketService {
                 restoreTicketWithChildren(subTicket.getId());
             }
         }
+    }
+
+    /**
+     * Applies the control link of a partial update. A null ID keeps the stored link,
+     * clearControl removes it and wins over an ID, and a new ID replaces it once it is a
+     * control of the organization.
+     */
+    private void updateControlLink(UUID organizationId, Ticket ticket, TicketUpdateRequest request) {
+        // clearControl wins, so a client can never attach and clear at once.
+        if (Boolean.TRUE.equals(request.clearControl())) {
+            ticket.setControlId(null);
+            return;
+        }
+        // A null controlId keeps the stored control.
+        if (request.controlId() == null) {
+            return;
+        }
+        // Refuse a control that is unknown, deleted or of another organization before it is stored.
+        ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
+        ticket.setControlId(request.controlId());
+    }
+
+    /**
+     * Maps a ticket to its detail response, with the control summaries of the ticket and
+     * its sub-tickets read in one call for the user the answer is for.
+     */
+    private TicketDetailResponse buildDetailResponse(UUID organizationId, User user, Ticket ticket) {
+        // Read the controls the ticket and its sub-tickets implement, as far as the user may see them.
+        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
+                user.getId(), List.of(ticket));
+        return ticketMapper.toDetailResponse(ticket, complianceLinks);
     }
 
     /**
