@@ -53,7 +53,7 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
 
         assertThatThrownBy(() -> jdbcTemplate.update("""
                 INSERT INTO kazan.backup_sources (organization_id, connection_id, system, resource_id, subscription_id,
-                    resource_group, server_name, name)
+                    resource_group, resource_name, name)
                 VALUES (?, ?, 'AZURE_POSTGRESQL_FLEXIBLE', ?, ?, 'prod', 'x', 'Other')
                 """, organization.getId(), connectionId, resourceId.toUpperCase(), UUID.randomUUID()))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -75,7 +75,7 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
     }
 
     @Test
-    void unknownStatusOrKind_isRefused() {
+    void unknownStatusOrStarter_isRefused() {
         Organization organization = createOrganization();
         UUID id = insertSource(organization.getId(), insertConnection(organization.getId()), "Prod");
 
@@ -83,8 +83,9 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
                 "UPDATE kazan.backup_sources SET status = 'BROKEN' WHERE id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO kazan.backup_runs (organization_id, source_id, external_name, kind, completed_at, synced_at)
-                VALUES (?, ?, 'b', 'WEEKLY', now(), now())
+                INSERT INTO kazan.backup_runs (organization_id, source_id, external_name, started_by, status,
+                    started_at, finished_at, synced_at)
+                VALUES (?, ?, 'b', 'WEEKLY', 'COMPLETED', now(), now(), now())
                 """, organization.getId(), id))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -197,7 +198,7 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
 
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_sources (organization_id, connection_id, system, resource_id, subscription_id,
-                    resource_group, server_name, name)
+                    resource_group, resource_name, name)
                 VALUES (?, ?, 'AZURE_POSTGRESQL_FLEXIBLE', ?, ?, 'prod', 'x', 'Prod')
                 """, organization.getId(), connectionId, resourceId.toUpperCase(), UUID.randomUUID());
 

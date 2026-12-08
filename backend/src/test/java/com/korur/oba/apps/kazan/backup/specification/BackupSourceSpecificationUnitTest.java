@@ -46,9 +46,9 @@ class BackupSourceSpecificationUnitTest {
     private Path<Object> connectionPath;
     private Path<Object> systemPath;
     private Path<String> namePath;
-    private Path<String> serverNamePath;
+    private Path<String> resourceNamePath;
     private Expression<String> lowerName;
-    private Expression<String> lowerServerName;
+    private Expression<String> lowerResourceName;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -61,17 +61,17 @@ class BackupSourceSpecificationUnitTest {
         connectionPath = mock(Path.class);
         systemPath = mock(Path.class);
         namePath = mock(Path.class);
-        serverNamePath = mock(Path.class);
+        resourceNamePath = mock(Path.class);
         lowerName = mock(Expression.class);
-        lowerServerName = mock(Expression.class);
+        lowerResourceName = mock(Expression.class);
         when(root.get(BackupSourceConstant.FIELD_ORGANIZATION_ID)).thenReturn(organizationPath);
         when(root.get(BackupSourceConstant.FIELD_STATUS)).thenReturn(statusPath);
         when(root.get(BackupSourceConstant.FIELD_CONNECTION_ID)).thenReturn(connectionPath);
         when(root.get(BackupSourceConstant.FIELD_SYSTEM)).thenReturn(systemPath);
         when(root.<String>get(BackupSourceConstant.FIELD_NAME)).thenReturn(namePath);
-        when(root.<String>get(BackupSourceConstant.FIELD_SERVER_NAME)).thenReturn(serverNamePath);
+        when(root.<String>get(BackupSourceConstant.FIELD_RESOURCE_NAME)).thenReturn(resourceNamePath);
         when(cb.lower(namePath)).thenReturn(lowerName);
-        when(cb.lower(serverNamePath)).thenReturn(lowerServerName);
+        when(cb.lower(resourceNamePath)).thenReturn(lowerResourceName);
     }
 
     @Test
@@ -95,27 +95,27 @@ class BackupSourceSpecificationUnitTest {
     void everyFilter_addsItsEquality() {
         UUID connectionId = UUID.randomUUID();
         BackupSourceQueryRequest request = new BackupSourceQueryRequest();
-        request.setStatus(BackupSourceStatus.STALE);
+        request.setStatus(BackupSourceStatus.NEEDS_ATTENTION);
         request.setConnectionId(connectionId);
         request.setSystem(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
 
         BackupSourceSpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
 
         verify(cb).equal(organizationPath, organizationId);
-        verify(cb).equal(statusPath, BackupSourceStatus.STALE);
+        verify(cb).equal(statusPath, BackupSourceStatus.NEEDS_ATTENTION);
         verify(cb).equal(connectionPath, connectionId);
         verify(cb).equal(systemPath, BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
     }
 
     @Test
-    void search_matchesNameOrServerName_lowerCasedWithLikeWildcardsEscaped() {
+    void search_matchesNameOrResourceName_lowerCasedWithLikeWildcardsEscaped() {
         BackupSourceQueryRequest request = new BackupSourceQueryRequest();
         request.setSearch("  Prod_100% ");
 
         BackupSourceSpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
 
         verify(cb).like(lowerName, "%prod\\_100\\%%", BackupSourceConstant.LIKE_ESCAPE);
-        verify(cb).like(lowerServerName, "%prod\\_100\\%%", BackupSourceConstant.LIKE_ESCAPE);
+        verify(cb).like(lowerResourceName, "%prod\\_100\\%%", BackupSourceConstant.LIKE_ESCAPE);
     }
 
     @Test

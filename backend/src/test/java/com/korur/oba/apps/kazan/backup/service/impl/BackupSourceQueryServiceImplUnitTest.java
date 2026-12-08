@@ -2,6 +2,8 @@ package com.korur.oba.apps.kazan.backup.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,7 +17,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,26 +28,48 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.dto.projection.BackupSourceContainerCountProjection;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceQueryRequest;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceDetailResponse;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceListResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
-import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
+import com.korur.oba.apps.kazan.backup.entity.BackupSourceContainer;
+import com.korur.oba.apps.kazan.backup.entity.BackupVault;
+import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.mapper.BackupSourceContainerMapperImpl;
+import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapperImpl;
+import com.korur.oba.apps.kazan.backup.repository.BackupSourceContainerRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
+import com.korur.oba.apps.kazan.backup.repository.BackupVaultRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
+import com.korur.oba.connect.azure.dto.response.AzureConnectionSubscriptionResponse;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The sort whitelist of the backup source query service: only the offered fields reach the database sort, the
- * default is by name, and every sort ends with name then id so the order stays stable. The connection names come
- * from one lookup of the connections the sources read through.
+ * Purpose:
+ * Pins the reads of backup sources: the sort whitelist of the list, the vault name and container count each row shows,
+ * the detail with its connection, subscription, vault and containers, and the vault ids of the hourly job.
+ *
+ * Bigger picture:
+ * Only the offered fields reach the database sort and every sort ends with name then id so the order stays stable. A
+ * source of another organization must answer not found on the detail.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Backup source reads")
 class BackupSourceQueryServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
@@ -52,7 +78,10 @@ class BackupSourceQueryServiceImplUnitTest {
     private BackupSourceRepository sourceRepository;
 
     @Mock
-    private BackupSourceMapper sourceMapper;
+    private BackupVaultRepository vaultRepository;
+
+    @Mock
+    private BackupSourceContainerRepository containerRepository;
 
     @Mock
     private BackupSourceValidator sourceValidator;
@@ -64,8 +93,9 @@ class BackupSourceQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new BackupSourceQueryServiceImpl(sourceRepository, sourceMapper, sourceValidator,
-                connectionQueryService, new SortResolver(new LoggingService()));
+        service = new BackupSourceQueryServiceImpl(sourceRepository, vaultRepository, containerRepository,
+                new BackupSourceMapperImpl(new BackupSourceContainerMapperImpl()), sourceValidator,
+                connectionQueryService, new SortResolver(new LoggingService()), new LoggingService());
     }
 
     @SuppressWarnings("unchecked")
@@ -84,80 +114,244 @@ class BackupSourceQueryServiceImplUnitTest {
         return query;
     }
 
-    @Test
-    void listSources_noSort_ordersByNameThenIdAscending() {
-        assertThat(sortOf(new BackupSourceQueryRequest()).toString()).isEqualTo("name: ASC,id: ASC");
+    private static BackupSource storageBlobSource(UUID vaultId) {
+        BackupSource source = BackupSource.builder().system(BackupSystem.AZURE_STORAGE_BLOB).vaultId(vaultId)
+                .name("files").resourceName("files").build();
+        source.setId(UUID.randomUUID());
+        return source;
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"organizationId", "connectionId", "resourceId", "id", "lastError", "unknown", ""})
-    @NullSource
-    void listSources_fieldNotOffered_fallsBackToTheDefaultSort(String sortBy) {
-        assertThat(sortOf(query(sortBy, "desc")).toString()).isEqualTo("name: ASC,id: ASC");
+    private static BackupSource postgresSource() {
+        BackupSource source = BackupSource.builder().system(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE).name("db")
+                .resourceName("db").build();
+        source.setId(UUID.randomUUID());
+        return source;
     }
 
-    @ParameterizedTest
-    @CsvSource({"status, asc, 'status: ASC,name: ASC,id: ASC'", "status, desc, 'status: DESC,name: ASC,id: ASC'",
-            "lastBackupAt, DESC, 'lastBackupAt: DESC,name: ASC,id: ASC'",
-            "lastSyncedAt, asc, 'lastSyncedAt: ASC,name: ASC,id: ASC'",
-            "retentionDays, desc, 'retentionDays: DESC,name: ASC,id: ASC'",
-            "createdAt, asc, 'createdAt: ASC,name: ASC,id: ASC'"})
-    void listSources_offeredField_sortsByItThenNameThenId(String sortBy, String direction, String expected) {
-        assertThat(sortOf(query(sortBy, direction)).toString()).isEqualTo(expected);
+    private static BackupVault vault(String name) {
+        BackupVault vault = BackupVault.builder().name(name).resourceGroup("backup").build();
+        vault.setId(UUID.randomUUID());
+        return vault;
     }
 
-    @ParameterizedTest
-    @CsvSource({"asc, 'name: ASC,id: ASC'", "desc, 'name: DESC,id: ASC'"})
-    void listSources_name_sortsByNameThenId(String direction, String expected) {
-        assertThat(sortOf(query("name", direction)).toString()).isEqualTo(expected);
+    @Nested
+    @DisplayName("Listing sources")
+    class ListSources {
+
+        @Test
+        @DisplayName("Without a sort the list is ordered by name then id ascending")
+        void noSort_ordersByNameThenIdAscending() {
+            // Act
+            Sort sort = sortOf(new BackupSourceQueryRequest());
+
+            // Assert
+            assertThat(sort.toString()).isEqualTo("name: ASC,id: ASC");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"organizationId", "connectionId", "resourceId", "id", "lastError", "unknown", ""})
+        @NullSource
+        @DisplayName("A field that is not offered falls back to the default sort")
+        void fieldNotOffered_fallsBackToTheDefaultSort(String sortBy) {
+            // Act
+            Sort sort = sortOf(query(sortBy, "desc"));
+
+            // Assert
+            assertThat(sort.toString()).isEqualTo("name: ASC,id: ASC");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"status, asc, 'status: ASC,name: ASC,id: ASC'", "status, desc, 'status: DESC,name: ASC,id: ASC'",
+                "lastBackupAt, DESC, 'lastBackupAt: DESC,name: ASC,id: ASC'",
+                "lastSyncedAt, asc, 'lastSyncedAt: ASC,name: ASC,id: ASC'",
+                "retentionDays, desc, 'retentionDays: DESC,name: ASC,id: ASC'",
+                "createdAt, asc, 'createdAt: ASC,name: ASC,id: ASC'"})
+        @DisplayName("An offered field sorts by it, then name, then id")
+        void offeredField_sortsByItThenNameThenId(String sortBy, String direction, String expected) {
+            // Act
+            Sort sort = sortOf(query(sortBy, direction));
+
+            // Assert
+            assertThat(sort.toString()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"asc, 'name: ASC,id: ASC'", "desc, 'name: DESC,id: ASC'"})
+        @DisplayName("Sorting by name keeps id as the tie breaker")
+        void name_sortsByNameThenId(String direction, String expected) {
+            // Act
+            Sort sort = sortOf(query("name", direction));
+
+            // Assert
+            assertThat(sort.toString()).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("A sort field without a direction is ascending")
+        void sortByWithoutDirection_isAscending() {
+            // Act
+            Sort sort = sortOf(query("status", null));
+
+            // Assert
+            assertThat(sort.toString()).isEqualTo("status: ASC,name: ASC,id: ASC");
+        }
+
+        @Test
+        @DisplayName("A row shows the vault name and the container count of its storage account, in one lookup each")
+        @SuppressWarnings("unchecked")
+        void storageAccount_showsVaultNameAndContainerCount() {
+            // Arrange
+            BackupVault vault = vault("prod-backups");
+            BackupSource files = storageBlobSource(vault.getId());
+            BackupSource database = postgresSource();
+            when(sourceRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(files, database));
+            when(vaultRepository.findByIdIn(Set.of(vault.getId()))).thenReturn(List.of(vault));
+            BackupSourceContainerCountProjection count = mock(BackupSourceContainerCountProjection.class);
+            when(count.getSourceId()).thenReturn(files.getId());
+            when(count.getContainerCount()).thenReturn(5L);
+            when(containerRepository.countBySourceIdIn(List.of(files.getId()))).thenReturn(List.of(count));
+
+            // Act
+            List<BackupSourceListResponse> rows = service.listSources(organizationId, new BackupSourceQueryRequest());
+
+            // Assert
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(0).vaultName()).isEqualTo("prod-backups");
+            assertThat(rows.get(0).containerCount()).isEqualTo(5);
+            assertThat(rows.get(1).vaultName()).isNull();
+            assertThat(rows.get(1).containerCount()).isNull();
+        }
+
+        @Test
+        @DisplayName("A list of PostgreSQL servers reads no vault and counts no container")
+        @SuppressWarnings("unchecked")
+        void onlyPostgresServers_readsNoVaultAndCountsNoContainer() {
+            // Arrange
+            when(sourceRepository.findAll(any(Specification.class), any(Sort.class)))
+                    .thenReturn(List.of(postgresSource()));
+
+            // Act
+            List<BackupSourceListResponse> rows = service.listSources(organizationId, new BackupSourceQueryRequest());
+
+            // Assert
+            assertThat(rows).hasSize(1);
+            verify(vaultRepository, never()).findByIdIn(any());
+            verify(containerRepository, never()).countBySourceIdIn(any());
+        }
     }
 
-    @Test
-    void listSources_sortByWithoutDirection_isAscending() {
-        assertThat(sortOf(query("status", null)).toString()).isEqualTo("status: ASC,name: ASC,id: ASC");
+    @Nested
+    @DisplayName("Reading a source detail")
+    class GetSourceDetail {
+
+        private AzureConnectionResponse connectionListing(UUID subscriptionId, String subscriptionName) {
+            AzureConnectionResponse connection = mock(AzureConnectionResponse.class);
+            when(connection.name()).thenReturn("Production");
+            when(connection.subscriptions()).thenReturn(
+                    List.of(new AzureConnectionSubscriptionResponse(subscriptionId, subscriptionName, "Enabled")));
+            return connection;
+        }
+
+        @Test
+        @DisplayName("A storage account detail shows the connection and subscription names, the vault and the containers")
+        void storageAccount_showsConnectionSubscriptionVaultAndContainers() {
+            // Arrange
+            UUID subscriptionId = UUID.randomUUID();
+            UUID connectionId = UUID.randomUUID();
+            BackupVault vault = vault("prod-backups");
+            BackupSource source = storageBlobSource(vault.getId());
+            source.setConnectionId(connectionId);
+            source.setSubscriptionId(subscriptionId);
+            BackupSourceContainer container = BackupSourceContainer.builder().name("invoices").inVaultCopy(true)
+                    .build();
+            container.setId(UUID.randomUUID());
+            when(sourceValidator.ensureSourceExists(organizationId, source.getId())).thenReturn(source);
+            AzureConnectionResponse connection = connectionListing(subscriptionId, "Prod subscription");
+            when(connectionQueryService.getConnection(organizationId, connectionId)).thenReturn(connection);
+            when(vaultRepository.findById(vault.getId())).thenReturn(java.util.Optional.of(vault));
+            when(containerRepository.findBySourceIdOrderByNameAsc(source.getId())).thenReturn(List.of(container));
+
+            // Act
+            BackupSourceDetailResponse detail = service.getSourceDetail(organizationId, source.getId());
+
+            // Assert
+            assertThat(detail.connectionName()).isEqualTo("Production");
+            assertThat(detail.subscriptionName()).isEqualTo("Prod subscription");
+            assertThat(detail.vaultName()).isEqualTo("prod-backups");
+            assertThat(detail.containerCount()).isEqualTo(1);
+            assertThat(detail.containers()).singleElement().satisfies(summary ->
+                    assertThat(summary.name()).isEqualTo("invoices"));
+        }
+
+        @Test
+        @DisplayName("A subscription the connection no longer lists has no name")
+        void subscriptionNoLongerListed_hasNoName() {
+            // Arrange
+            UUID connectionId = UUID.randomUUID();
+            BackupSource source = postgresSource();
+            source.setConnectionId(connectionId);
+            source.setSubscriptionId(UUID.randomUUID());
+            when(sourceValidator.ensureSourceExists(organizationId, source.getId())).thenReturn(source);
+            AzureConnectionResponse connection = connectionListing(UUID.randomUUID(), "Other");
+            when(connectionQueryService.getConnection(organizationId, connectionId)).thenReturn(connection);
+            when(containerRepository.findBySourceIdOrderByNameAsc(source.getId())).thenReturn(List.of());
+
+            // Act
+            BackupSourceDetailResponse detail = service.getSourceDetail(organizationId, source.getId());
+
+            // Assert
+            assertThat(detail.subscriptionName()).isNull();
+            assertThat(detail.vaultName()).isNull();
+            assertThat(detail.containerCount()).isNull();
+            verify(vaultRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("A source of another organization answers not found and reads nothing else")
+        void sourceOfAnotherOrganization_throwsNotFound() {
+            // Arrange
+            UUID sourceId = UUID.randomUUID();
+            when(sourceValidator.ensureSourceExists(organizationId, sourceId))
+                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BACKUP_SOURCE_FOUND));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getSourceDetail(organizationId, sourceId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(connectionQueryService, never()).getConnection(any(), any());
+        }
     }
 
-    private static BackupSource sourceOn(UUID connectionId) {
-        return BackupSource.builder().connectionId(connectionId).build();
-    }
+    @Nested
+    @DisplayName("Listing source and vault ids")
+    class ListIds {
 
-    @Test
-    @SuppressWarnings("unchecked")
-    void listSources_resolvesTheNamesOfTheSourcesConnectionsInOneLookup() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        List<BackupSource> sources = List.of(sourceOn(first), sourceOn(second), sourceOn(first));
-        Map<UUID, String> names = Map.of(first, "Production", second, "Staging");
-        when(sourceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(sources);
-        when(connectionQueryService.getConnectionNames(organizationId, Set.of(first, second))).thenReturn(names);
+        @Test
+        @DisplayName("The hourly job gets every source id")
+        void listSourceIds_returnsEverySourceId() {
+            // Arrange
+            List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+            when(sourceRepository.findAllIds()).thenReturn(ids);
 
-        service.listSources(organizationId, new BackupSourceQueryRequest());
+            // Act
+            List<UUID> sourceIds = service.listSourceIds();
 
-        verify(connectionQueryService).getConnectionNames(organizationId, Set.of(first, second));
-        verify(connectionQueryService, never()).listConnections(any());
-        verify(sourceMapper).toResponses(sources, names);
-    }
+            // Assert
+            assertThat(sourceIds).isEqualTo(ids);
+        }
 
-    @Test
-    @SuppressWarnings("unchecked")
-    void listSources_noSource_looksUpNoName() {
-        when(sourceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
+        @Test
+        @DisplayName("The hourly job gets every followed vault id")
+        void listVaultIds_returnsEveryFollowedVaultId() {
+            // Arrange
+            List<UUID> ids = List.of(UUID.randomUUID());
+            when(vaultRepository.findAllIds()).thenReturn(ids);
 
-        assertThat(service.listSources(organizationId, new BackupSourceQueryRequest())).isEmpty();
-        verify(connectionQueryService, never()).getConnectionNames(any(), any());
-    }
+            // Act
+            List<UUID> vaultIds = service.listVaultIds();
 
-    @Test
-    void getSource_resolvesTheNameOfItsConnectionOnly() {
-        UUID connectionId = UUID.randomUUID();
-        UUID sourceId = UUID.randomUUID();
-        BackupSource source = sourceOn(connectionId);
-        when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
-        when(connectionQueryService.getConnectionNames(organizationId, List.of(connectionId)))
-                .thenReturn(Map.of(connectionId, "Production"));
-
-        service.getSource(organizationId, sourceId);
-
-        verify(sourceMapper).toResponse(source, "Production");
+            // Assert
+            assertThat(vaultIds).isEqualTo(ids);
+        }
     }
 }

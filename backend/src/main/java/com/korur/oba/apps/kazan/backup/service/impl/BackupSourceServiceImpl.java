@@ -224,7 +224,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         // Copy the server's retention, geo-redundancy and earliest restore point onto the source.
         sourceMapper.applyServer(source, server);
         // The newest backup that finished; it stays known after Azure drops older backups.
-        Instant lastBackupAt = runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId).orElse(null);
+        Instant lastBackupAt =
+                runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED).orElse(null);
         // Judge the source by the backup rules; a server has no failed runs and no containers to judge.
         BackupSourceHealth health = sourceHealthHelper.evaluate(source, lastBackupAt, null, List.of(), checkedAt);
         // Mark the source as checked now, with its newest backup and its health, and clear an earlier check failure.
@@ -293,7 +294,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         // Copy the vault's schedule and retention and the storage account's recovery settings onto the source.
         sourceMapper.applyStorageBlobBackup(source, read);
         // The newest backup that finished successfully; it stays known after Azure drops older jobs.
-        Instant lastBackupAt = runRepository.findLatestFinishedAtOfCompletedRunBySourceId(sourceId).orElse(null);
+        Instant lastBackupAt =
+                runRepository.findLatestFinishedAtBySourceIdAndStatus(sourceId, BackupRunStatus.COMPLETED).orElse(null);
         // The newest run that finished, successful or not, because a failed last copy needs attention.
         BackupRun newestFinishedRun =
                 runRepository.findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(sourceId).orElse(null);

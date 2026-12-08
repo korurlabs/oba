@@ -19,6 +19,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
@@ -69,22 +70,25 @@ public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUI
 
     /**
      * Purpose:
-     * The finish time of the newest completed run stored for a source.
+     * The finish time of the newest run in the given status stored for a source.
      *
      * Bigger picture:
-     * It is the source's latest backup. A failed run or one in progress is no backup, so only
-     * completed runs count; it stays known after Azure drops older backups.
+     * Asked with {@link BackupRunStatus#COMPLETED}, it is the source's latest backup: a failed run or
+     * one in progress is no backup, and it stays known after Azure drops older backups. The status is
+     * a bound parameter, not a JPQL enum literal, because Hibernate renders such a literal with a cast
+     * to a Postgres type named after the Java enum, which does not exist.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
      * @updated 2026-12-08
      * @param sourceId ID of the source
-     * @return the newest finish time, or empty when the source has no completed run
+     * @param status   status of the runs that count
+     * @return the newest finish time, or empty when the source has no run in that status
      */
-    @Query("SELECT max(r.finishedAt) FROM BackupRun r WHERE r.sourceId = :sourceId "
-            + "AND r.status = com.korur.oba.apps.kazan.backup.enums.BackupRunStatus.COMPLETED")
-    Optional<Instant> findLatestFinishedAtOfCompletedRunBySourceId(@Param("sourceId") UUID sourceId);
+    @Query("SELECT max(r.finishedAt) FROM BackupRun r WHERE r.sourceId = :sourceId AND r.status = :status")
+    Optional<Instant> findLatestFinishedAtBySourceIdAndStatus(@Param("sourceId") UUID sourceId,
+            @Param("status") BackupRunStatus status);
 
     /**
      * Purpose:
