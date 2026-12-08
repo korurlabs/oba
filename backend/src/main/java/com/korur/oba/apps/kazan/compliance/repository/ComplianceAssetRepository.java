@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceAssetPartCountProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
@@ -34,7 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Repository
 public interface ComplianceAssetRepository
@@ -178,4 +179,34 @@ public interface ComplianceAssetRepository
      * @return the parts
      */
     List<ComplianceAsset> findByOrganizationIdAndPartOfId(UUID organizationId, UUID partOfId);
+
+    /**
+     * Purpose:
+     * Counts, per asset among these IDs, the finds that are part of it and how many of those are missing.
+     *
+     * Bigger picture:
+     * One grouped query for a whole page of assets, so the part counts cost no query per row. A part is missing
+     * when it was last seen before the last successful sync of its source, the rule of
+     * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule}; a source that never succeeded
+     * has no state row or no time, so none of its parts count as missing. Served by the
+     * (organization_id, part_of_asset_id) index.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization of the request
+     * @param assetIds       IDs of the assets whose parts are counted
+     * @return one entry per asset that has parts; an asset without parts has none
+     */
+    @Query("""
+            SELECT a.partOfId AS assetId, COUNT(a.id) AS partCount,
+                SUM(CASE WHEN a.lastSeenAt < s.lastSucceededAt THEN 1 ELSE 0 END) AS missingPartCount
+            FROM ComplianceAsset a
+            LEFT JOIN ComplianceDiscoverySource s ON s.organizationId = a.organizationId AND s.source = a.source
+            WHERE a.organizationId = :organizationId AND a.partOfId IN :assetIds
+            GROUP BY a.partOfId
+            """)
+    List<ComplianceAssetPartCountProjection> countPartsByAssetIds(@Param("organizationId") UUID organizationId,
+                                                                  @Param("assetIds") Collection<UUID> assetIds);
 }

@@ -25,30 +25,37 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceAssetPartCountProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -100,6 +107,10 @@ class ComplianceAssetQueryServiceImplUnitTest {
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Answers the sync state of the organization's discovery sources.
+    @Mock
+    private ComplianceDiscoverySourceRepository sourceRepository;
+
     // The service under test, with the real mapper, calculators, grouper and sort resolver.
     private ComplianceAssetQueryServiceImpl service;
 
@@ -113,12 +124,12 @@ class ComplianceAssetQueryServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      */
     @BeforeEach
     void setUp() {
         service = new ComplianceAssetQueryServiceImpl(assetRepository, riskRepository, controlRepository,
-                Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
+                sourceRepository, new ComplianceAssetMissingRule(), Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), new LoggingService(),
                 assetValidator);
@@ -362,6 +373,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
             assertThat(inventoryPage.getContent()).isEmpty();
             verify(riskRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
             verify(controlRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
+            verify(assetRepository, never()).countPartsByAssetIds(any(), anyCollection());
         }
 
         /**
@@ -398,6 +410,102 @@ class ComplianceAssetQueryServiceImplUnitTest {
                     .containsExactly(editor.getId(), editor.getId());
             verify(userQueryService).getUserEntitiesByIds(List.of(editor.getId()));
         }
+
+        /**
+         * Purpose:
+         * Pins which rows are flagged missing: only a find last seen before the last successful sync of its own
+         * source.
+         *
+         * Bigger picture:
+         * A wrong flag sends a reviewer hunting for a resource that still exists, or hides one that is gone.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("Only a find last seen before the last successful sync of its source is missing; a hand-made asset, a find seen by that sync and a find of a source that never succeeded are not")
+        void findsAndManualAssets_onlyTheFindNotSeenByTheLastCompleteSyncIsMissing() {
+            // Arrange
+            // Azure last read everything at 05:00 on 8 December; GitHub never read everything.
+            Instant lastAzureSuccess = Instant.parse("2026-12-08T05:00:00Z");
+            ComplianceAsset gone = aFind(ComplianceAssetSource.AZURE, Instant.parse("2026-12-07T05:00:00Z"));
+            ComplianceAsset seen = aFind(ComplianceAssetSource.AZURE, lastAzureSuccess);
+            ComplianceAsset neverComplete = aFind(ComplianceAssetSource.GITHUB, Instant.parse("2026-12-01T05:00:00Z"));
+            ComplianceAsset handMade = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            anInventoryPageHolding(gone, seen, neverComplete, handMade);
+            when(sourceRepository.findByOrganizationId(organizationId)).thenReturn(List.of(
+                    ComplianceDiscoverySource.builder().source(ComplianceAssetSource.AZURE)
+                            .lastSucceededAt(lastAzureSuccess).build(),
+                    ComplianceDiscoverySource.builder().source(ComplianceAssetSource.GITHUB).build()));
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert: only the Azure find the last sync did not see is missing.
+            assertThat(inventoryPage.getContent()).extracting(ComplianceAssetListResponse::missing)
+                    .containsExactly(true, false, false, false);
+        }
+
+        /**
+         * Purpose:
+         * Pins that the part counts of a page come from one grouped query and that an asset without parts counts
+         * zero.
+         *
+         * Bigger picture:
+         * One count query per row would make a page of 50 assets cost 50 extra queries.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @Test
+        @DisplayName("Each asset shows how many finds are part of it and how many of them are missing, counted for the whole page in one query")
+        void assetsWithAndWithoutParts_showTheirCountsFromOneQuery() {
+            // Arrange
+            // The source code asset has 15 parts, 2 of them missing; the cluster has none.
+            ComplianceAsset sourceCode = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").build();
+            ComplianceAsset cluster = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-02").build();
+            anInventoryPageHolding(sourceCode, cluster);
+            ComplianceAssetPartCountProjection sourceCodeParts = mock(ComplianceAssetPartCountProjection.class);
+            when(sourceCodeParts.getAssetId()).thenReturn(sourceCode.getId());
+            when(sourceCodeParts.getPartCount()).thenReturn(15L);
+            when(sourceCodeParts.getMissingPartCount()).thenReturn(2L);
+            when(assetRepository.countPartsByAssetIds(organizationId, List.of(sourceCode.getId(), cluster.getId())))
+                    .thenReturn(List.of(sourceCodeParts));
+
+            // Act: a member opens the inventory.
+            Page<ComplianceAssetListResponse> inventoryPage = service.listAssets(organizationId,
+                    new ComplianceAssetQueryRequest());
+
+            // Assert: the source code asset counts 15 parts and 2 missing, the cluster none; one count query ran.
+            assertThat(inventoryPage.getContent())
+                    .extracting(ComplianceAssetListResponse::partCount, ComplianceAssetListResponse::missingPartCount)
+                    .containsExactly(tuple(15, 2), tuple(0, 0));
+            verify(assetRepository).countPartsByAssetIds(organizationId, List.of(sourceCode.getId(), cluster.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Builds a find of a source, last seen at the given time.
+     *
+     * Bigger picture:
+     * Whether a find is missing depends only on its source and when it was last seen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param source     the source that found it
+     * @param lastSeenAt when a sync last saw it
+     * @return the find
+     */
+    private static ComplianceAsset aFind(ComplianceAssetSource source, Instant lastSeenAt) {
+        return ComplianceAsset.builder().id(UUID.randomUUID()).source(source).lastSeenAt(lastSeenAt).build();
     }
 
     /**
@@ -437,13 +545,14 @@ class ComplianceAssetQueryServiceImplUnitTest {
     class ToListResponses {
 
         @Test
-        @DisplayName("LINKED finds carry the key and name of their parent, their reviewer loaded once, and their version")
+        @DisplayName("LINKED finds carry their parent with its key, name and criticality, their reviewer loaded once, and their version")
         void linkedFinds_carryParentReviewerAndVersion() {
             // Arrange: two finds reviewed by Grace as part of KAST-03, at versions 4 and 1.
             User reviewer = User.builder().id(UUID.randomUUID()).build();
             reviewer.getProfile().setFirstName("Grace");
             ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-03").name("Oba")
-                    .build();
+                    .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
+                    .availability(ComplianceAssetLevel.LOW).build();
             ComplianceAsset docs = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
                     .reviewedById(reviewer.getId()).version(4).build();
             ComplianceAsset site = ComplianceAsset.builder().id(UUID.randomUUID()).partOfId(parent.getId())
@@ -457,10 +566,11 @@ class ComplianceAssetQueryServiceImplUnitTest {
                     List.of(docs, site));
 
             // Assert: each row names the parent and the reviewer and keeps its version; the reviewer was read once.
-            assertThat(responses).extracting(ComplianceAssetListResponse::partOfAssetKey,
-                            ComplianceAssetListResponse::partOfAssetName,
+            ComplianceAssetSummaryResponse parentSummary = new ComplianceAssetSummaryResponse(parent.getId(),
+                    "KAST-03", "Oba", ComplianceAssetLevel.HIGH);
+            assertThat(responses).extracting(ComplianceAssetListResponse::partOf,
                             ComplianceAssetListResponse::reviewedByFirstName, ComplianceAssetListResponse::version)
-                    .containsExactly(tuple("KAST-03", "Oba", "Grace", 4L), tuple("KAST-03", "Oba", "Grace", 1L));
+                    .containsExactly(tuple(parentSummary, "Grace", 4L), tuple(parentSummary, "Grace", 1L));
             verify(userQueryService).getUserEntitiesByIds(List.of(reviewer.getId()));
         }
 
@@ -475,7 +585,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
 
             // Assert: the row has no parent, and the parent query did not run.
             assertThat(responses).hasSize(1);
-            assertThat(responses.get(0).partOfAssetKey()).isNull();
+            assertThat(responses.get(0).partOf()).isNull();
             verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
         }
     }

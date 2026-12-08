@@ -570,8 +570,8 @@ class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
                             "{" + findsWithTheirVersions(docs) + ",\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\""
                                     + oba + "\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].partOfAssetId").value(oba))
-                    .andExpect(jsonPath("$.data[0].partOfAssetKey").value("KAST-01"))
+                    .andExpect(jsonPath("$.data[0].partOf.id").value(oba))
+                    .andExpect(jsonPath("$.data[0].partOf.key").value("KAST-01"))
                     .andExpect(jsonPath("$.data[0].key").doesNotExist());
 
             // Act and Assert: ignoring it with a blank note is refused with 422 KAZ_VAL_079.

@@ -13,7 +13,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyChar;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -23,10 +27,15 @@ import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -35,15 +44,17 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 
 /**
  * Purpose:
- * Pins the inventory filter of the asset list: inventory=true keeps hand-made assets and finds reviewed as IN_SCOPE,
- * exactly the assets {@link ComplianceAssetInventoryRule#isInTheInventory} accepts; false or absent keeps every asset;
- * and the filter combines with the other filters by AND.
+ * Pins the filters of the asset list: inventory=true keeps hand-made assets and finds reviewed as IN_SCOPE,
+ * exactly the assets {@link ComplianceAssetInventoryRule#isInTheInventory} accepts, and combines with the other
+ * filters by AND; externalId matches exactly with case ignored; partOfAssetId keeps the parts of one asset; search
+ * also matches the provider's name and id; missing compares a find with the last complete sync of its own source.
  *
  * Bigger picture:
  * The Inventory tab and the risk and control pickers list through this filter, while the link checks use the rule
@@ -53,7 +64,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-07
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 class ComplianceAssetSpecificationUnitTest {
 
@@ -68,6 +79,14 @@ class ComplianceAssetSpecificationUnitTest {
     private Path<Object> organizationPath;
     private Path<Object> sourcePath;
     private Path<Object> discoveryStatusPath;
+    private Path<Object> keyPath;
+    private Path<Object> namePath;
+    private Path<Object> externalIdPath;
+    private Path<Object> resourceNamePath;
+    private Path<Object> partOfPath;
+    private Path<Instant> lastSeenAtPath;
+    // Each lower-cased column, keyed by the expression that stands for it.
+    private final Map<Expression<?>, Expression<?>> lowerCasedColumns = new HashMap<>();
     private Predicate rowMatches;
     private Predicate rowDoesNotMatch;
 
@@ -80,11 +99,23 @@ class ComplianceAssetSpecificationUnitTest {
         organizationPath = mock(Path.class);
         sourcePath = mock(Path.class);
         discoveryStatusPath = mock(Path.class);
+        keyPath = mock(Path.class);
+        namePath = mock(Path.class);
+        externalIdPath = mock(Path.class);
+        resourceNamePath = mock(Path.class);
+        partOfPath = mock(Path.class);
+        lastSeenAtPath = mock(Path.class);
         rowMatches = mock(Predicate.class);
         rowDoesNotMatch = mock(Predicate.class);
         when(root.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID)).thenReturn(organizationPath);
         when(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE)).thenReturn(sourcePath);
         when(root.get(ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS)).thenReturn(discoveryStatusPath);
+        when(root.get(ComplianceAssetConstant.FIELD_KEY)).thenReturn(keyPath);
+        when(root.get(ComplianceAssetConstant.FIELD_NAME)).thenReturn(namePath);
+        when(root.get(ComplianceDiscoveryConstant.FIELD_EXTERNAL_ID)).thenReturn(externalIdPath);
+        when(root.get(ComplianceDiscoveryConstant.FIELD_RESOURCE_NAME)).thenReturn(resourceNamePath);
+        when(root.get(ComplianceDiscoveryConstant.FIELD_PART_OF_ID)).thenReturn(partOfPath);
+        doReturn(lastSeenAtPath).when(root).get(ComplianceDiscoveryConstant.FIELD_LAST_SEEN_AT);
     }
 
     @Nested
@@ -159,6 +190,233 @@ class ComplianceAssetSpecificationUnitTest {
             // The in-scope Azure find passes both filters and is listed.
             assertThat(inScopeAzureFilter).isSameAs(rowMatches);
         }
+
+        @ParameterizedTest(name = "externalId={0}")
+        @ValueSource(strings = {"/subscriptions/0b1c/resourcegroups/prod/providers/microsoft.keyvault/vaults/kv",
+                "/SUBSCRIPTIONS/0B1C/resourceGroups/PROD/providers/Microsoft.KeyVault/vaults/KV",
+                "  /subscriptions/0b1c/resourcegroups/prod/providers/microsoft.keyvault/vaults/kv  "})
+        @DisplayName("externalId lists the find with exactly that provider id, however its letters are cased")
+        void externalIdInAnyCase_listsTheFindWithThatId(String externalId) {
+            // Arrange
+            // The database holds a Key Vault find, its Azure id stored lower-cased.
+            theDatabaseHolds(aFindWithProviderFields("/subscriptions/0b1c/resourcegroups/prod/providers/"
+                    + "microsoft.keyvault/vaults/kv", "kv", null));
+            // A reviewer pastes the id as the portal shows it.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setExternalId(externalId);
+
+            // Act: the list filter is evaluated against the stored find.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the find is listed.
+            assertThat(filter).isSameAs(rowMatches);
+        }
+
+        @Test
+        @DisplayName("externalId is an exact match, so part of an id lists nothing")
+        void partOfAnExternalId_listsNothing() {
+            // Arrange
+            // The database holds a Key Vault find.
+            theDatabaseHolds(aFindWithProviderFields("/subscriptions/0b1c/resourcegroups/prod/providers/"
+                    + "microsoft.keyvault/vaults/kv", "kv", null));
+            // A reviewer filters by the resource group part of the id only.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setExternalId("/subscriptions/0b1c/resourcegroups/prod");
+
+            // Act: the list filter is evaluated against the stored find.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the find is not listed.
+            assertThat(filter).isSameAs(rowDoesNotMatch);
+        }
+
+        @Test
+        @DisplayName("partOfAssetId lists the parts of that asset and leaves out the parts of another")
+        void partOfAssetId_listsOnlyThePartsOfThatAsset() {
+            // Arrange: a reviewer opens the parts of the source code asset.
+            UUID sourceCodeAssetId = UUID.randomUUID();
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setPartOfAssetId(sourceCodeAssetId);
+
+            // Act
+            // The filter is evaluated against a repository linked to the source code asset.
+            theDatabaseHolds(aFindWithProviderFields("101", "example-org/oba", sourceCodeAssetId));
+            Predicate ownPartFilter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+            // The filter is evaluated against a repository linked to another asset.
+            theDatabaseHolds(aFindWithProviderFields("102", "example-org/site", UUID.randomUUID()));
+            Predicate otherPartFilter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert
+            // Its own part is listed.
+            assertThat(ownPartFilter).isSameAs(rowMatches);
+            // The part of the other asset is not.
+            assertThat(otherPartFilter).isSameAs(rowDoesNotMatch);
+        }
+
+        @ParameterizedTest(name = "search={0} listed={1}")
+        @MethodSource("com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecificationUnitTest#searchesOfAFind")
+        @DisplayName("search lists a find by part of its resource name or its external id, case ignored")
+        void searchByProviderNameOrId_listsTheFind(String search, boolean expectedListed) {
+            // Arrange
+            // The database holds the oba repository found on GitHub, not yet named or keyed by a reviewer.
+            ComplianceAsset find = aFindWithProviderFields("123456", "example-org/oba-docs", null);
+            find.setName("Documentation site");
+            theDatabaseHolds(find);
+            // A reviewer types a search.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setSearch(search);
+
+            // Act: the list filter is evaluated against the stored find.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the find is listed exactly when the search occurs in its key, name, resource name or id.
+            assertThat(filter == rowMatches).isEqualTo(expectedListed);
+        }
+    }
+
+    @Nested
+    @DisplayName("Filtering the asset list by missing finds")
+    class FilterByMissing {
+
+        private Subquery<Integer> lastCompleteRead;
+        private Path<Object> sourceOrganizationPath;
+        private Path<Object> sourceSourcePath;
+        private Path<Instant> lastSucceededAtPath;
+        private Predicate lastSeenBeforeLastSuccess;
+        private Predicate missingFind;
+        private Predicate notMissing;
+
+        @BeforeEach
+        @SuppressWarnings("unchecked")
+        void setUpTheSourceStates() {
+            // The list joins each asset with the sync state of its own source in a sub-query.
+            lastCompleteRead = mock(Subquery.class);
+            Root<ComplianceDiscoverySource> sourceState = mock(Root.class);
+            sourceOrganizationPath = mock(Path.class);
+            sourceSourcePath = mock(Path.class);
+            lastSucceededAtPath = mock(Path.class);
+            lastSeenBeforeLastSuccess = mock(Predicate.class);
+            missingFind = mock(Predicate.class);
+            notMissing = mock(Predicate.class);
+            when(query.subquery(Integer.class)).thenReturn(lastCompleteRead);
+            when(lastCompleteRead.from(ComplianceDiscoverySource.class)).thenReturn(sourceState);
+            when(lastCompleteRead.select(any())).thenReturn(lastCompleteRead);
+            when(lastCompleteRead.where(any(Predicate[].class))).thenReturn(lastCompleteRead);
+            when(sourceState.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID)).thenReturn(sourceOrganizationPath);
+            when(sourceState.get(ComplianceDiscoveryConstant.FIELD_SOURCE)).thenReturn(sourceSourcePath);
+            doReturn(lastSucceededAtPath).when(sourceState).get(ComplianceDiscoveryConstant.FIELD_LAST_SUCCEEDED_AT);
+            when(cb.lessThan(any(Expression.class), any(Expression.class))).thenReturn(lastSeenBeforeLastSuccess);
+            when(cb.exists(lastCompleteRead)).thenReturn(missingFind);
+            when(cb.not(missingFind)).thenReturn(notMissing);
+            // Every other filter is absent and holds, so the result is the missing condition itself.
+            when(cb.conjunction()).thenReturn(rowMatches);
+            when(cb.equal(any(Expression.class), any(Object.class))).thenReturn(rowMatches);
+            when(cb.and(any(Expression.class), any(Expression.class))).thenAnswer(invocation -> {
+                // AND with a condition that always holds is the other condition.
+                if (invocation.getArgument(0) == rowMatches) {
+                    return invocation.getArgument(1);
+                }
+                return invocation.getArgument(0);
+            });
+        }
+
+        @Test
+        @DisplayName("missing=true lists the finds last seen before the last successful sync of their own source")
+        void missingTrue_comparesLastSeenWithTheLastSuccessOfTheSameSource() {
+            // Arrange: a reviewer asks for the finds the provider no longer returns.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setMissing(Boolean.TRUE);
+
+            // Act: the list filter is built.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert
+            // The list keeps the assets for which a sync state exists that saw them last before its success.
+            assertThat(filter).isSameAs(missingFind);
+            // That state is of the asset's own organization and source.
+            verify(cb).equal(sourceOrganizationPath, organizationPath);
+            verify(cb).equal(sourceSourcePath, sourcePath);
+            // And the asset was last seen before the state's last success.
+            verify(cb).lessThan(lastSeenAtPath, lastSucceededAtPath);
+        }
+
+        @Test
+        @DisplayName("missing=false lists every asset that is not missing, hand-made assets included")
+        void missingFalse_listsEveryAssetThatIsNotMissing() {
+            // Arrange: a reviewer asks for the assets the provider still returns.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+            request.setMissing(Boolean.FALSE);
+
+            // Act: the list filter is built.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the list keeps the assets for which no such sync state exists.
+            assertThat(filter).isSameAs(notMissing);
+        }
+
+        @Test
+        @DisplayName("Without missing the list is not narrowed and reads no sync state")
+        void missingAbsent_readsNoSyncState() {
+            // Arrange: a member lists the assets without the missing filter.
+            ComplianceAssetQueryRequest request = new ComplianceAssetQueryRequest();
+
+            // Act: the list filter is built.
+            Predicate filter = ComplianceAssetSpecification.filterBy(organizationId, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: every asset is listed and no sub-query was built.
+            assertThat(filter).isSameAs(rowMatches);
+            verify(query, never()).subquery(any(Class.class));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Lists searches against a find named Documentation site, found as example-org/oba-docs with id 123456, and
+     * whether each lists it.
+     *
+     * Bigger picture:
+     * A reviewer knows a find by its provider name or id long before it has a name or key of its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @return the search and whether the find is listed
+     */
+    static List<Arguments> searchesOfAFind() {
+        List<Arguments> searches = new ArrayList<>();
+        searches.add(Arguments.of("OBA-DOCS", true));
+        searches.add(Arguments.of("3456", true));
+        searches.add(Arguments.of("documentation", true));
+        searches.add(Arguments.of("kafka", false));
+        return searches;
+    }
+
+    /**
+     * Purpose:
+     * Builds a GitHub find with a provider id, a provider name and the asset it is part of.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param externalId   the provider id
+     * @param resourceName the provider name
+     * @param partOfId     the asset it is part of, or null
+     * @return the find
+     */
+    private static ComplianceAsset aFindWithProviderFields(String externalId, String resourceName, UUID partOfId) {
+        return ComplianceAsset.builder().source(ComplianceAssetSource.GITHUB)
+                .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW).externalId(externalId)
+                .resourceName(resourceName).partOfId(partOfId).build();
     }
 
     /**
@@ -249,6 +507,29 @@ class ComplianceAssetSpecificationUnitTest {
         // OR holds when either side holds.
         when(cb.or(any(Expression.class), any(Expression.class))).thenAnswer(invocation -> answerFor(
                 invocation.getArgument(0) == rowMatches || invocation.getArgument(1) == rowMatches));
+        // OR of several conditions holds when any of them holds.
+        when(cb.or(any(Predicate[].class))).thenAnswer(invocation -> {
+            boolean anyHolds = false;
+            for (Object condition : invocation.getArguments()) {
+                // One condition that holds is enough.
+                if (condition == rowMatches) {
+                    anyHolds = true;
+                }
+            }
+            return answerFor(anyHolds);
+        });
+        // A lower-cased column stands for the column, read in lower case.
+        when(cb.lower(any(Expression.class))).thenAnswer(invocation -> {
+            Expression<String> lowerCased = mock(Expression.class);
+            lowerCasedColumns.put(lowerCased, invocation.getArgument(0));
+            return lowerCased;
+        });
+        // LIKE holds when the stored text contains the searched text; the test searches use no escapes.
+        when(cb.like(any(Expression.class), any(String.class), anyChar())).thenAnswer(invocation -> {
+            Object storedValue = storedValueOf(invocation.getArgument(0), asset);
+            String searched = ((String) invocation.getArgument(1)).replace(ComplianceAssetConstant.LIKE_WILDCARD, "");
+            return answerFor(storedValue != null && ((String) storedValue).contains(searched));
+        });
     }
 
     /**
@@ -274,6 +555,30 @@ class ComplianceAssetSpecificationUnitTest {
         }
         if (column == discoveryStatusPath) {
             return asset.getDiscoveryStatus();
+        }
+        // The key, the names, the provider id and the parent come from the asset too.
+        if (column == keyPath) {
+            return asset.getKey();
+        }
+        if (column == namePath) {
+            return asset.getName();
+        }
+        if (column == externalIdPath) {
+            return asset.getExternalId();
+        }
+        if (column == resourceNamePath) {
+            return asset.getResourceName();
+        }
+        if (column == partOfPath) {
+            return asset.getPartOfId();
+        }
+        // A lower-cased column holds the stored text in lower case.
+        if (lowerCasedColumns.containsKey(column)) {
+            Object storedValue = storedValueOf(lowerCasedColumns.get(column), asset);
+            if (storedValue == null) {
+                return null;
+            }
+            return ((String) storedValue).toLowerCase(Locale.ROOT);
         }
         throw new IllegalStateException("The filter compared a column this test does not store");
     }

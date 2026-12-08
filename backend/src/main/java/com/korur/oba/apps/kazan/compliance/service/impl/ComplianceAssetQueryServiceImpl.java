@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -21,21 +22,27 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceAssetPartCountProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceAssetSpecification;
@@ -53,12 +60,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * A list reads the risks and controls of all listed assets in one query each, so the
  * number of queries does not grow with the number of assets. Criticalities and risk
- * levels are computed on every read, never stored, so a changed rating shows at once.
+ * levels are computed on every read, never stored, so a changed rating shows at once. The
+ * missing flag and the part counts are derived on every read too, the part counts of a
+ * whole page in one grouped query.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Service
 @RequiredArgsConstructor
@@ -76,6 +85,12 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     // Reads the control links of the listed assets in one query.
     private final ComplianceControlRepository controlRepository;
+
+    // Reads when each discovery source last read everything, against which a find counts as missing.
+    private final ComplianceDiscoverySourceRepository sourceRepository;
+
+    // Decides whether a find is missing at its provider.
+    private final ComplianceAssetMissingRule missingRule;
 
     // Builds the asset responses and the risk summaries inside them.
     private final ComplianceAssetMapper assetMapper;
@@ -169,13 +184,14 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         List<ComplianceRiskSummaryResponse> risksOfTheAsset = linkGrouper.linksOf(links.risks(), asset.getId());
         List<ComplianceControlLinkProjection> controlsOfTheAsset = linkGrouper.linksOf(links.controls(),
                 asset.getId());
-        // Put the detail together with its editor, reviewer and parent, the criticality of the moment and the
-        // version the next update sends back. A missing user or parent stays null, which the mapper turns into
-        // null names.
+        // Put the detail together with its editor, reviewer and parent, the criticality of the moment, whether
+        // the provider still returns it, its part counts and the version the next update sends back. A missing
+        // user or parent stays null, which the mapper turns into null names or no parent.
         ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset,
                 links.users().get(asset.getUpdatedById()), links.users().get(asset.getReviewedById()),
-                links.parents().get(asset.getPartOfId()), deriveCriticalityOfTheMoment(asset), risksOfTheAsset,
-                controlsOfTheAsset);
+                summarizeTheParent(asset, links), deriveCriticalityOfTheMoment(asset), risksOfTheAsset,
+                controlsOfTheAsset, isMissingAtItsProvider(asset, links), countParts(asset, links),
+                countMissingParts(asset, links));
         // Record how many risks and controls the detail holds, to explain a detail with missing links.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_DETAIL_BUILT,
                 asset.getId(), organizationId, risksOfTheAsset.size(), controlsOfTheAsset.size());
@@ -261,8 +277,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * with these rows, so a bulk write costs the same queries as one list page.
      *
      * Step 3 - Build one response per asset:
-     * Each asset gets its derived criticality, its last editor, its reviewer, its parent
-     * and its risks and controls, an empty list when it has none, in the order of the input.
+     * Each asset gets its derived criticality, its last editor, its reviewer, its parent,
+     * its risks and controls (an empty list when it has none), whether it is missing and
+     * its part counts, in the order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -285,19 +302,21 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
         // 3. Build one response per asset
         // Goal: one response per asset in the order of the input, each with its editor, reviewer, parent,
-        // criticality and links. A missing user or parent stays null, which the mapper turns into null names.
+        // criticality, links, missing flag and part counts. A missing user or parent stays null, which the mapper
+        // turns into null names or no parent.
         for (ComplianceAsset asset : assets) {
             responses.add(assetMapper.toListResponse(asset, links.users().get(asset.getUpdatedById()),
-                    links.users().get(asset.getReviewedById()), links.parents().get(asset.getPartOfId()),
+                    links.users().get(asset.getReviewedById()), summarizeTheParent(asset, links),
                     deriveCriticalityOfTheMoment(asset), linkGrouper.linksOf(links.risks(), asset.getId()),
-                    linkGrouper.linksOf(links.controls(), asset.getId())));
+                    linkGrouper.linksOf(links.controls(), asset.getId()), isMissingAtItsProvider(asset, links),
+                    countParts(asset, links), countMissingParts(asset, links)));
         }
         return responses;
     }
 
     /**
-     * Reads the risk and control links, the last editors, the reviewers and the parents of
-     * these assets, grouped by asset.
+     * Reads the risk and control links, the last editors, the reviewers, the parents and the
+     * part counts of these assets, grouped by asset, and the last complete sync of each source.
      *
      * Step 1 - Collect the asset IDs:
      * The IDs of all assets are collected for the two link queries.
@@ -317,13 +336,21 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * A LINKED find keeps the keyed asset it is part of as a plain ID, so the parents of
      * all assets are loaded in one query, scoped to the organization, for their key and name.
      *
+     * Step 6 - Count the parts:
+     * The parts of all assets and the missing ones among them are counted in one grouped
+     * query, so a page costs the same queries however many parts its assets have.
+     *
+     * Step 7 - Read the last complete sync of each source:
+     * A find is missing against the last successful sync of its source, so the sync state of
+     * the organization's sources is read once, keyed by source.
+     *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param organizationId the organization of the request
      * @param assets the assets, never empty
-     * @return the links, users and parents of the assets
+     * @return the links, users, parents and part counts of the assets and the sync times of the sources
      */
     private ComplianceAssetLinksInternal readLinks(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
@@ -377,7 +404,120 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
                 parents.put(parent.getId(), parent);
             }
         }
-        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), parents);
+
+        // 6. Count the parts
+        Map<UUID, ComplianceAssetPartCountProjection> partCounts = new HashMap<>();
+        // Goal: each row shows how many finds are part of it. We key every count by the asset it belongs to.
+        for (ComplianceAssetPartCountProjection partCount : assetRepository.countPartsByAssetIds(organizationId,
+                assetIds)) {
+            partCounts.put(partCount.getAssetId(), partCount);
+        }
+
+        // 7. Read the last complete sync of each source
+        Map<ComplianceAssetSource, Instant> lastSucceededAtBySource = new HashMap<>();
+        // Goal: each find is compared with the last complete read of its own source. A source that never succeeded
+        // is left out, so none of its finds counts as missing.
+        for (ComplianceDiscoverySource sourceState : sourceRepository.findByOrganizationId(organizationId)) {
+            // Only a source that once read everything can tell which finds are gone.
+            if (sourceState.getLastSucceededAt() != null) {
+                lastSucceededAtBySource.put(sourceState.getSource(), sourceState.getLastSucceededAt());
+            }
+        }
+        return new ComplianceAssetLinksInternal(risks, controls, userLookup.usersByIds(userIds), parents, partCounts,
+                lastSucceededAtBySource);
+    }
+
+    /**
+     * Purpose:
+     * Builds the summary of the keyed asset a LINKED find is part of, with that asset's criticality.
+     *
+     * Bigger picture:
+     * A part shows which asset it belongs to without a second read; the parent was loaded with the page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return the parent's summary, or null when the asset is not part of another
+     */
+    private ComplianceAssetSummaryResponse summarizeTheParent(ComplianceAsset asset,
+                                                              ComplianceAssetLinksInternal links) {
+        ComplianceAsset parent = links.parents().get(asset.getPartOfId());
+        // Only a LINKED find has a parent; for any other asset there is nothing to show.
+        if (parent == null) {
+            return null;
+        }
+        return assetMapper.toAssetSummary(parent, deriveCriticalityOfTheMoment(parent));
+    }
+
+    /**
+     * Purpose:
+     * Answers whether the last complete sync of the asset's source no longer returned it.
+     *
+     * Bigger picture:
+     * The rule lives in {@link ComplianceAssetMissingRule}, the same rule the missing filter applies in the
+     * database, so a row flagged missing is the row the filter keeps.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return true when the provider no longer returns the find
+     */
+    private boolean isMissingAtItsProvider(ComplianceAsset asset, ComplianceAssetLinksInternal links) {
+        return missingRule.isMissing(asset, links.lastSucceededAtBySource().get(asset.getSource()));
+    }
+
+    /**
+     * Purpose:
+     * Returns how many finds are part of the asset.
+     *
+     * Bigger picture:
+     * The grouped count has no entry for an asset without parts, which counts as zero.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return the number of parts
+     */
+    private int countParts(ComplianceAsset asset, ComplianceAssetLinksInternal links) {
+        ComplianceAssetPartCountProjection partCount = links.partCounts().get(asset.getId());
+        // An asset without parts has no counted row.
+        if (partCount == null) {
+            return 0;
+        }
+        return Math.toIntExact(partCount.getPartCount());
+    }
+
+    /**
+     * Purpose:
+     * Returns how many of the asset's parts are missing.
+     *
+     * Bigger picture:
+     * The grouped count has no entry for an asset without parts, which counts as zero.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param asset the asset
+     * @param links the links read for the page
+     * @return the number of missing parts
+     */
+    private int countMissingParts(ComplianceAsset asset, ComplianceAssetLinksInternal links) {
+        ComplianceAssetPartCountProjection partCount = links.partCounts().get(asset.getId());
+        // An asset without parts has no counted row.
+        if (partCount == null) {
+            return 0;
+        }
+        return Math.toIntExact(partCount.getMissingPartCount());
     }
 
     /**

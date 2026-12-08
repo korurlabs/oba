@@ -265,7 +265,7 @@ class ComplianceAssetMapperUnitTest {
             // Act: the detail of the asset is built.
             ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor, null,
                     null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
-                    List.of(aPassingControlLink(asset.getId(), controlId)));
+                    List.of(aPassingControlLink(asset.getId(), controlId)), false, 2, 1);
 
             // Assert: the criticality, the risk, the control, the editor and the version are all shown.
             assertThat(assetDetail.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
@@ -280,6 +280,9 @@ class ComplianceAssetMapperUnitTest {
             assertThat(assetDetail.updatedByFirstName()).isEqualTo("Ada");
             assertThat(assetDetail.updatedByLastName()).isEqualTo("Lovelace");
             assertThat(assetDetail.version()).isEqualTo(4);
+            assertThat(assetDetail.missing()).isFalse();
+            assertThat(assetDetail.partCount()).isEqualTo(2);
+            assertThat(assetDetail.missingPartCount()).isEqualTo(1);
         }
     }
 
@@ -296,7 +299,7 @@ class ComplianceAssetMapperUnitTest {
 
             // Act: the register row of the asset is built.
             ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, null,
-                    ComplianceAssetLevel.MEDIUM, List.of(), List.of());
+                    ComplianceAssetLevel.MEDIUM, List.of(), List.of(), false, 0, 0);
 
             // Assert: the criticality is shown and the editor fields are empty.
             assertThat(assetRow.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
@@ -306,24 +309,24 @@ class ComplianceAssetMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A LINKED find shows where it comes from, the key and name of its parent, its reviewer and version, and no key, number or criticality")
-        void discoveredLinkedFind_carriesProviderFieldsParentReviewerAndVersion() {
+        @DisplayName("A LINKED find shows where it comes from, its parent, whether it is missing, its reviewer and version, and no key, number or criticality")
+        void discoveredLinkedFind_carriesProviderFieldsParentMissingReviewerAndVersion() {
             // Arrange: a GitHub find reviewed by Grace as part of KAST-03, at version 5.
             Instant seenAt = Instant.parse("2026-12-06T05:00:00Z");
             User reviewer = anEditor("Grace", "Hopper");
-            ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03")
-                    .name("Oba").build();
+            ComplianceAssetSummaryResponse parent = new ComplianceAssetSummaryResponse(UUID.randomUUID(), "KAST-03",
+                    "Oba", ComplianceAssetLevel.HIGH);
             ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).name("oba-docs")
                     .category(ComplianceAssetCategory.SOFTWARE).status(ComplianceAssetStatus.ACTIVE)
                     .source(ComplianceAssetSource.GITHUB).discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED)
                     .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY).externalId("102")
                     .resourceName("example-org/oba-docs").tags(Map.of("docs", "")).detail("public")
-                    .firstSeenAt(seenAt).lastSeenAt(seenAt).partOfId(parent.getId()).reviewedAt(seenAt)
+                    .firstSeenAt(seenAt).lastSeenAt(seenAt).partOfId(parent.id()).reviewedAt(seenAt)
                     .reviewedById(reviewer.getId()).version(5).build();
 
-            // Act: the register row of the find is built without editor or criticality.
+            // Act: the register row of the missing find is built without editor or criticality.
             ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, reviewer, parent, null,
-                    List.of(), List.of());
+                    List.of(), List.of(), true, 0, 0);
 
             // Assert: the provider fields, the parent, the reviewer and the version are shown, the inventory fields
             // stay empty.
@@ -338,9 +341,9 @@ class ComplianceAssetMapperUnitTest {
             assertThat(findRow.tags()).isEqualTo(Map.of("docs", ""));
             assertThat(findRow.detail()).isEqualTo("public");
             assertThat(findRow.lastSeenAt()).isEqualTo(seenAt);
-            assertThat(findRow.partOfAssetId()).isEqualTo(parent.getId());
-            assertThat(findRow.partOfAssetKey()).isEqualTo("KAST-03");
-            assertThat(findRow.partOfAssetName()).isEqualTo("Oba");
+            assertThat(findRow.partOf()).isEqualTo(parent);
+            assertThat(findRow.missing()).isTrue();
+            assertThat(findRow.partCount()).isZero();
             assertThat(findRow.reviewedById()).isEqualTo(reviewer.getId());
             assertThat(findRow.reviewedByFirstName()).isEqualTo("Grace");
             assertThat(findRow.reviewedAt()).isEqualTo(seenAt);

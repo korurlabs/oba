@@ -24,7 +24,7 @@ import java.time.Duration;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 public final class ComplianceDiscoveryConstant {
 
@@ -59,8 +59,20 @@ public final class ComplianceDiscoveryConstant {
     // When a sync first found the asset, for sorting.
     public static final String FIELD_FIRST_SEEN_AT = "firstSeenAt";
 
-    // When a sync last found the asset, for sorting.
+    // When a sync last found the asset, for sorting and the missing filter.
     public static final String FIELD_LAST_SEEN_AT = "lastSeenAt";
+
+    // The provider's stable id, for the external id filter and the search.
+    public static final String FIELD_EXTERNAL_ID = "externalId";
+
+    // The provider's name, for the search.
+    public static final String FIELD_RESOURCE_NAME = "resourceName";
+
+    // The keyed asset a LINKED find is part of, for the part-of filter.
+    public static final String FIELD_PART_OF_ID = "partOfId";
+
+    // The start of a source's last complete read, against which a find counts as missing.
+    public static final String FIELD_LAST_SUCCEEDED_AT = "lastSucceededAt";
 
     // -------------------------------------------------------------------------
     // Column Lengths
@@ -183,6 +195,10 @@ public final class ComplianceDiscoveryConstant {
 
     // Refuses a review note longer than its column.
     public static final String REVIEW_NOTE_SIZE_MESSAGE = "Review note must be at most 1000 characters";
+
+    // Refuses an external id filter longer than the column it matches.
+    public static final String EXTERNAL_ID_FILTER_SIZE_MESSAGE = "External id filter must be at most "
+            + EXTERNAL_ID_MAX_LENGTH + " characters";
 
     // -------------------------------------------------------------------------
     // Schedule

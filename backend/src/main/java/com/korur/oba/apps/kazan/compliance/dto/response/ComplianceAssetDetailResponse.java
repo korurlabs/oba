@@ -38,7 +38,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  * @param id the asset ID
  * @param key the asset key, such as KAST-03, or null for a discovered asset never in scope
  * @param number the number the key is built from, or null when the key is
@@ -67,9 +67,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param detail a short provider detail, or null
  * @param firstSeenAt when a sync first saw the asset, or null for a MANUAL asset
  * @param lastSeenAt when a successful sync last saw the asset, or null for a MANUAL asset
- * @param partOfAssetId the ID of the keyed asset it is part of when LINKED, or null
- * @param partOfAssetKey the key of the keyed asset it is part of when LINKED, or null
- * @param partOfAssetName the name of the keyed asset it is part of when LINKED, or null
+ * @param missing whether the last complete sync of its source no longer returned the find
+ * @param partOf the keyed asset it is part of when LINKED, with its criticality, or null
+ * @param partCount how many LINKED finds are part of the asset
+ * @param missingPartCount how many of those parts are missing
  * @param reviewNote why the asset is outside the ISMS scope when IGNORED, or null
  * @param reviewedAt when the asset was last reviewed, or null
  * @param reviewedById the ID of the admin who last reviewed it, or null
@@ -215,19 +216,22 @@ public record ComplianceAssetDetailResponse(
                 example = "2026-12-07T03:00:00Z")
         Instant lastSeenAt,
 
-        // The ID of the keyed asset it is part of when LINKED, or null.
-        @Schema(description = "Id of the keyed asset it is part of, when LINKED", nullable = true,
-                example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
-        UUID partOfAssetId,
+        // Whether the last complete sync of its source no longer returned the find; never for a MANUAL asset.
+        @Schema(description = "true when the find was last seen before the last successful sync of its source; "
+                + "derived, never stored; always false for a MANUAL asset", example = "false")
+        boolean missing,
 
-        // The key of the keyed asset it is part of when LINKED, or null.
-        @Schema(description = "Key of the keyed asset it is part of, when LINKED", nullable = true, example = "KAST-03")
-        String partOfAssetKey,
+        // The keyed asset it is part of when LINKED, or null.
+        @Schema(description = "The keyed asset it is part of, when LINKED", nullable = true)
+        ComplianceAssetSummaryResponse partOf,
 
-        // The name of the keyed asset it is part of when LINKED, or null.
-        @Schema(description = "Name of the keyed asset it is part of, when LINKED", nullable = true,
-                example = "Production Kubernetes cluster")
-        String partOfAssetName,
+        // How many LINKED finds are part of the asset.
+        @Schema(description = "Number of LINKED finds that are part of the asset", example = "15")
+        int partCount,
+
+        // How many of those parts are missing.
+        @Schema(description = "Number of its parts that are missing", example = "1")
+        int missingPartCount,
 
         // Why the asset is outside the ISMS scope when IGNORED, or null.
         @Schema(description = "Why it is outside the ISMS scope, when IGNORED", nullable = true,

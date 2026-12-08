@@ -12,6 +12,7 @@ import lombok.Setter;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
@@ -36,12 +37,13 @@ import com.korur.oba.dojo.dto.QueryRequest;
  * resourceType, firstSeenAt or lastSeenAt; any other value, or none, sorts by number,
  * discovered assets without a number last. The criticality is derived, not stored, so
  * it does not sort in the database. inventory=true narrows the list to the assets the
- * Inventory tab and the risk and control pickers offer.
+ * Inventory tab and the risk and control pickers offer. missing=true keeps the finds the
+ * last complete sync of their source no longer returned, missing=false every other asset.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Getter
 @Setter
@@ -55,9 +57,9 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
             ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS, ComplianceDiscoveryConstant.FIELD_RESOURCE_TYPE,
             ComplianceDiscoveryConstant.FIELD_FIRST_SEEN_AT, ComplianceDiscoveryConstant.FIELD_LAST_SEEN_AT);
 
-    // Partial match on key or name, case ignored; null or blank means no search.
-    @Schema(description = "Matches the key or the name, partial and case ignored", nullable = true,
-            example = "cluster")
+    // Partial match on key, name, provider name or external id, case ignored; null or blank means no search.
+    @Schema(description = "Matches the key, the name, the provider's resource name or the external id, partial "
+            + "and case ignored", nullable = true, example = "cluster")
     @Size(max = ComplianceAssetConstant.SEARCH_MAX_LENGTH, message = ComplianceAssetConstant.SEARCH_SIZE_MESSAGE)
     private String search;
 
@@ -91,6 +93,25 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
     @Schema(description = "true keeps only the inventory: assets of source MANUAL and finds with discovery status "
             + "IN_SCOPE; false or absent keeps every asset", nullable = true, example = "true")
     private Boolean inventory;
+
+    // Exact provider id, case ignored, so a find can be looked up by its Azure resource id or GitHub id.
+    @Schema(description = "Filter by external id, exact and case ignored; MANUAL assets have none", nullable = true,
+            example = "/subscriptions/0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d/resourcegroups/prod/providers/"
+                    + "microsoft.containerservice/managedclusters/example-prod-aks")
+    @Size(max = ComplianceDiscoveryConstant.EXTERNAL_ID_MAX_LENGTH,
+            message = ComplianceDiscoveryConstant.EXTERNAL_ID_FILTER_SIZE_MESSAGE)
+    private String externalId;
+
+    // Keeps the LINKED finds that are part of this asset; null means no part-of filter.
+    @Schema(description = "Filter by the asset the finds are part of (exact)", nullable = true,
+            example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
+    private UUID partOfAssetId;
+
+    // true keeps the finds the last complete sync of their source did not see; false keeps every other asset.
+    @Schema(description = "true keeps the finds last seen before the last successful sync of their source; false "
+            + "keeps every other asset, MANUAL assets included; absent keeps every asset", nullable = true,
+            example = "true")
+    private Boolean missing;
 
     /**
      * Purpose:

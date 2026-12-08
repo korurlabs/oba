@@ -177,7 +177,7 @@ public interface ComplianceAssetMapper {
      * Purpose:
      * Maps an asset and the values its caller derived to its {@link ComplianceAssetListResponse},
      * one row of the asset inventory. A missing editor, reviewer or profile leaves the names
-     * null, and a missing parent leaves the parent's key and name null.
+     * null, and a missing parent leaves partOf null.
      *
      * Bigger picture:
      * Shapes the rows of GET /kazan/compliance/assets and of a discovery review's answer. The
@@ -189,20 +189,24 @@ public interface ComplianceAssetMapper {
      * whole page at once, through
      * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}, so a
      * list never loads one user per row; the reviewer and the parent of a LINKED find are
-     * resolved the same way. The names are null-safe nested reads: MapStruct leaves them
-     * null when the user, its profile or the parent is missing.
+     * resolved the same way, and the missing flag and part counts are derived by the caller
+     * for a whole page at once. The names are null-safe nested reads: MapStruct leaves them
+     * null when the user or its profile is missing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
-     * @param partOf      the keyed asset behind the asset's partOfId, or null when it is not LINKED
+     * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
+     * @param missing     whether the last complete sync of its source no longer returned the asset
+     * @param partCount   how many LINKED finds are part of the asset
+     * @param missingPartCount how many of those parts are missing
      * @return the list row
      */
     @Mapping(target = "id", source = "asset.id")
@@ -233,9 +237,10 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "detail", source = "asset.detail")
     @Mapping(target = "firstSeenAt", source = "asset.firstSeenAt")
     @Mapping(target = "lastSeenAt", source = "asset.lastSeenAt")
-    @Mapping(target = "partOfAssetId", source = "asset.partOfId")
-    @Mapping(target = "partOfAssetKey", source = "partOf.key")
-    @Mapping(target = "partOfAssetName", source = "partOf.name")
+    @Mapping(target = "missing", source = "missing")
+    @Mapping(target = "partOf", source = "partOf")
+    @Mapping(target = "partCount", source = "partCount")
+    @Mapping(target = "missingPartCount", source = "missingPartCount")
     @Mapping(target = "reviewNote", source = "asset.reviewNote")
     @Mapping(target = "reviewedAt", source = "asset.reviewedAt")
     @Mapping(target = "reviewedById", source = "asset.reviewedById")
@@ -248,9 +253,10 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
-                                               ComplianceAsset partOf, ComplianceAssetLevel criticality,
+                                               ComplianceAssetSummaryResponse partOf, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
-                                               List<ComplianceControlLinkProjection> controls);
+                                               List<ComplianceControlLinkProjection> controls, boolean missing,
+                                               int partCount, int missingPartCount);
 
     /**
      * Purpose:
@@ -268,14 +274,17 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
      * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
-     * @param partOf      the keyed asset behind the asset's partOfId, or null when it is not LINKED
+     * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
+     * @param missing     whether the last complete sync of its source no longer returned the asset
+     * @param partCount   how many LINKED finds are part of the asset
+     * @param missingPartCount how many of those parts are missing
      * @return the detail response
      */
     @Mapping(target = "id", source = "asset.id")
@@ -306,9 +315,10 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "detail", source = "asset.detail")
     @Mapping(target = "firstSeenAt", source = "asset.firstSeenAt")
     @Mapping(target = "lastSeenAt", source = "asset.lastSeenAt")
-    @Mapping(target = "partOfAssetId", source = "asset.partOfId")
-    @Mapping(target = "partOfAssetKey", source = "partOf.key")
-    @Mapping(target = "partOfAssetName", source = "partOf.name")
+    @Mapping(target = "missing", source = "missing")
+    @Mapping(target = "partOf", source = "partOf")
+    @Mapping(target = "partCount", source = "partCount")
+    @Mapping(target = "missingPartCount", source = "missingPartCount")
     @Mapping(target = "reviewNote", source = "asset.reviewNote")
     @Mapping(target = "reviewedAt", source = "asset.reviewedAt")
     @Mapping(target = "reviewedById", source = "asset.reviewedById")
@@ -321,9 +331,11 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
-                                                   ComplianceAsset partOf, ComplianceAssetLevel criticality,
+                                                   ComplianceAssetSummaryResponse partOf,
+                                                   ComplianceAssetLevel criticality,
                                                    List<ComplianceRiskSummaryResponse> risks,
-                                                   List<ComplianceControlLinkProjection> controls);
+                                                   List<ComplianceControlLinkProjection> controls, boolean missing,
+                                                   int partCount, int missingPartCount);
 
     /**
      * Purpose:
