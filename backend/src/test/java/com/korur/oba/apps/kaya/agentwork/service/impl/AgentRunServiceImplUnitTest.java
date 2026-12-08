@@ -224,16 +224,7 @@ class AgentRunServiceImplUnitTest {
     private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
         return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                ticketOrganizationId, false);
-    }
-
-    /**
-     * A drill ticket a compliance drill's Start opened, in the organization, assigned to the given users.
-     */
-    private AgentTicketView drillTicket(AgentTicketStage status, UUID... assigneeIds) {
-        assignees.addAll(Arrays.asList(assigneeIds));
-        return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
-                organizationId, true);
+                ticketOrganizationId);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
@@ -366,35 +357,6 @@ class AgentRunServiceImplUnitTest {
             assertThat(run.getState()).isEqualTo(AgentRunState.QUEUED);
             assertThat(run.getFiredAt()).isNull();
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-        }
-
-        /**
-         * A person who assigns a fireable agent to a TODO drill ticket queues a DRILL run for the agent and its owner
-         * and asks for its fire. A drill is executed as it reads, so neither an approved plan nor the daily plan run
-         * cap is looked at.
-         */
-        @Test
-        void personAssignsFireableAgentToTodoDrillTicket_queuesDrillRunWithoutPlanChecks() {
-            // Arrange: a fireable agent, a TODO drill ticket and no open run
-            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketReader.findLive(organizationId, ticketId))
-                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.TODO)));
-            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
-                    .thenReturn(false);
-            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
-                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
-
-            // Act: a person assigns the agent
-            Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
-
-            // Assert: a QUEUED DRILL run is stored and fired, and no plan rule was read
-            assertThat(result).isPresent();
-            assertThat(result.get().getKind()).isEqualTo(AgentRunKind.DRILL);
-            assertThat(result.get().getState()).isEqualTo(AgentRunState.QUEUED);
-            assertThat(result.get().getAgentOwnerUserId()).isEqualTo(ownerId);
-            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-            verify(agentPlanReader, never()).hasApproved(any());
-            verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
         }
 
         // Only a person starts an agent; an agent's change is skipped before anything is read.
@@ -1046,28 +1008,6 @@ class AgentRunServiceImplUnitTest {
                     AgentTicketStage.IN_PROGRESS);
         }
 
-        /**
-         * A queued DRILL run starts with the four-hour drill deadline and the drill ticket's current title,
-         * description and their SHA-256, and moves the ticket from TODO to IN_PROGRESS.
-         */
-        @Test
-        void queuedDrillRun_startsWithTheCurrentTicketTextAndTheDrillDeadline() {
-            // Arrange: a queued DRILL run on a TODO drill ticket assigned to the agent
-            AgentRun run = queuedRun(AgentRunKind.DRILL);
-            workflowsPublished();
-            when(agentTicketReader.findLive(organizationId, ticketId))
-                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.TODO, agentId)));
-            startsAndReloads(run, Duration.ofHours(4), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
-
-            // Act: the session starts the run
-            AgentRun result = service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null);
-
-            // Assert: the run is RUNNING and the ticket moves to IN_PROGRESS
-            assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
-            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
-                    AgentTicketStage.IN_PROGRESS);
-        }
-
         // The fire lock, then the ticket row, then the run row: the order a fire claim and a ticket update keep.
         /**
          * A start takes the agent's fire lock, then the ticket row, then counts the agent's RUNNING runs and reads the
@@ -1471,76 +1411,6 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
-        // The ticket's DONE cancels the open runs of the ticket, so the run must have ended before the move.
-        /**
-         * A RUNNING DRILL run that finishes without a pull request ends SUCCEEDED and then moves its drill ticket to
-         * DONE in the agent's name, from every stage but DONE. No plan is checked and GitHub is never read.
-         */
-        @Test
-        void finish_drillRunWithoutPullRequest_endsSucceededThenMovesTheTicketToDone() {
-            // Arrange: a RUNNING DRILL run of the agent
-            AgentRun run = run(AgentRunKind.DRILL, AgentRunState.RUNNING);
-            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
-                    .thenReturn(Optional.of(run));
-            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
-                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
-            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-
-            // Act: the session finishes the run
-            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
-
-            // Assert: the run ends first, then the ticket moves to DONE
-            InOrder order = inOrder(agentTicketLock, agentRunRepository, agentRunTicketReporter);
-            order.verify(agentTicketLock).lock(any(), eq(ticketId));
-            order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
-                    AgentRunConstant.RUNNING_STATES, NOW);
-            order.verify(agentRunTicketReporter).move(organizationId, ticketId, agentId,
-                    AgentRunConstant.STATUSES_LEFT_ON_DRILL_FINISH, AgentTicketStage.DONE);
-            assertThat(AgentRunConstant.STATUSES_LEFT_ON_DRILL_FINISH).doesNotContain(AgentTicketStage.DONE);
-            verifyNoInteractions(githubClient);
-            verify(agentPlanVersionRepository, never()).existsByRunId(any());
-        }
-
-        /**
-         * A DRILL run that reports a pull request is refused with a ValidationException of code KAY_AGW_010, as every
-         * run but a build. The run is not ended and the ticket does not move.
-         */
-        @Test
-        void finish_drillRunWithPullRequest_throwsValidationAndMovesNothing() {
-            // Arrange: a RUNNING DRILL run of the agent
-            AgentRun run = run(AgentRunKind.DRILL, AgentRunState.RUNNING);
-            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
-                    .thenReturn(Optional.of(run));
-
-            // Act and Assert: the report is refused
-            assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
-                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
-            assertNothingStoredAndRunNotEnded();
-            verifyNoInteractions(agentRunTicketReporter);
-        }
-
-        /**
-         * A finished PLAN run leaves its ticket where it is: only a DRILL run closes its ticket.
-         */
-        @Test
-        void finish_planRun_movesNoTicket() {
-            // Arrange: a RUNNING PLAN run that submitted a plan
-            AgentRun run = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
-            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
-                    .thenReturn(Optional.of(run));
-            when(agentPlanVersionRepository.existsByRunId(run.getId())).thenReturn(true);
-            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
-                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
-            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-
-            // Act: the session finishes the run
-            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
-
-            // Assert: the ticket is not moved
-            verify(agentRunTicketReporter, never()).move(any(), any(), any(), any(), any());
-        }
-
         @Test
         @DisplayName("A linked pull request is announced with GitHub's ID of the repository and the plan's file scope, "
                 + "so the ticket app shares it for review in the agent's name")
@@ -1859,28 +1729,6 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
-        /**
-         * A session's fail of its DRILL run ends the run FAILED and reports the end on the drill ticket like any
-         * ticket run: back to TODO with the comment that names the kind, the reason and the session URL.
-         */
-        @Test
-        void fail_runningDrillRun_movesTheDrillTicketBackToTodoWithTheComment() {
-            // Arrange: a RUNNING DRILL run on a live drill ticket
-            AgentRun run = runningRunOf(agentId);
-            run.setKind(AgentRunKind.DRILL);
-            endsAsFailed(run, 1);
-            when(agentTicketReader.findLive(organizationId, ticketId))
-                    .thenReturn(Optional.of(drillTicket(AgentTicketStage.IN_PROGRESS, agentId)));
-            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-
-            // Act: the session fails the run
-            service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL));
-
-            // Assert: the ticket goes back to TODO with the failure comment
-            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
-                    String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.DRILL, REASON, SESSION_URL));
-        }
-
         // One agent's session must never end another agent's run.
         /**
          * A fail by an agent for a RUNNING run of another agent is refused with a ForbiddenException of code
@@ -2042,35 +1890,6 @@ class AgentRunServiceImplUnitTest {
             assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
             verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
-            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-            verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
-        }
-
-        /**
-         * A retry of a failed DRILL run queues a new DRILL run for the same agent, with no plan and no plan run
-         * cap, and asks for a fire.
-         */
-        @Test
-        void retry_failedDrillRun_queuesADrillRunWithoutAPlanAndAsksForAFire() {
-            // Arrange: a TODO drill ticket whose last DRILL run failed
-            User person = person();
-            AgentTicketView ticket = drillTicket(AgentTicketStage.TODO, agentId);
-            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
-            AgentRun last = run(AgentRunKind.DRILL, AgentRunState.FAILED);
-            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(Optional.of(last));
-            noOpenRun();
-            ownerFires();
-            storesTheRun();
-
-            // Act: the person retries
-            service.retry(person, organizationId, ticket.boardId(), ticketId);
-
-            // Assert: a QUEUED DRILL run without a plan is stored and fired
-            AgentRun queued = queuedRun();
-            assertThat(queued.getKind()).isEqualTo(AgentRunKind.DRILL);
-            assertThat(queued.getState()).isEqualTo(AgentRunState.QUEUED);
-            assertThat(queued.getPlanId()).isNull();
-            assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
             verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
         }
@@ -2595,7 +2414,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(new FileScopeOverlapInternal(otherTicketId, List.of(SHARED_PATH))));
             when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
                     new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
-                            UUID.randomUUID(), organizationId, false)));
+                            UUID.randomUUID(), organizationId)));
 
             service.queueAfterDecision(organizationId, ticketId, planId);
 
@@ -3150,34 +2969,6 @@ class AgentRunServiceImplUnitTest {
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
             verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-        }
-
-        /**
-         * A person's start on a TODO drill ticket queues a DRILL run with the agent's firing owner and asks for a
-         * fire, without looking at an approved plan or the plan run cap.
-         */
-        @Test
-        void startPlan_assignedAgentOnTodoDrillTicket_queuesADrillRunWithoutPlanChecks() {
-            // Arrange: a locked TODO drill ticket assigned to a fireable agent, without an open run
-            User person = person();
-            AgentTicketView ticket = drillTicket(AgentTicketStage.TODO, agentId);
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
-            ownerFires();
-            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)).thenReturn(false);
-            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
-                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
-
-            // Act: the person presses Start
-            service.startPlan(person, organizationId, ticket.boardId(), ticketId, agentId);
-
-            // Assert: a DRILL run is stored and fired, and no plan rule was read
-            ArgumentCaptor<AgentRun> stored = ArgumentCaptor.forClass(AgentRun.class);
-            verify(agentRunRepository).saveAndFlush(stored.capture());
-            assertThat(stored.getValue().getKind()).isEqualTo(AgentRunKind.DRILL);
-            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-            verify(agentPlanReader, never()).hasApproved(any());
-            verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
         }
 
         /**

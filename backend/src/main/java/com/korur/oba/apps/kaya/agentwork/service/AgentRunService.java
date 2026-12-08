@@ -33,18 +33,18 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 public interface AgentRunService {
 
     /**
-     * Queues the first run for an agent a person assigned to a ticket, in the transaction of the
+     * Queues a PLAN run for an agent a person assigned to a ticket, in the transaction of the
      * assignment, and asks for it to be fired once that transaction commits. A refusal therefore rolls
-     * the assignment back. The run is a DRILL run on a drill ticket and a PLAN run on every other ticket.
+     * the assignment back.
      *
      * The checks run in order, and a skip is logged:
      * - the change was made by a person, else a skip;
      * - the user is an ACTIVE ROUTINE agent of the organization with a routine and an owner who is an
      *   ACTIVE person and member, else a skip (a person assignee is the usual case);
      * - the ticket belongs to the organization and is in TODO, else a skip;
-     * - a PLAN run only: the ticket has no APPROVED plan, else a skip;
+     * - the ticket has no APPROVED plan, else a skip;
      * - the ticket has no QUEUED or RUNNING run, else 409;
-     * - a PLAN run only: the ticket created fewer PLAN runs in the last 24 hours than it may, else 429.
+     * - the ticket created fewer PLAN runs in the last 24 hours than it may, else 429.
      *
      * @param organizationId the organization of the ticket's board
      * @param ticketId       the ticket
@@ -145,8 +145,7 @@ public interface AgentRunService {
     /**
      * Ends the agent's RUNNING run as SUCCEEDED for its session, which frees one of the agent's slots, so
      * its next queued run is fired after the commit. The ticket keeps its status: the pull request's CI
-     * moves it on. A DRILL run is the exception: its drill ticket moves to DONE in the agent's name, after
-     * the run ended, so the ticket's DONE does not cancel the run that closes it.
+     * moves it on.
      *
      * A PLAN run must have submitted a plan. A BUILD run reports the pull request it opened, which must be
      * a GitHub pull request in the repository of the approved plan, and no other run reports one. The pull
@@ -199,7 +198,7 @@ public interface AgentRunService {
 
     /**
      * Queues the ticket's newest run again for a person, when it FAILED, TIMED_OUT or was CANCELLED: the
-     * same kind for the same agent, and a build or fix run on the same APPROVED plan. A PLAN retry counts
+     * same kind for the same agent, and a run after the plan on the same APPROVED plan. A PLAN retry counts
      * against the ticket's PLAN runs of the day. The run is fired after the commit.
      *
      * @param user           the person; an agent is refused
@@ -290,14 +289,12 @@ public interface AgentRunService {
     boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
-     * Queues the first run for a person who pressed Start on the ticket's runs in Kaya: a DRILL run on a
-     * drill ticket, a PLAN run on every other ticket.
+     * Queues a PLAN run for a person who pressed Start on the ticket's runs in Kaya.
      *
      * @param user           the person, never an agent; an ADMIN or OWNER, or the agent's owner
      * @param organizationId the organization
      * @param boardId        the board of the ticket
-     * @param ticketId       the ticket, in TODO and without an open run; a ticket to plan also without an
-     *                       approved plan
+     * @param ticketId       the ticket, in TODO and without an approved plan or an open run
      * @param agentUserId    an assigned agent that can be started
      * @return the QUEUED run
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the person is

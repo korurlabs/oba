@@ -146,7 +146,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
         UUID deleted = ticket(board, "TODO", true);
 
         assertThat(agentTicketReader.findLive(organization, live)).contains(new AgentTicketView(live, "KEY-" + live,
-                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization, false));
+                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW, false, board, organization));
         assertThat(agentTicketReader.findLive(otherOrganization, live)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, deleted)).isEmpty();
         assertThat(agentTicketReader.findLive(organization, null)).isEmpty();

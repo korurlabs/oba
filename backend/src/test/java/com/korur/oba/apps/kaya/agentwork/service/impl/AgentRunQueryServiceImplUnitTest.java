@@ -27,7 +27,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -123,7 +122,7 @@ class AgentRunQueryServiceImplUnitTest {
 
     private AgentTicketView ticket(String key, String title, String description) {
         return new AgentTicketView(ticketId, key, title, description, AgentTicketStage.IN_PROGRESS, false,
-                UUID.randomUUID(), organizationId, false);
+                UUID.randomUUID(), organizationId);
     }
 
     private void ticketReads(String title, String description) {
@@ -202,37 +201,6 @@ class AgentRunQueryServiceImplUnitTest {
 
         assertThat(service.findNext(agent)).contains(response);
         verifyNoInteractions(userQueryService);
-    }
-
-    /**
-     * The brief of a DRILL run serves the drill ticket and the drill workflow alone: no approved plan, no earlier
-     * plans, no repository and no branch, since a drill plans nothing and pushes nothing.
-     */
-    @Test
-    void getBrief_drillRun_servesTheTicketWithoutPlanRepositoryOrBranch() {
-        // Arrange: a RUNNING DRILL run of the calling agent on a live ticket
-        UUID agentId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        User agent = User.builder().id(agentId).kind(UserKind.AGENT)
-                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).build()).build();
-        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(ticketId)
-                .agentUserId(agentId).agentOwnerUserId(ownerId).kind(AgentRunKind.DRILL)
-                .state(AgentRunState.RUNNING).build();
-        when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
-        ticketReads(TITLE, DESCRIPTION);
-        when(userQueryService.getUserEntityById(ownerId)).thenReturn(User.builder().id(ownerId).build());
-
-        // Act: the session reads its brief
-        AgentRunBriefResponse brief = service.getBrief(agent, run.getId());
-
-        // Assert: the drill workflow and nothing of a plan
-        assertThat(brief.kind()).isEqualTo(AgentRunKind.DRILL);
-        assertThat(brief.workflowPath()).isEqualTo(".agents/workflows/agent-run-drill.md");
-        assertThat(brief.approvedPlan()).isNull();
-        assertThat(brief.earlierPlans()).isEmpty();
-        assertThat(brief.repository()).isNull();
-        assertThat(brief.branch()).isNull();
-        verifyNoInteractions(agentPlanReader);
     }
 
     // ---------- push allowance ----------

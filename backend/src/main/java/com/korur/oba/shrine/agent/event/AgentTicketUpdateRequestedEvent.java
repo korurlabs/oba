@@ -20,11 +20,10 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * failed write refuses the run change, and a rolled-back change leaves nothing on the ticket.
  *
  * The move comes before the comment. It happens only while the ticket is in one of the allowed stages, so a
- * person's later move is never undone. It targets DONE in two cases: the agent's pull request was merged
- * into the repository's default branch, which a person did on GitHub, while the agent is still assigned to
- * the ticket; or a DRILL run finished its drill ticket, which the agent closes itself. Every other DONE
- * stays a person's decision. A ticket that is gone gets neither, and an agent that left the organization
- * writes no comment.
+ * person's later move is never undone. It targets DONE only when the agent's pull request was merged into
+ * the repository's default branch, which a person did on GitHub, while the agent is still assigned to the
+ * ticket. A ticket that is gone gets neither, and an agent that left the organization writes
+ * no comment.
  *
  * @param organizationId    organization of the run
  * @param ticketId          the run's ticket

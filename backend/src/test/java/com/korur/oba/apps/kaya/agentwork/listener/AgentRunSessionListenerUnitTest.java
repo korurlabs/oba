@@ -92,8 +92,7 @@ class AgentRunSessionListenerUnitTest {
         when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndSessionIdAndState(organizationId,
                 agentUserId, REMOTE_SESSION_ID, AgentRunState.RUNNING)).thenReturn(List.of(runningRun(ticketId)));
         when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(new AgentTicketView(ticketId,
-                "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId,
-                false)));
+                "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId)));
 
         listener.onSessionUpdated(event);
 

@@ -67,12 +67,6 @@ public class AgentRunProperties {
     private Duration fixDeadline = Duration.ofHours(3);
 
     /**
-     * How long a DRILL run may run before it counts as stalled: the whole drill, every playbook step
-     * included, since a drill ticket is worked in one session.
-     */
-    private Duration drillDeadline = Duration.ofHours(4);
-
-    /**
      * The deadline of a run of the kind, counted from its start.
      *
      * @param kind the run kind
@@ -83,7 +77,6 @@ public class AgentRunProperties {
             case PLAN -> planDeadline;
             case BUILD -> buildDeadline;
             case FIX, CI_FIX -> fixDeadline;
-            case DRILL -> drillDeadline;
         };
     }
 }

@@ -120,8 +120,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     /**
      * A plan run serves every earlier version of the ticket with all feedback people gave on it, so a replan
-     * answers the requested changes and the line comments. A DRILL run serves its drill ticket alone: it plans
-     * nothing and pushes nothing. Every other run serves the approved plan, its repository and the run's branch.
+     * answers the requested changes and the line comments. Every other run serves the approved plan, its
+     * repository and the run's branch.
      *
      * Every run is served the path of its kind's workflow; its start checked that the repository's current
      * signed release delivers that file.
@@ -133,9 +133,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
         boolean planRun = run.getKind() == AgentRunKind.PLAN;
-        boolean buildsOnPlan = !planRun && run.getKind() != AgentRunKind.DRILL;
 
-        AgentPlanVersionView approvedPlan = findApprovedPlanToBuildOn(run, buildsOnPlan);
+        AgentPlanVersionView approvedPlan = planRun ? null : agentRunValidator.ensurePlanOfRun(
+                Optional.ofNullable(run.getPlanId()).flatMap(agentPlanReader::find), run);
         List<AgentPlanVersionRef> earlierPlans = planRun
                 ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
@@ -150,33 +150,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()),
                 agentRunMapper.toTicketRef(ticket, run),
                 approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
-                findBranchToPushTo(ticket, buildsOnPlan),
+                planRun ? null : branchOf(ticket),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
                 earlierPlans);
-    }
-
-    /**
-     * The approved plan a build or fix run works from; null for a run that builds on no plan.
-     */
-    private AgentPlanVersionView findApprovedPlanToBuildOn(AgentRun run, boolean buildsOnPlan) {
-        if (!buildsOnPlan) {
-            return null;
-        }
-        Optional<AgentPlanVersionView> plan = Optional.empty();
-        if (run.getPlanId() != null) {
-            plan = agentPlanReader.find(run.getPlanId());
-        }
-        return agentRunValidator.ensurePlanOfRun(plan, run);
-    }
-
-    /**
-     * The ticket branch a build or fix run pushes to; null for a run that pushes nothing.
-     */
-    private static String findBranchToPushTo(AgentTicketView ticket, boolean buildsOnPlan) {
-        if (!buildsOnPlan) {
-            return null;
-        }
-        return branchOf(ticket);
     }
 
     @Override

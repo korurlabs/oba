@@ -161,25 +161,21 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ticket.get().stage() != AgentTicketStage.TODO) {
             return skipEnqueue(organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_NOT_TODO);
         }
-        // A drill ticket is executed as it reads; every other ticket is planned first.
-        AgentRunKind kind = selectKindOfFirstRun(ticket.get());
         // An approved plan is built, not planned again; a person retries the build instead.
-        if (kind == AgentRunKind.PLAN && agentPlanReader.hasApproved(ticketId)) {
+        if (agentPlanReader.hasApproved(ticketId)) {
             return skipEnqueue(organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_PLAN_APPROVED);
         }
         agentRunValidator.ensureNoOpenRun(
                 agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
                 ticketId, agentUserId);
-        if (kind == AgentRunKind.PLAN) {
-            ensurePlanRunCapNotReached(ticketId, agentUserId);
-        }
+        ensurePlanRunCapNotReached(ticketId, agentUserId);
 
         AgentRun run = storeQueued(AgentRun.builder()
                 .organizationId(organizationId)
                 .ticketId(ticketId)
                 .agentUserId(agentUserId)
                 .agentOwnerUserId(ownerUserId.get())
-                .kind(kind)
+                .kind(AgentRunKind.PLAN)
                 .build());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, agentUserId));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_QUEUED,
@@ -387,12 +383,6 @@ public class AgentRunServiceImpl implements AgentRunService {
             linkPullRequest(run, pullRequest);
         }
         endForCall(run, AgentRunState.SUCCEEDED, null, null, AgentRunConstant.RUNNING_STATES);
-        // A finished drill closes its ticket. The run ended first, so the ticket's DONE finds no open run to
-        // cancel; the move runs under the ticket row this finish holds.
-        if (run.getKind() == AgentRunKind.DRILL) {
-            agentRunTicketReporter.move(run.getOrganizationId(), run.getTicketId(), agent.getId(),
-                    AgentRunConstant.STATUSES_LEFT_ON_DRILL_FINISH, AgentTicketStage.DONE);
-        }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FINISHED,
                 runId, run.getTicketId(), run.getAgentUserId(), run.getKind());
         // A person may decide on the version while its plan run still runs; the decision then waited for
@@ -515,25 +505,19 @@ public class AgentRunServiceImpl implements AgentRunService {
                 ? agentRoutineService.findFiringOwner(organizationId, agentUserId)
                 : Optional.empty(), ticketId, agentUserId);
         agentRunValidator.ensureTicketInTodo(ticketId, ticket.stage());
-        // A drill ticket is executed as it reads; every other ticket is planned first.
-        AgentRunKind kind = selectKindOfFirstRun(ticket);
         // An approved plan is built, not planned again; a person retries the build instead.
-        if (kind == AgentRunKind.PLAN) {
-            agentRunValidator.ensureNoApprovedPlan(agentPlanReader.hasApproved(ticketId), ticketId);
-        }
+        agentRunValidator.ensureNoApprovedPlan(agentPlanReader.hasApproved(ticketId), ticketId);
         agentRunValidator.ensureNoOpenRun(
                 agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
                 ticketId, agentUserId);
-        if (kind == AgentRunKind.PLAN) {
-            ensurePlanRunCapNotReached(ticketId, agentUserId);
-        }
+        ensurePlanRunCapNotReached(ticketId, agentUserId);
 
         AgentRun run = storeQueued(AgentRun.builder()
                 .organizationId(organizationId)
                 .ticketId(ticketId)
                 .agentUserId(agentUserId)
                 .agentOwnerUserId(ownerUserId)
-                .kind(kind)
+                .kind(AgentRunKind.PLAN)
                 .build());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, agentUserId));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_STARTED_BY_USER,
@@ -950,8 +934,8 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     /**
      * Whether the newest release of the run's repository holds the path. A build or fix run works in the
-     * repository its plan names. A plan run chooses its repository only when it submits the plan, and a DRILL
-     * run has none, so any active repository whose release delivers the path will do; requiring all of them would block every plan
+     * repository its plan names. A plan run chooses its repository only when it submits the plan, so any
+     * active repository whose release delivers the path will do; requiring all of them would block every plan
      * run while one repository, such as one a session just added, has no release yet.
      */
     private boolean isReleased(AgentRun run, String path) {
@@ -977,12 +961,12 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * The ticket text a run's brief serves. A plan run and a DRILL run serve the ticket as it reads now. A
-     * build or fix run serves the text the approved plan's own run served, the text the approver read the plan
-     * against, so an edit of the ticket after the approval never steers the build.
+     * The ticket text a run's brief serves. A plan run serves the ticket as it reads now. A build or fix run
+     * serves the text the approved plan's own run served, the text the approver read the plan against, so an
+     * edit of the ticket after the approval never steers the build.
      */
     private ServedText servedTextOf(AgentRun run, AgentTicketView ticket) {
-        if (run.getKind() == AgentRunKind.PLAN || run.getKind() == AgentRunKind.DRILL) {
+        if (run.getKind() == AgentRunKind.PLAN) {
             return new ServedText(ticket.title(), ticket.description(),
                     AgentRunTicketText.sha256(ticket.title(), ticket.description()));
         }
@@ -993,17 +977,6 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .filter((AgentRun candidate) -> candidate.getServedSha256() != null)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
         return new ServedText(planRun.getServedTitle(), planRun.getServedDescription(), planRun.getServedSha256());
-    }
-
-    /**
-     * The kind of the first run an agent makes on a ticket: a drill ticket a compliance drill's Start opened is
-     * executed by a DRILL run, which needs no plan; every other ticket gets a plan run.
-     */
-    private AgentRunKind selectKindOfFirstRun(AgentTicketView ticket) {
-        if (ticket.drill()) {
-            return AgentRunKind.DRILL;
-        }
-        return AgentRunKind.PLAN;
     }
 
     private Optional<AgentTicketView> findTicket(AgentRun run) {

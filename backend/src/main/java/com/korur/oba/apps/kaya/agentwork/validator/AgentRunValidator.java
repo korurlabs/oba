@@ -451,7 +451,7 @@ public class AgentRunValidator {
 
     /**
      * Ensures a build or fix run to retry still has the plan a person approved: work after a plan is built on
-     * that plan, never on one that lost its approval. A plan run and a DRILL run need no plan.
+     * that plan, never on one that lost its approval. A plan run needs no plan.
      *
      * @param last         the ticket's newest run
      * @param approvedPlan the run's plan while it is approved; empty when the run has none or it lost its approval
@@ -459,8 +459,7 @@ public class AgentRunValidator {
      * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensurePlanStillApproved(AgentRun last, Optional<AgentPlanVersionView> approvedPlan, UUID ticketId) {
-        boolean needsNoPlan = last.getKind() == AgentRunKind.PLAN || last.getKind() == AgentRunKind.DRILL;
-        if (needsNoPlan || approvedPlan.isPresent()) {
+        if (last.getKind() == AgentRunKind.PLAN || approvedPlan.isPresent()) {
             return;
         }
         throw nothingToRetry(ticketId);

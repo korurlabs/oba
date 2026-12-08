@@ -29,8 +29,7 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  *                       run of a deleted ticket keeps its key
  * @param boardId        the ticket's board
  * @param organizationId the organization of the ticket's board
- * @param drill          whether the ticket runs a compliance drill; its agent then executes the drill
- *                       instead of planning and building, and its finish moves the ticket to DONE
  */
 public record AgentTicketView(UUID id, String key, String title, String description, AgentTicketStage stage,
-                              boolean deleted, UUID boardId, UUID organizationId, boolean drill) {}
+                              boolean deleted, UUID boardId, UUID organizationId) {
+}

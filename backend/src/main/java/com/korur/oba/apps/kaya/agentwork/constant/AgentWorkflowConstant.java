@@ -29,7 +29,6 @@ public final class AgentWorkflowConstant {
     public static final String WORKFLOW_PLAN = "agent-run-plan";
     public static final String WORKFLOW_BUILD = "agent-run-build";
     public static final String WORKFLOW_FIX = "agent-run-fix";
-    public static final String WORKFLOW_DRILL = "agent-run-drill";
 
     /**
      * The workflow each run kind follows. A CI fix works on the same pull request as a review fix, so both
@@ -39,8 +38,7 @@ public final class AgentWorkflowConstant {
             AgentRunKind.PLAN, WORKFLOW_PLAN,
             AgentRunKind.BUILD, WORKFLOW_BUILD,
             AgentRunKind.FIX, WORKFLOW_FIX,
-            AgentRunKind.CI_FIX, WORKFLOW_FIX,
-            AgentRunKind.DRILL, WORKFLOW_DRILL);
+            AgentRunKind.CI_FIX, WORKFLOW_FIX);
 
     /**
      * Extension of a workflow file. A release delivers a workflow at .agents/workflows/{name}.md.
@@ -55,8 +53,7 @@ public final class AgentWorkflowConstant {
             AgentRunKind.PLAN, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_PLAN + WORKFLOW_FILE_EXTENSION,
             AgentRunKind.BUILD, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_BUILD + WORKFLOW_FILE_EXTENSION,
             AgentRunKind.FIX, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_FIX + WORKFLOW_FILE_EXTENSION,
-            AgentRunKind.CI_FIX, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_FIX + WORKFLOW_FILE_EXTENSION,
-            AgentRunKind.DRILL, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_DRILL + WORKFLOW_FILE_EXTENSION);
+            AgentRunKind.CI_FIX, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_FIX + WORKFLOW_FILE_EXTENSION);
 
     // ── Field names ─────────────────────────────────────────────────────────
 

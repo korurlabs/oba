@@ -228,24 +228,15 @@ public final class AgentRunConstant {
 
     /**
      * The order in which an agent's queued runs are fired: work on an open pull request first, so a
-     * reviewer waits as little as possible, then the build of an approved plan, then new plans. A drill
-     * comes last: an admin started it on purpose and no reviewer of code waits on it.
+     * reviewer waits as little as possible, then the build of an approved plan, then new plans.
      */
     public static final List<AgentRunKind> FIRE_ORDER =
-            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN,
-                    AgentRunKind.DRILL);
+            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN);
 
     /**
      * The statuses a run moves its ticket out of, to IN_PROGRESS, when it starts.
      */
     public static final Set<AgentTicketStage> STATUSES_LEFT_ON_START = Set.of(AgentTicketStage.TODO);
-
-    /**
-     * The statuses a finished DRILL run moves its drill ticket out of, to DONE: every one but DONE, so the
-     * close never repeats on a ticket a person already closed.
-     */
-    public static final Set<AgentTicketStage> STATUSES_LEFT_ON_DRILL_FINISH = Set.of(AgentTicketStage.TODO,
-            AgentTicketStage.IN_PROGRESS, AgentTicketStage.WAITING_FOR_THIRD_PARTY, AgentTicketStage.IN_REVIEW);
 
     /**
      * The statuses a failed run moves its ticket out of, back to TODO. A ticket a person moved elsewhere,
