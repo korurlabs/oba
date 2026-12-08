@@ -1026,4 +1026,38 @@ class TicketQueryServiceImplUnitTest {
             verifyNoInteractions(playbookQueryService);
         }
     }
+
+    @Nested
+    @DisplayName("Telling whether a live drill ticket follows another")
+    class HasLiveDrillSuccessor {
+
+        @Test
+        @DisplayName("A drill ticket that a live ticket names as its previous ticket has a successor")
+        void liveSuccessor_answersTrue() {
+            // Arrange: a live ticket follows the drill ticket.
+            UUID previousTicketId = UUID.randomUUID();
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(previousTicketId))
+                    .thenReturn(Optional.of(Ticket.builder().key("OPS-12").build()));
+
+            // Act
+            boolean successorExists = ticketQueryServiceImpl.hasLiveDrillSuccessor(previousTicketId);
+
+            // Assert
+            assertThat(successorExists).isTrue();
+        }
+
+        @Test
+        @DisplayName("A drill ticket that no live ticket follows has no successor")
+        void noSuccessor_answersFalse() {
+            // Arrange: no live ticket follows the drill ticket.
+            UUID previousTicketId = UUID.randomUUID();
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(previousTicketId)).thenReturn(Optional.empty());
+
+            // Act
+            boolean successorExists = ticketQueryServiceImpl.hasLiveDrillSuccessor(previousTicketId);
+
+            // Assert
+            assertThat(successorExists).isFalse();
+        }
+    }
 }

@@ -314,6 +314,19 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     @Override
+    public boolean hasLiveDrillSuccessor(UUID previousTicketId) {
+        // Record which drill ticket the completion asks about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.DRILL_SUCCESSOR_CHECKING,
+                previousTicketId);
+        // A deleted successor reads as absent, so a drill whose next ticket was deleted may open a new one.
+        boolean successorExists = ticketRepository.findFirstByDrill_PreviousTicketId(previousTicketId).isPresent();
+        // Record the answer, which decides whether the completion opens the next drill ticket.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.DRILL_SUCCESSOR_CHECKED,
+                previousTicketId, successorExists);
+        return successorExists;
+    }
+
+    @Override
     public Ticket getEntityById(UUID ticketId) {
         return ticketRepository.findById(ticketId)
                 .orElseThrow(() -> {

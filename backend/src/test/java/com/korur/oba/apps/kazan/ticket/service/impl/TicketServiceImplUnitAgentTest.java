@@ -82,6 +82,7 @@ import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -141,6 +142,7 @@ class TicketServiceImplUnitAgentTest {
                 mock(BoardQueryService.class),
                 mock(BoardValidator.class),
                 mock(AppAccessValidator.class),
+                mock(AppAccessQueryService.class),
                 new AgentValidator(agentUserQueryService, loggingService),
                 mock(SprintService.class),
                 sprintQueryService,

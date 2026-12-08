@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
@@ -115,4 +116,24 @@ public interface ComplianceEvidenceRepository
             """)
     boolean existsByOrganizationIdAndBackupRunSourceId(@Param("organizationId") UUID organizationId,
                                                        @Param("sourceId") UUID sourceId);
+
+    /**
+     * Purpose:
+     * Checks whether live evidence of the organization of the given type cites the ticket.
+     *
+     * Bigger picture:
+     * A finished drill ticket proves its controls once: the drill completion asks this before it records the
+     * ticket's evidence, so a ticket that is reopened and closed again, or that a person already cited, gets no
+     * second item. Deleted evidence no longer proves anything and does not count.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization of the ticket
+     * @param ticketId       ID of the ticket
+     * @param type           the evidence type, TICKET for a ticket
+     * @return true when at least one live evidence item of the type cites the ticket
+     */
+    boolean existsByOrganizationIdAndTicketIdAndType(UUID organizationId, UUID ticketId, ComplianceEvidenceType type);
 }

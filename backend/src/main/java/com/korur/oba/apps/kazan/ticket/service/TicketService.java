@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.ticket.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -179,4 +181,23 @@ public interface TicketService {
      */
     boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                             AgentTicketStage targetStage);
+
+    /**
+     * Opens the next ticket of a recurring drill after a drill ticket reached DONE: a TODO ticket of type DRILL
+     * in the backlog of the same board, with the next key of the board. It copies the title, the description
+     * verbatim, the priority, the drill type, the playbook, the interval, the assignees, the reviewers, the risks
+     * and the controls of the previous ticket, names it as the previous drill ticket and is due on the given
+     * moment. Its creator is the previous ticket's creator.
+     *
+     * Assignees and reviewers who are no longer active members with Kazan access are left out, and deleted risks
+     * are not read, so the DONE that opens the ticket never fails on stale data. No
+     * {@link com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent} is published: an agent among the
+     * assignees starts no run until a person presses Start in Kaya.
+     *
+     * @param organizationId   the organization of the previous ticket's board
+     * @param previousTicketId the drill ticket that reached DONE
+     * @param dueDate          the due date of the next drill
+     * @return the new drill ticket
+     */
+    Ticket openNextDrillTicket(UUID organizationId, UUID previousTicketId, Instant dueDate);
 }

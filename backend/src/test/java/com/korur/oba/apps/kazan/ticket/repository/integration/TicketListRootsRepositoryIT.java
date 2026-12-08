@@ -69,6 +69,7 @@ import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -683,6 +684,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(BoardQueryService.class),
                     mock(BoardValidator.class),
                     mock(AppAccessValidator.class),
+                    mock(AppAccessQueryService.class),
                     mock(AgentValidator.class),
                     mock(SprintService.class),
                     mock(SprintQueryService.class),

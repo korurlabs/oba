@@ -95,6 +95,16 @@ public interface TicketQueryService {
     List<String> getOpenDrillKeysByPlaybookId(UUID organizationId, UUID playbookId);
 
     /**
+     * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it
+     * is. A drill ticket has at most one live successor, so the completion of a drill ticket that is reopened
+     * and closed again opens none.
+     *
+     * @param previousTicketId the drill ticket that may have a successor
+     * @return true when a live ticket names it as its previous drill ticket
+     */
+    boolean hasLiveDrillSuccessor(UUID previousTicketId);
+
+    /**
      * Counts the total number of tickets in a board.
      * Used by other domains for key generation.
      *

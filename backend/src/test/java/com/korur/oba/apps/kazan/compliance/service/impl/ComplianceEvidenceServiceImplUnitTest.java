@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -612,6 +613,67 @@ class ComplianceEvidenceServiceImplUnitTest {
             // Assert: the item is marked deleted and its row is never removed.
             verify(evidenceRepository).deleteByIdWithoutRelations(evidenceId);
             verify(evidenceRepository, never()).delete(any(ComplianceEvidence.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Recording the evidence of a finished drill ticket")
+    class CreateDrillEvidence {
+
+        @Test
+        @DisplayName("A finished drill ticket gets a numbered TICKET item on its controls, collected by the actor, "
+                + "without the board visibility check of a person's create")
+        void finishedDrill_createsTicketEvidenceOnItsControls() {
+            // Arrange: the control belongs to the organization, the next number is 4 and the prefix is EVD.
+            UUID ticketId = UUID.randomUUID();
+            UUID actorId = UUID.randomUUID();
+            ComplianceControl control = ComplianceControl.builder().key("KCTL-52").build();
+            control.setId(UUID.randomUUID());
+            when(evidenceValidator.ensureControlsExist(organizationId, List.of(control.getId())))
+                    .thenReturn(List.of(control));
+            when(settingService.nextNumber(organizationId, KeySequenceKind.EVIDENCE)).thenReturn(4);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
+            LocalDate validUntil = LocalDate.of(2027, 6, 5);
+
+            // Act: the drill completion records the evidence.
+            ComplianceEvidence evidence = service.createDrillEvidence(organizationId, ticketId, actorId,
+                    " Drill OPS-7: Restore ", COLLECTED, validUntil, Set.of(control.getId()));
+
+            // Assert: a TICKET item EVD-04 that cites the ticket, proves the control and names the actor.
+            assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
+            assertThat(evidence.getKey()).isEqualTo("EVD-04");
+            assertThat(evidence.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(evidence.getTitle()).isEqualTo("Drill OPS-7: Restore");
+            assertThat(evidence.getTicketId()).isEqualTo(ticketId);
+            assertThat(evidence.getPullRequestShareId()).isNull();
+            assertThat(evidence.getBackupRunId()).isNull();
+            assertThat(evidence.getCollectedAt()).isEqualTo(COLLECTED);
+            assertThat(evidence.getValidUntil()).isEqualTo(validUntil);
+            assertThat(evidence.getControls()).containsExactly(control);
+            assertThat(evidence.getCollectedById()).isEqualTo(actorId);
+            assertThat(evidence.getCreatedById()).isEqualTo(actorId);
+            assertThat(evidence.getUpdatedById()).isEqualTo(actorId);
+            // Assert: the validity is checked, and no person's board visibility check runs.
+            verify(evidenceValidator).validateValidity(COLLECTED, validUntil);
+            verify(evidenceValidator, never()).ensureTicket(any(), any(), any());
+            verify(evidenceRepository).saveAndFlush(evidence);
+        }
+
+        @Test
+        @DisplayName("A control of another organization refuses the evidence before a number is taken")
+        void foreignControl_isRefusedBeforeANumberIsTaken() {
+            // Arrange: the control lookup refuses the foreign control.
+            UUID foreignControlId = UUID.randomUUID();
+            when(evidenceValidator.ensureControlsExist(organizationId, List.of(foreignControlId))).thenThrow(
+                    new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND,
+                            Map.of("controlIds", List.of(foreignControlId))));
+
+            // Act and Assert: the refusal reaches the caller and no number is used up.
+            assertThatThrownBy(() -> service.createDrillEvidence(organizationId, UUID.randomUUID(),
+                    UUID.randomUUID(), "Drill OPS-7: Restore", COLLECTED, null, Set.of(foreignControlId)))
+                    .isInstanceOf(ValidationException.class);
+            verify(settingService, never()).nextNumber(any(), any());
+            verify(evidenceRepository, never()).saveAndFlush(any());
         }
     }
 }

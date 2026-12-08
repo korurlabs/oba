@@ -28,6 +28,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
@@ -261,6 +262,35 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, BACKUP_SOURCE_USE_CHECKED, sourceId, organizationId,
                 sourceProvesControls);
         return sourceProvesControls;
+    }
+
+    /**
+     * Purpose:
+     * Checks whether live TICKET evidence of the organization cites the ticket.
+     *
+     * Bigger picture:
+     * Lets the drill completion ask the compliance domain through its query service instead of reading the
+     * evidence table, so a finished drill ticket gets one evidence item at most.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the ticket
+     * @param ticketId the ticket
+     * @return true when at least one live TICKET evidence item cites the ticket
+     */
+    @Override
+    public boolean existsTicketEvidence(UUID organizationId, UUID ticketId) {
+        // Record which ticket the drill completion asks about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TICKET_EVIDENCE_CHECKING, ticketId, organizationId);
+        // Live evidence of type TICKET that cites the ticket means the ticket already proves its controls.
+        boolean ticketHasEvidence = evidenceRepository.existsByOrganizationIdAndTicketIdAndType(organizationId,
+                ticketId, ComplianceEvidenceType.TICKET);
+        // Record the answer, which decides whether the completion records evidence.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TICKET_EVIDENCE_CHECKED, ticketId, organizationId,
+                ticketHasEvidence);
+        return ticketHasEvidence;
     }
 
     /**
