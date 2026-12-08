@@ -45,7 +45,7 @@ class KeySequenceControllerIT extends AbstractTenantIT {
 
     private static String body(String... kindAndPrefixPairs) {
         StringBuilder entries = new StringBuilder();
-        for (int i = 0; i < kindAndPrefixPairs.length; i += 2) {
+        for (int i = 0; i + 1 < kindAndPrefixPairs.length; i += 2) {
             if (i > 0) {
                 entries.append(',');
             }
@@ -66,7 +66,10 @@ class KeySequenceControllerIT extends AbstractTenantIT {
     private long savedRows(Tenant tenant) {
         Long rows = jdbcTemplate.queryForObject("SELECT count(*) FROM shrine.key_sequences WHERE organization_id = ?",
                 Long.class, tenant.organization().getId());
-        return rows == null ? 0 : rows;
+        if (rows == null) {
+            return 0;
+        }
+        return rows;
     }
 
     private void assertAllDefaults(ResultActions result) throws Exception {
