@@ -6,8 +6,8 @@
 -- role and a body of text. A policy has no status: a policy that exists is in force
 -- from creation. The owner is a role, not a person.
 --
--- Every policy gets a number and a key such as KPOL-07 from the policy key counter of
--- its organization in kazan.compliance_settings, as controls, assets, risks and
+-- Every policy gets a number and a key such as KPOL-07 from the counter of kind POLICY
+-- of its organization in kazan.key_sequences (V1_2_185), as controls, assets, risks and
 -- evidence do. Rows are soft deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps
 -- it). The counter never goes down, and the unique keys on (organization_id, number)
 -- and (organization_id, key) include soft deleted rows on purpose, so a number or a
@@ -46,26 +46,14 @@
 --     of a control.
 
 -- =====================================================
--- 1. Alter tables
--- =====================================================
-
--- policy_key_counter is the last policy number handed out; the application increments
--- it under the settings row lock when it creates a policy.
-ALTER TABLE kazan.compliance_settings
-    ADD COLUMN policy_key_prefix VARCHAR(10) NOT NULL DEFAULT 'KPOL',
-    ADD COLUMN policy_key_counter INTEGER NOT NULL DEFAULT 0,
-    ADD CONSTRAINT compliance_settings_policy_key_prefix_ck CHECK (policy_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
-    ADD CONSTRAINT compliance_settings_policy_key_counter_ck CHECK (policy_key_counter >= 0);
-
--- =====================================================
--- 2. Create tables
+-- 1. Create tables
 -- =====================================================
 
 -- The policy register: one row per written policy of the organization.
 CREATE TABLE kazan.compliance_policies (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
-    -- Sequence number per organization from policy_key_counter; never reused, soft deleted rows included.
+    -- Sequence number per organization from the POLICY counter in kazan.key_sequences; never reused, soft deleted rows included.
     number INTEGER NOT NULL,
     -- Readable key such as KPOL-07: the prefix in force at creation plus the number.
     key VARCHAR(32) NOT NULL,
@@ -103,7 +91,7 @@ CREATE TABLE kazan.compliance_policy_controls (
 );
 
 -- =====================================================
--- 3. Create indexes
+-- 2. Create indexes
 -- =====================================================
 
 CREATE INDEX compliance_policies_created_by_id_idx ON kazan.compliance_policies USING btree (created_by_id);
