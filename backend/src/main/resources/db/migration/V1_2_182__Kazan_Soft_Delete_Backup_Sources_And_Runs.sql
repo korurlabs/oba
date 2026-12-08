@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Soft Delete Backup Sources And Runs
--- V1_2_171__Kazan_Soft_Delete_Backup_Sources_And_Runs.sql
+-- V1_2_182__Kazan_Soft_Delete_Backup_Sources_And_Runs.sql
 --
 -- kazan.backup_sources and kazan.backup_runs become soft deleted (deleted BOOLEAN,
 -- as SoftDeleteBaseEntity maps it), as tickets and pull request shares are.

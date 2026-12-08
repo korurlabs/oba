@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Compliance Risks
--- V1_2_168__Kazan_Create_Compliance_Risks.sql
+-- V1_2_179__Kazan_Create_Compliance_Risks.sql
 --
 -- kazan.compliance_risks is the risk register of an organization. Every risk is a
 -- scenario on one or more assets, assessed before the organization's own controls:

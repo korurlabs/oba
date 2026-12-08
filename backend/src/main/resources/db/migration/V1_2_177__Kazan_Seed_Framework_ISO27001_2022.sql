@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Seed Framework ISO/IEC 27001:2022
--- V1_2_166__Kazan_Seed_Framework_ISO27001_2022.sql
+-- V1_2_177__Kazan_Seed_Framework_ISO27001_2022.sql
 --
 -- Seeds the framework ISO/IEC 27001:2022 and the 93 reference controls of its
 -- Annex A as requirements: A.5 Organizational (37), A.6 People (8), A.7 Physical
