@@ -36,7 +36,7 @@ func runControlDelete(cmd *cobra.Command, args []string, yes bool) error {
 	}
 	out := cmd.OutOrStdout()
 	if !yes && interactive() {
-		confirmed, err := confirm(cmd, fmt.Sprintf("Delete control %s?", compliance.Label(ch)))
+		confirmed, err := confirm(cmd, fmt.Sprintf("Delete control %s?", compliance.Label(ch.Key, ch.Name, ch.ID)))
 		if err != nil {
 			return err
 		}
@@ -50,6 +50,6 @@ func runControlDelete(cmd *cobra.Command, args []string, yes bool) error {
 	if err := compliance.DeleteControl(c, ch); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "Deleted control %s\n", compliance.Label(ch))
+	_, _ = fmt.Fprintf(out, "Deleted control %s\n", compliance.Label(ch.Key, ch.Name, ch.ID))
 	return nil
 }

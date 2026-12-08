@@ -38,7 +38,7 @@ func TestControlListSendsSearchAndKey(t *testing.T) {
 	var query url.Values
 	api.Handle("GET "+controlsURL, func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.Query()
-		clitest.WriteJSON(w, `{"data":[`+mfaJSON+`]}`)
+		clitest.WriteJSON(w, `{"data":[`+mfaRowJSON+`]}`)
 	})
 	if _, _, err := runCLI(t, "", "kazan", "compliance", "control", "list", "--search", "Mfa",
 		"--key", " kctl-01 ", "--status", "done"); err != nil {

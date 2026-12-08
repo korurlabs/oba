@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,23 +15,49 @@ func TestControlGetByMultiWordName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Name:        MFA enforced\n", "ID:          " + idMFA + "\n", "Category:    IDENTITY\n",
-		"Weight:      10\n", "Outcome:     PASS\n", "Expected:    Every account signs in with MFA\n", "Description: Why\n"} {
+	for _, want := range []string{"Name:         MFA enforced\n", "ID:           " + idMFA + "\n", "Category:     IDENTITY\n",
+		"Weight:       10\n", "Outcome:      PASS\n", "Expected:     Every account signs in with MFA\n", "Version:      3\n",
+		"Requirements: " + idNIS2 + "\n", "Description:  Why\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("out misses %q:\n%s", want, out)
 		}
 	}
 }
 
-func TestControlGetJSONIsTheRawItem(t *testing.T) {
-	newAPI(t)
+// An id is read directly, and the detail, with its version and requirement ids, is the --json result.
+func TestControlGetJSONIsTheDetail(t *testing.T) {
+	api := newAPI(t)
 	out, err := runJSON(t, "kazan", "compliance", "control", "get", idBackup)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, `"description": null`) ||
-		strings.Contains(out, "MFA enforced") {
+		!strings.Contains(out, `"version": 7`) || !strings.Contains(out, `"requirementIds": [`) ||
+		!strings.Contains(out, idA813) || strings.Contains(out, "MFA enforced") {
 		t.Errorf("out = %s", out)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{controlRoute("GET", idBackup, "")}) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestControlGetWithoutRequirementsShowsDash(t *testing.T) {
+	api := newAPI(t)
+	api.Respond(controlRoute("GET", idBackup, ""), http.StatusOK,
+		`{"data":`+strings.Replace(backupJSON, `["`+idA813+`"]`, `[]`, 1)+`}`)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "get", idBackup)
+	if err != nil || !strings.Contains(out, "Requirements: -\n") {
+		t.Errorf("out %q err %v", out, err)
+	}
+}
+
+func TestControlGetUnknownIDExitsTwo(t *testing.T) {
+	api := newAPI(t)
+	const other = "c0000000-0000-4000-8000-000000000099"
+	api.Respond(controlRoute("GET", other, ""), http.StatusNotFound, `{"error":{"code":"KAZ_NOT_020","message":"Control not found"}}`)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "control", "get", other)
+	if client.ExitCode(err) != 2 {
+		t.Errorf("err %v exit %d", err, client.ExitCode(err))
 	}
 }
 
