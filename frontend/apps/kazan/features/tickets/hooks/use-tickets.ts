@@ -30,7 +30,7 @@ import type { TicketFilterParams } from "./use-ticket-filter-params";
 import { agentRefusalMessageKey } from "@/lib/agent-member";
 import { isMemberWithoutKazanAccessError } from "@/lib/kazan-member-access";
 import { isApiError } from "@oba/shared/api/axios";
-import { isMissionRankRejected } from "../lib/ticket-errors";
+import { isControlRejected, isMissionRankRejected } from "../lib/ticket-errors";
 import { invalidateRelatedQueries } from "@/hooks/invalidate-related-queries";
 import { TICKET_KEYS } from "./query-keys";
 import {
@@ -126,9 +126,10 @@ export const INCIDENT_CLOSE_REQUIRES_RCA_CODE = "KAZ_VAL_063";
 /**
  * The toast text for a failed ticket write: the translated status rule for
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
- * the translated reason for an assignee or reviewer without Kazan access
- * and for an agent refusal (an agent as reviewer, an agent closing or
- * deleting a ticket), else the server message.
+ * the translated reason for a control of another organization, for an
+ * assignee or reviewer without Kazan access and for an agent refusal (an
+ * agent as reviewer, an agent closing or deleting a ticket), else the server
+ * message.
  */
 export function ticketErrorMessage(error: Error, t: (key: string) => string): string {
   if (isApiError(error, TICKET_BACKLOG_STATUS_CODE)) {
@@ -136,6 +137,9 @@ export function ticketErrorMessage(error: Error, t: (key: string) => string): st
   }
   if (isApiError(error, INCIDENT_CLOSE_REQUIRES_RCA_CODE)) {
     return t("tickets.messages.incidentCloseRequiresRca");
+  }
+  if (isControlRejected(error)) {
+    return t("tickets.messages.controlNotFound");
   }
   if (isMemberWithoutKazanAccessError(error)) {
     return t("memberAccess.refused");

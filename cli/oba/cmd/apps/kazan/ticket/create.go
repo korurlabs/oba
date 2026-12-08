@@ -54,6 +54,7 @@ func newCreateCmd() *cobra.Command {
 	f.StringVar(&in.Sprint, "sprint", "", "sprint name ('sprint' for the running one, else the newest)")
 	f.StringVar(&in.Backlog, "backlog", "", "backlog id")
 	f.StringVar(&in.Milestone, "milestone", "", "milestone id or name, on this board or a related board")
+	f.StringVar(&in.Control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
 	f.IntVar(&storyPoints, "story-points", 0, "story points (weight)")
 	f.StringVar(&in.DueDate, "due-date", "", "due date (YYYY-MM-DD, local midnight, or an RFC 3339 timestamp)")
 	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")

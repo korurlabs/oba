@@ -10,15 +10,16 @@ import (
 )
 
 const updateHelp = `Changes only the fields whose flags are given; every other field keeps its value. --milestone ""
-detaches the ticket from its milestone and --parent "" from its parent ticket. The sprint or
-backlog is changed with 'oba kazan ticket move'.
+detaches the ticket from its milestone, --parent "" from its parent ticket and --clear-control
+from its compliance control. The sprint or backlog is changed with 'oba kazan ticket move'.
 
 ` + ticketRefHelp + `
 
   oba kazan ticket update OPS-42 --status IN_REVIEW --reviewer b@example.com`
 
 func newUpdateCmd() *cobra.Command {
-	var title, description, typ, status, priority, rank, project, milestone, assignee, reviewer, label string
+	var title, description, typ, status, priority, rank, project, milestone, control, assignee, reviewer, label string
+	var clearControl bool
 	var dueDate, rca, lessons, parent, sprintRetired, backlogRetired string
 	var storyPoints, percentage int
 	cmd := &cobra.Command{
@@ -39,6 +40,8 @@ func newUpdateCmd() *cobra.Command {
 				MissionRank:    changed(cmd, "mission-rank", rank),
 				Project:        changed(cmd, "project", project),
 				Milestone:      changed(cmd, "milestone", milestone),
+				Control:        changed(cmd, "control", control),
+				ClearControl:   clearControl,
 				Assignee:       changed(cmd, "assignee", assignee),
 				Reviewer:       changed(cmd, "reviewer", reviewer),
 				Label:          changed(cmd, "label", label),
@@ -61,6 +64,8 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&rank, "mission-rank", "", "new mission rank: "+strings.Join(ticket.MissionRanks, ", "))
 	f.StringVar(&project, "project", "", "project id")
 	f.StringVar(&milestone, "milestone", "", `milestone id or name ("" detaches the ticket)`)
+	f.StringVar(&control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
+	f.BoolVar(&clearControl, "clear-control", false, "detach the ticket from its compliance control")
 	f.StringVar(&assignee, "assignee", "", "assignee emails, user ids or agent names (comma separated)")
 	f.StringVar(&reviewer, "reviewer", "", "reviewer emails or user ids (comma separated)")
 	f.StringVar(&label, "label", "", "label ids (comma separated)")

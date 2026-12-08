@@ -280,7 +280,11 @@
       "missionRankRequired": "Missie Rang is verplicht",
       "percentageRange": "Voer een heel getal van 0 tot en met 100 in.",
       "milestone": "Mijlpaal",
-      "noMilestone": "Geen mijlpaal"
+      "noMilestone": "Geen mijlpaal",
+      "control": "Beheersmaatregel",
+      "noControl": "Geen beheersmaatregel",
+      "openControl": "{key} openen",
+      "controlNotFound": "Deze beheersmaatregel bestaat niet meer. Kies een andere beheersmaatregel."
     },
     "markdown": {
       "descriptionTooLong": "De beschrijving is te lang nadat afbeeldings-URL's zijn toegevoegd. Maak hem korter."
@@ -921,6 +925,7 @@
         "milestoneCleared": "{count, plural, one {# ticket is} other {# tickets zijn}} de mijlpaal kwijt, omdat die niet bij het doelbord of een gerelateerd bord hoort: {keys}",
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
+        "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }
     },

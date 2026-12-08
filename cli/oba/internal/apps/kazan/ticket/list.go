@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/milestone"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/sprint"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -11,13 +12,14 @@ import (
 )
 
 // ListInput is what ticket list reads on one board: the filters, the sprint named by the
-// arguments ("sprint" for the running one, empty for the backlog), a project, a milestone and
-// whether the related parent and child boards count too.
+// arguments ("sprint" for the running one, empty for the backlog), a project, a milestone, a
+// compliance control and whether the related parent and child boards count too.
 type ListInput struct {
 	Filters
 	Sprint             string
 	Project            string
 	Milestone          string
+	Control            string
 	IncludeChildBoards bool
 }
 
@@ -28,8 +30,8 @@ type Listed struct {
 }
 
 // List reads the tickets of the selected board: those of the sprint in.Sprint names, else those
-// of the milestone in.Milestone names wherever they sit on the board, sub-tickets included, else
-// the backlog's. c records the list for --json; r makes the lookups.
+// of the milestone in.Milestone or the control in.Control names wherever they sit on the board,
+// sub-tickets included, else the backlog's. c records the list for --json; r makes the lookups.
 func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 	q, err := in.query(r.Client())
 	if err != nil {
@@ -46,24 +48,34 @@ func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 		return Listed{}, err
 	}
 
-	milestoneHeader := ""
+	var linkHeaders []string
 	if in.Milestone != "" {
 		m, err := milestone.Resolve(r.Client(), boardID, in.Milestone)
 		if err != nil {
 			return Listed{}, err
 		}
 		q.Set("milestoneId", m.ID)
-		milestoneHeader = "Milestone: " + milestone.Label(m)
+		linkHeaders = append(linkHeaders, "Milestone: "+milestone.Label(m))
 	}
+	if strings.TrimSpace(in.Control) != "" {
+		control, err := compliance.ResolveControl(r.Client(), in.Control)
+		if err != nil {
+			return Listed{}, fmt.Errorf("failed to resolve --control: %w", err)
+		}
+		q.Set("controlId", control.ID)
+		linkHeaders = append(linkHeaders, fmt.Sprintf("Control: %s %s", control.Key, cell(control.Name)))
+	}
+	linkHeader := strings.Join(linkHeaders, ", ")
 
 	sprintName := strings.TrimSpace(in.Sprint)
 	switch {
-	case sprintName == "" && milestoneHeader != "":
-		// The board list needs a sprint or a backlog, so a milestone alone goes to the list of
-		// every board, narrowed to this one, where the milestone spans sprints and backlog.
+	case sprintName == "" && linkHeader != "":
+		// The board list needs a sprint or a backlog, so a milestone or a control alone goes to
+		// the list of every board, narrowed to this one, where its tickets span sprints and
+		// backlog.
 		q.Set("boardIds", boardID)
 		tickets, err := c.ListTickets(q)
-		return Listed{Header: milestoneHeader, Tickets: tickets}, listFailed(err)
+		return Listed{Header: linkHeader, Tickets: tickets}, listFailed(err)
 	case sprintName == "":
 		backlog, err := r.Client().GetBacklog(boardID)
 		if err != nil {
@@ -79,8 +91,8 @@ func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 		}
 		q.Set("sprintId", found.ID)
 		header := fmt.Sprintf("Sprint: %s (%s)", cell(found.Name), found.Status)
-		if milestoneHeader != "" {
-			header += ", " + milestoneHeader
+		if linkHeader != "" {
+			header += ", " + linkHeader
 		}
 		tickets, err := c.ListBoardTickets(boardID, q)
 		return Listed{Header: header, Tickets: tickets}, listFailed(err)
@@ -88,15 +100,17 @@ func List(c *client.Client, r *Resolver, in ListInput) (Listed, error) {
 }
 
 // AcrossInput is what ticket all and mine read: the filters, the boards to keep (names, key
-// prefixes or ids, comma separated) and, for all, a milestone.
+// prefixes or ids, comma separated) and, for all, a milestone and a compliance control.
 type AcrossInput struct {
 	Filters
 	Boards    string
 	Milestone string
+	Control   string
 }
 
 // ListAll reads the tickets of every board the user is a member of, or of the boards in.Boards
-// names. A milestone id is sent as given; a name is resolved on the selected board.
+// names. A milestone id is sent as given; a name is resolved on the selected board. A control
+// is resolved to exactly one control of the organization.
 func ListAll(c *client.Client, r *Resolver, in AcrossInput) ([]client.Ticket, error) {
 	q, err := in.query(r.Client())
 	if err != nil {
@@ -119,6 +133,13 @@ func ListAll(c *client.Client, r *Resolver, in AcrossInput) ([]client.Ticket, er
 			id = m.ID
 		}
 		q.Set("milestoneId", id)
+	}
+	control, err := controlID(r, in.Control)
+	if err != nil {
+		return nil, err
+	}
+	if control != nil {
+		q.Set("controlId", *control)
 	}
 	tickets, err := c.ListTickets(q)
 	return tickets, listFailed(err)

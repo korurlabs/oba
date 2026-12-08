@@ -19,7 +19,8 @@ const listHelp = `Lists the tickets of the board --board names, else of the defa
 
 Without arguments, lists the backlog. With "sprint", lists the running sprint (the newest one
 when none is running). With a sprint name, such as "Sprint 1", lists that sprint. With --milestone
-and no sprint, lists the milestone's tickets on the board wherever they sit, sub-tickets included.
+or --control and no sprint, lists their tickets on the board wherever they sit, sub-tickets
+included.
 
   oba kazan ticket list sprint --status TODO,IN_PROGRESS --assignee a@example.com`
 
@@ -40,6 +41,7 @@ func newListCmd() *cobra.Command {
 	f.StringVar(&in.Project, "project", "", "filter by project id")
 	f.BoolVar(&in.IncludeChildBoards, "include-child-boards", false, "also list the tickets of the board's related parent and child boards")
 	f.StringVar(&in.Milestone, "milestone", "", "filter by milestone id or name; without a sprint it lists the milestone's tickets on the board")
+	f.StringVar(&in.Control, "control", "", "filter by compliance control key (such as KCTL-01), name or id; without a sprint it lists the control's tickets on the board")
 	addFilterFlags(cmd, &in.Filters)
 	return cmd
 }
@@ -92,6 +94,7 @@ func newAllCmd() *cobra.Command {
 	f.StringVar(&in.Assignee, "assignee", "", "filter by assignee emails or user ids (comma separated)")
 	f.StringVar(&in.Boards, "boards", "", "only these boards: names, key prefixes or ids (comma separated)")
 	f.StringVar(&in.Milestone, "milestone", "", "filter by milestone id or name (a name is resolved on --board)")
+	f.StringVar(&in.Control, "control", "", "filter by compliance control key (such as KCTL-01), name or id")
 	addFilterFlags(cmd, &in.Filters)
 	return cmd
 }

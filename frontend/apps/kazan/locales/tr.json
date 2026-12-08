@@ -280,7 +280,11 @@
       "missionRankRequired": "Görev Sırası zorunludur",
       "percentageRange": "0 ile 100 arasında bir tam sayı girin.",
       "milestone": "Kilometre taşı",
-      "noMilestone": "Kilometre taşı yok"
+      "noMilestone": "Kilometre taşı yok",
+      "control": "Kontrol",
+      "noControl": "Kontrol yok",
+      "openControl": "{key} kontrolünü aç",
+      "controlNotFound": "Bu kontrol artık yok. Başka bir kontrol seçin."
     },
     "markdown": {
       "descriptionTooLong": "Görsel URL'leri eklendikten sonra açıklama çok uzun. Lütfen kısaltın."
@@ -921,6 +925,7 @@
         "milestoneCleared": "{count, plural, one {# bilet} other {# bilet}} kilometre taşını kaybetti, çünkü kilometre taşı hedef panoya veya ilişkili bir panoya ait değil: {keys}",
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
+        "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
         "movedToBoard": "Bilet {key} olarak taşındı"
       }
     },
