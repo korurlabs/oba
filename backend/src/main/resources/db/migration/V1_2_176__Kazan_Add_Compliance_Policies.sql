@@ -3,14 +3,10 @@
 --
 -- kazan.compliance_policies is the policy register of an organization: the written
 -- policies that the controls of its ISMS refer to. A policy has a title, an owner
--- role and a body of text, and moves through three statuses. A DRAFT is being
--- written and has no review dates. An ACTIVE policy carries the date it was last
--- reviewed and the date its next review is due, which the application derives from
--- review_interval_months (1 to 36). A RETIRED policy carries the day it was retired
--- and the reason. A check per status group enforces that these dates and the reason
--- are set exactly when the status says so, so the register never shows an active
--- policy without a review date or a draft that claims a review. The owner is a role,
--- not a person.
+-- role and a body of text. A policy has no status: a policy that exists is in force
+-- from creation. It carries the date it was last reviewed and the date its next
+-- review is due, both required, which the application derives from
+-- review_interval_months (1 to 36). The owner is a role, not a person.
 --
 -- Every policy gets a number and a key such as KPOL-07 from the policy key counter of
 -- its organization in kazan.compliance_settings, as controls, assets, risks and
@@ -45,7 +41,6 @@
 --     compliance_policies_organization_id_key_uk enforce the unique number and key per
 --     organization, soft deleted rows included; the key one also serves the key filter
 --     and the organization_id foreign key.
---   compliance_policies_organization_id_status_idx serves the list filtered by status.
 --   compliance_policies_organization_id_next_review_on_idx serves the list of policies
 --     whose review is due, sorted or filtered by next_review_on.
 --   compliance_policies_created_by_id_idx and compliance_policies_updated_by_id_idx
@@ -55,13 +50,7 @@
 --     of a control.
 
 -- =====================================================
--- 1. Create enums
--- =====================================================
-
-CREATE TYPE kazan_compliance_policy_status_enum AS ENUM ('DRAFT', 'ACTIVE', 'RETIRED');
-
--- =====================================================
--- 2. Alter tables
+-- 1. Alter tables
 -- =====================================================
 
 -- policy_key_counter is the last policy number handed out; the application increments
@@ -73,7 +62,7 @@ ALTER TABLE kazan.compliance_settings
     ADD CONSTRAINT compliance_settings_policy_key_counter_ck CHECK (policy_key_counter >= 0);
 
 -- =====================================================
--- 3. Create tables
+-- 2. Create tables
 -- =====================================================
 
 -- The policy register: one row per written policy of the organization.
@@ -88,15 +77,11 @@ CREATE TABLE kazan.compliance_policies (
     -- A role, never a person, so the register stays valid when someone changes role.
     owner_role VARCHAR(100) NOT NULL,
     body TEXT NOT NULL,
-    status kazan_compliance_policy_status_enum NOT NULL,
     -- How often the policy is reviewed, in months.
     review_interval_months SMALLINT NOT NULL,
-    -- Review dates: both set for an ACTIVE policy, both null otherwise.
-    last_reviewed_on DATE NULL,
-    next_review_on DATE NULL,
-    -- Retirement day and reason: both set for a RETIRED policy, both null otherwise.
-    retired_on DATE NULL,
-    retired_reason VARCHAR(2000) NULL,
+    -- Review dates: every policy is in force from creation, so both are required.
+    last_reviewed_on DATE NOT NULL,
+    next_review_on DATE NOT NULL,
     -- Optimistic locking counter, bumped by writes of the policy and of its control links.
     version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
@@ -115,15 +100,7 @@ CREATE TABLE kazan.compliance_policies (
     CONSTRAINT compliance_policies_title_ck CHECK (btrim(title) <> ''),
     CONSTRAINT compliance_policies_owner_role_ck CHECK (btrim(owner_role) <> ''),
     CONSTRAINT compliance_policies_body_ck CHECK (btrim(body) <> '' AND char_length(body) <= 100000),
-    CONSTRAINT compliance_policies_review_interval_months_ck CHECK (review_interval_months BETWEEN 1 AND 36),
-    -- Only an active policy is under review, so both review dates exist exactly then.
-    CONSTRAINT compliance_policies_review_dates_ck CHECK (
-        (status = 'ACTIVE' AND last_reviewed_on IS NOT NULL AND next_review_on IS NOT NULL)
-        OR (status <> 'ACTIVE' AND last_reviewed_on IS NULL AND next_review_on IS NULL)),
-    -- A retired policy states when and why it was withdrawn; no other policy carries either.
-    CONSTRAINT compliance_policies_retirement_ck CHECK (
-        (status = 'RETIRED' AND retired_on IS NOT NULL AND retired_reason IS NOT NULL AND btrim(retired_reason) <> '')
-        OR (status <> 'RETIRED' AND retired_on IS NULL AND retired_reason IS NULL))
+    CONSTRAINT compliance_policies_review_interval_months_ck CHECK (review_interval_months BETWEEN 1 AND 36)
 );
 
 -- Join table of a policy and the controls it backs; the policy owns it.
@@ -136,10 +113,9 @@ CREATE TABLE kazan.compliance_policy_controls (
 );
 
 -- =====================================================
--- 4. Create indexes
+-- 3. Create indexes
 -- =====================================================
 
-CREATE INDEX compliance_policies_organization_id_status_idx ON kazan.compliance_policies USING btree (organization_id, status);
 CREATE INDEX compliance_policies_organization_id_next_review_on_idx ON kazan.compliance_policies USING btree (organization_id, next_review_on);
 CREATE INDEX compliance_policies_created_by_id_idx ON kazan.compliance_policies USING btree (created_by_id);
 CREATE INDEX compliance_policies_updated_by_id_idx ON kazan.compliance_policies USING btree (updated_by_id);
