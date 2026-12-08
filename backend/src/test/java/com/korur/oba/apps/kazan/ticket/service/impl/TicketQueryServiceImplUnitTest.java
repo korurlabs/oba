@@ -497,6 +497,26 @@ class TicketQueryServiceImplUnitTest {
     }
 
     @Nested
+    class GetOpenDrillKeysByPlaybookId {
+
+        @Test
+        void openDrillKeys_areReadWithoutTheDoneDrills() {
+            // Arrange: the repository answers the keys of the drills that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            UUID playbookId = UUID.randomUUID();
+            List<String> openKeys = List.of("KZN-302", "OPS-15");
+            when(ticketRepository.findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(
+                    organizationId, playbookId, TicketStatus.DONE)).thenReturn(openKeys);
+
+            // Act
+            List<String> result = ticketQueryServiceImpl.getOpenDrillKeysByPlaybookId(organizationId, playbookId);
+
+            // Assert: a DONE drill is history, so the read leaves it out and returns the open keys as they are.
+            assertEquals(openKeys, result);
+        }
+    }
+
+    @Nested
     class ListTicketsBoardIds {
 
         private User user;

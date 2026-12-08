@@ -593,37 +593,4 @@ class ComplianceRiskValidatorUnitTest {
                     .isInstanceOf(ConflictException.class);
         }
     }
-
-    @Nested
-    @DisplayName("Deleting a risk that drills test")
-    class EnsureNotTestedByDrills {
-
-        @Test
-        @DisplayName("A risk no drill tests may be deleted")
-        void riskWithoutDrills_passes() {
-            // Arrange: a risk no drill names.
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
-
-            // Act and Assert: the delete may go on.
-            assertThatCode(() -> validator.ensureNotTestedByDrills(risk, List.of())).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A risk drills test is refused with 409 naming the drills")
-        void riskTestedByDrills_isRefusedNamingTheDrills() {
-            // Arrange: two drills test the risk.
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
-            List<String> drillKeys = List.of("KDRL-01", "KDRL-03");
-
-            // Act and Assert: the delete is refused with the drill keys in the error values.
-            assertThatThrownBy(() -> validator.ensureNotTestedByDrills(risk, drillKeys))
-                    .isInstanceOf(ConflictException.class)
-                    .satisfies(exception -> {
-                        ApplicationException conflict = (ApplicationException) exception;
-                        assertThat(conflict.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_HAS_DRILLS.getCode());
-                        assertThat(conflict.getErrorValues()).containsEntry("drillKeys", drillKeys);
-                    });
-        }
-    }
 }

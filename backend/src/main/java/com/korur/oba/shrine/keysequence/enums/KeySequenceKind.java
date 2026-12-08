@@ -9,8 +9,8 @@ package com.korur.oba.shrine.keysequence.enums;
  * Every kind has its own counter per organization, so a control and a risk created at the same moment never wait for
  * each other. The default prefixes live only here: an organization without a saved row for a kind reads this prefix,
  * and its first number or prefix save creates the row with it. The values match the database enum
- * shrine_key_sequence_kind_enum. The kinds are Kazan's compliance items, vulnerabilities, playbooks and drills, but
- * the prefixes are organization data, so the enum lives in shrine and depends on no app.
+ * shrine_key_sequence_kind_enum. The kinds are Kazan's compliance items, vulnerabilities and playbooks, but the
+ * prefixes are organization data, so the enum lives in shrine and depends on no app.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -38,10 +38,7 @@ public enum KeySequenceKind {
     VULNERABILITY("KVE"),
 
     // A playbook, the steps an agent follows in a drill, such as KPBK-02.
-    PLAYBOOK("KPBK"),
-
-    // A drill, a rehearsal of a playbook against a risk, such as KDRL-03.
-    DRILL("KDRL");
+    PLAYBOOK("KPBK");
 
     // The prefix of new keys of this kind in an organization that never saved its own.
     private final String defaultPrefix;

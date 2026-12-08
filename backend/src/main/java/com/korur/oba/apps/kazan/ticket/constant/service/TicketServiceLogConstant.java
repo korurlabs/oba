@@ -44,4 +44,6 @@ public final class TicketServiceLogConstant {
     public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident {} on board {} already has open ticket {}, nothing written";
     public static final String TICKET_DETAIL_BUILDING = "Building detail of ticket {}";
     public static final String TICKET_DETAIL_BUILT = "Detail of ticket {} built";
+    public static final String OPEN_DRILL_TICKETS_FINDING = "Finding open drill tickets of a playbook: organizationId={}, playbookId={}";
+    public static final String OPEN_DRILL_TICKETS_FOUND = "Open drill tickets of a playbook found: organizationId={}, playbookId={}, count={}";
 }

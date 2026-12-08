@@ -27,7 +27,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
@@ -37,6 +36,7 @@ import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperImpl;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -50,12 +50,12 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 /**
  * Purpose:
  * Pins the write rules of the playbook service over a real mapper and validator: the key joins the prefix in force
- * with the counter's number, an update must be based on the stored version, and a playbook a vulnerability names is
- * never deleted.
+ * with the counter's number, an update must be based on the stored version, and a playbook that an open drill
+ * ticket or a vulnerability names is never deleted.
  *
  * Bigger picture:
- * The key is what admins cite in drills and vulnerabilities, so it must be unique and stable; a delete that left a
- * vulnerability pointing at nothing would break its answer.
+ * The key is what admins cite in drill tickets and vulnerabilities, so it must be unique and stable; a delete that
+ * left an open drill ticket or a vulnerability pointing at nothing would break its steps or its answer.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -88,9 +88,9 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private KeySequenceQueryService keySequenceQueryService;
 
-    // Names the drills that still exercise a playbook.
+    // Names the open drill tickets that still rehearse a playbook.
     @Mock
-    private ComplianceDrillQueryService drillQueryService;
+    private TicketQueryService ticketQueryService;
 
     // Names the vulnerabilities that still use a playbook.
     @Mock
@@ -110,7 +110,7 @@ class PlaybookServiceImplUnitTest {
     void setUp() {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, loggingService);
         service = new PlaybookServiceImpl(playbookRepository, new PlaybookMapperImpl(), validator,
-                playbookQueryService, keySequenceService, keySequenceQueryService, drillQueryService,
+                playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
                 vulnerabilityQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
@@ -296,16 +296,16 @@ class PlaybookServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A playbook drills exercise is refused with their keys and stays")
-        void playbookExercisedByDrills_isRefusedAndStays() {
-            // Arrange: two drills exercise the playbook and no vulnerability names it.
+        @DisplayName("A playbook open drill tickets rehearse is refused with their keys and stays")
+        void playbookRehearsedByOpenDrillTickets_isRefusedAndStays() {
+            // Arrange: two open drill tickets rehearse the playbook and no vulnerability names it.
             aStoredPlaybookAtVersion(0);
-            List<String> drillKeys = List.of("KDRL-02", "KDRL-05");
-            when(drillQueryService.getKeysByPlaybookId(organizationId, playbookId)).thenReturn(drillKeys);
+            List<String> drillKeys = List.of("KZN-302", "OPS-15");
+            when(ticketQueryService.getOpenDrillKeysByPlaybookId(organizationId, playbookId)).thenReturn(drillKeys);
             when(vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId))
                     .thenReturn(new ArrayList<>());
 
-            // Act and Assert: the delete is refused with 409 naming the drills, and nothing is deleted.
+            // Act and Assert: the delete is refused with 409 naming the drill tickets, and nothing is deleted.
             assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> {
@@ -326,7 +326,7 @@ class PlaybookServiceImplUnitTest {
             // Act and Assert: the delete answers not found and never reaches the vulnerability domain.
             assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(drillQueryService, vulnerabilityQueryService);
+            verifyNoInteractions(ticketQueryService, vulnerabilityQueryService);
             verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }
     }

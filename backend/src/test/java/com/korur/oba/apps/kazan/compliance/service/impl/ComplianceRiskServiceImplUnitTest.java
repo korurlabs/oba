@@ -41,7 +41,6 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
@@ -115,10 +114,6 @@ class ComplianceRiskServiceImplUnitTest {
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
 
-    // Names the drills that test a risk.
-    @Mock
-    private ComplianceDrillQueryService drillQueryService;
-
     // Records each write.
     @Mock
     private LoggingService loggingService;
@@ -145,7 +140,7 @@ class ComplianceRiskServiceImplUnitTest {
                 riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator,
                         new ComplianceRiskLinkValidator(vulnerabilityQueryService, loggingService),
                         new ComplianceLinkSetReplacer()),
-                riskQueryService, settingService, settingQueryService, drillQueryService, loggingService);
+                riskQueryService, settingService, settingQueryService, loggingService);
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -564,23 +559,6 @@ class ComplianceRiskServiceImplUnitTest {
             // Assert: the risk is marked deleted and its row is never removed.
             verify(riskRepository).deleteByIdWithoutRelations(riskId);
             verify(riskRepository, never()).delete(any(ComplianceRisk.class));
-        }
-
-        @Test
-        @DisplayName("A risk that drills test is refused and stays")
-        void riskTestedByDrills_isRefusedAndStays() {
-            // Arrange: two drills test the risk, and the validator refuses the delete for them.
-            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
-            List<String> drillKeys = List.of("KDRL-01", "KDRL-02");
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
-            when(drillQueryService.getKeysByRiskId(organizationId, riskId)).thenReturn(drillKeys);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_HAS_DRILLS,
-                    Map.of("drillKeys", drillKeys))).when(riskValidator).ensureNotTestedByDrills(risk, drillKeys);
-
-            // Act and Assert: the delete is refused and the risk is not marked deleted.
-            assertThatThrownBy(() -> service.deleteRisk(user, organizationId, riskId))
-                    .isInstanceOf(ConflictException.class);
-            verify(riskRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }
     }
 }

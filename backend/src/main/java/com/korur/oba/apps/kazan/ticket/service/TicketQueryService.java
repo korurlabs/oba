@@ -84,6 +84,17 @@ public interface TicketQueryService {
     List<Ticket> findEntitiesByIds(Collection<UUID> ticketIds);
 
     /**
+     * Names the open drill tickets of an organization that rehearse a playbook: live DRILL tickets that are not
+     * DONE, oldest first. The playbook domain refuses to delete a playbook while one is open, since its agent would
+     * lose the steps it works from; a DONE drill is history and does not hold the playbook back.
+     *
+     * @param organizationId the organization of the playbook
+     * @param playbookId     the playbook about to be deleted
+     * @return the keys of the open drill tickets, empty when none uses the playbook
+     */
+    List<String> getOpenDrillKeysByPlaybookId(UUID organizationId, UUID playbookId);
+
+    /**
      * Counts the total number of tickets in a board.
      * Used by other domains for key generation.
      *

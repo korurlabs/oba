@@ -300,6 +300,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     @Override
+    public List<String> getOpenDrillKeysByPlaybookId(UUID organizationId, UUID playbookId) {
+        // Record which playbook the delete check asks about.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_DRILL_TICKETS_FINDING,
+                organizationId, playbookId);
+        // A DONE drill is history, so only the drill tickets still to be worked hold the playbook back.
+        List<String> openDrillKeys = ticketRepository.findKeysByOrganizationIdAndDrillPlaybookIdAndStatusNot(
+                organizationId, playbookId, TicketStatus.DONE);
+        // Record how many open drill tickets still rehearse the playbook.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_DRILL_TICKETS_FOUND,
+                organizationId, playbookId, openDrillKeys.size());
+        return openDrillKeys;
+    }
+
+    @Override
     public Ticket getEntityById(UUID ticketId) {
         return ticketRepository.findById(ticketId)
                 .orElseThrow(() -> {
