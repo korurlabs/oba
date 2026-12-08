@@ -72,9 +72,9 @@ export const BACKUP_ERROR_CODES = {
   /** Azure no longer has the vault's backup instance of a source; read from its `lastError` (404). */
   instanceNotFound: ["AZR_NOT_005"],
   /** The vault stopped being followed while it was added, because its last source was removed (404). */
-  vaultNoLongerFollowed: ["KAZ_NOT_030"],
+  vaultNoLongerFollowed: ["KAZ_NOT_031"],
   /** Compliance evidence may cite only a completed backup run (409). */
-  runNotCompleted: ["KAZ_STA_035"],
+  runNotCompleted: ["KAZ_STA_036"],
   /** Azure refused the identity of the connection (502). */
   azureRefused: ["AZR_UPS_006"],
   /** Entra ID refused the token exchange of the connection (502). */

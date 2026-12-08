@@ -170,7 +170,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND("KAZ_NOT_029", "Every asset of a review must be a discovered asset of this organization.", ExceptionCategory.NOT),
 
     // A backup vault that is no longer followed, because its last live source was removed meanwhile.
-    NOT_BACKUP_VAULT_FOUND("KAZ_NOT_030", "Backup vault not found.", ExceptionCategory.NOT),
+    NOT_BACKUP_VAULT_FOUND("KAZ_NOT_031", "Backup vault not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -214,7 +214,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
     // Evidence must cite a backup that finished successfully; a run in progress or failed proves no backup.
-    STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_035", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
+    STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

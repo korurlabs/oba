@@ -24,8 +24,8 @@ describe("backupErrorKey", () => {
   test("maps the vault refusals and the evidence refusal to their keys", () => {
     expect(backupErrorKey(refused("AZR_VAL_004", 422))).toBe("notBackupVault");
     expect(backupErrorKey(refused("AZR_NOT_004", 404))).toBe("vaultNotFound");
-    expect(backupErrorKey(refused("KAZ_NOT_030", 404))).toBe("vaultNoLongerFollowed");
-    expect(backupErrorKey(refused("KAZ_STA_035"))).toBe("runNotCompleted");
+    expect(backupErrorKey(refused("KAZ_NOT_031", 404))).toBe("vaultNoLongerFollowed");
+    expect(backupErrorKey(refused("KAZ_STA_036"))).toBe("runNotCompleted");
   });
 
   test("is null for an unknown code, a missing code and an error that is not an ApiError", () => {

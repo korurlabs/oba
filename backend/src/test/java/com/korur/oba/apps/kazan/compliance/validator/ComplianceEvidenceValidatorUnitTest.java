@@ -686,7 +686,7 @@ class ComplianceEvidenceValidatorUnitTest {
 
         /**
          * Purpose:
-         * Checks that a run that did not complete is refused with KAZ_STA_035.
+         * Checks that a run that did not complete is refused with KAZ_STA_036.
          *
          * Bigger picture:
          * A failed or running backup proves no backup control, so evidence may cite only a completed run.

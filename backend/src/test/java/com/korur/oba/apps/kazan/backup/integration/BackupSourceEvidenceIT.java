@@ -251,7 +251,7 @@ class BackupSourceEvidenceIT extends AbstractBackupSourceIT {
      *
      * Bigger picture:
      * Evidence must show a backup that finished, so the status stored at write time decides; the refusal is a 409
-     * KAZ_STA_035 that names the run and its status, and stores nothing.
+     * KAZ_STA_036 that names the run and its status, and stores nothing.
      *
      * @docType STANDARD
      * @since 2026-12-08
@@ -271,13 +271,13 @@ class BackupSourceEvidenceIT extends AbstractBackupSourceIT {
                         "{\"title\":\"Nightly backup\",\"type\":\"BACKUP_RUN\",\"backupRunId\":\"" + failedRun
                                 + "\",\"collectedAt\":\"2026-12-01\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_035"))
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_036"))
                 .andExpect(jsonPath("$.error.errorValues.status").value("FAILED"));
         mockMvc.perform(in(tenant, post(EVIDENCE_PATH), jwtOf(tenant.admin().getUser()),
                         "{\"title\":\"Nightly backup\",\"type\":\"BACKUP_RUN\",\"backupRunId\":\"" + runningRun
                                 + "\",\"collectedAt\":\"2026-12-01\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_035"))
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_036"))
                 .andExpect(jsonPath("$.error.errorValues.status").value("IN_PROGRESS"));
         assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE backup_run_id IN (?, ?)",
                 failedRun, runningRun)).isZero();

@@ -214,7 +214,7 @@ describe("BackupSourceDialog submitting a vault", () => {
   const refusals: [string, number, string][] = [
     ["AZR_VAL_004", 422, t.errors.notBackupVault],
     ["AZR_NOT_004", 404, t.errors.vaultNotFound],
-    ["KAZ_NOT_030", 404, t.errors.vaultNoLongerFollowed],
+    ["KAZ_NOT_031", 404, t.errors.vaultNoLongerFollowed],
   ];
   for (const [code, status, sentence] of refusals) {
     test(`${code} shows its own sentence in the dialog, keeps it open and shows no toast`, async () => {
