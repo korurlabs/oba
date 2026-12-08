@@ -99,7 +99,7 @@ func TestGetUnknownKeyExits2(t *testing.T) {
 	// An exact filter for KPBK-1 finds nothing; a search would have found KPBK-10 to KPBK-19.
 	respondByKey(t, api, "KPBK-1", noneList)
 	_, _, err := runCLI(t, "", "kazan", "playbook", "get", "kpbk-1")
-	if err == nil || err.Error() != "KAZ_NOT_031: playbook KPBK-1 not found in this organization" || client.ExitCode(err) != 2 {
+	if err == nil || err.Error() != "KAZ_NOT_032: playbook KPBK-1 not found in this organization" || client.ExitCode(err) != 2 {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
 	if calls := api.Calls(); len(calls) != 1 {
@@ -269,11 +269,11 @@ func TestDeleteWithoutTerminalDeletes(t *testing.T) {
 func TestDeleteInUseNamesTheTicketsAndVulnerabilities(t *testing.T) {
 	api := newPlaybookAPI(t)
 	respondByKey(t, api, "KPBK-01", kpbk1List)
-	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_037",`+
+	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_038",`+
 		`"message":"Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.",`+
 		`"errorValues":{"ticketKeys":["OPS-41"],"vulnerabilityKeys":["KVE-03"]}}}`)
 	_, _, err := runCLI(t, "", "kazan", "playbook", "delete", "KPBK-01")
-	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_037") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
+	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_038") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
 		!strings.Contains(err.Error(), `vulnerabilityKeys: ["KVE-03"]`) {
 		t.Fatalf("err = %v", err)
 	}

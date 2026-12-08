@@ -25,9 +25,9 @@ func playbookPath(id string) string {
 // because open drill tickets or vulnerabilities use it (errorValues ticketKeys and
 // vulnerabilityKeys).
 const (
-	CodePlaybookNotFound = "KAZ_NOT_031"
-	CodePlaybookStale    = "KAZ_STA_036"
-	CodePlaybookInUse    = "KAZ_STA_037"
+	CodePlaybookNotFound = "KAZ_NOT_032"
+	CodePlaybookStale    = "KAZ_STA_037"
+	CodePlaybookInUse    = "KAZ_STA_038"
 )
 
 // PlaybookListItem is one row of the playbook list (PlaybookListResponse). UpdatedAt is an RFC

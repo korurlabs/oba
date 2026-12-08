@@ -19,7 +19,7 @@ values and sends every field back with the version it read, since the API replac
 steps, when given, is the whole new list of steps. null clears the description; title and steps
 cannot be cleared. A key the API does not know, in the playbook or in a step, is refused before
 anything is sent, and when every key already has its value nothing is sent. A playbook changed by
-someone else between the read and the write is refused with KAZ_STA_036; run the command again.
+someone else between the read and the write is refused with KAZ_STA_037; run the command again.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:

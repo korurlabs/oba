@@ -1030,6 +1030,7 @@
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
     "disasterDrills": "Rampoefeningen",
+    "playbooks": "Playbooks",
     "backupRuns": "Back-ups",
     "compliance": "Compliance",
     "complianceScore": "Score",
@@ -1546,6 +1547,98 @@
     "description": "De geplande oefeningen die bewijzen dat je werk na een storing te herstellen is, met hun scenario, datum en uitkomst.",
     "emptyTitle": "Nog geen rampoefeningen",
     "emptyDescription": "Rampoefeningen die je plant en uitvoert verschijnen hier."
+  },
+  "playbooks": {
+    "title": "Playbooks",
+    "description": "De stapsgewijze procedures die je rampoefeningen bewijzen, elk onder een eigen sleutel.",
+    "emptyTitle": "Nog geen playbooks",
+    "emptyDescription": "Schrijf een playbook met de stappen die een systeem herstellen, zodat oefeningen het kunnen uitvoeren.",
+    "emptyDescriptionReader": "Een eigenaar of beheerder van de organisatie schrijft de playbooks.",
+    "emptyFiltered": "Geen playbook past bij deze zoekopdracht",
+    "add": "Nieuw playbook",
+    "addDescription": "De sleutel wordt bij het opslaan gegeven en verandert nooit.",
+    "editTitle": "{key} bewerken",
+    "editDescription": "Wijzig de titel, de beschrijving of de stappen. De stappen worden opgeslagen in de getoonde volgorde.",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "{key} verwijderen?",
+    "deleteConfirm": "{key} \"{title}\" verdwijnt uit elke lijst. De sleutel wordt nooit aan een ander playbook gegeven.",
+    "backToList": "Alle playbooks",
+    "editorUnknown": "Onbekend",
+    "stepCount": "{count, plural, one {# stap} other {# stappen}}",
+    "stepLimit": "{count} van {max}",
+    "stepNumber": "Stap {number}",
+    "addStep": "Stap toevoegen",
+    "stepsFull": "Een playbook heeft hoogstens {max} stappen",
+    "moveStepUp": "Stap {number} omhoog",
+    "moveStepDown": "Stap {number} omlaag",
+    "removeStep": "Stap {number} verwijderen",
+    "columns": {
+      "key": "Sleutel",
+      "title": "Titel",
+      "steps": "Stappen",
+      "updatedAt": "Bijgewerkt"
+    },
+    "fields": {
+      "title": "Titel",
+      "description": "Beschrijving",
+      "descriptionHint": "Doel, reikwijdte en voorwaarden, in Markdown.",
+      "steps": "Stappen",
+      "stepTitle": "Titel van de stap",
+      "instructions": "Instructies",
+      "command": "Opdracht",
+      "commandHint": "Optioneel. De shellopdracht die de agent voor deze stap uitvoert.",
+      "expectedOutcome": "Verwacht resultaat"
+    },
+    "detail": {
+      "updatedAt": "Bijgewerkt",
+      "updatedBy": "Bijgewerkt door",
+      "noDescription": "Geen beschrijving."
+    },
+    "filter": {
+      "search": "Zoek op sleutel of titel",
+      "clearKey": "Toon elk playbook, niet alleen {key}",
+      "clear": "Zoekopdracht wissen"
+    },
+    "inUse": {
+      "description": "{key} is nog in gebruik. Laat deze open oefentickets en kwetsbaarheden eerst naar een ander playbook verwijzen en verwijder het daarna.",
+      "tickets": "Open oefentickets",
+      "vulnerabilities": "Kwetsbaarheden"
+    },
+    "notFound": {
+      "title": "Playbook niet gevonden",
+      "description": "Dit playbook is verwijderd, of het hoort bij een andere organisatie."
+    },
+    "toast": {
+      "created": "{key} aangemaakt",
+      "updated": "Playbook bijgewerkt",
+      "deleted": "Playbook verwijderd",
+      "saveError": "Het playbook kon niet worden opgeslagen",
+      "deleteError": "Het playbook kon niet worden verwijderd"
+    },
+    "errors": {
+      "notFound": "Dit playbook bestaat niet meer.",
+      "versionOutdated": "Iemand anders heeft dit playbook intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
+      "inUse": "Open oefentickets of kwetsbaarheden gebruiken dit playbook. Laat ze eerst naar een ander playbook verwijzen.",
+      "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
+      "invalid": "Een veld is niet geldig. Controleer de waarden en probeer het opnieuw.",
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "De titel mag hoogstens 255 tekens hebben.",
+      "descriptionTooLong": "De beschrijving mag hoogstens 20000 tekens hebben.",
+      "stepsRequired": "Voeg minstens één stap toe.",
+      "stepsTooMany": "Een playbook heeft hoogstens 50 stappen.",
+      "stepTitleRequired": "Vul een titel voor de stap in.",
+      "stepTitleTooLong": "De titel van de stap mag hoogstens 255 tekens hebben.",
+      "instructionsRequired": "Vul de instructies in.",
+      "instructionsTooLong": "De instructies mogen hoogstens 5000 tekens hebben.",
+      "commandTooLong": "De opdracht mag hoogstens 5000 tekens hebben.",
+      "expectedOutcomeRequired": "Vul het verwachte resultaat in.",
+      "expectedOutcomeTooLong": "Het verwachte resultaat mag hoogstens 1000 tekens hebben."
+    },
+    "noAccess": {
+      "title": "Playbooks zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de playbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
   },
   "backupRuns": {
     "title": "Back-ups",
