@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,10 +16,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+// 2. Third-party
+import jakarta.persistence.EntityManager;
 
 // 3. Java SDK
 import java.util.Optional;
@@ -53,6 +56,23 @@ import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.comment.repository.CommentRepository;
+import com.korur.oba.apps.kazan.label.validator.LabelValidator;
+import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
+import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
+import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
+import com.korur.oba.apps.kazan.sprint.service.SprintService;
+import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
+import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
+import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
+import com.korur.oba.apps.kazan.ticket.repository.TicketLabelRepository;
+import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
+import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class TicketServiceImplIncidentUnitTest {
@@ -98,8 +118,6 @@ class TicketServiceImplIncidentUnitTest {
     @Mock
     private TicketDrillValidator ticketDrillValidator;
 
-
-    @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
 
     private UUID boardId;
@@ -110,6 +128,41 @@ class TicketServiceImplIncidentUnitTest {
 
     @BeforeEach
     void setUp() {
+        // The service stores incident tickets through the real creation helper, so the saved ticket is checked.
+        TicketCreationHelper ticketCreationHelper = new TicketCreationHelper(boardRepository, ticketRepository,
+                ticketStatusNormalizer, ticketTypeNormalizer);
+        ticketServiceImpl = new TicketServiceImpl(
+                ticketRepository,
+                mock(TicketAssigneeRepository.class),
+                mock(TicketReviewerRepository.class),
+                mock(TicketLabelRepository.class),
+                mock(CommentRepository.class),
+                boardRepository,
+                boardAccessService,
+                mock(BoardMemberQueryService.class),
+                boardQueryService,
+                boardValidator,
+                mock(AppAccessValidator.class),
+                agentValidator,
+                mock(SprintService.class),
+                mock(SprintQueryService.class),
+                mock(SprintValidator.class),
+                backlogValidator,
+                mock(ProjectValidator.class),
+                mock(TicketValidator.class),
+                mock(LabelValidator.class),
+                mock(MilestoneValidator.class),
+                mock(TicketMapper.class),
+                ticketQueryService,
+                ticketDrillValidator,
+                mock(TicketHelper.class),
+                ticketCreationHelper,
+                ticketStatusNormalizer,
+                ticketTypeNormalizer,
+                mock(UserQueryService.class),
+                loggingService,
+                mock(EntityManager.class),
+                applicationEventPublisher);
         boardId = UUID.randomUUID();
         board = Board.builder().prefix("OPS").build();
         board.setId(boardId);

@@ -282,8 +282,8 @@ class TicketRepositoryIT extends ObaIntegrationTest {
     private UUID insertPlaybook(UUID organizationId) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.playbooks (id, organization_id, number, key, title, steps)
-                VALUES (?, ?, 1, 'KPBK-01', 'itest playbook', '[{"title": "Restore"}]'::jsonb)
+                INSERT INTO kazan.playbooks (id, organization_id, number, key, title)
+                VALUES (?, ?, 1, 'KPBK-01', 'itest playbook')
                 """, id, organizationId);
         playbookIds.add(id);
         return id;

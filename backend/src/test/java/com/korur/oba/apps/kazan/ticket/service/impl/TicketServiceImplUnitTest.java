@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -77,12 +78,12 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
-import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -194,6 +195,9 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private TicketDrillValidator ticketDrillValidator;
+
+    @Mock
+    private TicketCreationHelper ticketCreationHelper;
 
 
     @InjectMocks
@@ -857,39 +861,26 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @SuppressWarnings("deprecation")
-        void createTicketDirect_typeTask_storesFeature() {
-            // Arrange
+        @DisplayName("A suggestion is stored through the creation helper as a TODO backlog ticket created by the user")
+        void createTicketDirect_anySuggestion_isSavedAsABacklogTicketOfTheUser() {
+            // Arrange: the creation helper stores what it is given.
             Backlog backlog = Backlog.builder().board(board).build();
             backlog.setId(UUID.randomUUID());
-            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-            // Act
-            ticketServiceImpl.createTicketDirect(
-                    user, board, backlog, "T", null, "B-1", TicketType.TASK, TicketPriority.MEDIUM);
-
-            // Assert
-            ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
-            verify(ticketRepository).save(saved.capture());
-            assertThat(saved.getValue().getType()).isEqualTo(TicketType.FEATURE);
-        }
-
-        @Test
-        @SuppressWarnings("deprecation")
-        void createTicketDirect_anySuggestion_storesMissionRankM() {
-            // Arrange
-            Backlog backlog = Backlog.builder().board(board).build();
-            backlog.setId(UUID.randomUUID());
-            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            Ticket saved = Ticket.builder().key("B-1").type(TicketType.BUG).status(TicketStatus.TODO).build();
+            when(ticketCreationHelper.saveTodoBacklogTicket(eq(board), eq(backlog), eq("T"), eq(null), eq("B-1"),
+                    eq(TicketType.BUG), eq(TicketPriority.HIGH), any())).thenReturn(saved);
 
             // Act
             ticketServiceImpl.createTicketDirect(
                     user, board, backlog, "T", null, "B-1", TicketType.BUG, TicketPriority.HIGH);
 
-            // Assert
-            ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
-            verify(ticketRepository).save(saved.capture());
-            assertThat(saved.getValue().getMissionRank()).isEqualTo(MissionRank.M);
+            // Assert: the creator the service hands the helper is the user.
+            ArgumentCaptor<Consumer<Ticket>> creatorSetter = ArgumentCaptor.captor();
+            verify(ticketCreationHelper).saveTodoBacklogTicket(eq(board), eq(backlog), eq("T"), eq(null),
+                    eq("B-1"), eq(TicketType.BUG), eq(TicketPriority.HIGH), creatorSetter.capture());
+            Ticket created = Ticket.builder().build();
+            creatorSetter.getValue().accept(created);
+            assertThat(created.getCreatedBy()).isSameAs(user);
         }
 
         @Test

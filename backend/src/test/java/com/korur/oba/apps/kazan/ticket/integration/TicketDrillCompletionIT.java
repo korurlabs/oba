@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -51,6 +52,9 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
 
     @Autowired
     private TicketService ticketService;
+
+    @Autowired
+    private TicketDrillService ticketDrillService;
 
     private Tenant tenant;
     private String boardId;
@@ -182,7 +186,7 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         moveAsOwner(ticketId, "DONE");
 
         // Act and Assert: opening another successor directly fails on the unique index, and nothing is added.
-        assertThatThrownBy(() -> ticketService.openNextDrillTicket(UUID.fromString(tenant.id()),
+        assertThatThrownBy(() -> ticketDrillService.openNextDrillTicket(UUID.fromString(tenant.id()),
                 UUID.fromString(ticketId), LocalDate.now(ZoneOffset.UTC).plusMonths(6)
                         .atStartOfDay(ZoneOffset.UTC).toInstant()))
                 .isInstanceOf(DataIntegrityViolationException.class)

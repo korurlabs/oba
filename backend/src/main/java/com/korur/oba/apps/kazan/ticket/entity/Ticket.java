@@ -336,9 +336,9 @@ public class Ticket extends SoftDeleteBaseEntity {
 
     /**
      * The compliance controls a DRILL ticket proves work. Only a DRILL ticket uses it; on every other type it
-     * is empty, and a change of type away from DRILL clears it. When the DRILL ticket is completed, one
-     * piece of evidence pointing at the ticket is recorded on these controls, so the drill counts as proof
-     * that they hold. Each control is a control of the ticket's organization when it is linked.
+     * is empty, and a change of type away from DRILL clears it. Completing the ticket records no evidence: a
+     * person who ran the drill records evidence of type DRILL that cites the ticket on a control. Each control
+     * is a control of the ticket's organization when it is linked.
      *
      * No cascade: a control lives on its own in the control register. The join table carries no organization,
      * so the ticket service checks the organization of every control it links.

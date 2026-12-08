@@ -48,6 +48,4 @@ public final class TicketServiceLogConstant {
     public static final String OPEN_DRILL_TICKETS_FOUND = "Open drill tickets of a playbook found: organizationId={}, playbookId={}, count={}";
     public static final String DRILL_SUCCESSOR_CHECKING = "Checking for a live next drill ticket: previousTicketId={}";
     public static final String DRILL_SUCCESSOR_CHECKED = "Live next drill ticket checked: previousTicketId={}, exists={}";
-    public static final String NEXT_DRILL_TICKET_OPENING = "Opening the next drill ticket: organizationId={}, previousTicketId={}, dueDate={}";
-    public static final String NEXT_DRILL_TICKET_OPENED = "Next drill ticket {} opened on board {} after ticket {}: assignees={}, reviewers={}, risks={}, controls={}, usersLeftOutWithoutKazanAccess={}";
 }

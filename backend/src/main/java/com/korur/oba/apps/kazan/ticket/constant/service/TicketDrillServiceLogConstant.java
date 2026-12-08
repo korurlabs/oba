@@ -2,7 +2,8 @@ package com.korur.oba.apps.kazan.ticket.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the ticket drill service, which completes a drill ticket that reached DONE.
+ * Holds the log messages of the ticket drill service, which completes a drill ticket that reached DONE and
+ * opens the next ticket of a recurring drill.
  *
  * Bigger picture:
  * The completion of a drill ticket logs what was asked at its start and what it did at its end, so a missing
@@ -12,7 +13,7 @@ package com.korur.oba.apps.kazan.ticket.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-09
  */
 public final class TicketDrillServiceLogConstant {
 
@@ -38,4 +39,12 @@ public final class TicketDrillServiceLogConstant {
     // Logged after the completion, with whether it opened a next drill ticket.
     public static final String DRILL_TICKET_COMPLETED = "Drill ticket completed: ticketId={}, organizationId={}, "
             + "drill={}, nextTicketOpened={}, nextDueDay={}";
+
+    // Logged when a finished drill ticket asks for its next ticket, with the due date of that one.
+    public static final String NEXT_DRILL_TICKET_OPENING = "Opening the next drill ticket: organizationId={}, "
+            + "previousTicketId={}, dueDate={}";
+
+    // Logged after the next drill ticket is stored, with what it took over and who was left out.
+    public static final String NEXT_DRILL_TICKET_OPENED = "Next drill ticket {} opened on board {} after ticket {}: "
+            + "assignees={}, reviewers={}, risks={}, controls={}, usersLeftOutWithoutKazanAccess={}";
 }
