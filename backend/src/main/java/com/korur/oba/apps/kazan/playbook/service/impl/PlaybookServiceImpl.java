@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -62,6 +64,9 @@ public class PlaybookServiceImpl implements PlaybookService {
 
     // Saves and deletes the organization's playbooks.
     private final PlaybookRepository playbookRepository;
+
+    // Raises the version of a playbook on every update, also when only its steps change.
+    private final EntityManager entityManager;
 
     // Copies the request fields onto a new or existing playbook.
     private final PlaybookMapper playbookMapper;
@@ -124,6 +129,10 @@ public class PlaybookServiceImpl implements PlaybookService {
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
         // Refuse the edit when someone saved the playbook after this client read it.
         playbookValidator.ensureVersion(organizationId, playbook, request.version());
+        // The steps are child rows, so a change to them alone leaves the playbook row clean and its version as it
+        // was. Raise the version now, guarded by the version just checked, so every update hands out a new one and a
+        // client holding the old version is refused.
+        entityManager.lock(playbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         // Copy the new title and description.
         playbookMapper.updateEntity(playbook, request);
         // Replace the steps as a whole; the steps that leave the list are deleted.

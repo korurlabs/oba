@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -104,6 +106,10 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Raises the version of an updated playbook.
+    @Mock
+    private EntityManager entityManager;
+
     // The service under test.
     private PlaybookServiceImpl service;
 
@@ -114,7 +120,7 @@ class PlaybookServiceImplUnitTest {
     void setUp() {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, loggingService);
         PlaybookMapper mapper = new PlaybookMapperImpl();
-        service = new PlaybookServiceImpl(playbookRepository, mapper, new PlaybookMapperHelper(mapper), validator,
+        service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(mapper), validator,
                 playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
                 vulnerabilityQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
@@ -252,6 +258,10 @@ class PlaybookServiceImplUnitTest {
                             tuple(null, 1, "Restore", null, playbook));
             assertThat(playbook.getUpdatedById()).isEqualTo(admin.getId());
             assertThat(playbook.getKey()).isEqualTo("KPBK-01");
+            // Assert: the version is raised before the save, so a step-only edit also hands out a new version.
+            InOrder order = inOrder(entityManager, playbookRepository);
+            order.verify(entityManager).lock(playbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            order.verify(playbookRepository).saveAndFlush(playbook);
         }
 
         @Test
@@ -267,6 +277,7 @@ class PlaybookServiceImplUnitTest {
                     .satisfies(exception -> assertThat(codeOf(exception))
                             .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_VERSION_OUTDATED.getCode()));
             verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
+            verifyNoInteractions(entityManager);
         }
     }
 
