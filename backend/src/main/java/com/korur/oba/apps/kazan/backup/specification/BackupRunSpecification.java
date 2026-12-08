@@ -13,7 +13,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.constant.BackupRunConstant;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
-import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStartedBy;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 
 /**
  * JPA Specification builder for BackupRun entity queries.
@@ -62,41 +63,52 @@ public final class BackupRunSpecification {
     }
 
     /**
-     * Filters by kind.
-     * Returns no-op if kind is null.
+     * Filters by who started the run.
+     * Returns no-op if startedBy is null.
      */
-    private static Specification<BackupRun> byKind(BackupRunKind kind) {
-        if (kind == null) {
+    private static Specification<BackupRun> byStartedBy(BackupRunStartedBy startedBy) {
+        if (startedBy == null) {
             return noOp();
         }
-        return (root, query, cb) -> cb.equal(root.get(BackupRunConstant.FIELD_KIND), kind);
+        return (root, query, cb) -> cb.equal(root.get(BackupRunConstant.FIELD_STARTED_BY), startedBy);
     }
 
     /**
-     * Keeps runs completed at or after the instant.
+     * Filters by status.
+     * Returns no-op if status is null.
+     */
+    private static Specification<BackupRun> byStatus(BackupRunStatus status) {
+        if (status == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(BackupRunConstant.FIELD_STATUS), status);
+    }
+
+    /**
+     * Keeps runs started at or after the instant.
      * Returns no-op if from is null.
      */
-    private static Specification<BackupRun> byCompletedFrom(Instant from) {
+    private static Specification<BackupRun> byStartedFrom(Instant from) {
         if (from == null) {
             return noOp();
         }
-        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get(BackupRunConstant.FIELD_COMPLETED_AT), from);
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get(BackupRunConstant.FIELD_STARTED_AT), from);
     }
 
     /**
-     * Keeps runs completed before the instant.
+     * Keeps runs started before the instant.
      * Returns no-op if to is null.
      */
-    private static Specification<BackupRun> byCompletedTo(Instant to) {
+    private static Specification<BackupRun> byStartedTo(Instant to) {
         if (to == null) {
             return noOp();
         }
-        return (root, query, cb) -> cb.lessThan(root.get(BackupRunConstant.FIELD_COMPLETED_AT), to);
+        return (root, query, cb) -> cb.lessThan(root.get(BackupRunConstant.FIELD_STARTED_AT), to);
     }
 
     /**
      * Builds the composite specification of the run list: the runs of the organization, narrowed
-     * by the request's source, kind and completion filters.
+     * by the request's source, started-by, status and start filters.
      *
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
@@ -109,8 +121,9 @@ public final class BackupRunSpecification {
         }
         return spec
                 .and(bySource(request.getSourceId()))
-                .and(byKind(request.getKind()))
-                .and(byCompletedFrom(request.getCompletedFrom()))
-                .and(byCompletedTo(request.getCompletedTo()));
+                .and(byStartedBy(request.getStartedBy()))
+                .and(byStatus(request.getStatus()))
+                .and(byStartedFrom(request.getStartedFrom()))
+                .and(byStartedTo(request.getStartedTo()));
     }
 }

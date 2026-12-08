@@ -35,7 +35,7 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Repository
 public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUID>,
@@ -51,13 +51,57 @@ public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUI
     Set<String> findExternalNamesBySourceId(@Param("sourceId") UUID sourceId);
 
     /**
-     * The completion time of the newest run stored for a source.
+     * Purpose:
+     * Lists the live runs of a source.
      *
+     * Bigger picture:
+     * A check of a storage account meets each backup job Azure lists with its stored run by name, so a
+     * new job becomes a run and a run in progress takes Azure's later state.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
      * @param sourceId ID of the source
-     * @return the newest completion time, or empty when the source has no run
+     * @return the runs, in no particular order
      */
-    @Query("SELECT max(r.completedAt) FROM BackupRun r WHERE r.sourceId = :sourceId")
-    Optional<Instant> findLatestCompletedAtBySourceId(@Param("sourceId") UUID sourceId);
+    List<BackupRun> findBySourceId(UUID sourceId);
+
+    /**
+     * Purpose:
+     * The finish time of the newest completed run stored for a source.
+     *
+     * Bigger picture:
+     * It is the source's latest backup. A failed run or one in progress is no backup, so only
+     * completed runs count; it stays known after Azure drops older backups.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-08
+     * @param sourceId ID of the source
+     * @return the newest finish time, or empty when the source has no completed run
+     */
+    @Query("SELECT max(r.finishedAt) FROM BackupRun r WHERE r.sourceId = :sourceId "
+            + "AND r.status = com.korur.oba.apps.kazan.backup.enums.BackupRunStatus.COMPLETED")
+    Optional<Instant> findLatestFinishedAtOfCompletedRunBySourceId(@Param("sourceId") UUID sourceId);
+
+    /**
+     * Purpose:
+     * Finds the newest finished run of a source, successful or not.
+     *
+     * Bigger picture:
+     * A failed last copy needs attention even while an older backup is recent enough, so the health
+     * of a source reads its newest finished run.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param sourceId ID of the source
+     * @return the newest finished run, or empty when no run of the source has finished
+     */
+    Optional<BackupRun> findFirstBySourceIdAndFinishedAtIsNotNullOrderByFinishedAtDesc(UUID sourceId);
 
     /**
      * Purpose:
