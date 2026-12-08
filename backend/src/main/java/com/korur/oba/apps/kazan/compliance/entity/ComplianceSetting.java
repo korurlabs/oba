@@ -120,6 +120,17 @@ public class ComplianceSetting {
     @Column(name = "playbook_key_counter", nullable = false, insertable = false, updatable = false)
     private int playbookKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
+    // Prefix of the keys of new drills; existing keys keep theirs, and the database checks the shape.
+    @Builder.Default
+    @Column(name = "drill_key_prefix", length = 10, nullable = false)
+    private String drillKeyPrefix = ComplianceSettingConstant.DEFAULT_DRILL_KEY_PREFIX;
+
+    // Last drill number handed out; read-only here, only the repository's atomic upsert raises it.
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "drill_key_counter", nullable = false, insertable = false, updatable = false)
+    private int drillKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
+
     // Moment the row was created, set by the auditing listener.
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)

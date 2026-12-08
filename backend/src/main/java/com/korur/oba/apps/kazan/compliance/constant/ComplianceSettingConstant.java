@@ -49,6 +49,9 @@ public final class ComplianceSettingConstant {
     // Playbook key prefix of an organization that has set none, the column default.
     public static final String DEFAULT_PLAYBOOK_KEY_PREFIX = "KPBK";
 
+    // Drill key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_DRILL_KEY_PREFIX = "KDRL";
+
     // Counter of every key kind for an organization without a settings row, so its first key gets number 1.
     public static final int DEFAULT_KEY_COUNTER = 0;
 

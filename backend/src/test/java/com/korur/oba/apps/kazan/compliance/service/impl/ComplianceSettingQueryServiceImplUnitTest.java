@@ -292,4 +292,35 @@ class ComplianceSettingQueryServiceImplUnitTest {
             assertThat(playbookKeyPrefix).isEqualTo("KPBK");
         }
     }
+
+    @Nested
+    @DisplayName("Reading the drill key prefix")
+    class GetDrillKeyPrefix {
+
+        @Test
+        @DisplayName("Without saved settings a new drill is keyed with KDRL")
+        void noSavedSettings_answersKdrl() {
+            // Arrange: the organization never saved its settings.
+            anOrganizationWithoutSavedSettings();
+
+            // Act: a drill create asks for the prefix.
+            String drillKeyPrefix = service.getDrillKeyPrefix(organizationId);
+
+            // Assert: the default prefix comes back.
+            assertThat(drillKeyPrefix).isEqualTo("KDRL");
+        }
+
+        @Test
+        @DisplayName("A saved settings row keeps KDRL, which no screen changes")
+        void savedSettings_answersKdrl() {
+            // Arrange: the organization saved its other prefixes.
+            anOrganizationWithSavedPrefixes();
+
+            // Act: a drill create asks for the prefix.
+            String drillKeyPrefix = service.getDrillKeyPrefix(organizationId);
+
+            // Assert: the drill prefix is still the default.
+            assertThat(drillKeyPrefix).isEqualTo("KDRL");
+        }
+    }
 }

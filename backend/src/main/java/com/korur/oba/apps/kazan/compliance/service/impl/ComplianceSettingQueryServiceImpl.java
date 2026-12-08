@@ -211,6 +211,32 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
 
     /**
      * Purpose:
+     * Returns the key prefix in force for new drills of the organization.
+     *
+     * Bigger picture:
+     * Read by the drill create, which joins the prefix and the next number into the key inside the same
+     * transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    @Override
+    public String getDrillKeyPrefix(UUID organizationId) {
+        // Record which organization's drill key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DRILL_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String drillKeyPrefix = findOrDefault(organizationId).getDrillKeyPrefix();
+        // Record the prefix the next drill key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DRILL_KEY_PREFIX_READ, organizationId, drillKeyPrefix);
+        return drillKeyPrefix;
+    }
+
+    /**
+     * Purpose:
      * Reads the organization's settings row, or builds an unsaved row with the defaults when it has none.
      *
      * Bigger picture:

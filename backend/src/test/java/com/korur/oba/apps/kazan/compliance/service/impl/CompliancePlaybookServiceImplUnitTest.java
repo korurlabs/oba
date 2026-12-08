@@ -31,6 +31,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePlaybookUpdateR
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePlaybook;
 import com.korur.oba.apps.kazan.compliance.mapper.CompliancePlaybookMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
@@ -84,6 +85,10 @@ class CompliancePlaybookServiceImplUnitTest {
     @Mock
     private ComplianceSettingQueryService settingQueryService;
 
+    // Names the drills that still exercise a playbook.
+    @Mock
+    private ComplianceDrillQueryService drillQueryService;
+
     // Names the vulnerabilities that still use a playbook.
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
@@ -102,7 +107,8 @@ class CompliancePlaybookServiceImplUnitTest {
     void setUp() {
         CompliancePlaybookValidator validator = new CompliancePlaybookValidator(playbookRepository, loggingService);
         service = new CompliancePlaybookServiceImpl(playbookRepository, new CompliancePlaybookMapperImpl(), validator,
-                playbookQueryService, settingService, settingQueryService, vulnerabilityQueryService, loggingService);
+                playbookQueryService, settingService, settingQueryService, drillQueryService, vulnerabilityQueryService,
+                loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -234,7 +240,8 @@ class CompliancePlaybookServiceImplUnitTest {
         void unusedPlaybook_isSoftDeleted() {
             // Arrange: no vulnerability names the playbook.
             aStoredPlaybookAtVersion(0);
-            when(vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId)).thenReturn(new ArrayList<>());
+            when(vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId))
+                    .thenReturn(new ArrayList<>());
 
             // Act: an admin deletes the playbook.
             service.deletePlaybook(admin, organizationId, playbookId);
@@ -264,6 +271,28 @@ class CompliancePlaybookServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A playbook drills exercise is refused with their keys and stays")
+        void playbookExercisedByDrills_isRefusedAndStays() {
+            // Arrange: two drills exercise the playbook and no vulnerability names it.
+            aStoredPlaybookAtVersion(0);
+            List<String> drillKeys = List.of("KDRL-02", "KDRL-05");
+            when(drillQueryService.getKeysByPlaybookId(organizationId, playbookId)).thenReturn(drillKeys);
+            when(vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId))
+                    .thenReturn(new ArrayList<>());
+
+            // Act and Assert: the delete is refused with 409 naming the drills, and nothing is deleted.
+            assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> {
+                        ApplicationException conflict = (ApplicationException) exception;
+                        assertThat(conflict.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_PLAYBOOK_IN_USE.getCode());
+                        assertThat(conflict.getErrorValues()).containsEntry("drillKeys", drillKeys);
+                    });
+            verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
+        }
+
+        @Test
         @DisplayName("A playbook the organization does not own reads as missing and asks no other domain")
         void playbookOfAnotherOrganization_readsAsMissing() {
             // Arrange: the organization has no live playbook with the ID.
@@ -272,7 +301,7 @@ class CompliancePlaybookServiceImplUnitTest {
             // Act and Assert: the delete answers not found and never reaches the vulnerability domain.
             assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(vulnerabilityQueryService);
+            verifyNoInteractions(drillQueryService, vulnerabilityQueryService);
             verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }
     }

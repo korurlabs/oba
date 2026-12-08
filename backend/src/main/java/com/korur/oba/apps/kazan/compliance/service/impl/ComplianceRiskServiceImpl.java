@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -25,6 +26,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -84,6 +86,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     // Reads the risk key prefix in force for the organization.
     private final ComplianceSettingQueryService settingQueryService;
+
+    // Names the drills that still test a risk an admin tries to delete.
+    private final ComplianceDrillQueryService drillQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -249,12 +254,13 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Bigger picture:
      * Only the risk row is marked deleted. The rows of the three join tables it owns
      * stay but are no longer read, so the register's history stays complete; the
-     * number is never reused.
+     * number is never reused. A risk that a live drill tests is refused with 409
+     * naming the drills, since the drill would be left testing nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param user           the admin who deletes
      * @param organizationId the organization of the request
      * @param riskId         the risk
@@ -266,6 +272,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_DELETING, riskId, user.getId(), organizationId);
         // Load the risk of this organization, so another organization's risk reads as missing.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+        // Find the live drills that test the risk's treatment.
+        List<String> drillKeys = drillQueryService.getKeysByRiskId(organizationId, riskId);
+        // Refuse while a drill still tests the risk, naming the drills.
+        riskValidator.ensureNotTestedByDrills(risk, drillKeys);
         // Marks only the risk as deleted. A JPA delete would also remove the rows of
         // the three join tables the risk owns.
         riskRepository.deleteByIdWithoutRelations(risk.getId());

@@ -528,7 +528,8 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                     || controller.equals("ComplianceAssetController")
                     || controller.equals("ComplianceRiskController")
                     || controller.equals("ComplianceEvidenceController")
-                    || controller.equals("CompliancePlaybookController")) {
+                    || controller.equals("CompliancePlaybookController")
+                    || controller.equals("ComplianceDrillController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
@@ -563,6 +564,11 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("CompliancePlaybookController#createPlaybook", OrganizationMemberRole.ADMIN),
                 Map.entry("CompliancePlaybookController#updatePlaybook", OrganizationMemberRole.ADMIN),
                 Map.entry("CompliancePlaybookController#deletePlaybook", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDrillController#listDrills", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceDrillController#getDrill", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceDrillController#createDrill", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDrillController#updateDrill", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDrillController#deleteDrill", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceFrameworkController#listFrameworks", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),

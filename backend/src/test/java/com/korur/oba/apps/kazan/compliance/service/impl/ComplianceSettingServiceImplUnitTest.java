@@ -196,6 +196,24 @@ class ComplianceSettingServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Numbering a new drill")
+    class NextDrillNumber {
+
+        @Test
+        @DisplayName("A new drill takes its number from the drill counter, not from another register")
+        void drillCounterUpsert_givesTheNextNumber() {
+            // Arrange: the drill counter upsert answers 5.
+            when(settingRepository.incrementAndGetDrillKeyCounter(organizationId)).thenReturn(5);
+
+            // Act: a drill create asks for its number.
+            int drillNumber = service.nextDrillNumber(organizationId);
+
+            // Assert: the number comes from the drill counter.
+            assertThat(drillNumber).isEqualTo(5);
+        }
+    }
+
+    @Nested
     @DisplayName("Saving the settings screen")
     class UpdateComplianceSetting {
 

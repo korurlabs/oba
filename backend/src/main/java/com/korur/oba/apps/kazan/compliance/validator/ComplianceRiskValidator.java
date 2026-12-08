@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDrillConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDrillExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -248,5 +250,33 @@ public class ComplianceRiskValidator {
                 ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
                 Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
+    }
+
+    /**
+     * Purpose:
+     * Refuses the delete of a risk that live drills still test, with 409 naming their keys.
+     *
+     * Bigger picture:
+     * A drill tests the treatment of its risk; deleting the risk would leave the drill testing nothing. The soft
+     * delete never reaches the drill's foreign key, so this check is what keeps the pair consistent. The keys tell
+     * the admin which drills to delete or move first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param risk      the risk to delete
+     * @param drillKeys the keys of the live drills that test it, by drill number
+     * @throws ConflictException if any drill tests the risk
+     */
+    public void ensureNotTestedByDrills(ComplianceRisk risk, List<String> drillKeys) {
+        // No drill tests the risk, so it can go.
+        if (drillKeys.isEmpty()) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceDrillExceptionLogConstant.RISK_HAS_DRILLS,
+                risk.getId(), risk.getOrganizationId(), drillKeys);
+        throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_HAS_DRILLS,
+                Map.of(ComplianceDrillConstant.FIELD_DRILL_KEYS, drillKeys));
     }
 }

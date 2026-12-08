@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -23,6 +22,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePlaybookDetail
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePlaybook;
 import com.korur.oba.apps.kazan.compliance.mapper.CompliancePlaybookMapper;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -41,9 +41,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * The number of a new playbook comes from the organization's playbook counter under the settings row lock, and the
  * key joins it with the prefix in force. An update is checked against the version the client read. A delete asks the
- * vulnerability domain, through its query service, which vulnerabilities still name the playbook, and the validator
- * refuses the delete while any do. The validator also takes the drills that use the playbook, read in
- * {@link #findDrillKeysUsing}.
+ * drill and vulnerability features, through their query services, which drills and vulnerabilities still name the
+ * playbook, and the validator refuses the delete while any do.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -74,6 +73,9 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
 
     // Reads the playbook key prefix in force for the organization.
     private final ComplianceSettingQueryService settingQueryService;
+
+    // Names the drills that still exercise a playbook an admin tries to delete.
+    private final ComplianceDrillQueryService drillQueryService;
 
     // Names the vulnerabilities that still use a playbook an admin tries to delete.
     private final VulnerabilityQueryService vulnerabilityQueryService;
@@ -132,8 +134,8 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DELETING, playbookId, user.getId(), organizationId);
         // Load the playbook of this organization, so another organization's playbook reads as missing.
         CompliancePlaybook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
-        // Find the drills that rehearse the playbook.
-        List<String> drillKeys = findDrillKeysUsing(playbook);
+        // Find the live drills that rehearse the playbook.
+        List<String> drillKeys = drillQueryService.getKeysByPlaybookId(organizationId, playbookId);
         // Find the live vulnerabilities that name the playbook as their answer.
         List<String> vulnerabilityKeys = vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId);
         // Refuse while anything still uses the playbook, naming what does.
@@ -157,11 +159,5 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
         playbook.setKey(key);
         playbook.setCreatedById(user.getId());
         playbook.setUpdatedById(user.getId());
-    }
-
-    private List<String> findDrillKeysUsing(CompliancePlaybook playbook) {
-        // No drill can name a playbook until drills are stored, so the list is empty; the drill feature reads the
-        // keys of its live drills of this playbook here, by drill number.
-        return new ArrayList<>();
     }
 }

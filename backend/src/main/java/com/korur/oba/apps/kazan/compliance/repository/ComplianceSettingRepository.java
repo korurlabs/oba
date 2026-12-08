@@ -328,6 +328,33 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
 
     /**
      * Purpose:
+     * Raises the organization's drill key counter by 1 and returns the new value,
+     * the number of the drill being created.
+     *
+     * Bigger picture:
+     * Works as {@link #incrementAndGetControlKeyCounter} does for controls, under the
+     * same row lock, so concurrent drill creates get distinct numbers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization whose counter is raised
+     * @return the new counter value, from 1
+     */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
+    @Query(value = """
+            INSERT INTO kazan.compliance_settings (organization_id, drill_key_counter)
+            VALUES (:organizationId, 1)
+            ON CONFLICT (organization_id) DO UPDATE
+            SET drill_key_counter = kazan.compliance_settings.drill_key_counter + 1
+            RETURNING drill_key_counter
+            """, nativeQuery = true)
+    int incrementAndGetDrillKeyCounter(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
      * Returns the organization's saved evidence key prefix.
      *
      * Bigger picture:

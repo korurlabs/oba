@@ -125,6 +125,15 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A vulnerability may only name a live playbook of its own organization.
     VAL_COMPLIANCE_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
 
+    // A drill tests one live risk of its own organization.
+    VAL_COMPLIANCE_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risk must be a risk of this organization.", ExceptionCategory.VAL),
+
+    // Only an agent that its routine can fire now can execute a drill run.
+    VAL_COMPLIANCE_DRILL_ASSIGNEE_NOT_FIREABLE("KAZ_VAL_083", "The assignee must be an agent of this organization that can be fired.", ExceptionCategory.VAL),
+
+    // The reviewer follows and may cancel a run, so it must be a person who is an active member.
+    VAL_COMPLIANCE_DRILL_REVIEWER_NOT_ACTIVE_PERSON("KAZ_VAL_084", "The reviewer must be a person who is an active member of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -168,6 +177,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A playbook ID that matches no live playbook of the organization.
     NOT_COMPLIANCE_PLAYBOOK_FOUND("KAZ_NOT_030", "Compliance playbook not found.", ExceptionCategory.NOT),
 
+    // A drill ID that matches no live drill of the organization.
+    NOT_COMPLIANCE_DRILL_FOUND("KAZ_NOT_031", "Compliance drill not found.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),
@@ -207,6 +219,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_035", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting a playbook would leave the drills that rehearse it and the vulnerabilities it answers without their guide.
     STA_COMPLIANCE_PLAYBOOK_IN_USE("KAZ_STA_036", "Drills or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    // Optimistic locking: another admin saved the drill after this client read it.
+    STA_COMPLIANCE_DRILL_VERSION_OUTDATED("KAZ_STA_037", "The drill was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Deleting a risk would leave the drills that test its treatment without their risk.
+    STA_COMPLIANCE_RISK_HAS_DRILLS("KAZ_STA_038", "Drills test this risk. Delete them or point them at another risk first.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

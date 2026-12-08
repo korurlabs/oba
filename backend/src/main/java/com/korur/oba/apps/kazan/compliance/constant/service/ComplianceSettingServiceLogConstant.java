@@ -56,6 +56,18 @@ public final class ComplianceSettingServiceLogConstant {
     // Logged after the playbook key prefix is read.
     public static final String PLAYBOOK_KEY_PREFIX_READ = "Playbook key prefix read: organizationId={}, prefix={}";
 
+    // Logged when the counter hands out the next drill number.
+    public static final String DRILL_NUMBER_ISSUED = "Drill number issued: organizationId={}, number={}";
+
+    // Logged when a create asks the counter for the next drill number.
+    public static final String DRILL_NUMBER_ISSUING = "Issuing drill number: organizationId={}";
+
+    // Logged when a create asks for the drill key prefix.
+    public static final String DRILL_KEY_PREFIX_READING = "Reading drill key prefix: organizationId={}";
+
+    // Logged after the drill key prefix is read.
+    public static final String DRILL_KEY_PREFIX_READ = "Drill key prefix read: organizationId={}, prefix={}";
+
     // Logged when the risk key prefix changes, with the old and new prefix.
     public static final String RISK_KEY_PREFIX_CHANGED = "Risk key prefix changed: organizationId={}, "
             + "oldPrefix={}, newPrefix={}";
