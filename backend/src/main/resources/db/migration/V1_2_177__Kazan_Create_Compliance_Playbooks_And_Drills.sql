@@ -2,72 +2,61 @@
 -- V1_2_177__Kazan_Create_Compliance_Playbooks_And_Drills.sql
 --
 -- A playbook is a reusable list of steps an agent performs. A drill ties a playbook
--- to a risk, an objective list (each optionally proving a control), an assignee (an
--- agent user that executes it) and a reviewer (a person). A drill run is one
--- execution of a drill by one Kaya agent run; it holds a snapshot of the playbook
--- steps and of the objectives, so a finished run never changes when the playbook or
--- the drill is edited. Steps, objectives and results are JSONB lists in list order,
--- so there is no position column. Step status lives in the JSONB only (a Java enum).
+-- to a risk, an objective list (each optionally proving a control), a board, an
+-- assignee (an agent user that executes it) and a reviewer (a person). Each run of a
+-- drill is a Kazan ticket of type DRILL on the drill's board (tickets.drill_id), so the
+-- ticket and agent flow runs it. Steps and objectives are JSONB lists in list order,
+-- so there is no position column.
 --
 -- Playbooks and drills get a number and a key (KPBK-07, KDRL-03) from counters in
 -- kazan.compliance_settings, as risks and evidence do, and are soft deleted
--- (deleted BOOLEAN) so a handed out key never points elsewhere. Drill runs are never
--- deleted in v1 and have no key. A run is final when its status is COMPLETED, FAILED
--- or CANCELLED and then ended_at is set.
+-- (deleted BOOLEAN) so a handed out key never points elsewhere.
 --
--- Also here: agent_runs.drill_run_id (the drill run an agent run of kind DRILL
--- executes), vulnerabilities.playbook_id (the playbook that responds to a
--- vulnerability) and compliance_evidence.drill_run_id with the DRILL_RUN type.
+-- Also here: tickets.drill_id (the drill a DRILL ticket runs) and
+-- vulnerabilities.playbook_id (the playbook that responds to a vulnerability).
 --
 -- Delete rules:
 --   *_organization_id_fk ON DELETE CASCADE: deleting an organization deletes its
---     playbooks, drills and runs.
+--     playbooks and drills.
 --   compliance_drills_risk_id_organization_id_fk,
---     compliance_drills_playbook_id_organization_id_fk NO ACTION: a risk or playbook
---     a drill uses cannot be hard deleted; both are soft deleted, so the row stays and
---     the application refuses to delete one that a live drill uses. NO ACTION rather
---     than RESTRICT so an organization delete, which cascades to both, is checked at
---     the end of the statement.
+--     compliance_drills_playbook_id_organization_id_fk,
+--     compliance_drills_board_id_organization_id_fk NO ACTION: a risk, playbook or
+--     board a drill uses cannot be hard deleted; risks and playbooks are soft deleted,
+--     so the row stays and the application refuses to delete one that a live drill
+--     uses. NO ACTION rather than RESTRICT so an organization delete, which cascades
+--     to all of them, is checked at the end of the statement.
 --   compliance_drills_assignee_id_fk, compliance_drills_reviewer_id_fk NO ACTION: a
 --     user who is assignee or reviewer of a drill cannot be hard deleted; users are
 --     retired, not deleted.
---   compliance_drill_runs_drill_id_organization_id_fk NO ACTION: a drill with runs is
---     never hard deleted, so its history stays.
---   compliance_drill_runs_assignee_id_fk, _reviewer_id_fk, _created_by_id_fk and
---     the updated_by foreign keys of the other tables ON DELETE SET NULL: rows
---     outlive the users who wrote them.
---   agent_runs_drill_run_id_fk ON DELETE SET NULL: an agent run outlives its drill
---     run, as it outlives its ticket.
---   vulnerabilities_playbook_id_organization_id_fk and
---     compliance_evidence_drill_run_id_organization_id_fk NO ACTION: a playbook or
---     run that is referenced cannot be hard deleted; SET NULL would break the
---     evidence type check and lose the proof.
+--   the created_by and updated_by foreign keys ON DELETE SET NULL: rows outlive the
+--     users who wrote them.
+--   tickets_drill_id_fk NO ACTION: a drill with tickets is never hard deleted (drills
+--     are soft deleted), so its run history stays.
+--   vulnerabilities_playbook_id_organization_id_fk NO ACTION: a referenced playbook
+--     cannot be hard deleted.
 --
 -- Indexes:
 --   *_organization_id_number_uk and *_organization_id_key_uk: unique number and key
 --     per organization, soft deleted rows included; they also serve the organization_id
 --     foreign key and the by-key lookup.
---   compliance_playbooks_id_organization_id_uk, compliance_drills_id_organization_id_uk,
---     compliance_risks_id_organization_id_uk and compliance_drill_runs_id_organization_id_uk:
---     targets of the composite foreign keys that keep a reference inside one organization.
---   compliance_drills_risk_id_idx, _playbook_id_idx, _assignee_id_idx, _reviewer_id_idx
---     and the created_by and updated_by indexes: the foreign keys (SET NULL or NO ACTION
---     checks scan the child) and the drills of a risk or playbook.
---   compliance_drill_runs_drill_id_started_at_idx: the run history of a drill, newest first.
---   compliance_drill_runs_drill_id_running_uk: one RUNNING run per drill, which is the
---     lock that makes a second Start fail.
---   compliance_drill_runs_organization_id_idx, _assignee_id_idx, _reviewer_id_idx, _created_by_id_idx: the
---     user foreign keys (SET NULL).
---   agent_runs_drill_run_id_uk: one agent run per drill run; also serves the foreign key.
---   vulnerabilities_playbook_id_idx and compliance_evidence_drill_run_id_idx: the
---     foreign keys and the usage of a playbook or run; partial, most rows leave them null.
+--   compliance_playbooks_id_organization_id_uk, compliance_drills_id_organization_id_uk
+--     and compliance_risks_id_organization_id_uk: targets of the composite foreign keys
+--     that keep a reference inside one organization.
+--   compliance_drills_risk_id_idx, _playbook_id_idx, _board_id_idx, _assignee_id_idx,
+--     _reviewer_id_idx and the created_by and updated_by indexes: the foreign keys (SET
+--     NULL or NO ACTION checks scan the child) and the drills of a risk or playbook.
+--   tickets_drill_id_open_uk: one open ticket per drill, the backstop of two Starts
+--     racing; also serves the tickets_drill_id_fk check for open tickets.
+--   tickets_drill_id_idx: the run history of a drill and the foreign key; partial, most
+--     tickets leave drill_id null.
+--   vulnerabilities_playbook_id_idx: the foreign key and the usage of a playbook;
+--     partial, most rows leave it null.
 
 -- =====================================================
 -- 1. Create enums
 -- =====================================================
 
 CREATE TYPE kazan_compliance_drill_type_enum AS ENUM ('CHAOS_ENGINEERING', 'BACKUP_RESTORE', 'DISASTER_RECOVERY', 'SECURITY_INCIDENT');
-CREATE TYPE kazan_compliance_drill_run_status_enum AS ENUM ('RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED');
 
 -- =====================================================
 -- 2. Alter tables
@@ -138,6 +127,8 @@ CREATE TABLE kazan.compliance_drills (
     scenario VARCHAR(20000) NOT NULL,
     risk_id UUID NOT NULL,
     playbook_id UUID NOT NULL,
+    -- The board that holds the ticket of each run.
+    board_id UUID NOT NULL,
     -- List of {description, controlId}; at least one, at most 20 (application).
     objectives JSONB NOT NULL,
     -- The agent user that executes a run, and the person who follows it.
@@ -159,9 +150,10 @@ CREATE TABLE kazan.compliance_drills (
     CONSTRAINT compliance_drills_organization_id_key_uk UNIQUE (organization_id, key),
     CONSTRAINT compliance_drills_id_organization_id_uk UNIQUE (id, organization_id),
     CONSTRAINT compliance_drills_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations (id) ON DELETE CASCADE,
-    -- The composite foreign keys tie the risk and the playbook to the drill's own organization.
+    -- The composite foreign keys tie the risk, the playbook and the board to the drill's own organization.
     CONSTRAINT compliance_drills_risk_id_organization_id_fk FOREIGN KEY (risk_id, organization_id) REFERENCES kazan.compliance_risks (id, organization_id) ON DELETE NO ACTION,
     CONSTRAINT compliance_drills_playbook_id_organization_id_fk FOREIGN KEY (playbook_id, organization_id) REFERENCES kazan.compliance_playbooks (id, organization_id) ON DELETE NO ACTION,
+    CONSTRAINT compliance_drills_board_id_organization_id_fk FOREIGN KEY (board_id, organization_id) REFERENCES kazan.boards (id, organization_id) ON DELETE NO ACTION,
     CONSTRAINT compliance_drills_assignee_id_fk FOREIGN KEY (assignee_id) REFERENCES shrine.users (id) ON DELETE NO ACTION,
     CONSTRAINT compliance_drills_reviewer_id_fk FOREIGN KEY (reviewer_id) REFERENCES shrine.users (id) ON DELETE NO ACTION,
     CONSTRAINT compliance_drills_created_by_id_fk FOREIGN KEY (created_by_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
@@ -173,75 +165,20 @@ CREATE TABLE kazan.compliance_drills (
     CONSTRAINT compliance_drills_interval_months_ck CHECK (interval_months IS NULL OR interval_months BETWEEN 1 AND 36)
 );
 
--- One execution of a drill by one agent run. Never deleted in v1.
-CREATE TABLE kazan.compliance_drill_runs (
-    id UUID NOT NULL DEFAULT gen_random_uuid(),
-    organization_id UUID NOT NULL,
-    drill_id UUID NOT NULL,
-    -- Copied from the drill on Start and never changed; null once the user is deleted.
-    assignee_id UUID NULL,
-    reviewer_id UUID NULL,
-    status kazan_compliance_drill_run_status_enum NOT NULL,
-    -- Snapshot of the playbook steps with status, output and timestamps per step.
-    steps JSONB NOT NULL,
-    -- Snapshot of the objectives with the grade (met, note) the agent writes on completion.
-    results JSONB NOT NULL,
-    started_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    -- Set when the run reaches a final status.
-    ended_at TIMESTAMP WITH TIME ZONE NULL,
-    -- Code plus detail, set on FAILED and CANCELLED.
-    failure_reason VARCHAR(1000) NULL,
-    lessons_learned VARCHAR(20000) NULL,
-    -- Optimistic locking counter.
-    version BIGINT NOT NULL DEFAULT 0,
-    -- Who pressed Start.
-    created_by_id UUID NULL,
-    updated_by_id UUID NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT compliance_drill_runs_pk PRIMARY KEY (id),
-    CONSTRAINT compliance_drill_runs_id_organization_id_uk UNIQUE (id, organization_id),
-    CONSTRAINT compliance_drill_runs_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations (id) ON DELETE CASCADE,
-    CONSTRAINT compliance_drill_runs_drill_id_organization_id_fk FOREIGN KEY (drill_id, organization_id) REFERENCES kazan.compliance_drills (id, organization_id) ON DELETE NO ACTION,
-    CONSTRAINT compliance_drill_runs_assignee_id_fk FOREIGN KEY (assignee_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
-    CONSTRAINT compliance_drill_runs_reviewer_id_fk FOREIGN KEY (reviewer_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
-    CONSTRAINT compliance_drill_runs_created_by_id_fk FOREIGN KEY (created_by_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
-    CONSTRAINT compliance_drill_runs_updated_by_id_fk FOREIGN KEY (updated_by_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
-    CONSTRAINT compliance_drill_runs_steps_ck CHECK (jsonb_typeof(steps) = 'array'),
-    CONSTRAINT compliance_drill_runs_results_ck CHECK (jsonb_typeof(results) = 'array'),
-    -- A run cannot end before it started.
-    CONSTRAINT compliance_drill_runs_ended_at_ck CHECK (ended_at IS NULL OR ended_at >= started_at),
-    -- A RUNNING run has not ended; every final run has.
-    CONSTRAINT compliance_drill_runs_status_ended_at_ck CHECK ((status = 'RUNNING') = (ended_at IS NULL))
-);
-
 -- =====================================================
 -- 4. Alter tables that point at the new ones
 -- =====================================================
-
--- The drill run an agent run of kind DRILL executes.
-ALTER TABLE kaya.agent_runs
-    ADD COLUMN drill_run_id UUID NULL,
-    ADD CONSTRAINT agent_runs_drill_run_id_fk FOREIGN KEY (drill_run_id) REFERENCES kazan.compliance_drill_runs (id) ON DELETE SET NULL,
-    -- A DRILL run that is still live always has its drill run; a finished one may lose it (SET NULL).
-    ADD CONSTRAINT agent_runs_drill_run_id_ck CHECK (kind <> 'DRILL' OR drill_run_id IS NOT NULL OR state NOT IN ('QUEUED', 'RUNNING'));
 
 -- The playbook that responds to a vulnerability.
 ALTER TABLE kazan.vulnerabilities
     ADD COLUMN playbook_id UUID NULL,
     ADD CONSTRAINT vulnerabilities_playbook_id_organization_id_fk FOREIGN KEY (playbook_id, organization_id) REFERENCES kazan.compliance_playbooks (id, organization_id) ON DELETE NO ACTION;
 
--- Evidence of type DRILL_RUN points at a completed drill run.
-ALTER TABLE kazan.compliance_evidence
-    ADD COLUMN drill_run_id UUID NULL,
-    ADD CONSTRAINT compliance_evidence_drill_run_id_organization_id_fk FOREIGN KEY (drill_run_id, organization_id) REFERENCES kazan.compliance_drill_runs (id, organization_id) ON DELETE NO ACTION,
-    DROP CONSTRAINT compliance_evidence_type_ck,
-    ADD CONSTRAINT compliance_evidence_type_ck CHECK (
-        (type = 'PULL_REQUEST' AND pull_request_id IS NOT NULL AND ticket_id IS NULL AND backup_run_id IS NULL AND drill_run_id IS NULL)
-        OR (type = 'TICKET' AND ticket_id IS NOT NULL AND pull_request_id IS NULL AND backup_run_id IS NULL AND drill_run_id IS NULL)
-        OR (type = 'BACKUP_RUN' AND backup_run_id IS NOT NULL AND pull_request_id IS NULL AND ticket_id IS NULL AND drill_run_id IS NULL)
-        OR (type = 'DRILL_RUN' AND drill_run_id IS NOT NULL AND pull_request_id IS NULL AND ticket_id IS NULL AND backup_run_id IS NULL)
-        OR (type = 'FILE' AND pull_request_id IS NULL AND ticket_id IS NULL AND backup_run_id IS NULL AND drill_run_id IS NULL));
+-- The drill a DRILL ticket runs. Set only when a drill is started.
+ALTER TABLE kazan.tickets
+    ADD COLUMN drill_id UUID NULL,
+    ADD CONSTRAINT tickets_drill_id_fk FOREIGN KEY (drill_id) REFERENCES kazan.compliance_drills (id) ON DELETE NO ACTION,
+    ADD CONSTRAINT tickets_drill_id_ck CHECK ((type = 'DRILL') = (drill_id IS NOT NULL));
 
 -- =====================================================
 -- 5. Create indexes
@@ -251,20 +188,13 @@ CREATE INDEX compliance_playbooks_created_by_id_idx ON kazan.compliance_playbook
 CREATE INDEX compliance_playbooks_updated_by_id_idx ON kazan.compliance_playbooks USING btree (updated_by_id);
 
 CREATE INDEX compliance_drills_risk_id_idx ON kazan.compliance_drills USING btree (risk_id);
+CREATE INDEX compliance_drills_board_id_idx ON kazan.compliance_drills USING btree (board_id);
 CREATE INDEX compliance_drills_playbook_id_idx ON kazan.compliance_drills USING btree (playbook_id);
 CREATE INDEX compliance_drills_assignee_id_idx ON kazan.compliance_drills USING btree (assignee_id);
 CREATE INDEX compliance_drills_reviewer_id_idx ON kazan.compliance_drills USING btree (reviewer_id);
 CREATE INDEX compliance_drills_created_by_id_idx ON kazan.compliance_drills USING btree (created_by_id);
 CREATE INDEX compliance_drills_updated_by_id_idx ON kazan.compliance_drills USING btree (updated_by_id);
 
-CREATE INDEX compliance_drill_runs_drill_id_started_at_idx ON kazan.compliance_drill_runs USING btree (drill_id, started_at DESC);
-CREATE UNIQUE INDEX compliance_drill_runs_drill_id_running_uk ON kazan.compliance_drill_runs USING btree (drill_id) WHERE status = 'RUNNING';
-CREATE INDEX compliance_drill_runs_organization_id_idx ON kazan.compliance_drill_runs USING btree (organization_id);
-CREATE INDEX compliance_drill_runs_assignee_id_idx ON kazan.compliance_drill_runs USING btree (assignee_id);
-CREATE INDEX compliance_drill_runs_reviewer_id_idx ON kazan.compliance_drill_runs USING btree (reviewer_id);
-CREATE INDEX compliance_drill_runs_created_by_id_idx ON kazan.compliance_drill_runs USING btree (created_by_id);
-CREATE INDEX compliance_drill_runs_updated_by_id_idx ON kazan.compliance_drill_runs USING btree (updated_by_id);
-
-CREATE UNIQUE INDEX agent_runs_drill_run_id_uk ON kaya.agent_runs USING btree (drill_run_id) WHERE drill_run_id IS NOT NULL;
+CREATE UNIQUE INDEX tickets_drill_id_open_uk ON kazan.tickets USING btree (drill_id) WHERE drill_id IS NOT NULL AND deleted = FALSE AND status <> 'DONE';
+CREATE INDEX tickets_drill_id_idx ON kazan.tickets USING btree (drill_id) WHERE drill_id IS NOT NULL;
 CREATE INDEX vulnerabilities_playbook_id_idx ON kazan.vulnerabilities USING btree (playbook_id) WHERE playbook_id IS NOT NULL;
-CREATE INDEX compliance_evidence_drill_run_id_idx ON kazan.compliance_evidence USING btree (drill_run_id) WHERE drill_run_id IS NOT NULL;

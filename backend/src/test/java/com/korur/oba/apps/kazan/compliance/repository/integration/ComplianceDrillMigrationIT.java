@@ -15,9 +15,9 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_176 and V1_2_177 (playbooks, drills and drill runs) on the schema the
- * application runs on: the checks on the JSONB lists, the one RUNNING run per drill, the organization
- * scope of the composite foreign keys, the evidence type check with DRILL_RUN and the agent run check.
+ * Proves the constraints of V1_2_176 and V1_2_177 (playbooks, drills and drill tickets) on the schema the
+ * application runs on: the checks on the JSONB lists, the organization scope of the composite foreign keys
+ * (risk, playbook, board), the DRILL ticket type check and the one open ticket per drill.
  */
 class ComplianceDrillMigrationIT extends ObaIntegrationTest {
 
@@ -28,6 +28,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     private UUID userId;
     private UUID riskId;
     private UUID playbookId;
+    private UUID boardId;
     private UUID drillId;
 
     @BeforeEach
@@ -36,6 +37,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         userId = insertUser();
         riskId = insertRisk(organizationId, 1);
         playbookId = insertPlaybook(organizationId, 1, STEPS);
+        boardId = insertBoard(organizationId);
         drillId = insertDrill(organizationId, 1, riskId, playbookId);
     }
 
@@ -62,7 +64,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     @Test
     void drillWithoutObjectivesIsRefused() {
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(drillSql(),
-                UUID.randomUUID(), organizationId, 2, "KDRL-02", riskId, playbookId, "[]", userId, userId));
+                UUID.randomUUID(), organizationId, 2, "KDRL-02", riskId, playbookId, "[]", userId, userId, boardId));
     }
 
     @Test
@@ -77,64 +79,49 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         UUID otherRiskId = insertRisk(otherOrganizationId, 1);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(drillSql(),
-                UUID.randomUUID(), organizationId, 2, "KDRL-02", otherRiskId, playbookId, OBJECTIVES, userId, userId));
+                UUID.randomUUID(), organizationId, 2, "KDRL-02", otherRiskId, playbookId, OBJECTIVES, userId, userId, boardId));
     }
 
     @Test
-    void secondRunningRunOfOneDrillIsRefused() {
-        insertRunningRun();
+    void drillOfAnotherOrganizationsBoardIsRefused() {
+        UUID otherBoardId = insertBoard(insertOrganization());
 
-        assertThrows(DataIntegrityViolationException.class, this::insertRunningRun);
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "UPDATE kazan.compliance_drills SET board_id = ? WHERE id = ?", otherBoardId, drillId));
     }
 
     @Test
-    void finalRunAllowsANewRunningRun() {
-        UUID runId = insertRunningRun();
-        jdbcTemplate.update("UPDATE kazan.compliance_drill_runs SET status = 'COMPLETED'::kazan_compliance_drill_run_status_enum, "
-                + "ended_at = now() + interval '1 minute' WHERE id = ?", runId);
+    void drillTicketNeedsItsDrill() {
+        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", null, false, "TODO"));
+        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("FEATURE", drillId, false, "TODO"));
+        insertTicket("DRILL", drillId, false, "TODO");
+    }
 
-        insertRunningRun();
+    @Test
+    void secondOpenTicketOfOneDrillIsRefused() {
+        insertTicket("DRILL", drillId, false, "TODO");
+
+        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", drillId, false, "IN_PROGRESS"));
+    }
+
+    @Test
+    void doneOrDeletedTicketAllowsANewOpenTicket() {
+        insertTicket("DRILL", drillId, false, "DONE");
+        insertTicket("DRILL", drillId, true, "TODO");
+
+        insertTicket("DRILL", drillId, false, "TODO");
 
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM kazan.compliance_drill_runs WHERE drill_id = ?", Integer.class, drillId);
-        assertEquals(2, count);
+                "SELECT count(*) FROM kazan.tickets WHERE drill_id = ?", Integer.class, drillId);
+        assertEquals(3, count);
     }
 
     @Test
-    void runningRunWithAnEndTimeIsRefused() {
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_drill_runs (organization_id, drill_id, status, steps, results, started_at, ended_at)
-                VALUES (?, ?, 'RUNNING'::kazan_compliance_drill_run_status_enum, '[]'::jsonb, '[]'::jsonb, now(), now())
-                """, organizationId, drillId));
-    }
+    void drillWithTicketsCannotBeHardDeleted() {
+        insertTicket("DRILL", drillId, false, "DONE");
 
-    @Test
-    void finalRunWithoutAnEndTimeIsRefused() {
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_drill_runs (organization_id, drill_id, status, steps, results, started_at)
-                VALUES (?, ?, 'FAILED'::kazan_compliance_drill_run_status_enum, '[]'::jsonb, '[]'::jsonb, now())
-                """, organizationId, drillId));
-    }
-
-    @Test
-    void drillRunEvidenceNeedsExactlyItsRun() {
-        UUID runId = insertRunningRun();
-
-        assertThrows(DataIntegrityViolationException.class, () -> insertEvidence(3, null));
-        insertEvidence(1, runId);
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, drill_run_id, collected_at)
-                VALUES (?, 2, 'KEVD-02', 't', 'FILE'::kazan_compliance_evidence_type_enum, ?, CURRENT_DATE)
-                """, organizationId, runId));
-    }
-
-    @Test
-    void agentRunOfKindDrillMustKeepItsDrillRunWhileLive() {
-        UUID runId = insertRunningRun();
-
-        assertThrows(DataIntegrityViolationException.class, () -> insertAgentRun(null));
-        insertAgentRun(runId);
-        assertThrows(DataIntegrityViolationException.class, () -> insertAgentRun(runId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "DELETE FROM kazan.compliance_drills WHERE id = ?", drillId));
     }
 
     @Test
@@ -195,39 +182,32 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     private String drillSql() {
         return """
                 INSERT INTO kazan.compliance_drills (id, organization_id, number, key, title, type, scenario, risk_id,
-                                                     playbook_id, objectives, assignee_id, reviewer_id)
+                                                     playbook_id, objectives, assignee_id, reviewer_id, board_id)
                 VALUES (?, ?, ?, ?, 'drill', 'BACKUP_RESTORE'::kazan_compliance_drill_type_enum, 'scenario', ?, ?,
-                        ?::jsonb, ?, ?)
+                        ?::jsonb, ?, ?, ?)
                 """;
     }
 
     private UUID insertDrill(UUID organization, int number, UUID risk, UUID playbook) {
         UUID id = UUID.randomUUID();
-        jdbcTemplate.update(drillSql(), id, organization, number, "KDRL-0" + number, risk, playbook, OBJECTIVES, userId, userId);
+        jdbcTemplate.update(drillSql(), id, organization, number, "KDRL-0" + number, risk, playbook, OBJECTIVES, userId, userId, boardId);
         return id;
     }
 
-    private UUID insertRunningRun() {
+    private UUID insertBoard(UUID organization) {
+        UUID id = UUID.randomUUID();
+        String prefix = "T" + id.toString().replace("-", "").substring(0, 8).toUpperCase();
+        jdbcTemplate.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
+                id, "board " + prefix, prefix, "board-" + id, organization);
+        return id;
+    }
+
+    private void insertTicket(String type, UUID ticketDrillId, boolean deleted, String status) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_drill_runs (id, organization_id, drill_id, assignee_id, reviewer_id, status,
-                                                         steps, results, started_at)
-                VALUES (?, ?, ?, ?, ?, 'RUNNING'::kazan_compliance_drill_run_status_enum, ?::jsonb, '[]'::jsonb, now())
-                """, id, organizationId, drillId, userId, userId, STEPS);
-        return id;
-    }
-
-    private void insertEvidence(int number, UUID drillRunId) {
-        jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type, drill_run_id, collected_at)
-                VALUES (?, ?, ?, 't', 'DRILL_RUN'::kazan_compliance_evidence_type_enum, ?, CURRENT_DATE)
-                """, organizationId, number, "KEVD-0" + number, drillRunId);
-    }
-
-    private void insertAgentRun(UUID drillRunId) {
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_runs (kind, state, organization_id, agent_user_id, agent_owner_user_id, drill_run_id)
-                VALUES ('DRILL'::kaya_agent_run_kind_enum, 'QUEUED'::kaya_agent_run_state_enum, ?, ?, ?, ?)
-                """, organizationId, userId, userId, drillRunId);
+                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id, deleted, drill_id)
+                VALUES (?, 'ticket', ?, ?::kazan_ticket_type_enum, ?::kazan_ticket_status_enum,
+                        'M'::kazan_mission_rank_enum, ?, ?, ?, ?)
+                """, id, "KEY-" + id, type, status, boardId, userId, deleted, ticketDrillId);
     }
 }
