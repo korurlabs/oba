@@ -13,8 +13,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const getHelp = `Shows a playbook and every step in full: its title, instructions, shell command and expected
-outcome, nothing shortened, so that the agent working a drill ticket reads its steps here.
+const getHelp = `Shows a playbook and every step in full: its title, id, instructions, shell command and
+expected outcome, nothing shortened, so that the agent working a drill ticket reads its steps here.
 --json prints the playbook as the API sends it, with its steps and its version.
 
   oba kazan playbook get KPBK-01
@@ -75,6 +75,9 @@ func printPlaybook(out io.Writer, p client.Playbook) {
 	_, _ = fmt.Fprintf(out, "\nSteps (%d):\n", len(p.Steps))
 	for i, s := range p.Steps {
 		_, _ = fmt.Fprintf(out, "\n%d. %s\n", i+1, guardrail.OneLine(s.Title))
+		if s.ID != "" {
+			_, _ = fmt.Fprintf(out, "   ID: %s\n", guardrail.OneLine(s.ID))
+		}
 		block(out, "Instructions:", s.Instructions)
 		if s.Command != nil {
 			block(out, "Command:", *s.Command)

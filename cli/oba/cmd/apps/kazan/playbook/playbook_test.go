@@ -58,10 +58,12 @@ func TestGetPrintsEveryStepInFull(t *testing.T) {
 		"\nDescription:\n  Proves the restore.\n  Within the RTO.\n",
 		"\nSteps (2):\n",
 		"\n1. Find the restore point\n" +
+			"   ID: " + idStep1 + "\n" +
 			"   Instructions:\n     Read the earliest\n     and latest restore time.\n" +
 			"   Command:\n     az postgres flexible-server show --name production-db\n" +
 			"   Expected outcome:\n     Both times are printed.\n",
 		"\n2. Check the data\n" +
+			"   ID: " + idStep2 + "\n" +
 			"   Instructions:\n     Count the rows of the orders table.\n" +
 			"   Expected outcome:\n     The count matches production.\n",
 	} {
@@ -205,13 +207,43 @@ func TestUpdateMergesGivenKeysAndSendsTheVersionRead(t *testing.T) {
 	}
 	body := api.Request("PUT " + itemURL).Body
 	for _, want := range []string{`"description":null`, `"title":"Restore database"`, `"version":3`,
-		`"steps":[{"title":"Find the restore point"`} {
+		`"title":"Find the restore point"`, `"title":"Check the data"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)
 		}
 	}
-	if strings.Contains(body, `"key"`) || strings.Contains(body, `"updatedById"`) {
+	if strings.Contains(body, `"key"`) || strings.Contains(body, `"updatedById"`) || strings.Contains(body, `"id"`) {
 		t.Errorf("body carries response-only fields: %s", body)
+	}
+}
+
+// The steps of 'get --json' carry their ids, which the request does not take: piped back, they
+// pass the key check, count as unchanged when equal, and go out without their ids.
+func TestUpdateTakesStepsWithTheirIDsFromGetJSON(t *testing.T) {
+	steps := `[{"id":"` + idStep1 + `","title":"Find the restore point","instructions":"Read the earliest\nand latest restore time.",` +
+		`"command":"az postgres flexible-server show --name production-db","expectedOutcome":"Both times are printed."},` +
+		`{"id":"` + idStep2 + `","title":"Check the data","instructions":"Count the rows of the orders table.","command":null,` +
+		`"expectedOutcome":"The count matches production."}]`
+
+	api := newPlaybookAPI(t)
+	respondByKey(t, api, "KPBK-01", kpbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
+	out, _, err := runCLI(t, `{"steps": `+steps+`}`, "kazan", "playbook", "update", "KPBK-01")
+	if err != nil || !strings.HasPrefix(out, "Nothing to update:") {
+		t.Fatalf("equal steps with ids: out %q err %v", out, err)
+	}
+
+	api = newPlaybookAPI(t)
+	respondByKey(t, api, "KPBK-01", kpbk1List)
+	api.Respond("GET "+itemURL, http.StatusOK, kpbk1Body)
+	api.Respond("PUT "+itemURL, http.StatusOK, kpbk1Body)
+	changed := strings.Replace(steps, `"Check the data"`, `"Check the orders"`, 1)
+	if _, _, err := runCLI(t, `{"steps": `+changed+`}`, "kazan", "playbook", "update", "KPBK-01"); err != nil {
+		t.Fatal(err)
+	}
+	body := api.Request("PUT " + itemURL).Body
+	if !strings.Contains(body, `"title":"Check the orders"`) || strings.Contains(body, `"id"`) {
+		t.Errorf("body = %s", body)
 	}
 }
 

@@ -37,6 +37,12 @@ const (
 	CodeComplianceEvidenceStale = "KAZ_STA_034"
 )
 
+// CodeComplianceEvidenceDrillTicketInvalid is the API's refusal of DRILL evidence whose ticketId is
+// not a DRILL ticket of the organization on a board the user can read. Missing, foreign, hidden and
+// other ticket types get this one answer, so that a hidden ticket is not given away; its
+// errorValues carry type and sourceId, and nothing was written.
+const CodeComplianceEvidenceDrillTicketInvalid = "KAZ_VAL_086"
+
 // ComplianceListQuery is the query of the asset, risk and evidence lists: the filters of the list
 // as API parameter names with their values, and the sort (QuerySortRequest). An empty value is not
 // sent. Page and Amount page the asset list, the only paged one; 0 sends neither.
