@@ -1,19 +1,24 @@
 package com.korur.oba.apps.kazan.backup.enums;
 
 /**
- * How fresh the latest backup of a source is, as of its last sync.
+ * Whether a source is backed up well enough, as of its last check. The reason the status holds is
+ * a {@link BackupSourceStatusReason}.
  */
 public enum BackupSourceStatus {
 
-    // Saved, but no sync has finished yet.
+    // Saved, but no check has finished yet.
     PENDING,
 
-    // The latest backup completed within the freshness window.
+    // A backup finished recently and every protection the source has is on.
     HEALTHY,
 
-    // The last sync succeeded, but the latest backup is older than the freshness window, or there is none.
-    STALE,
+    // A backup exists, but the last run failed, the last success is too old, a protection layer is
+    // off or a container is not covered.
+    NEEDS_ATTENTION,
 
-    // The last sync was refused or failed; the earlier fields and runs are kept.
+    // The check succeeded, but no backup has finished yet.
+    NO_BACKUPS,
+
+    // The last check was refused or failed; the earlier fields and runs are kept.
     FAILING
 }

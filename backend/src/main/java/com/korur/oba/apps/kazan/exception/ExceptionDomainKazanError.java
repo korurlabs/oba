@@ -171,6 +171,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A policy ID that matches no live policy of the organization.
     NOT_COMPLIANCE_POLICY_FOUND("KAZ_NOT_030", "Compliance policy not found.", ExceptionCategory.NOT),
+    // A backup vault that is no longer followed, because its last live source was removed meanwhile.
+    NOT_BACKUP_VAULT_FOUND("KAZ_NOT_031", "Backup vault not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -213,9 +215,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
     STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
-
     // A write of a compliance policy or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Evidence must cite a backup that finished successfully; a run in progress or failed proves no backup.
+    STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

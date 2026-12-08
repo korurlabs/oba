@@ -65,6 +65,7 @@ describe("ComplianceNavItem", () => {
       'href="/compliance/assets"',
       'href="/compliance/risks"',
       'href="/compliance/requirements"',
+      'href="/compliance/policies"',
       'href="/compliance/controls"',
       'href="/compliance/evidence"',
     ].map((href) => html.indexOf(href));
@@ -82,6 +83,8 @@ describe("ComplianceNavItem", () => {
       "complianceRisksHint",
       "complianceRequirements",
       "complianceRequirementsHint",
+      "compliancePolicies",
+      "compliancePoliciesHint",
       "complianceControls",
       "complianceControlsHint",
       "complianceEvidence",
@@ -111,7 +114,7 @@ describe("ComplianceNavItem", () => {
 });
 
 describe("isComplianceChildActive", () => {
-  test("Compliance Score is active only on its own route", () => {
+  test("Score is active only on its own route", () => {
     expect(isComplianceChildActive("/compliance", "/compliance")).toBe(true);
     expect(isComplianceChildActive("/compliance/requirements", "/compliance")).toBe(false);
   });

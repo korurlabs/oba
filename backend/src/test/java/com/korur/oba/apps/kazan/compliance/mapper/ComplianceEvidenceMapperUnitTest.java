@@ -196,7 +196,7 @@ class ComplianceEvidenceMapperUnitTest {
             // Arrange: backup run evidence pointing at a run that completed in the night.
             Instant completedAt = Instant.parse("2026-12-05T02:00:00Z");
             BackupRun run = BackupRun.builder().id(UUID.randomUUID()).externalName("vm-prod-01-2026-12-05")
-                    .completedAt(completedAt).build();
+                    .finishedAt(completedAt).build();
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(4).key("KEVD-04")
                     .title("Nightly backup").type(ComplianceEvidenceType.BACKUP_RUN).backupRunId(run.getId())
                     .collectedAt(LocalDate.of(2026, 12, 5)).build();

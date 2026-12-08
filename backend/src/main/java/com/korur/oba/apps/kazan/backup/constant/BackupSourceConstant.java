@@ -25,7 +25,7 @@ public final class BackupSourceConstant {
     public static final String FIELD_SYSTEM = "system";
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_NAME = "name";
-    public static final String FIELD_SERVER_NAME = "serverName";
+    public static final String FIELD_RESOURCE_NAME = "resourceName";
     public static final String FIELD_RETENTION_DAYS = "retentionDays";
     public static final String FIELD_LAST_BACKUP_AT = "lastBackupAt";
     public static final String FIELD_LAST_SYNCED_AT = "lastSyncedAt";
@@ -51,7 +51,7 @@ public final class BackupSourceConstant {
     // --- Mapping defaults ---
 
     /**
-     * System of a new source, the only one today. A String, because a mapping constant takes
+     * System of a source an admin adds by hand: a PostgreSQL server. A String, because a mapping constant takes
      * only a compile-time String.
      */
     public static final String DEFAULT_SYSTEM = "AZURE_POSTGRESQL_FLEXIBLE";
@@ -60,6 +60,17 @@ public final class BackupSourceConstant {
      * Status of a new source, before its first sync. A String for the same reason.
      */
     public static final String DEFAULT_STATUS = "PENDING";
+
+    /**
+     * Status reason of a new source, before its first check. A String for the same reason.
+     */
+    public static final String DEFAULT_STATUS_REASON = "NOT_CHECKED";
+
+    /**
+     * System of a source added by vault discovery: a storage account whose blobs the vault backs
+     * up. A String for the same reason.
+     */
+    public static final String STORAGE_BLOB_SYSTEM = "AZURE_STORAGE_BLOB";
 
     // --- Sync ---
 

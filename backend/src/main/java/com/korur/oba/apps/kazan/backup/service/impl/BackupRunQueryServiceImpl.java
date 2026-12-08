@@ -18,8 +18,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.backup.constant.service.BackupRunQueryServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
-import com.korur.oba.apps.kazan.backup.dto.response.BackupRunResponse;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupRunListResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapper;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
@@ -27,6 +29,9 @@ import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.backup.specification.BackupRunSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Implementation of backup run read operations.
@@ -42,6 +47,9 @@ import com.korur.oba.dojo.dto.SortResolver;
 @Transactional(readOnly = true)
 public class BackupRunQueryServiceImpl implements BackupRunQueryService {
 
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupRunQueryServiceImpl.class);
+
     private final BackupRunRepository runRepository;
 
     // Takes the source row lock that serializes a run reference with the source delete.
@@ -50,11 +58,42 @@ public class BackupRunQueryServiceImpl implements BackupRunQueryService {
     private final BackupRunMapper runMapper;
     private final SortResolver sortResolver;
 
+    // Records each list read.
+    private final LoggingService loggingService;
+
+    /**
+     * Lists one page of the organization's runs.
+     *
+     * Step 1 - Read the page:
+     * The filters, the page and the sort come from the request; the organization comes from the header, so runs
+     * of another organization never show.
+     *
+     * Step 2 - Turn each run into its row:
+     * The page keeps its size and total.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param query          the filters, the page and the sort
+     * @return the page of run rows
+     */
     @Override
-    public Page<BackupRunResponse> listRuns(UUID organizationId, BackupRunQueryRequest query) {
+    public Page<BackupRunListResponse> listRuns(UUID organizationId, BackupRunQueryRequest query) {
+        // Record which organization asks for runs, and of which source when it names one.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNS_LISTING, organizationId, query.getSourceId());
+        // The page and its order, as the request asks.
         Pageable pageable = sortResolver.toPageable(query);
-        Page<BackupRun> page = runRepository.findAll(BackupRunSpecification.filterBy(organizationId, query), pageable);
-        return page.map(runMapper::toResponse);
+        // The organization's runs that match the filters, one page of them.
+        Page<BackupRun> runPage =
+                runRepository.findAll(BackupRunSpecification.filterBy(organizationId, query), pageable);
+        // One row per run, in the same order.
+        Page<BackupRunListResponse> runList = runPage.map(runMapper::toListResponse);
+        // Record how many runs the page holds and how many match in all.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RUNS_LISTED, organizationId, runList.getNumberOfElements(),
+                runList.getTotalElements());
+        return runList;
     }
 
     /**

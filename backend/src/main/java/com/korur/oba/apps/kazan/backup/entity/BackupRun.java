@@ -21,23 +21,27 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStartedBy;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
  * Purpose:
- * One backup of a {@link BackupSource} that a sync has seen in Azure.
+ * One backup of a {@link BackupSource} that a check has seen in Azure: a PostgreSQL backup or a
+ * backup job of an Azure Backup vault.
  *
  * Bigger picture:
- * A run is inserted once per Azure backup name and source, and never updated or
- * deleted by a sync, so a backup Azure's retention dropped stays in Oba. Runs are soft
- * deleted with their source and only then: the row stays, so deleted evidence that
- * cited the run keeps a valid reference, and every read leaves it out.
+ * A run is inserted once per Azure name and source. A run still in progress takes Azure's later
+ * state at the next check; a finished run is never changed, so a run cited as evidence keeps what
+ * it showed, and a backup Azure's retention dropped stays in Oba. Azure reports only the
+ * completion of a PostgreSQL backup, so such a run starts and finishes at that moment and has no
+ * duration. Runs are soft deleted with their source and only then: the row stays, so deleted
+ * evidence that cited the run keeps a valid reference, and every read leaves it out.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Entity
 @Table(name = "backup_runs", schema = "kazan")
@@ -56,21 +60,39 @@ public class BackupRun extends SoftDeleteBaseEntity {
     @Column(name = "source_id", nullable = false, updatable = false)
     private UUID sourceId;
 
-    // The backup's name in Azure, unique per source.
+    // The backup's or job's name in Azure, unique per source.
     @Column(name = "external_name", length = 255, nullable = false, updatable = false)
     private String externalName;
 
-    @Column(name = "completed_at", nullable = false, updatable = false)
-    private Instant completedAt;
+    // When Azure started the backup; the completion for a PostgreSQL backup, as Azure reports no start.
+    @Column(name = "started_at", nullable = false, updatable = false)
+    private Instant startedAt;
 
-    // When a sync first saw the backup.
-    @Column(name = "synced_at", nullable = false, updatable = false)
+    // When the backup finished, successful or not; null while it is in progress.
+    @Column(name = "finished_at", nullable = true)
+    private Instant finishedAt;
+
+    // How long Azure took, in seconds; null while in progress and for a PostgreSQL backup.
+    @Column(name = "duration_seconds", nullable = true)
+    private Long durationSeconds;
+
+    // Azure's error code of a failed backup, never its message.
+    @Column(name = "error_code", length = 255, nullable = true)
+    private String errorCode;
+
+    // When a check first saw the backup, or last updated it while it was in progress.
+    @Column(name = "synced_at", nullable = false)
     private Instant syncedAt;
 
     // -------------Enums-----------//
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "kind", nullable = false, updatable = false)
-    private BackupRunKind kind;
+    @Column(name = "started_by", nullable = false, updatable = false)
+    private BackupRunStartedBy startedBy;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "status", nullable = false)
+    private BackupRunStatus status;
 }

@@ -11,7 +11,9 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import {
   createBackupSource,
+  createBackupVault,
   deleteBackupSource,
+  getBackupSource,
   listAzureConnections,
   listBackupRuns,
   listBackupSources,
@@ -19,7 +21,12 @@ import {
 } from "../api";
 import { backupErrorKey, isBackupSourceNotFound } from "../lib/backup-errors";
 import { backupStatusTone } from "../lib/backup-status";
-import type { BackupRunListParams, BackupSourceListParams, BackupSourceRequest } from "../schemas";
+import type {
+  BackupRunListParams,
+  BackupSourceListParams,
+  BackupSourceRequest,
+  BackupVaultCreateRequest,
+} from "../schemas";
 import { BACKUP_KEYS } from "./query-keys";
 
 export { BACKUP_KEYS };
@@ -33,6 +40,18 @@ export function useBackupSources(params: BackupSourceListParams) {
     queryKey: BACKUP_KEYS.sources(params),
     queryFn: () => listBackupSources(params),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * One source with its protection settings and containers, for the detail
+ * page. Waits while the id is not known yet.
+ */
+export function useBackupSource(sourceId: string | null | undefined) {
+  return useQuery({
+    queryKey: BACKUP_KEYS.source(sourceId ?? ""),
+    queryFn: () => getBackupSource(sourceId ?? ""),
+    enabled: !!sourceId,
   });
 }
 
@@ -98,6 +117,29 @@ export function useCreateBackupSource() {
   });
 }
 
+/**
+ * Follows a backup vault. The toast names how many sources the call added,
+ * or says that new ones appear at the next hourly check when it added none.
+ * The dialog shows a refusal itself, next to the form, so this hook shows no
+ * error toast.
+ */
+export function useCreateBackupVault() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("backupRuns");
+
+  return useMutation({
+    mutationFn: (data: BackupVaultCreateRequest) => createBackupVault(data),
+    onSuccess: (response) => {
+      const vault = response.data;
+      const count = vault?.sources.length ?? 0;
+      const name = vault?.name ?? "";
+      if (count > 0) toast.success(t("toast.vaultAdded", { count, vault: name }));
+      else toast.info(t("toast.vaultAddedNone", { vault: name }));
+      void invalidateBackups(queryClient);
+    },
+  });
+}
+
 export function useSyncBackupSource() {
   const queryClient = useQueryClient();
   const t = useTranslations("backupRuns");
@@ -131,8 +173,10 @@ export function useDeleteBackupSource() {
 
   return useMutation({
     mutationFn: (sourceId: string) => deleteBackupSource(sourceId),
-    onSuccess: () => {
+    onSuccess: (_, sourceId) => {
       toast.success(t("toast.deleted"));
+      // Dropped first, so the refresh below does not ask for a source that is gone.
+      queryClient.removeQueries({ queryKey: BACKUP_KEYS.source(sourceId) });
       void invalidateBackups(queryClient);
     },
     onError: (error: Error) => showError(error, "toast.deleteError"),

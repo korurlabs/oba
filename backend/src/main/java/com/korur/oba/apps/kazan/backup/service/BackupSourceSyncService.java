@@ -9,7 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
-import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceResponse;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -28,7 +28,7 @@ public interface BackupSourceSyncService {
      * @param request        the source fields
      * @return the source after its first sync
      */
-    BackupSourceResponse createAndSyncSource(User user, UUID organizationId, BackupSourceRequest request);
+    BackupSourceDetailResponse createAndSyncSource(User user, UUID organizationId, BackupSourceRequest request);
 
     /**
      * Syncs a source of the organization now and returns it with the stored result, also when
@@ -38,11 +38,13 @@ public interface BackupSourceSyncService {
      * @param sourceId       the source identifier
      * @return the source after the sync
      */
-    BackupSourceResponse syncSourceNow(UUID organizationId, UUID sourceId);
+    BackupSourceDetailResponse syncSourceNow(UUID organizationId, UUID sourceId);
 
     /**
-     * Syncs one source, for a caller that holds only its id, such as the hourly job. An Azure
-     * refusal is recorded on the source and not thrown; a source deleted meanwhile is skipped.
+     * Syncs one source, for a caller that holds only its id, such as the hourly job. A PostgreSQL
+     * server and a storage account backed up by a vault are each read their own way. An Azure
+     * refusal is recorded on the source and not thrown; a source deleted before the read is
+     * skipped, and one deleted during the read is refused when its outcome is stored.
      *
      * @param sourceId the source identifier
      */

@@ -27,10 +27,11 @@ interface BackupRunsPageProps {
 }
 
 /**
- * Backup Runs: the organization's backup sources (Azure PostgreSQL flexible
- * servers) with their health, and the backups Azure took of them, newest
- * first. Server-prefetches the "me" query, which decides whether the add,
- * sync and delete controls show, and the sources and the page of runs that
+ * Backups: the organization's backup sources (Azure PostgreSQL flexible
+ * servers and storage accounts backed up by an Azure Backup vault) with their
+ * health, and the recent runs of all of them, newest first. Server-prefetches
+ * the "me" query, which decides whether the add and check controls show, and
+ * the sources and the page of runs that
  * the URL names, parsed with the client's own parsers, so the page renders
  * with data in the first HTML payload. The dashboard layout already gates
  * auth; a guest of the organization, whom the API refuses the backups, gets

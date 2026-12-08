@@ -62,6 +62,33 @@ public class BackupSourceValidator {
     }
 
     /**
+     * Purpose:
+     * Ensures a source is still followed when a check of it is stored, and returns it.
+     *
+     * Bigger picture:
+     * Azure is read with no transaction open, so an admin may remove the source meanwhile. The caller locks the
+     * source row first, so a removal either finished before this check and is refused here, or waits until the
+     * check is stored. The lookup takes no organization, because the hourly check holds only the source id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param sourceId ID of the source
+     * @return the source
+     * @throws NotFoundException if the source was removed
+     */
+    public BackupSource ensureSourceStillFollowed(UUID sourceId) {
+        return sourceRepository.findById(sourceId)
+                .orElseThrow(() -> {
+                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                            BackupSourceExceptionLogConstant.SOURCE_NO_LONGER_FOLLOWED, sourceId);
+                    return new NotFoundException(ExceptionDomainKazanError.NOT_BACKUP_SOURCE_FOUND,
+                            Map.of(BackupSourceConstant.FIELD_SOURCE_ID, sourceId));
+                });
+    }
+
+    /**
      * Ensures the organization does not follow the resource yet, case ignored. The unique index
      * on (organization_id, lower(resource_id)) backs this check against a concurrent write.
      *

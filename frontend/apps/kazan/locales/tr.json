@@ -1030,10 +1030,10 @@
     "incidents": "Olaylar",
     "vulnerabilities": "Zafiyetler",
     "disasterDrills": "Afet Tatbikatları",
-    "backupRuns": "Yedekleme Çalıştırmaları",
+    "backupRuns": "Yedekler",
     "chaosEngineering": "Kaos Mühendisliği",
     "compliance": "Uyum",
-    "complianceScore": "Uyum Puanı",
+    "complianceScore": "Puan",
     "complianceScoreHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
     "complianceAssets": "Varlıklar",
     "complianceAssetsHint": "Neyi koruyoruz",
@@ -1549,84 +1549,215 @@
     "emptyDescription": "Planladığınız ve yaptığınız afet tatbikatları burada görünecek."
   },
   "backupRuns": {
-    "title": "Yedekleme Çalıştırmaları",
-    "description": "Azure PostgreSQL sunucularınızın yedekleri: güncel olup olmadıkları ve Azure'un aldığı her yedek.",
+    "title": "Yedekler",
+    "description": "Azure'un veritabanlarınız ve dosya depolamanız için tuttuğu her yedek: güncel mi, başarılı oldu mu ve neyi kapsıyor.",
     "noAccess": {
       "title": "Yedeklere erişim yok",
       "description": "{organization} kuruluşunun misafirleri yedekleri göremez. Bir sahip veya yöneticiden üye rolü isteyin."
     },
+    "notKnown": "Henüz bilinmiyor",
+    "on": "Açık",
+    "off": "Kapalı",
+    "yes": "Evet",
+    "no": "Hayır",
     "statuses": {
-      "PENDING": "Bekliyor",
+      "PENDING": "Henüz kontrol edilmedi",
       "HEALTHY": "Sağlıklı",
-      "STALE": "Eskimiş",
-      "FAILING": "Başarısız"
+      "NEEDS_ATTENTION": "İlgi gerekiyor",
+      "NO_BACKUPS": "Henüz yedek yok",
+      "FAILING": "Kontrol başarısız"
     },
-    "kinds": {
-      "FULL": "Tam",
-      "ON_DEMAND": "İsteğe bağlı",
-      "OTHER": "Diğer"
+    "reasons": {
+      "NOT_CHECKED": "Kazan, Azure'u henüz kontrol etmedi",
+      "RECENT_BACKUP": "Son 26 saat içinde yedeklendi",
+      "NO_BACKUPS": "Henüz tamamlanan bir yedek yok",
+      "LAST_RUN_FAILED": "Son kopyalama başarısız oldu",
+      "LAST_BACKUP_TOO_OLD": "Son başarılı yedek 26 saatten eski",
+      "PROTECTION_OFF": "Bir koruma katmanı kapalı",
+      "CONTAINER_NOT_COVERED": "Bir kapsayıcı kasa kopyasında değil",
+      "CHECK_FAILED": "Kazan, Azure'u kontrol edemedi"
+    },
+    "types": {
+      "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL veritabanı",
+      "AZURE_STORAGE_BLOB": "Dosya depolama"
+    },
+    "runStatuses": {
+      "IN_PROGRESS": "Sürüyor",
+      "COMPLETED": "Tamamlandı",
+      "FAILED": "Başarısız"
+    },
+    "startedBy": {
+      "SCHEDULED": "Günlük zamanlama",
+      "MANUAL": "Elle başlatıldı"
+    },
+    "runErrors": {
+      "unknown": "Azure bu kopyalamanın başarısız olduğunu bildiriyor. Aşağıdaki kodu Azure'da arayın."
     },
     "sources": {
       "title": "Kaynaklar",
       "columns": {
         "name": "Ad",
         "status": "Durum",
-        "lastBackup": "Son yedek",
-        "earliestRestore": "En erken geri yükleme noktası",
-        "retention": "Saklama süresi",
-        "geoRedundant": "Coğrafi yedekli",
-        "lastSynced": "Son eşitleme",
+        "lastBackup": "Son başarılı yedek",
+        "protection": "Koruma",
+        "lastChecked": "Azure ile kontrol",
         "actions": "İşlemler"
       },
+      "typeWithContainers": "{type} · {count, plural, one {# kapsayıcı} other {# kapsayıcı}}",
+      "protection": {
+        "postgres": "Günlük · {days, plural, one {# gün} other {# gün}} saklanır",
+        "storageBlob": "{period, select, P1D {Günlük kopya} P1W {Haftalık kopya} P7D {Haftalık kopya} other {Zamanlanmış kopya}} · {days, plural, one {# gün} other {# gün}} saklanır"
+      },
       "never": "Hiç",
-      "retentionDays": "{count, plural, one {# gün} other {# gün}}",
-      "yes": "Evet",
-      "no": "Hayır",
-      "sync": "Şimdi eşitle",
-      "delete": "Sil",
-      "deleteTitle": "Yedekleme kaynağı silinsin mi?",
+      "sync": "Azure'u şimdi kontrol et",
+      "delete": "Kaldır",
+      "deleteTitle": "Yedekleme kaynağı kaldırılsın mı?",
       "deleteConfirm": "\"{name}\" ve onun için kaydedilen yedekleme çalıştırmaları Kazan'dan kaldırılacak. Azure'daki yedeklere dokunulmaz.",
       "emptyTitle": "Henüz yedekleme kaynağı yok",
-      "emptyAdmin": "Yedeklerinin güncel olup olmadığını görmek için bir Azure PostgreSQL sunucusu ekleyin.",
-      "emptyMember": "Kazan'ın yedeklerini takip ettiği sunucuları kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
+      "emptyAdmin": "Yedeklerinin güncel olup olmadığını görmek için bir PostgreSQL sunucusu veya bir yedekleme kasası ekleyin.",
+      "emptyMember": "Kazan'ın yedeklerini takip ettiği sunucuları ve yedekleme kasalarını kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
     },
     "runs": {
-      "title": "Çalıştırmalar",
+      "title": "Son çalıştırmalar",
       "columns": {
-        "completedAt": "Tamamlanma",
-        "source": "Kaynak",
-        "kind": "Tür",
-        "name": "Yedek adı"
+        "started": "Başlangıç",
+        "source": "Ne yedeklendi",
+        "copiedTo": "Nereye kopyalandı",
+        "startedBy": "Başlatan",
+        "status": "Durum",
+        "finished": "Bitiş",
+        "duration": "Süre",
+        "azureJob": "Azure işi"
+      },
+      "copiedTo": {
+        "vault": "Yedekleme kasası",
+        "azureStorage": "Azure yedek depolaması",
+        "azureStorageDetail": "Sunucu için Azure tarafından yönetilir"
+      },
+      "duration": {
+        "seconds": "{count} sn",
+        "minutes": "{count} dk",
+        "hours": "{hours} sa {minutes} dk"
       },
       "unknownSource": "Kaldırılmış kaynak",
       "emptyTitle": "Henüz yedekleme çalıştırması yok",
-      "emptyDescription": "Bir kaynak eşitlendikten sonra yedekler burada görünür.",
+      "emptyDescription": "Kazan bir kaynağı Azure ile kontrol ettikten sonra çalıştırmalar burada görünür.",
       "emptyFiltered": "Bu filtrelere uyan yedekleme çalıştırması yok",
+      "emptySource": "Azure bu kaynağın henüz hiçbir çalıştırmasını bildirmedi.",
       "clearFilters": "Filtreleri temizle",
       "filterSource": "Kaynağa göre filtrele",
-      "filterKind": "Türe göre filtrele",
+      "filterStartedBy": "Başlatana göre filtrele",
       "allSources": "Tüm kaynaklar",
-      "allKinds": "Tüm türler"
+      "allStartedBy": "Zamanlama ve elle"
+    },
+    "detail": {
+      "breadcrumb": "Yedekler",
+      "back": "Yedeklere dön",
+      "location": "{subscription} / {resourceGroup}",
+      "lastBackup": "son başarılı yedek {time}",
+      "noBackupYet": "henüz başarılı yedek yok",
+      "checked": "Azure ile kontrol {time}",
+      "notChecked": "henüz Azure ile kontrol edilmedi",
+      "remove": "Kaldır",
+      "notFoundTitle": "Yedekleme kaynağı bulunamadı",
+      "notFoundDescription": "Kaldırılmış ya da başka bir kuruluşa ait."
+    },
+    "protection": {
+      "title": "Koruma",
+      "storageBlob": {
+        "intro": "Bu dosyaları iki katman korur. Her biri farklı bir sorun türüne karşıdır.",
+        "offsite": {
+          "title": "1. Dış kopya",
+          "description": "Depolama hesabının tamamen kaybedilmesine karşı korur: silinmesi, bozulması veya saldırıya uğraması."
+        },
+        "vaultCopy": {
+          "title": "Yedekleme kasasına günlük kopya",
+          "description": "{count, plural, one {# kapsayıcının} other {# kapsayıcının tamamının}} tam bir kopyası, depolama hesabından ayrı olarak {vault} içinde saklanır.",
+          "descriptionNoCount": "Kapsayıcıların tam bir kopyası, depolama hesabından ayrı olarak {vault} içinde saklanır.",
+          "schedule": "{period, select, P1D {Her gün} P1W {Her hafta} P7D {Her hafta} other {Bir zamanlamayla}} saat {time} UTC'de alınır; her kopya {days, plural, one {# gün} other {# gün}} saklanır.",
+          "scheduleUnknown": "Kazan, kasanın zamanlamasını henüz okumadı."
+        },
+        "builtIn": {
+          "title": "2. Yerleşik kurtarma",
+          "description": "Yanlışlıkla silinen veya üzerine yazılan bir dosya gibi hatalara karşı korur. Depolama hesabının içinde bulunur, bu yüzden hesabın kendisi kaybolursa işe yaramaz."
+        },
+        "pointInTime": {
+          "title": "Belirli bir zamana geri yükleme",
+          "description": "Kapsayıcıları son {days, plural, one {# gün} other {# gün}} içindeki herhangi bir andaki hâline döndürün.",
+          "descriptionOff": "Kapsayıcıları daha önceki bir andaki hâline döndürürdü."
+        },
+        "versioning": {
+          "title": "Dosya sürümleri",
+          "description": "Her değişiklik önceki sürümü saklar, böylece üzerine yazılan bir dosya geri getirilebilir."
+        },
+        "recycleBin": {
+          "title": "Geri dönüşüm kutusu",
+          "both": "Silinen dosyalar {fileDays, plural, one {# gün} other {# gün}}, silinen kapsayıcılar {containerDays, plural, one {# gün} other {# gün}} boyunca kurtarılabilir.",
+          "filesOnly": "Silinen dosyalar {fileDays, plural, one {# gün} other {# gün}} boyunca kurtarılabilir. Silinen kapsayıcılar saklanmaz.",
+          "containersOnly": "Silinen kapsayıcılar {containerDays, plural, one {# gün} other {# gün}} boyunca kurtarılabilir. Silinen dosyalar saklanmaz.",
+          "off": "Silinen dosya ve kapsayıcıları bir süre saklayarak kurtarılabilmelerini sağlardı."
+        }
+      },
+      "postgres": {
+        "intro": "Azure sunucuyu kendiliğinden yedekler ve yedekleri sunucu için yönettiği depolamada tutar.",
+        "pointInTime": {
+          "title": "Belirli bir zamana geri yükleme",
+          "description": "Sunucuyu son {days, plural, one {# gün} other {# gün}} içindeki herhangi bir ana döndürün.",
+          "descriptionUnknown": "Sunucuyu, Azure'un sakladığı süre içinde daha önceki bir ana döndürün."
+        },
+        "geoRedundancy": {
+          "title": "İkinci bölgede kopya",
+          "description": "Azure yedeklerin bir kopyasını eşleştirilmiş bir bölgede tutar, böylece sunucu kendi bölgesi kaybolsa da geri yüklenebilir."
+        }
+      }
+    },
+    "containers": {
+      "title": "Kapsayıcılar",
+      "columns": {
+        "name": "Kapsayıcı",
+        "inVaultCopy": "Kasa kopyasında"
+      },
+      "note": "Kasa kopyasında olmayan bir kapsayıcı \"Hayır\" gösterir ve kaynağı İlgi gerekiyor durumuna getirir.",
+      "empty": "Azure son kontrolde hiçbir kapsayıcı listelemedi."
+    },
+    "explainer": {
+      "storageBlob": "Her çalıştırma, <b>{source}</b> içindeki {count, plural, one {# kapsayıcının} other {# kapsayıcının}} <b>{vault}</b> yedekleme kasasına bir kopyasıdır.",
+      "schedule": "Azure bunu {period, select, P1D {her gün} P1W {her hafta} P7D {her hafta} other {bir zamanlamayla}} saat {time} UTC'de başlatır ve her kopyayı {days, plural, one {# gün} other {# gün}} saklar.",
+      "restoreVault": "Bir kopyadan dosya geri yükleme, Azure portalında kasadan yapılır.",
+      "postgres": "Her çalıştırma, Azure'un <b>{source}</b> için aldığı bir yedektir. Azure yalnızca yedeğin bittiği anı bildirir, bu yüzden Başlangıç Bitiş ile aynıdır ve süre bilinmez. Geri yükleme Azure portalında sunucudan yapılır.",
+      "startedBy": "\"Başlatan\", çalıştırmayı günlük zamanlamanın mı yoksa Azure'da elle başlatan bir kişinin mi başlattığını söyler."
     },
     "add": {
       "open": "Kaynak ekle",
       "title": "Yedekleme kaynağı ekle",
-      "description": "Bir Azure Database for PostgreSQL esnek sunucusunun yedeklerini takip edin.",
+      "description": "Bir PostgreSQL sunucusunun ya da bir yedekleme kasasının koruduğu her depolama hesabının yedeklerini takip edin.",
+      "target": "Neyi takip etmek istiyorsunuz?",
+      "targets": {
+        "POSTGRES": "PostgreSQL sunucusu",
+        "VAULT": "Yedekleme kasası (dosya depolama)"
+      },
+      "targetHints": {
+        "POSTGRES": "Tek bir Azure Database for PostgreSQL esnek sunucusu.",
+        "VAULT": "Kasanın yedeklediği her depolama hesabı bir kaynak olur. Kasaya sonradan eklenenler saatlik kontrolde görünür."
+      },
       "connection": "Azure bağlantısı",
       "resourceId": "Kaynak kimliği",
       "resourceIdHint": "Azure portalında sunucuyu açın ve Kaynak Kimliği'ni Özellikler sayfasından ya da Genel Bakış sayfasındaki \"JSON Görünümü\"nden kopyalayın.",
+      "vaultResourceIdHint": "Azure portalında yedekleme kasasını açın ve Kaynak Kimliği'ni Özellikler sayfasından ya da Genel Bakış sayfasındaki \"JSON Görünümü\"nden kopyalayın.",
       "name": "Görünen ad",
       "nameHint": "İsteğe bağlı. Boş bırakılırsa sunucunun adı kullanılır.",
       "submit": "Kaynak ekle",
+      "submitVault": "Kasa ekle",
       "submitting": "Ekleniyor…",
       "noConnection": "Henüz bağlı bir Azure bağlantısı yok. Önce bir sahip veya yönetici Ulak'ta bağlantı kurmalı.",
       "openAzureConnections": "Azure bağlantılarını aç",
-      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Kazan sunucuyu okuyamayabilir."
+      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Kazan kaynağı okuyamayabilir."
     },
     "errors": {
       "connectionRequired": "Bir Azure bağlantısı seçin.",
-      "resourceIdRequired": "Sunucunun kaynak kimliğini girin.",
+      "resourceIdRequired": "Kaynak kimliğini girin.",
       "resourceIdFormat": "Bu bir PostgreSQL esnek sunucusunun kaynak kimliği değil. Kaynak kimliği /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/… biçimindedir.",
+      "vaultResourceIdFormat": "Bu bir yedekleme kasasının kaynak kimliği değil. Kaynak kimliği /subscriptions/…/resourceGroups/…/providers/Microsoft.DataProtection/backupVaults/… biçimindedir.",
       "nameTooLong": "Ad çok uzun.",
       "notAllowed": "Yedekleme kaynaklarını yalnızca kuruluşun bir sahibi veya yöneticisi değiştirebilir.",
       "connectionNotFound": "Bu Azure bağlantısı artık yok.",
@@ -1637,18 +1768,25 @@
       "azureRateLimited": "Azure istekleri sınırlıyor. Bir dakika bekleyip tekrar deneyin.",
       "duplicate": "Kuruluşunuz bu sunucunun yedeklerini zaten takip ediyor.",
       "invalidResourceId": "Bir Azure Database for PostgreSQL esnek sunucusunun kaynak kimliğini girin.",
+      "notBackupVault": "Bu kaynak bir Azure Backup kasası değil. Bir yedekleme kasasının kaynak kimliğini girin.",
       "sourceNotFound": "Bu yedekleme kaynağı artık yok.",
-      "subscriptionNotListed": "Azure bağlantısı bu sunucunun aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Ulak'ta doğrulayın.",
+      "subscriptionNotListed": "Azure bağlantısı bu kaynağın aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Ulak'ta doğrulayın.",
       "nameDuplicate": "Başka bir yedekleme kaynağı zaten bu adı kullanıyor.",
-      "serverNotFound": "Azure'da böyle bir PostgreSQL sunucusu yok ya da bağlantı onu göremiyor."
+      "serverNotFound": "Azure'da böyle bir PostgreSQL sunucusu yok ya da bağlantı onu göremiyor.",
+      "vaultNotFound": "Azure'da böyle bir yedekleme kasası yok ya da bağlantı onu göremiyor.",
+      "instanceNotFound": "Yedekleme kasası artık bu depolama hesabını yedeklemiyor.",
+      "vaultNoLongerFollowed": "Kasa eklenirken son kaynağı kaldırıldı. Kasayı yeniden ekleyin.",
+      "runNotCompleted": "Kanıt olarak yalnızca tamamlanmış bir yedekleme çalıştırması gösterilebilir."
     },
     "toast": {
       "created": "\"{name}\" eklendi",
-      "synced": "\"{name}\" eşitlendi: {status}",
-      "syncError": "Yedekleme kaynağı eşitlenemedi",
-      "deleted": "Yedekleme kaynağı silindi",
-      "deleteError": "Yedekleme kaynağı silinemedi",
-      "saveError": "Yedekleme kaynağı eklenemedi"
+      "synced": "\"{name}\" Azure ile kontrol edildi: {status}",
+      "syncError": "Azure kontrol edilemedi",
+      "deleted": "Yedekleme kaynağı kaldırıldı",
+      "deleteError": "Yedekleme kaynağı kaldırılamadı",
+      "saveError": "Yedekleme kaynağı eklenemedi",
+      "vaultAdded": "{vault} kasasından {count, plural, one {# kaynak} other {# kaynak}} eklendi",
+      "vaultAddedNone": "{vault} takip ediliyor. Şu an yeni bir depolama hesabını yedeklemiyor; yenileri bir sonraki saatlik kontrolde görünür."
     }
   },
   "chaosEngineering": {

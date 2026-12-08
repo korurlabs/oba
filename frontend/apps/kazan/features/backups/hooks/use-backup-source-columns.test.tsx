@@ -1,35 +1,55 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import en from "@/locales/en.json";
-import type { BackupSource } from "../schemas";
-import { useBackupSourceColumns } from "./use-backup-source-columns";
+import type { BackupSourceListResponse } from "../schemas";
+
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+afterAll(() => {
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+});
+
+const { useBackupSourceColumns } = await import("./use-backup-source-columns");
 
 const t = en.backupRuns;
 
-const source: BackupSource = {
+const source: BackupSourceListResponse = {
   id: "s1",
-  connectionId: "c1",
-  connectionName: "Production tenant",
-  system: "AZURE_POSTGRESQL_FLEXIBLE",
-  resourceId:
-    "/subscriptions/3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/resourceGroups/prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/prod-db",
-  subscriptionId: "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-  resourceGroup: "prod",
-  serverName: "prod-db",
   name: "Production database",
+  system: "AZURE_POSTGRESQL_FLEXIBLE",
+  resourceName: "prod-db",
   status: "FAILING",
-  retentionDays: 7,
-  geoRedundant: true,
-  earliestRestoreAt: "2026-11-28T09:00:00Z",
+  statusReason: "CHECK_FAILED",
+  lastError: "AZR_UPS_006",
   lastBackupAt: "2026-12-05T06:00:00Z",
   lastSyncedAt: null,
-  lastError: "AZR_UPS_006",
-  createdById: "u1",
-  createdAt: "2026-12-01T09:30:00Z",
-  updatedAt: "2026-12-05T09:00:00Z",
+  retentionDays: 7,
+  schedulePeriod: null,
+  containerCount: null,
+  vaultName: null,
+};
+
+const fileStorage: BackupSourceListResponse = {
+  ...source,
+  id: "s2",
+  name: "contosodocs",
+  system: "AZURE_STORAGE_BLOB",
+  resourceName: "contosodocs",
+  status: "HEALTHY",
+  statusReason: "RECENT_BACKUP",
+  lastError: null,
+  retentionDays: 90,
+  schedulePeriod: "P1D",
+  containerCount: 5,
+  vaultName: "contoso-backup-vault",
 };
 
 function wrap(children: ReactNode) {
@@ -44,14 +64,13 @@ function wrap(children: ReactNode) {
 function columnsFor(
   canManage: boolean,
   syncingIds: ReadonlySet<string> = new Set()
-): ColumnDef<BackupSource, unknown>[] {
-  let captured: ColumnDef<BackupSource, unknown>[] = [];
+): ColumnDef<BackupSourceListResponse, unknown>[] {
+  let captured: ColumnDef<BackupSourceListResponse, unknown>[] = [];
   function Probe() {
     captured = useBackupSourceColumns({
       canManage,
       syncingIds,
       onSync: () => undefined,
-      onDelete: () => undefined,
     });
     return null;
   }
@@ -59,41 +78,61 @@ function columnsFor(
   return captured;
 }
 
-function cellMarkup(columns: ColumnDef<BackupSource, unknown>[], id: string): string {
+function cellMarkup(
+  columns: ColumnDef<BackupSourceListResponse, unknown>[],
+  id: string,
+  row: BackupSourceListResponse = source
+): string {
   const column = columns.find((candidate) => candidate.id === id);
   if (!column || typeof column.cell !== "function") throw new Error(`no cell for ${id}`);
   const render = column.cell as (context: unknown) => ReactNode;
   function Cell() {
-    return <>{render({ row: { original: source } })}</>;
+    return <>{render({ row: { original: row } })}</>;
   }
   return renderToStaticMarkup(wrap(<Cell />));
 }
 
 describe("useBackupSourceColumns", () => {
   test("column ids are the server sortBy values, the actions only for an admin", () => {
-    const ids = [
-      "name",
-      "status",
-      "lastBackupAt",
-      "earliestRestoreAt",
-      "retentionDays",
-      "geoRedundant",
-      "lastSyncedAt",
-    ];
+    const ids = ["name", "status", "lastBackupAt", "retentionDays", "lastSyncedAt"];
     expect(columnsFor(false).map((column) => column.id)).toEqual(ids);
     expect(columnsFor(true).map((column) => column.id)).toEqual([...ids, "actions"]);
   });
 
-  test("earliest restore, geo-redundancy and actions cannot be sorted, the others can", () => {
-    const unsorted = ["earliestRestoreAt", "geoRedundant", "actions"];
+  test("only the actions cannot be sorted", () => {
     for (const column of columnsFor(true)) {
-      expect(column.enableSorting !== false).toBe(!unsorted.includes(column.id ?? ""));
+      expect(column.enableSorting !== false).toBe(column.id !== "actions");
     }
   });
 
-  test("the last synced header uses the sync verb", () => {
+  test("the last check is named as a check with Azure", () => {
     const column = columnsFor(false).find((candidate) => candidate.id === "lastSyncedAt");
-    expect(column?.header).toBe(t.sources.columns.lastSynced);
+    expect(column?.header).toBe(t.sources.columns.lastChecked);
+  });
+
+  test("the name opens the source's page above its type line", () => {
+    const columns = columnsFor(false);
+    const postgresName = cellMarkup(columns, "name");
+    expect(postgresName).toContain('href="/backup-runs/s1"');
+    expect(postgresName).toContain(t.types.AZURE_POSTGRESQL_FLEXIBLE);
+    expect(cellMarkup(columns, "name", fileStorage)).toContain("File storage · 5 containers");
+  });
+
+  test("protection says how often a copy is made and how long it is kept", () => {
+    const columns = columnsFor(false);
+    expect(cellMarkup(columns, "retentionDays")).toContain("Daily · kept 7 days");
+    expect(cellMarkup(columns, "retentionDays", fileStorage)).toContain(
+      "Daily copy · kept 90 days"
+    );
+    expect(cellMarkup(columns, "retentionDays", { ...fileStorage, retentionDays: null })).toContain(
+      t.notKnown
+    );
+  });
+
+  test("the status says why", () => {
+    const html = cellMarkup(columnsFor(false), "status", fileStorage);
+    expect(html).toContain(t.statuses.HEALTHY);
+    expect(html).toContain(t.reasons.RECENT_BACKUP);
   });
 
   test("a time shows as a full date and time, a missing one as never", () => {
@@ -110,10 +149,10 @@ describe("useBackupSourceColumns", () => {
     expect(html).toContain(`title="${t.errors.azureRefused.replaceAll("'", "&#x27;")}"`);
   });
 
-  test("an admin gets sync and delete, named by source; a running sync waits", () => {
+  test("an admin gets Check Azure now, named by source; a running check waits", () => {
     const html = cellMarkup(columnsFor(true), "actions");
     expect(html).toContain(`aria-label="${t.sources.sync}: Production database"`);
-    expect(html).toContain(`aria-label="${t.sources.delete}: Production database"`);
+    expect(html).toContain(t.sources.sync);
     expect(cellMarkup(columnsFor(true, new Set(["s1"])), "actions")).toContain('aria-busy="true"');
   });
 });
