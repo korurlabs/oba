@@ -11,17 +11,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 // 2. Third-party
 import org.mapstruct.factory.Mappers;
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -193,6 +199,63 @@ class ComplianceControlQueryServiceImplUnitTest {
 
             // Assert: the asset IDs are sorted by text.
             assertThat(controlDetail.assetIds()).containsExactly(lowAssetId, highAssetId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading control summaries by ID for another domain")
+    class GetSummariesByIds {
+
+        @Test
+        @DisplayName("No IDs answer an empty map without a repository read")
+        void noIds_answersEmptyMapWithoutQuery() {
+            // Arrange
+            Collection<UUID> noIds = List.of();
+
+            // Act: another domain asks for no controls.
+            Map<UUID, ComplianceRequirementControlResponse> summaries = service.getSummariesByIds(organizationId, noIds);
+
+            // Assert
+            assertThat(summaries).isEmpty();
+            verifyNoInteractions(controlRepository);
+        }
+
+        @Test
+        @DisplayName("Controls of the organization are answered per ID in the order the repository gives, which is the control number order")
+        void controlsOfOrganization_areAnsweredPerIdInRepositoryOrder() {
+            // Arrange
+            UUID secondId = UUID.randomUUID();
+            ComplianceControl second = ComplianceControl.builder().id(secondId).organizationId(organizationId)
+                    .number(9).key("KCTL-9").name("Patching").expected("Patched").weight(5).version(1).build();
+            List<UUID> ids = List.of(secondId, controlId);
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
+                    .thenReturn(List.of(control, second));
+
+            // Act: another domain asks for two controls.
+            Map<UUID, ComplianceRequirementControlResponse> summaries = service.getSummariesByIds(organizationId, ids);
+
+            // Assert: both are keyed by ID, in control number order, with key and name.
+            assertThat(summaries.keySet()).containsExactly(controlId, secondId);
+            assertThat(summaries.get(controlId).key()).isEqualTo("KCTL-7");
+            assertThat(summaries.get(controlId).name()).isEqualTo("Backups");
+            assertThat(summaries.get(secondId).key()).isEqualTo("KCTL-9");
+            verify(controlRepository).findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids);
+        }
+
+        @Test
+        @DisplayName("An ID the repository does not return, such as a foreign or deleted control, has no summary")
+        void unknownId_hasNoSummary() {
+            // Arrange
+            UUID foreignId = UUID.randomUUID();
+            List<UUID> ids = List.of(controlId, foreignId);
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, ids))
+                    .thenReturn(List.of(control));
+
+            // Act
+            Map<UUID, ComplianceRequirementControlResponse> summaries = service.getSummariesByIds(organizationId, ids);
+
+            // Assert
+            assertThat(summaries).containsOnlyKeys(controlId);
         }
     }
 }
