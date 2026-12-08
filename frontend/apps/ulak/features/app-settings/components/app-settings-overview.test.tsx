@@ -99,6 +99,7 @@ beforeEach(() => {
         { kind: "EVIDENCE", prefix: "EVD" },
         { kind: "POLICY", prefix: "POL" },
         { kind: "VULNERABILITY", prefix: "KSE" },
+        { kind: "PLAYBOOK", prefix: "PBK" },
       ],
     },
     isError: false,
@@ -144,7 +145,7 @@ describe("AppSettingsOverview", () => {
     expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(3);
   });
 
-  test("the Kazan summary shows the six prefixes in card order and a link to its settings", async () => {
+  test("the Kazan summary shows the seven prefixes in card order and a link to its settings", async () => {
     const screen = await show();
     const text = screen.text();
     const lines = [
@@ -154,6 +155,7 @@ describe("AppSettingsOverview", () => {
       `${texts.kazan.evidenceKeyPrefix}: EVD`,
       `${texts.kazan.policyKeyPrefix}: POL`,
       `${texts.kazan.vulnerabilityKeyPrefix}: KSE`,
+      `${texts.kazan.playbookKeyPrefix}: PBK`,
     ];
     const positions = lines.map((line) => text.indexOf(line));
     expect(positions.every((position) => position > -1)).toBe(true);

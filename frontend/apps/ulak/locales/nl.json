@@ -739,6 +739,11 @@
       "evidenceKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
       "evidenceKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
       "evidenceExistingKeys": "Bestaand bewijs houdt zijn sleutels, zoals KEVD-12. Alleen nieuw bewijs krijgt het nieuwe voorvoegsel, en de nummers lopen door.",
+      "playbookKeysTitle": "Playbooksleutels",
+      "playbookKeyPrefix": "Voorvoegsel van playbooksleutels",
+      "playbookKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
+      "playbookKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
+      "playbookExistingKeys": "Bestaande playbooks houden hun sleutels, zoals KPBK-07. Alleen nieuwe playbooks krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
       "updateSuccess": "Kazan-instellingen opgeslagen.",
       "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
     }

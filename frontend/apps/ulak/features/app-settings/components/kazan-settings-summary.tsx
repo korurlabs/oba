@@ -19,7 +19,7 @@ interface KazanSettingsSummaryProps {
 }
 
 /**
- * Kazan's settings on its overview card, its six key prefixes in the order of
+ * Kazan's settings on its overview card, its seven key prefixes in the order of
  * the settings cards, with the way to change them. They are shown only to a viewer
  * who can open Kazan; anyone else gets no request and is sent to the Access
  * page instead. A load failure stays inside this card, so the other apps'

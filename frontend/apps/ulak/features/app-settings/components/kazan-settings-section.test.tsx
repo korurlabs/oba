@@ -125,6 +125,15 @@ const CARDS = [
     invalid: kazan.vulnerabilityKeyPrefixInvalid,
     existingKeys: kazan.existingKeys,
   },
+  {
+    kind: "PLAYBOOK",
+    saved: "KPBK",
+    title: kazan.playbookKeysTitle,
+    label: kazan.playbookKeyPrefix,
+    rule: kazan.playbookKeyPrefixRule,
+    invalid: kazan.playbookKeyPrefixInvalid,
+    existingKeys: kazan.playbookExistingKeys,
+  },
 ] as const;
 
 function show(canEdit = true): Promise<Screen> {
@@ -156,6 +165,7 @@ beforeEach(() => {
         { kind: "EVIDENCE", prefix: "KEVD" },
         { kind: "POLICY", prefix: "KPOL" },
         { kind: "VULNERABILITY", prefix: "KVE" },
+        { kind: "PLAYBOOK", prefix: "KPBK" },
       ],
     },
   };
@@ -168,7 +178,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KazanSettingsSection", () => {
-  test("shows the control, asset, risk, evidence, policy and vulnerability cards in that order, one field each", async () => {
+  test("shows the control, asset, risk, evidence, policy, vulnerability and playbook cards in that order, one field each", async () => {
     const screen = await show();
     const text = screen.text();
     const positions = CARDS.map((card) => text.indexOf(card.title));

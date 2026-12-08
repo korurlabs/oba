@@ -739,6 +739,11 @@
       "evidenceKeyPrefixRule": "Harfle başlayan 2 ile 10 arası harf veya rakam. Büyük harfle kaydedilir.",
       "evidenceKeyPrefixInvalid": "Bu önek yukarıdaki kurala uymuyor.",
       "evidenceExistingKeys": "Mevcut kanıtlar KEVD-12 gibi anahtarlarını korur. Yeni önek yalnızca yeni kanıtlara verilir ve numaraları devam eder.",
+      "playbookKeysTitle": "Playbook anahtarları",
+      "playbookKeyPrefix": "Playbook anahtarı öneki",
+      "playbookKeyPrefixRule": "Harfle başlayan 2 ile 10 arası harf veya rakam. Büyük harfle kaydedilir.",
+      "playbookKeyPrefixInvalid": "Bu önek yukarıdaki kurala uymuyor.",
+      "playbookExistingKeys": "Mevcut playbook'lar KPBK-07 gibi anahtarlarını korur. Yeni önek yalnızca yeni playbook'lara verilir ve numaraları devam eder.",
       "updateSuccess": "Kazan ayarları kaydedildi.",
       "updateError": "Kazan ayarları kaydedilemedi."
     }

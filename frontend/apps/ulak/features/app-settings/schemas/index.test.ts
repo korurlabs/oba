@@ -40,7 +40,7 @@ describe("createKeyPrefixFormSchema", () => {
 });
 
 describe("KeySequenceKindSchema", () => {
-  test("holds the six kinds in the API's order", () => {
+  test("holds the seven kinds in the API's order", () => {
     expect(KeySequenceKindSchema.options).toEqual([
       "CONTROL",
       "ASSET",
@@ -48,6 +48,7 @@ describe("KeySequenceKindSchema", () => {
       "EVIDENCE",
       "POLICY",
       "VULNERABILITY",
+      "PLAYBOOK",
     ]);
     expect(KeySequenceKind.POLICY).toBe("POLICY");
     expect(KeySequenceKindSchema.safeParse("UNKNOWN").success).toBe(false);

@@ -37,7 +37,8 @@ interface KeyPrefixTexts {
 
 /**
  * The prefixes Kazan shows, in the order of their cards: the compliance
- * registers as work flows through them, then vulnerabilities.
+ * registers as work flows through them, then vulnerabilities, then the
+ * playbooks that treat them.
  */
 export const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefixTexts }[] = [
   {
@@ -100,11 +101,21 @@ export const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: Ke
       existingKeys: "existingKeys",
     },
   },
+  {
+    kind: KeySequenceKind.PLAYBOOK,
+    texts: {
+      title: "playbookKeysTitle",
+      label: "playbookKeyPrefix",
+      rule: "playbookKeyPrefixRule",
+      invalid: "playbookKeyPrefixInvalid",
+      existingKeys: "playbookExistingKeys",
+    },
+  },
 ];
 
 /**
  * Kazan's key prefixes of the organization: the control, asset, risk,
- * evidence, policy and vulnerability prefixes, each in its own card with its
+ * evidence, policy, vulnerability and playbook prefixes, each in its own card with its
  * own save, so that changing one prefix sends only that prefix and never a
  * half-edited value of another.
  * They are shown only to a viewer who can open Kazan; anyone else is sent to
