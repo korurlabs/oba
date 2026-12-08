@@ -2,10 +2,14 @@ package com.korur.oba.apps.kaya.repository.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
 
@@ -14,6 +18,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,24 +40,49 @@ class RepositoryCreateIT extends AbstractVersionIT {
         initTenant();
     }
 
-    private String remote() {
+    /** A remote no organization has connected yet, without a scheme. */
+    private String aNewRemote() {
         return "github.com/o" + uniqueSuffix() + "/village";
     }
 
-    private static String body(String remoteUrl) {
+    /** The body of a connect request for the given remote, without a name. */
+    private static String aConnectRequestFor(String remoteUrl) {
         return "{\"remoteUrl\":\"" + remoteUrl + "\"}";
     }
 
-    private ResultActions create(org.springframework.test.web.servlet.request.RequestPostProcessor caller, String body)
-            throws Exception {
-        return mockMvc.perform(in(tenant, post(PATH), caller, body));
-    }
-
     /** A required pack with one approved version, the way the organization pack is delivered. */
-    private UUID requiredPackWithVersion() {
+    private UUID anApprovedRequiredPack() {
         UUID pack = packWith("org-" + uniqueSuffix(), "AGENTS.md", "# Agents\n");
         jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
         return pack;
+    }
+
+    /** A required pack with an approved version in another tenant, written the way {@link #anApprovedRequiredPack()} does. */
+    private UUID anApprovedRequiredPackIn(Tenant of) {
+        UUID pack = insertPack(of.organization(), "org-" + uniqueSuffix());
+        insertFiles(of.organization(), approvedVersion(pack, 1), "AGENTS.md", "# Agents\n");
+        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        return pack;
+    }
+
+    /** A machine of the tenant, registered by a developer, as the bearer token it delivers and ingests with. */
+    private String aMachineTokenFor(Tenant of) throws Exception {
+        Person developer = signIn(of, "dev");
+        MvcResult registeredMachine = mockMvc.perform(in(of, post("/kaya/machines"), developer.jwt(),
+                        "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return read(registeredMachine, "$.data.token");
+    }
+
+    /** The signed-in caller of the tenant who holds this role; the tenant has an owner, an admin and a member. */
+    private RequestPostProcessor theCallerWhoIsA(OrganizationMemberRole role) {
+        return switch (role) {
+            case OWNER -> owner;
+            case ADMIN -> admin;
+            case MEMBER -> member;
+            case GUEST -> throw new IllegalArgumentException("The test tenant has no guest");
+        };
     }
 
     private long repositoryCount() {
@@ -64,200 +94,245 @@ class RepositoryCreateIT extends AbstractVersionIT {
                 + "WHERE p.organization_id = ?", tenant.organization().getId());
     }
 
-    private void assertNothingWritten() {
-        assertEquals(0L, repositoryCount());
-        assertEquals(0L, releaseCount());
-    }
+    @Nested
+    @DisplayName("Connecting a repository over HTTP")
+    class CreateRepository {
 
-    private String machineToken(Tenant of) throws Exception {
-        Person developer = signIn(of, "dev");
-        MvcResult created = mockMvc.perform(in(of, post("/kaya/machines"), developer.jwt(),
-                        "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return read(created, "$.data.token");
-    }
+        @Test
+        @DisplayName("An owner connects a repository by its remote, and it gets release 1 made of the required pack")
+        void owner_connectsARepositoryWithReleaseOneOfTheRequiredPack() throws Exception {
+            // Arrange: the organization requires a pack with an approved AGENTS.md.
+            UUID requiredPack = anApprovedRequiredPack();
+            String remote = aNewRemote();
 
-    @Test
-    void createRepository_asOwner_answers201WithReleaseOneComposingTheRequiredPack() throws Exception {
-        UUID pack = requiredPackWithVersion();
-        String remote = remote();
+            // Act and Assert: the owner connects the remote with a padded name and gets the ACTIVE repository with release 1.
+            mockMvc.perform(in(tenant, post(PATH), owner, "{\"remoteUrl\":\"https://" + remote + "\",\"name\":\" Village \"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.repository.remoteUrl").value(remote))
+                    .andExpect(jsonPath("$.data.repository.name").value("Village"))
+                    .andExpect(jsonPath("$.data.repository.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.release.number").value(1));
 
-        create(owner, "{\"remoteUrl\":\"https://" + remote + "\",\"name\":\" Village \"}")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.repository.remoteUrl").value(remote))
-                .andExpect(jsonPath("$.data.repository.name").value("Village"))
-                .andExpect(jsonPath("$.data.repository.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.data.release.number").value(1));
+            // Assert: one repository and one release are stored.
+            assertEquals(1L, repositoryCount());
+            assertEquals(1L, releaseCount());
+            // Assert: release 1, as a member reads it, holds the required pack's AGENTS.md.
+            MvcResult repositoryList = mockMvc.perform(in(tenant, get(PATH), member, null)).andExpect(status().isOk()).andReturn();
+            String repositoryId = read(repositoryList, "$.data[0].id");
+            mockMvc.perform(in(tenant, get(PATH + "/" + repositoryId + "/releases/1"), member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.files[*].path").value(org.hamcrest.Matchers.hasItem("AGENTS.md")))
+                    .andExpect(jsonPath("$.data.files[?(@.path == 'AGENTS.md')].ownerId")
+                            .value(org.hamcrest.Matchers.hasItem(requiredPack.toString())));
+        }
 
-        assertEquals(1L, repositoryCount());
-        assertEquals(1L, releaseCount());
-        MvcResult releases = mockMvc.perform(in(tenant, get(PATH), member, null)).andExpect(status().isOk()).andReturn();
-        String repositoryId = read(releases, "$.data[0].id");
-        mockMvc.perform(in(tenant, get(PATH + "/" + repositoryId + "/releases/1"), member, null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.files[*].path").value(org.hamcrest.Matchers.hasItem("AGENTS.md")))
-                .andExpect(jsonPath("$.data.files[?(@.path == 'AGENTS.md')].ownerId")
-                        .value(org.hamcrest.Matchers.hasItem(pack.toString())));
-    }
+        @Test
+        @DisplayName("An organization without a required pack cannot connect a repository (409 KAY_CFG_038), and nothing is written")
+        void organizationWithoutARequiredPack_isRefusedAndNothingIsWritten() throws Exception {
+            // Arrange: the organization requires no pack.
 
-    @Test
-    void createRepository_organizationWithoutARequiredPack_answers409KayCfg038AndWritesNothing() throws Exception {
-        create(owner, body(remote()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_038"));
+            // Act and Assert: the owner's connect is refused as having nothing approved.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor(aNewRemote())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_CFG_038"));
 
-        assertNothingWritten();
-    }
+            // Assert: no repository and no release are stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+        }
 
-    @Test
-    void createRepository_requiredPackWithoutAnApprovedVersion_answers409KayCfg038AndWritesNothing() throws Exception {
-        UUID pack = insertPack(tenant.organization(), "unapproved-" + uniqueSuffix());
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        @Test
+        @DisplayName("A required pack without an approved version gives nothing to release, so the connect is refused (409 KAY_CFG_038) and nothing is written")
+        void requiredPackWithoutAnApprovedVersion_isRefusedAndNothingIsWritten() throws Exception {
+            // Arrange: the organization requires a pack that has no approved version.
+            UUID unapprovedPack = insertPack(tenant.organization(), "unapproved-" + uniqueSuffix());
+            jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", unapprovedPack);
 
-        create(owner, body(remote()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_038"));
+            // Act and Assert: the owner's connect is refused as having nothing approved.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor(aNewRemote())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_CFG_038"));
 
-        assertNothingWritten();
-    }
+            // Assert: no repository and no release are stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+        }
 
-    @Test
-    void createRepository_afterTheRequiredPackIsApproved_answers201WithReleaseOne() throws Exception {
-        UUID pack = insertPack(tenant.organization(), "later-" + uniqueSuffix());
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
-        String remote = remote();
-        create(owner, body("https://" + remote)).andExpect(status().isConflict());
-        assertNothingWritten();
+        @Test
+        @DisplayName("A remote refused for lack of an approved version connects with release 1 once the required pack is approved")
+        void refusedRemote_connectsOnceTheRequiredPackIsApproved() throws Exception {
+            // Arrange
+            // The organization requires a pack that has no approved version yet.
+            UUID laterApprovedPack = insertPack(tenant.organization(), "later-" + uniqueSuffix());
+            jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", laterApprovedPack);
+            String remote = aNewRemote();
+            // The owner's first connect is refused and writes nothing.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote))).andExpect(status().isConflict());
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+            // Then the required pack gets an approved version.
+            insertFiles(tenant.organization(), approvedVersion(laterApprovedPack, 1), "AGENTS.md", "# Agents\n");
 
-        insertFiles(tenant.organization(), approvedVersion(pack, 1), "AGENTS.md", "# Agents\n");
-        create(owner, body("https://" + remote))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.release.number").value(1));
+            // Act and Assert: the owner connects the same remote again and gets release 1.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.release.number").value(1));
 
-        assertEquals(1L, repositoryCount());
-    }
+            // Assert: one repository is stored.
+            assertEquals(1L, repositoryCount());
+        }
 
-    @Test
-    void createRepository_activeDuplicateInAnotherForm_answers409KayVal018WithIdAndStatus() throws Exception {
-        requiredPackWithVersion();
-        String owner1 = "o" + uniqueSuffix();
-        MvcResult first = create(owner, body("https://github.com/" + owner1 + "/Village.git"))
-                .andExpect(status().isCreated()).andReturn();
-        String repositoryId = read(first, "$.data.repository.id");
+        @Test
+        @DisplayName("The same remote written another way is refused (409 KAY_VAL_019), naming the active repository it already is")
+        void sameRemoteWrittenDifferently_isRefusedNamingTheActiveRepository() throws Exception {
+            // Arrange: the organization requires an approved pack and has connected the remote over HTTPS.
+            anApprovedRequiredPack();
+            String remoteOwner = "o" + uniqueSuffix();
+            MvcResult firstConnect = mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://github.com/" + remoteOwner + "/Village.git")))
+                    .andExpect(status().isCreated()).andReturn();
+            String repositoryId = read(firstConnect, "$.data.repository.id");
 
-        create(owner, body("git@GitHub.com:" + owner1 + "/village"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
-                .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
-                .andExpect(jsonPath("$.error.errorValues.status").value("ACTIVE"));
+            // Act and Assert: the owner connects the same remote over SSH, in other case, and is refused with the repository and ACTIVE.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("git@GitHub.com:" + remoteOwner + "/village")))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
+                    .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
+                    .andExpect(jsonPath("$.error.errorValues.status").value("ACTIVE"));
 
-        assertEquals(1L, repositoryCount());
-        assertEquals(1L, releaseCount());
-    }
+            // Assert: still one repository and one release.
+            assertEquals(1L, repositoryCount());
+            assertEquals(1L, releaseCount());
+        }
 
-    @Test
-    void createRepository_archivedDuplicate_answers409KayVal018WithArchivedStatus() throws Exception {
-        requiredPackWithVersion();
-        String remote = remote();
-        MvcResult first = create(owner, body("https://" + remote)).andExpect(status().isCreated()).andReturn();
-        String repositoryId = read(first, "$.data.repository.id");
-        jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED' WHERE id = ?::uuid", repositoryId);
+        @Test
+        @DisplayName("The remote of an archived repository is refused (409 KAY_VAL_019) with the repository and its ARCHIVED status")
+        void remoteOfAnArchivedRepository_isRefusedNamingItAsArchived() throws Exception {
+            // Arrange: the organization requires an approved pack and has connected the remote, then archived it.
+            anApprovedRequiredPack();
+            String remote = aNewRemote();
+            MvcResult firstConnect = mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote)))
+                    .andExpect(status().isCreated()).andReturn();
+            String repositoryId = read(firstConnect, "$.data.repository.id");
+            jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED' WHERE id = ?::uuid", repositoryId);
 
-        create(owner, body("https://" + remote))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
-                .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
-                .andExpect(jsonPath("$.error.errorValues.status").value("ARCHIVED"));
+            // Act and Assert: the owner connects the remote again and is refused with the repository and ARCHIVED.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_019"))
+                    .andExpect(jsonPath("$.error.errorValues.repositoryId").value(repositoryId))
+                    .andExpect(jsonPath("$.error.errorValues.status").value("ARCHIVED"));
 
-        assertEquals(1L, repositoryCount());
-    }
+            // Assert: still one repository.
+            assertEquals(1L, repositoryCount());
+        }
 
-    @Test
-    void createRepository_invalidRemote_answers400WithoutEchoingItAndWritesNothing() throws Exception {
-        requiredPackWithVersion();
+        @Test
+        @DisplayName("A remote Kaya does not accept is refused (400 GEN_API_001) without echoing it, and nothing is written")
+        void unacceptedRemote_isRefusedWithoutEchoingIt() throws Exception {
+            // Arrange: the organization requires an approved pack.
+            anApprovedRequiredPack();
 
-        MvcResult result = create(owner, body("https://tok3n@github.com/solo"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("GEN_API_001"))
-                .andReturn();
+            // Act: the owner connects a remote with a token and only one path part.
+            MvcResult refusal = mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://tok3n@github.com/solo")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"))
+                    .andReturn();
 
-        assertTrue(!result.getResponse().getContentAsString().contains("tok3n"));
-        assertNothingWritten();
-    }
+            // Assert: the answer does not carry the token, and no repository or release is stored.
+            assertTrue(!refusal.getResponse().getContentAsString().contains("tok3n"));
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+        }
 
-    @Test
-    void createRepository_blankRemote_answers422() throws Exception {
-        requiredPackWithVersion();
+        @Test
+        @DisplayName("A blank remote is refused as an invalid field (422 GEN_VAL_001), and nothing is written")
+        void blankRemote_isRefusedAsAnInvalidField() throws Exception {
+            // Arrange: the organization requires an approved pack.
+            anApprovedRequiredPack();
 
-        create(owner, body("  "))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            // Act and Assert: the owner's connect with a blank remote is refused as an invalid field.
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("  ")))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
 
-        assertNothingWritten();
-    }
+            // Assert: no repository and no release are stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+        }
 
-    @Test
-    void createRepository_asAdminAndAsMember_answers403AndWritesNothing() throws Exception {
-        requiredPackWithVersion();
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = OrganizationMemberRole.class, names = {"ADMIN", "MEMBER"})
+        @DisplayName("Only an owner may connect a repository: an admin or a member is refused (403) and nothing is written")
+        void nonOwner_mayNotConnectARepository(OrganizationMemberRole role) throws Exception {
+            // Arrange: the organization requires an approved pack.
+            anApprovedRequiredPack();
 
-        create(admin, body(remote())).andExpect(status().isForbidden());
-        create(member, body(remote())).andExpect(status().isForbidden());
+            // Act and Assert: a caller who is not the owner is refused.
+            mockMvc.perform(in(tenant, post(PATH), theCallerWhoIsA(role), aConnectRequestFor(aNewRemote())))
+                    .andExpect(status().isForbidden());
 
-        assertNothingWritten();
-    }
+            // Assert: no repository and no release are stored.
+            assertEquals(0L, repositoryCount());
+            assertEquals(0L, releaseCount());
+        }
 
-    @Test
-    void createRepository_sameRemoteInASecondOrganization_connects() throws Exception {
-        requiredPackWithVersion();
-        String remote = remote();
-        create(owner, body("https://" + remote)).andExpect(status().isCreated());
+        @Test
+        @DisplayName("A remote another organization has connected can still be connected in this one, with its own release 1")
+        void remoteOfAnotherOrganization_connectsInThisOneToo() throws Exception {
+            // Arrange
+            // This organization requires an approved pack and has connected the remote.
+            anApprovedRequiredPack();
+            String remote = aNewRemote();
+            mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote))).andExpect(status().isCreated());
+            // A second organization requires an approved pack of its own.
+            Tenant other = newTenant();
+            anApprovedRequiredPackIn(other);
 
-        Tenant other = newTenant();
-        UUID pack = packWithIn(other);
-        mockMvc.perform(in(other, post(PATH), jwtOf(other.owner().getUser()), body("https://" + remote)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.release.number").value(1));
+            // Act and Assert: the second organization's owner connects the same remote and gets release 1.
+            mockMvc.perform(in(other, post(PATH), jwtOf(other.owner().getUser()), aConnectRequestFor("https://" + remote)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.release.number").value(1));
 
-        assertEquals(1L, count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?",
-                other.organization().getId()));
-        assertTrue(pack != null);
-    }
+            // Assert: the second organization has one repository.
+            assertEquals(1L, count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?",
+                    other.organization().getId()));
+        }
 
-    @Test
-    void createRepository_thenDeliveryListsItAndIngestRecordsIntoTheSameRow() throws Exception {
-        requiredPackWithVersion();
-        String remote = remote();
-        MvcResult created = create(owner, body("https://" + remote)).andExpect(status().isCreated()).andReturn();
-        String repositoryId = read(created, "$.data.repository.id");
-        String token = machineToken(tenant);
+        @Test
+        @DisplayName("A connected repository is listed for delivery, and ingest of the same remote records into it rather than adding another")
+        void connectedRepository_isDeliveredAndIngestRecordsIntoIt() throws Exception {
+            // Arrange
+            // The organization requires an approved pack and the owner has connected the remote over HTTPS.
+            anApprovedRequiredPack();
+            String remote = aNewRemote();
+            MvcResult connect = mockMvc.perform(in(tenant, post(PATH), owner, aConnectRequestFor("https://" + remote)))
+                    .andExpect(status().isCreated()).andReturn();
+            String repositoryId = read(connect, "$.data.repository.id");
+            // A developer's machine is registered in the organization.
+            String token = aMachineTokenFor(tenant);
 
-        mockMvc.perform(get("/kaya/delivery/repositories").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.repositories.length()").value(1))
-                .andExpect(jsonPath("$.data.repositories[0].remoteUrl").value(remote));
+            // Act and Assert: the machine's delivery list holds exactly the connected repository.
+            mockMvc.perform(get("/kaya/delivery/repositories").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.repositories.length()").value(1))
+                    .andExpect(jsonPath("$.data.repositories[0].remoteUrl").value(remote));
 
-        String session = "sess-" + uniqueSuffix();
-        String machineName = jdbcTemplate.queryForObject("SELECT machine_name FROM kaya.machines WHERE organization_id = ?",
-                String.class, tenant.organization().getId());
-        String batch = "{\"sessionId\":\"" + session + "\",\"repository\":{\"remoteUrl\":\"git@" + remote.replaceFirst("/", ":")
-                + ".git\",\"name\":\"scratch\"},\"machine\":{\"machineName\":\"" + machineName + "\"},\"summary\":{},"
-                + "\"events\":[{\"seq\":1,\"at\":\"2026-10-20T09:00:01Z\",\"event\":\"UserPromptSubmit\"}]}";
-        mockMvc.perform(post("/kaya/ingest/batches").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content(batch))
-                .andExpect(status().isOk());
+            // Act: the machine ingests a session for the same remote, written over SSH under another name.
+            String session = "sess-" + uniqueSuffix();
+            String machineName = jdbcTemplate.queryForObject("SELECT machine_name FROM kaya.machines WHERE organization_id = ?",
+                    String.class, tenant.organization().getId());
+            String batch = "{\"sessionId\":\"" + session + "\",\"repository\":{\"remoteUrl\":\"git@" + remote.replaceFirst("/", ":")
+                    + ".git\",\"name\":\"scratch\"},\"machine\":{\"machineName\":\"" + machineName + "\"},\"summary\":{},"
+                    + "\"events\":[{\"seq\":1,\"at\":\"2026-10-20T09:00:01Z\",\"event\":\"UserPromptSubmit\"}]}";
+            mockMvc.perform(post("/kaya/ingest/batches").header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content(batch))
+                    .andExpect(status().isOk());
 
-        assertEquals(1L, repositoryCount());
-        assertEquals(repositoryId, jdbcTemplate.queryForObject(
-                "SELECT repository_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
-    }
-
-    /** A required pack with an approved version in another tenant, written the way {@link #requiredPackWithVersion()} does. */
-    private UUID packWithIn(Tenant of) {
-        UUID pack = insertPack(of.organization(), "org-" + uniqueSuffix());
-        insertFiles(of.organization(), approvedVersion(pack, 1), "AGENTS.md", "# Agents\n");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
-        return pack;
+            // Assert: still one repository, and the session is recorded into the connected one.
+            assertEquals(1L, repositoryCount());
+            assertEquals(repositoryId, jdbcTemplate.queryForObject(
+                    "SELECT repository_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+        }
     }
 }

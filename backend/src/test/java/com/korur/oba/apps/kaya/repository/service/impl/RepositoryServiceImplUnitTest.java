@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.repository.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +17,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -28,9 +31,9 @@ import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.mapper.RepositoryMapper;
 import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
-import com.korur.oba.apps.kaya.repository.constant.service.RepositoryServiceLogConstant;
 import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.repository.validator.RepositoryValidator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -38,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +56,8 @@ class RepositoryServiceImplUnitTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
+    private RepositoryValidator repositoryValidator;
+    @Mock
     private LoggingService loggingService;
 
     private RepositoryServiceImpl service;
@@ -60,7 +65,7 @@ class RepositoryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new RepositoryServiceImpl(repositoryRepository, repositoryQueryService, Mappers.getMapper(RepositoryMapper.class), loggingService);
+        service = new RepositoryServiceImpl(repositoryRepository, repositoryQueryService, Mappers.getMapper(RepositoryMapper.class), repositoryValidator, loggingService);
         organizationId = UUID.randomUUID();
     }
 
@@ -100,132 +105,150 @@ class RepositoryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finding or adding the repository ingest records into")
     class ConnectRepository {
 
         @Test
-        void newRepository_insertsAndReturnsTheRepository() {
+        @DisplayName("A new remote is added in its normal form under the given name, trimmed, and ingest records into it")
+        void newRemote_isAddedAndIngestRecordsIntoIt() {
+            // Arrange: the organization does not have the remote yet, so it is added.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
             when(repositoryRepository.insertIfAbsent(organizationId, "Village", REMOTE)).thenReturn(1);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
 
-            Repository result = service.connectRepository(organizationId, "git@GitHub.com:senseylabs/Village.git",
-                    " Village ");
+            // Act: ingest reports an SSH remote with a padded name.
+            Repository ingestRepository = service.connectRepository(organizationId, "git@GitHub.com:senseylabs/Village.git", " Village ");
 
-            assertSame(repository, result);
+            // Assert: the repository is added under the trimmed name and the normal form, and ingest records into it.
+            assertSame(repository, ingestRepository);
             verify(repositoryRepository).insertIfAbsent(organizationId, "Village", REMOTE);
         }
 
         @Test
-        void existingRepository_returnsTheStoredRow() {
+        @DisplayName("A remote the organization already has is not added again, and ingest records into the stored repository")
+        void knownRemote_ingestRecordsIntoTheStoredRepository() {
+            // Arrange: the organization already has the remote, so nothing is added.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
             when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
 
-            Repository result = service.connectRepository(organizationId, "https://github.com/senseylabs/village",
-                    null);
+            // Act: ingest reports the remote.
+            Repository ingestRepository = service.connectRepository(organizationId, "https://github.com/senseylabs/village", null);
 
-            assertSame(repository, result);
+            // Assert: ingest records into the stored repository.
+            assertSame(repository, ingestRepository);
         }
 
         @Test
-        void archivedRepository_throwsValidationWithRepositoryId() {
+        @DisplayName("Ingest into an archived repository is refused")
+        void archivedRepository_ingestIsRefused() {
+            // Arrange
+            // The organization has the remote as an archived repository.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ARCHIVED);
             when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
+            // An archived repository takes no ingest.
+            ValidationException archived = new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED);
+            doThrow(archived).when(repositoryValidator).ensureRepositoryNotArchived(organizationId, repository);
 
-            ValidationException exception = assertThrows(ValidationException.class, () ->
-                    service.connectRepository(organizationId, "https://github.com/senseylabs/village", null));
+            // Act: ingest reports the remote.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> service.connectRepository(organizationId, "https://github.com/senseylabs/village", null));
 
-            assertEquals("KAY_VAL_002", exception.getErrorCode());
-            assertEquals(repository.getId().toString(), exception.getErrorValues().get("repositoryId"));
+            // Assert: ingest gets the refusal.
+            assertSame(archived, refusal);
         }
 
         @Test
-        void invalidRemote_throwsBadRequestWithoutEchoingTheRemote() {
-            BadRequestException exception = assertThrows(BadRequestException.class, () ->
-                    service.connectRepository(organizationId, "https://tok3n@github.com/only-one", null));
+        @DisplayName("A remote Kaya cannot read is refused before anything is added")
+        void unreadableRemote_isRefusedBeforeAnythingIsAdded() {
+            // Arrange: the remote has no normal form, so it is refused.
+            BadRequestException unreadable = new BadRequestException(ExceptionApiError.BAD_REQUEST);
+            doThrow(unreadable).when(repositoryValidator).ensureRemoteAccepted(organizationId, null);
 
-            assertEquals("GEN_API_001", exception.getErrorCode());
-            assertEquals(false, exception.getErrorValues().toString().contains("tok3n"));
+            // Act: ingest reports a remote with a token and only one path part.
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> service.connectRepository(organizationId, "https://tok3n@github.com/only-one", null));
+
+            // Assert: ingest gets the refusal, and nothing is added.
+            assertSame(unreadable, refusal);
             verify(repositoryRepository, never()).insertIfAbsent(any(), anyString(), anyString());
         }
     }
 
     @Nested
+    @DisplayName("Connecting a repository by its remote")
     class CreateRepository {
 
         private final User actor = User.builder().id(UUID.randomUUID()).build();
 
         @Test
-        void newRemote_insertsWithTheDisplayNameAndLogsTheAuditLine() {
+        @DisplayName("A new remote is added in its normal form under the given name, trimmed")
+        void newRemote_isAddedInItsNormalFormUnderTheGivenName() {
+            // Arrange: the organization does not have the remote yet, so it is added.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
             when(repositoryRepository.insertIfAbsent(organizationId, "Village", REMOTE)).thenReturn(1);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
 
-            RepositoryResponse result = service.createRepository(actor, organizationId,
+            // Act: the owner connects an SSH remote with a padded name.
+            RepositoryResponse connectedRepository = service.createRepository(actor, organizationId,
                     new RepositoryCreateRequest("git@GitHub.com:senseylabs/Village.git", " Village "));
 
-            assertEquals(repository.getId(), result.id());
-            assertEquals(REMOTE, result.remoteUrl());
-            assertEquals(RepositoryStatus.ACTIVE, result.status());
+            // Assert: the repository is added under the trimmed name and the normal form, and comes back ACTIVE.
+            assertEquals(repository.getId(), connectedRepository.id());
+            assertEquals(REMOTE, connectedRepository.remoteUrl());
+            assertEquals(RepositoryStatus.ACTIVE, connectedRepository.status());
             verify(repositoryRepository).insertIfAbsent(organizationId, "Village", REMOTE);
-            verify(loggingService).info(any(), any(), eq(RepositoryServiceLogConstant.REPOSITORY_CREATED),
-                    eq(actor.getId()), eq(repository.getId()), eq(REMOTE), eq(organizationId));
         }
 
         @Test
-        void noName_usesTheLastPathSegment() {
+        @DisplayName("Without a name, the repository is named after the last part of its remote")
+        void noName_takesTheLastPartOfTheRemote() {
+            // Arrange: the organization does not have the remote yet, so it is added.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
             when(repositoryRepository.insertIfAbsent(organizationId, "village", REMOTE)).thenReturn(1);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
 
-            service.createRepository(actor, organizationId,
-                    new RepositoryCreateRequest("https://github.com/senseylabs/village", null));
+            // Act: the owner connects the remote without a name.
+            service.createRepository(actor, organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null));
 
+            // Assert: the repository is added under the last part of its remote.
             verify(repositoryRepository).insertIfAbsent(organizationId, "village", REMOTE);
         }
 
         @Test
-        void existingActiveRemote_throwsConflictWithRepositoryIdAndStatus() {
+        @DisplayName("A remote the organization already has is refused")
+        void remoteAlreadyConnected_isRefused() {
+            // Arrange
+            // The organization already has the remote, so nothing is added.
             Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ACTIVE);
             when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
+            // A remote added by nobody is one the organization already had.
+            ConflictException alreadyConnected = new ConflictException(ExceptionDomainKayaError.VAL_REPOSITORY_EXISTS);
+            doThrow(alreadyConnected).when(repositoryValidator).ensureRemoteNotAlreadyConnected(actor, organizationId, 0, repository);
 
-            ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
+            // Act: the owner connects the same remote again.
+            ConflictException refusal = assertThrows(ConflictException.class, () -> service.createRepository(actor,
                     organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
 
-            assertEquals("KAY_VAL_019", exception.getErrorCode());
-            assertEquals(repository.getId().toString(), exception.getErrorValues().get("repositoryId"));
-            assertEquals("ACTIVE", exception.getErrorValues().get("status"));
+            // Assert: the owner gets the refusal.
+            assertSame(alreadyConnected, refusal);
         }
 
         @Test
-        void existingArchivedRemote_throwsConflictWithTheArchivedStatus() {
-            Repository repository = RepositoryMocks.repository(organizationId, REMOTE, RepositoryStatus.ARCHIVED);
-            when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
-            when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE))
-                    .thenReturn(Optional.of(repository));
+        @DisplayName("A remote Kaya cannot read is refused before anything is added")
+        void unreadableRemote_isRefusedBeforeAnythingIsAdded() {
+            // Arrange: the remote has no normal form, so it is refused.
+            BadRequestException unreadable = new BadRequestException(ExceptionApiError.BAD_REQUEST);
+            doThrow(unreadable).when(repositoryValidator).ensureRemoteAccepted(organizationId, null);
 
-            ConflictException exception = assertThrows(ConflictException.class, () -> service.createRepository(actor,
-                    organizationId, new RepositoryCreateRequest("https://github.com/senseylabs/village", null)));
-
-            assertEquals("KAY_VAL_019", exception.getErrorCode());
-            assertEquals("ARCHIVED", exception.getErrorValues().get("status"));
-        }
-
-        @Test
-        void invalidRemote_throwsBadRequestWithoutEchoingTheRemote() {
-            BadRequestException exception = assertThrows(BadRequestException.class, () -> service.createRepository(actor,
+            // Act: the owner connects a remote with a token and only one path part.
+            BadRequestException refusal = assertThrows(BadRequestException.class, () -> service.createRepository(actor,
                     organizationId, new RepositoryCreateRequest("https://tok3n@github.com/only-one", null)));
 
-            assertEquals("GEN_API_001", exception.getErrorCode());
-            assertEquals(false, exception.getErrorValues().toString().contains("tok3n"));
+            // Assert: the owner gets the refusal, and nothing is added.
+            assertSame(unreadable, refusal);
             verify(repositoryRepository, never()).insertIfAbsent(any(), anyString(), anyString());
         }
     }

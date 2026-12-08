@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.release.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -12,13 +14,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -45,6 +50,7 @@ import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
+import com.korur.oba.apps.kaya.release.validator.ReleaseValidator;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryCreateResponse;
@@ -59,6 +65,7 @@ import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.entity.Version;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -100,6 +107,8 @@ class RepositoryPackServiceImplUnitTest {
     @Mock
     private ReleaseMapper releaseMapper;
     @Mock
+    private ReleaseValidator releaseValidator;
+    @Mock
     private LoggingService loggingService;
 
     private RepositoryPackServiceImpl service;
@@ -113,7 +122,7 @@ class RepositoryPackServiceImplUnitTest {
     void setUp() {
         service = new RepositoryPackServiceImpl(repositoryPackRepository, releaseRepository, composer, releaseService,
                 releaseQueryService, repositoryPackQueryService, validationQueryService, repositoryQueryService,
-                repositoryService, packQueryService, packService, releaseMapper, loggingService);
+                repositoryService, packQueryService, packService, releaseMapper, releaseValidator, loggingService);
         organizationId = UUID.randomUUID();
         repositoryId = UUID.randomUUID();
         actor = User.builder().id(UUID.randomUUID()).build();
@@ -318,136 +327,166 @@ class RepositoryPackServiceImplUnitTest {
 
     private static final RepositoryCreateRequest CREATE = new RepositoryCreateRequest("https://github.com/o/r", null);
 
-    private RepositoryResponse created() {
+    /** The repository the connect adds: ACTIVE, under the test's repository id. */
+    private RepositoryResponse aConnectedRepository() {
         return new RepositoryResponse(repositoryId, "r", "github.com/o/r", null, RepositoryStatus.ACTIVE, null, null);
     }
 
-    private void requiredChain(Pack... packs) {
-        List<UUID> ids = new ArrayList<>();
-        for (Pack pack : packs) {
-            ids.add(pack.getId());
-            // The check stops at the first approved version, so a later chain may never be read.
-            lenient().when(packQueryService.getChain(organizationId, pack.getId())).thenReturn(List.of(pack));
+    /** The organization requires these packs and lists them in the reverse of id order. */
+    private void anOrganizationWhoseRequiredPacksAre(Pack... requiredPacks) {
+        List<UUID> requiredPacksInReverseIdOrder = new ArrayList<>();
+        // Every required pack is listed.
+        for (Pack requiredPack : requiredPacks) {
+            requiredPacksInReverseIdOrder.add(requiredPack.getId());
         }
-        // Returned in the reverse of id order, so the test proves the service sorts before locking.
-        List<UUID> reversed = new ArrayList<>(ids);
-        reversed.sort(java.util.Comparator.reverseOrder());
-        when(packQueryService.getRequiredPackIds(organizationId)).thenReturn(reversed);
+        // Listed in the reverse of id order, so a test proves the service sorts before locking.
+        requiredPacksInReverseIdOrder.sort(Comparator.reverseOrder());
+        when(packQueryService.getRequiredPackIds(organizationId)).thenReturn(requiredPacksInReverseIdOrder);
     }
 
-    private void nothingApprovedRefusal() {
-        ConflictException exception = assertThrows(ConflictException.class,
-                () -> service.createRepository(actor, organizationId, CREATE));
-        assertEquals("KAY_CFG_038", exception.getErrorCode());
-        verify(repositoryService, never()).createRepository(any(), any(), any());
-        verify(releaseService, never()).lockReleases(any());
-        verify(releaseService, never()).releaseRepository(any(), any(), any());
-    }
-
-    @Test
-    void createRepository_withApprovedVersions_locksInIdOrderThenInsertsAndReleasesWithTheCauseVersion() {
-        requiredChain(low, high);
-        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(created());
-        UUID cause = UUID.randomUUID();
-        UUID shallow = UUID.randomUUID();
-        CompositionInternal composition = new CompositionInternal(repositoryId, List.of(), List.of(), List.of(Version.builder()
-                .id(UUID.randomUUID()).build()), null, List.of(), List.of(), List.of(
-                new PackVersionEntry(low.getId(), shallow, null), new PackVersionEntry(high.getId(), cause, null)),
-                Map.of());
+    /** The connect adds the repository, which composes into the given composition, and that composition breaks no rule. */
+    private void theNewRepositoryComposesInto(CompositionInternal composition) {
+        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(aConnectedRepository());
         when(composer.compose(organizationId, repositoryId, List.of(), Map.of())).thenReturn(composition);
         when(validationQueryService.validateComposition(composition.toCandidate())).thenReturn(List.of());
-        Release release = Release.builder().id(UUID.randomUUID()).number(1).build();
-        when(releaseService.releaseRepository(organizationId, repositoryId, cause)).thenReturn(Optional.of(release));
-        RepositoryCreateResponse response = new RepositoryCreateResponse(created(), null);
-        when(releaseMapper.toCreateResponse(created(), release)).thenReturn(response);
-
-        RepositoryCreateResponse result = service.createRepository(actor, organizationId, CREATE);
-
-        assertEquals(response, result);
-        InOrder order = inOrder(releaseService, repositoryService);
-        order.verify(releaseService).lockOwner(low.getId());
-        order.verify(releaseService).lockOwner(high.getId());
-        order.verify(repositoryService).createRepository(actor, organizationId, CREATE);
-        order.verify(releaseService).lockReleases(repositoryId);
-        order.verify(releaseService).releaseRepository(organizationId, repositoryId, cause);
     }
 
-    @Test
-    void createRepository_noVersionOnTheRootEntries_releasesWithTheFirstComposedVersion() {
-        requiredChain(low);
-        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(created());
-        UUID composed = UUID.randomUUID();
-        CompositionInternal composition = composition(List.of(Version.builder().id(composed).build()));
-        when(composer.compose(organizationId, repositoryId, List.of(), Map.of())).thenReturn(composition);
-        when(validationQueryService.validateComposition(any())).thenReturn(List.of());
-        when(releaseService.releaseRepository(organizationId, repositoryId, composed))
-                .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).build()));
+    @Nested
+    @DisplayName("Connecting a repository with its first release")
+    class CreateRepository {
 
-        service.createRepository(actor, organizationId, CREATE);
+        @Test
+        @DisplayName("The required packs are locked in id order before the repository is added, so a concurrent approval sees it whole")
+        void requiredPacks_areLockedInIdOrderBeforeTheRepositoryIsAdded() {
+            // Arrange
+            // The organization requires two approved packs, listed in the reverse of id order.
+            anOrganizationWhoseRequiredPacksAre(low, high);
+            // The new repository composes into one approved version, which its first release names.
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesInto(composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).number(1).build()));
 
-        verify(releaseService).releaseRepository(organizationId, repositoryId, composed);
-    }
+            // Act: the owner connects the repository.
+            service.createRepository(actor, organizationId, CREATE);
 
-    @Test
-    void createRepository_noRequiredPack_throwsNothingApprovedAndInsertsNothing() {
-        when(packQueryService.getRequiredPackIds(organizationId)).thenReturn(List.of());
+            // Assert: both required packs are locked, lowest id first, before the repository is added; its releases are locked before its first release is written.
+            InOrder lockOrder = inOrder(releaseService, repositoryService);
+            lockOrder.verify(releaseService).lockOwner(low.getId());
+            lockOrder.verify(releaseService).lockOwner(high.getId());
+            lockOrder.verify(repositoryService).createRepository(actor, organizationId, CREATE);
+            lockOrder.verify(releaseService).lockReleases(repositoryId);
+            lockOrder.verify(releaseService).releaseRepository(organizationId, repositoryId, firstComposedVersion);
+        }
 
-        nothingApprovedRefusal();
-    }
+        @Test
+        @DisplayName("The first release names the approved version of the deepest required pack as its cause")
+        void firstRelease_namesTheDeepestApprovedRootVersionAsItsCause() {
+            // Arrange
+            // The organization requires two approved packs.
+            anOrganizationWhoseRequiredPacksAre(low, high);
+            // Both sit at the root of the new repository, the second one deeper than the first.
+            UUID shallowerApprovedVersion = UUID.randomUUID();
+            UUID deepestApprovedVersion = UUID.randomUUID();
+            CompositionInternal composition = new CompositionInternal(repositoryId, List.of(), List.of(),
+                    List.of(Version.builder().id(UUID.randomUUID()).build()), null, List.of(), List.of(),
+                    List.of(new PackVersionEntry(low.getId(), shallowerApprovedVersion, null),
+                            new PackVersionEntry(high.getId(), deepestApprovedVersion, null)),
+                    Map.of());
+            theNewRepositoryComposesInto(composition);
+            // Release 1 is written when it names the deepest approved version.
+            Release firstRelease = Release.builder().id(UUID.randomUUID()).number(1).build();
+            when(releaseService.releaseRepository(organizationId, repositoryId, deepestApprovedVersion)).thenReturn(Optional.of(firstRelease));
+            RepositoryCreateResponse expectedAnswer = new RepositoryCreateResponse(aConnectedRepository(), null);
+            when(releaseMapper.toCreateResponse(aConnectedRepository(), firstRelease)).thenReturn(expectedAnswer);
 
-    @Test
-    void createRepository_requiredChainsWithoutAnApprovedVersion_throwsNothingApprovedAndInsertsNothing() {
-        low.setCurrentVersionId(null);
-        high.setCurrentVersionId(null);
-        requiredChain(low, high);
+            // Act: the owner connects the repository.
+            RepositoryCreateResponse connectedRepository = service.createRepository(actor, organizationId, CREATE);
 
-        nothingApprovedRefusal();
+            // Assert: the owner gets the repository with release 1, which names the deepest approved version.
+            assertEquals(expectedAnswer, connectedRepository);
+            verify(releaseService).releaseRepository(organizationId, repositoryId, deepestApprovedVersion);
+        }
 
-        verify(releaseService).lockOwner(low.getId());
-        verify(releaseService).lockOwner(high.getId());
-    }
+        @Test
+        @DisplayName("Without an approved version at the root, the first release names the first composed version as its cause")
+        void noApprovedRootVersion_firstReleaseNamesTheFirstComposedVersion() {
+            // Arrange
+            // The organization requires one approved pack.
+            anOrganizationWhoseRequiredPacksAre(low);
+            // The composition names no version at the root, only a composed one.
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesInto(composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion))
+                    .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).build()));
 
-    @Test
-    void createRepository_ancestorWithAVersionAboveARequiredPackWithout_passesTheCheck() {
-        Pack child = Pack.builder().id(UUID.randomUUID()).organizationId(organizationId).name("child").build();
-        when(packQueryService.getRequiredPackIds(organizationId)).thenReturn(List.of(child.getId()));
-        when(packQueryService.getChain(organizationId, child.getId())).thenReturn(List.of(child, low));
-        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(created());
-        CompositionInternal composition = composition(List.of(Version.builder().id(low.getCurrentVersionId()).build()));
-        when(composer.compose(organizationId, repositoryId, List.of(), Map.of())).thenReturn(composition);
-        when(validationQueryService.validateComposition(any())).thenReturn(List.of());
-        when(releaseService.releaseRepository(organizationId, repositoryId, low.getCurrentVersionId()))
-                .thenReturn(Optional.of(Release.builder().id(UUID.randomUUID()).build()));
+            // Act: the owner connects the repository.
+            service.createRepository(actor, organizationId, CREATE);
 
-        service.createRepository(actor, organizationId, CREATE);
+            // Assert: the first release names the first composed version.
+            verify(releaseService).releaseRepository(organizationId, repositoryId, firstComposedVersion);
+        }
 
-        verify(repositoryService).createRepository(actor, organizationId, CREATE);
-        verify(releaseService).releaseRepository(organizationId, repositoryId, low.getCurrentVersionId());
-    }
+        @Test
+        @DisplayName("When nothing is approved, the connect is refused after the required packs are locked, and nothing is added")
+        void nothingApproved_isRefusedAfterTheLocksAndNothingIsAdded() {
+            // Arrange
+            // The organization requires two packs.
+            anOrganizationWhoseRequiredPacksAre(low, high);
+            // Neither they nor their ancestors have an approved version, so the connect is refused.
+            ConflictException nothingApproved = new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
+            doThrow(nothingApproved).when(releaseValidator)
+                    .ensureAnyRequiredPackApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
 
-    @Test
-    void createRepository_compositionViolation_throwsAndReleasesNothing() {
-        requiredChain(low);
-        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(created());
-        when(composer.compose(organizationId, repositoryId, List.of(), Map.of())).thenReturn(composition(List.of()));
-        when(validationQueryService.validateComposition(any()))
-                .thenReturn(List.of(Violation.ofRepository(repositoryId, "AGENTS.md", ViolationRule.SYMLINK_DANGLING, "dangling")));
+            // Act: the owner connects the repository.
+            ConflictException refusal = assertThrows(ConflictException.class, () -> service.createRepository(actor, organizationId, CREATE));
 
-        assertThrows(ValidationException.class, () -> service.createRepository(actor, organizationId, CREATE));
+            // Assert: the owner gets the refusal after both packs were locked, and no repository or release is written.
+            assertSame(nothingApproved, refusal);
+            InOrder refusalOrder = inOrder(releaseService, releaseValidator);
+            refusalOrder.verify(releaseService).lockOwner(low.getId());
+            refusalOrder.verify(releaseService).lockOwner(high.getId());
+            refusalOrder.verify(releaseValidator).ensureAnyRequiredPackApproved(any(), any(), any());
+            verify(repositoryService, never()).createRepository(any(), any(), any());
+            verify(releaseService, never()).lockReleases(any());
+            verify(releaseService, never()).releaseRepository(any(), any(), any());
+        }
 
-        verify(releaseService, never()).releaseRepository(any(), any(), any());
-    }
+        @Test
+        @DisplayName("A composition that breaks a rule is refused and no release is written")
+        void compositionThatBreaksARule_isRefusedWithoutARelease() {
+            // Arrange
+            // The organization requires one approved pack, and the connect adds the repository.
+            anOrganizationWhoseRequiredPacksAre(low);
+            when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(aConnectedRepository());
+            when(composer.compose(organizationId, repositoryId, List.of(), Map.of())).thenReturn(composition(List.of()));
+            // Its composition holds a dangling link.
+            when(validationQueryService.validateComposition(any()))
+                    .thenReturn(List.of(Violation.ofRepository(repositoryId, "AGENTS.md", ViolationRule.SYMLINK_DANGLING, "dangling")));
 
-    @Test
-    void createRepository_releaseNotWritten_throwsInternalServerError() {
-        requiredChain(low);
-        when(repositoryService.createRepository(actor, organizationId, CREATE)).thenReturn(created());
-        UUID composed = UUID.randomUUID();
-        when(composer.compose(organizationId, repositoryId, List.of(), Map.of()))
-                .thenReturn(composition(List.of(Version.builder().id(composed).build())));
-        when(validationQueryService.validateComposition(any())).thenReturn(List.of());
-        when(releaseService.releaseRepository(organizationId, repositoryId, composed)).thenReturn(Optional.empty());
+            // Act: the owner connects the repository.
+            assertThrows(ValidationException.class, () -> service.createRepository(actor, organizationId, CREATE));
 
-        assertThrows(InternalServerErrorException.class, () -> service.createRepository(actor, organizationId, CREATE));
+            // Assert: no release is written.
+            verify(releaseService, never()).releaseRepository(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("When no release is written despite an approved version, the connect fails as an unexpected error")
+        void releaseNotWritten_failsAsAnUnexpectedError() {
+            // Arrange
+            // The organization requires one approved pack, and the new repository composes into an approved version.
+            anOrganizationWhoseRequiredPacksAre(low);
+            UUID firstComposedVersion = UUID.randomUUID();
+            theNewRepositoryComposesInto(composition(List.of(Version.builder().id(firstComposedVersion).build())));
+            // Yet no release is written for it.
+            when(releaseService.releaseRepository(organizationId, repositoryId, firstComposedVersion)).thenReturn(Optional.empty());
+
+            // Act: the owner connects the repository.
+            InternalServerErrorException failure = assertThrows(InternalServerErrorException.class, () -> service.createRepository(actor, organizationId, CREATE));
+
+            // Assert: the connect fails as an unexpected error, which rolls the repository back.
+            assertEquals(ExceptionInternalError.UNEXPECTED.getCode(), failure.getErrorCode());
+        }
     }
 }

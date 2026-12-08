@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.pack.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -171,20 +172,22 @@ class PackQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading the organization's required packs")
     class GetRequiredPackIds {
 
         @Test
+        @DisplayName("The required packs are read as ids in name order, without loading the packs themselves")
         void requiredPacks_areReadAsIdsWithoutLoadingThePacks() {
-            // Arrange
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-            when(packRepository.findRequiredIdsByOrganizationId(organizationId)).thenReturn(List.of(first, second));
+            // Arrange: the organization has two required packs.
+            UUID firstByName = UUID.randomUUID();
+            UUID secondByName = UUID.randomUUID();
+            when(packRepository.findRequiredIdsByOrganizationId(organizationId)).thenReturn(List.of(firstByName, secondByName));
 
-            // Act
-            List<UUID> result = service.getRequiredPackIds(organizationId);
+            // Act: the required packs are read.
+            List<UUID> requiredPacks = service.getRequiredPackIds(organizationId);
 
-            // Assert
-            assertThat(result).containsExactly(first, second);
+            // Assert: both ids come back in name order, and no pack was loaded.
+            assertThat(requiredPacks).containsExactly(firstByName, secondByName);
             verify(packRepository).findRequiredIdsByOrganizationId(organizationId);
             verifyNoMoreInteractions(packRepository);
         }

@@ -58,6 +58,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackService;
+import com.korur.oba.apps.kaya.release.validator.ReleaseValidator;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
@@ -94,6 +95,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     private final PackQueryService packQueryService;
     private final PackService packService;
     private final ReleaseMapper releaseMapper;
+    private final ReleaseValidator releaseValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -295,59 +297,50 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     @Override
     @Transactional
     public RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
-        // The lock an approval of a required pack takes before it reads the repositories that
-        // compose it, in id order as a pack list change takes them: the approval then sees the new
-        // repository either before or after, never half, and cannot change the check below.
-        Set<UUID> requiredPackIds = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
-        for (UUID packId : requiredPackIds) {
-            releaseService.lockOwner(packId);
-        }
-        // Checked before the insert, so a refusal writes nothing: a delivered checkout without a
-        // release would refuse every tool but the read-only ones.
-        if (!anyApprovedVersion(organizationId, requiredPackIds)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATE_NOTHING_APPROVED,
-                    actor.getId(), organizationId);
-            throw new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
-        }
-
-        RepositoryResponse repository = repositoryService.createRepository(actor, organizationId, request);
-        UUID repositoryId = repository.id();
-        releaseService.lockReleases(repositoryId);
-
-        // A new repository has no packs of its own, so it composes the required packs only. A
-        // refusal rolls the inserted row back with everything else.
-        CompositionInternal composition = composer.compose(organizationId, repositoryId, List.of(), Map.of());
+        // Record who connects a repository to which organization, so a refused or slow connect can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.CONNECTING_REPOSITORY_WITH_RELEASE, actor.getId(), organizationId);
+        // The organization's required packs are the root of every repository, so they make the first release; id order is the order a pack list change locks them in.
+        Set<UUID> requiredPacks = new TreeSet<>(packQueryService.getRequiredPackIds(organizationId));
+        // Hold the required packs, so an approval of one sees the new repository either before or after, never half, and cannot change the check below.
+        lockTheRequiredPacks(requiredPacks);
+        // Refuse before anything is written when nothing is approved: a delivered checkout without a release would refuse every tool but the read-only ones.
+        releaseValidator.ensureAnyRequiredPackApproved(actor, organizationId, requiredPacks);
+        // Add the repository, ACTIVE; a remote the organization already has is refused here.
+        RepositoryResponse connectedRepository = repositoryService.createRepository(actor, organizationId, request);
+        // Hold the new repository's releases while its first one is written.
+        releaseService.lockReleases(connectedRepository.id());
+        // A new repository has no packs of its own, so it is made of the required packs only.
+        CompositionInternal composition = composer.compose(organizationId, connectedRepository.id(), List.of(), Map.of());
+        // A composition that breaks a rule is refused, which rolls the new repository back with it.
         validationQueryService.requireValid(validationQueryService.validateComposition(composition.toCandidate()));
-
-        Optional<UUID> cause = causeOf(composition);
-        Optional<Release> release = Optional.empty();
-        if (cause.isPresent()) {
-            release = releaseService.releaseRepository(organizationId, repositoryId, cause.get());
-        }
-        // The check above found an approved version, so a missing release is a defect; throwing
-        // rolls the row back rather than connecting a repository without a release.
-        if (release.isEmpty()) {
-            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATED_RELEASED,
-                repositoryId, organizationId, release.get().getNumber());
-        return releaseMapper.toCreateResponse(repository, release.get());
+        // Write the first release, naming the approved version that caused it.
+        Release firstRelease = releaseTheFirstVersion(organizationId, connectedRepository.id(), composition);
+        // Record which repository was connected with which release, for the audit trail.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.REPOSITORY_CREATED_RELEASED, connectedRepository.id(), organizationId, firstRelease.getNumber());
+        return releaseMapper.toCreateResponse(connectedRepository, firstRelease);
     }
 
-    /**
-     * Whether a pack on the chain of any required pack has an approved version: those chains are
-     * what the composer puts at the root of every repository, so this is exactly when a new
-     * repository's composition has a version to release.
-     */
-    private boolean anyApprovedVersion(UUID organizationId, Set<UUID> requiredPackIds) {
-        for (UUID packId : requiredPackIds) {
-            for (Pack pack : packQueryService.getChain(organizationId, packId)) {
-                if (pack.getCurrentVersionId() != null) {
-                    return true;
-                }
-            }
+    /** Locks the required packs in id order, the order an approval or a pack list change takes them in. */
+    private void lockTheRequiredPacks(Set<UUID> requiredPacks) {
+        // Lock every required pack, in id order.
+        for (UUID pack : requiredPacks) {
+            releaseService.lockOwner(pack);
         }
-        return false;
+    }
+
+    /** Writes the new repository's first release, naming the approved version that caused it. */
+    private Release releaseTheFirstVersion(UUID organizationId, UUID repositoryId, CompositionInternal composition) {
+        UUID causingVersion = causeOf(composition).orElse(null);
+        // The check above found an approved version, so a composition without one is a defect; throwing rolls the repository back.
+        if (causingVersion == null) {
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+        }
+        Release firstRelease = releaseService.releaseRepository(organizationId, repositoryId, causingVersion).orElse(null);
+        // A release that was not written is a defect too; the repository is not connected without one.
+        if (firstRelease == null) {
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+        }
+        return firstRelease;
     }
 
     private List<RepositoryPack> writeRows(UUID repositoryId, List<PackMountInternal> mounts) {
