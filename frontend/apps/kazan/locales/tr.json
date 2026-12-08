@@ -2648,6 +2648,7 @@
         "pullRequestHint": "Kazan'daki pull request'in bağlantısını veya kimliğini yapıştırın.",
         "ticket": "Talep",
         "ticketPlaceholder": "Anahtar veya başlığa göre arayın",
+        "drillTicket": "Tatbikat talebi",
         "backupRun": "Yedekleme çalışması",
         "backupRunPlaceholder": "Bir yedekleme çalışması seçin",
         "files": "Dosyalar",
@@ -2660,6 +2661,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Talep",
+        "DRILL": "Tatbikat",
         "BACKUP_RUN": "Yedekleme çalışması",
         "FILE": "Dosya"
       },
@@ -2669,6 +2671,7 @@
         "validUntilBeforeCollected": "Geçerlilik sonu, toplanma tarihinden önce olamaz.",
         "pullRequestRequired": "Kazan pull request bağlantısını veya kimliğini yapıştırın.",
         "ticketRequired": "Bir talep seçin.",
+        "drillTicketRequired": "Bir tatbikat talebi seçin.",
         "backupRunRequired": "Bir yedekleme çalışması seçin.",
         "fileRequired": "En az bir dosya ekleyin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
@@ -2679,6 +2682,7 @@
         "sourceInvalid": "Kaynak türle eşleşmiyor veya bu organizasyona ait değil.",
         "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
         "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "drillTicketInvalid": "Bu organizasyona ait bir tatbikat talebi seçin. Bu talep bir tatbikat değil veya onu göremiyorsunuz.",
         "stale": "Bu kanıt başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
       "toast": {

@@ -3,6 +3,7 @@ import {
   PLAYBOOK_STEPS_MAX,
   createPlaybookFormSchema,
   playbookCreateRequestSchema,
+  playbookSchema,
   type Playbook,
 } from "../schemas";
 import {
@@ -30,12 +31,14 @@ const playbook: Playbook = {
   description: null,
   steps: [
     {
+      id: "st-1",
       title: "Restore",
       instructions: "Restore to scratch.",
       command: "az postgres flexible-server restore",
       expectedOutcome: "The server answers.",
     },
     {
+      id: "st-2",
       title: "Check",
       instructions: "Count rows.",
       command: null,
@@ -49,6 +52,16 @@ const playbook: Playbook = {
   updatedAt: "2026-12-08T11:00:00Z",
   version: 3,
 };
+
+/** A stored step as a request sends it: every field but the id. */
+function withoutId(step: Playbook["steps"][number]) {
+  return {
+    title: step.title,
+    instructions: step.instructions,
+    command: step.command,
+    expectedOutcome: step.expectedOutcome,
+  };
+}
 
 describe("playbookFormDefaults", () => {
   test("starts a new playbook with one empty step, since it needs at least one", () => {
@@ -82,10 +95,23 @@ describe("playbookFormToRequest", () => {
     expect(playbookCreateRequestSchema.safeParse(request).success).toBe(true);
   });
 
-  test("round-trips a stored playbook unchanged", () => {
+  test("round-trips a stored playbook unchanged, without the step ids", () => {
     const request = playbookFormToRequest(schema.parse(playbookFormDefaults(playbook)));
-    expect(request.steps).toEqual(playbook.steps);
+    expect(request.steps).toEqual(playbook.steps.map(withoutId));
+    expect(request.steps.every((s) => !("id" in s))).toBe(true);
     expect(request.description).toBeNull();
+  });
+});
+
+describe("playbookSchema", () => {
+  test("reads the id of every stored step", () => {
+    const parsed = playbookSchema.parse(playbook);
+    expect(parsed.steps.map((s) => s.id)).toEqual(["st-1", "st-2"]);
+  });
+
+  test("refuses a stored step without an id", () => {
+    const steps = playbook.steps.map(withoutId);
+    expect(playbookSchema.safeParse({ ...playbook, steps }).success).toBe(false);
   });
 });
 

@@ -242,6 +242,11 @@ export function evidenceFormDefaults(evidence?: EvidenceDetailResponse): Evidenc
   };
 }
 
+/** True for the types whose source is a ticket: a ticket, or a drill ticket. */
+export function citesTicket(type: EvidenceType): boolean {
+  return type === EvidenceType.TICKET || type === EvidenceType.DRILL;
+}
+
 /** The request body: only the source of the chosen type is set, the others are null. */
 export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceCreateRequest {
   return {
@@ -250,7 +255,7 @@ export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceCreat
     type: values.type,
     pullRequestId:
       values.type === EvidenceType.PULL_REQUEST ? pullRequestIdFromInput(values.pullRequest) : null,
-    ticketId: values.type === EvidenceType.TICKET ? orNull(values.ticketId) : null,
+    ticketId: citesTicket(values.type) ? orNull(values.ticketId) : null,
     backupRunId: values.type === EvidenceType.BACKUP_RUN ? orNull(values.backupRunId) : null,
     collectedAt: values.collectedAt,
     validUntil: orNull(values.validUntil),

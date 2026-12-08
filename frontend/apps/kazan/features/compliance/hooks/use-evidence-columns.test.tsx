@@ -122,6 +122,21 @@ describe("useEvidenceColumns", () => {
     expect(html).toContain('href="/ticket/OPS-42"');
   });
 
+  test("a drill reads its drill ticket's key and title and opens the ticket page", () => {
+    const html = cellMarkup(
+      "source",
+      makeEvidence({
+        type: "DRILL",
+        pullRequestId: null,
+        ticketId: "t-7",
+        ticketKey: "OPS-7",
+        ticketTitle: "Restore drill",
+      })
+    );
+    expect(html).toContain("OPS-7 Restore drill");
+    expect(html).toContain('href="/ticket/OPS-7"');
+  });
+
   test("a backup run reads its name and completion time", () => {
     const html = cellMarkup(
       "source",
