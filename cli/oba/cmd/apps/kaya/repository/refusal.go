@@ -1,0 +1,56 @@
+package repository
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
+)
+
+// explainRefusal says why Kaya refused the connect: a 403 means the user is not an OWNER, a
+// duplicate names the repository the organization already has, a connect without an approved
+// version says what to do first, and a refusal with violations lists each one. Any other error
+// is returned as it is.
+func explainRefusal(err error) error {
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	switch {
+	case apiErr.Status == http.StatusForbidden:
+		return fmt.Errorf("only an OWNER of the organization may connect a repository: %w", err)
+	case apiErr.Code == client.CodeRepositoryExists:
+		return fmt.Errorf("not connected: the organization already has this repository (id %s, %s): %w",
+			guardrail.OneLine(errorValue(apiErr, "repositoryId")), guardrail.OneLine(errorValue(apiErr, "status")), err)
+	case apiErr.Code == client.CodeNothingApproved:
+		return &explained{text: "not connected: no required pack has an approved version, so the repository would " +
+			"get no release; mark a pack required and approve a version of it first", err: err}
+	}
+	return client.WithViolations(err)
+}
+
+// errorValue is the error value key of a refusal as text, "unknown" when Kaya sent none.
+func errorValue(apiErr *client.APIError, key string) string {
+	text, ok := apiErr.ErrorValues[key].(string)
+	if !ok || text == "" {
+		return "unknown"
+	}
+	return text
+}
+
+// explained is a refusal whose own text says all the user needs, while the API error stays
+// reachable for errors.As and client.IsCode.
+type explained struct {
+	text string
+	err  error
+}
+
+func (e *explained) Error() string {
+	return e.text
+}
+
+func (e *explained) Unwrap() error {
+	return e.err
+}

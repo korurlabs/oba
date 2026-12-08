@@ -23,7 +23,7 @@ func (p ControlPlan) updateRequest(ct client.ComplianceControlDetail, frameworkI
 	}
 	ids = append(ids, p.WantedIDs...)
 	return client.ComplianceControlUpdateRequest{Name: ct.Name, Description: ct.Description, Expected: ct.Expected,
-		Weight: ct.Weight, Category: ct.Category, RequirementIDs: ids, Version: ct.Version}
+		Weight: ct.Weight, Category: ct.Category, RequirementIDs: ids, AssetIDs: ct.AssetIDs, Version: ct.Version}
 }
 
 // ApplyMapping sends one control update per changed control and returns how many were written; an

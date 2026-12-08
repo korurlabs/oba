@@ -22,4 +22,6 @@ public final class RepositoryControllerLogConstant {
     public static final String REPOSITORY_LIST_COMPLETED = "Listed {} repositories of organization {}";
     public static final String REPOSITORY_UPDATE_REQUEST = "Received request to update repository {} of organization {}";
     public static final String REPOSITORY_UPDATE_COMPLETED = "Updated repository {} of organization {}";
+    public static final String REPOSITORY_CREATE_REQUEST = "Received request to connect a repository to organization {}";
+    public static final String REPOSITORY_CREATE_COMPLETED = "Connected repository {} to organization {} with release {}";
 }

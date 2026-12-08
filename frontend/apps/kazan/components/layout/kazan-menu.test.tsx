@@ -225,7 +225,36 @@ describe("KazanMenu", () => {
     expect(html.slice(active, html.indexOf("</a>", active))).toContain(sidebar.tickets);
   });
 
-  describe("the Compliance Score row", () => {
+  describe("the Compliance group", () => {
+    test("holds Compliance Score, Requirements and Controls, in the audit chain's order", () => {
+      const html = markup();
+      const entries = [
+        new RegExp(`<span>${sidebar.compliance}</span>`),
+        new RegExp(`href="/compliance"[^>]*><span>${sidebar.complianceScore}</span>`),
+        new RegExp(
+          `href="/compliance/requirements"[^>]*><span>${sidebar.complianceRequirements}</span>`
+        ),
+        new RegExp(`href="/compliance/controls"[^>]*><span>${sidebar.complianceControls}</span>`),
+      ];
+      const positions = entries.map((entry) => html.search(entry));
+      expect(positions.every((position) => position > -1)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    });
+
+    test.each([
+      ["/compliance", "complianceScore"],
+      ["/compliance/controls", "complianceControls"],
+      ["/compliance/requirements", "complianceRequirements"],
+    ] as const)("on %s marks only its child among the children", (path, key) => {
+      pathname = path;
+      const html = markup();
+      const activeChildren = html.match(
+        /data-sidebar="menu-sub-button"[^>]*data-active="true"[^>]*><span>[^<]*<\/span>/g
+      );
+      expect(activeChildren).toHaveLength(1);
+      expect(activeChildren?.[0]).toContain(`<span>${sidebar[key]}</span>`);
+    });
+
     for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
       test(`shows for a ${role} of the organization`, () => {
         meRole = role;

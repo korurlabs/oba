@@ -1032,7 +1032,19 @@
     "disasterDrills": "Disaster Drills",
     "backupRuns": "Backup Runs",
     "chaosEngineering": "Chaos Engineering",
-    "compliance": "Compliance Score",
+    "compliance": "Compliance",
+    "complianceScore": "Compliance Score",
+    "complianceScoreHint": "Overview: compliance score and framework readiness",
+    "complianceAssets": "Assets",
+    "complianceAssetsHint": "What we protect",
+    "complianceRisks": "Risks",
+    "complianceRisksHint": "What can go wrong with it",
+    "complianceRequirements": "Requirements",
+    "complianceRequirementsHint": "What ISO asks for and which apply (SoA)",
+    "complianceControls": "Controls",
+    "complianceControlsHint": "What we do about it",
+    "complianceEvidence": "Evidence",
+    "complianceEvidenceHint": "Proof that it works",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1486,6 +1498,7 @@
       "search": "Search key or title",
       "severity": "Severity",
       "status": "Status",
+      "clearKey": "Show every vulnerability, not only {key}",
       "clear": "Clear filters"
     },
     "statuses": {
@@ -1644,7 +1657,7 @@
   },
   "compliance": {
     "title": "Compliance Score",
-    "description": "The rating of your security posture, built from the state of your systems and practices.",
+    "description": "Overview: compliance score and framework readiness.",
     "emptyTitle": "No compliance score yet",
     "emptyDescription": "Add controls and record their outcomes, and your compliance score and how it changes appear here.",
     "loadError": "Could not load the compliance score.",
@@ -1653,6 +1666,14 @@
       "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in Ulak."
     },
     "viewControls": "View all controls",
+    "isoTile": {
+      "title": "ISO 27001",
+      "description": "Readiness for ISO/IEC 27001:2022 certification.",
+      "gaps": "{count} not implemented",
+      "open": "Open requirements",
+      "loadError": "Could not load the ISO 27001 readiness.",
+      "missing": "ISO/IEC 27001:2022 is not set up on this server yet."
+    },
     "gauge": {
       "title": "Current score",
       "description": "Weighted over every control with a scorable outcome.",
@@ -1715,6 +1736,7 @@
     "controls": {
       "title": "Controls",
       "description": "The controls your compliance score is built from, with their weight and current outcome.",
+      "subtitle": "What we do about it.",
       "back": "Back to Compliance Score",
       "empty": "No controls yet",
       "emptyFiltered": "No controls match these filters",
@@ -1741,7 +1763,8 @@
         "status": "Status",
         "category": "Category",
         "search": "Search controls",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "clearKey": "Show every control, not only {key}"
       },
       "kanban": {
         "emptyColumn": "No controls"
@@ -1771,7 +1794,10 @@
       "duplicateName": "This organization already has a control with this name.",
       "notFound": "This control no longer exists.",
       "notAllowed": "Only organization admins can change controls.",
-      "invalid": "Some fields are not valid. Check them and try again."
+      "invalid": "Some fields are not valid. Check them and try again.",
+      "stale": "This control was changed by someone else. Reload to see the latest version.",
+      "assetNotFound": "A linked asset no longer exists.",
+      "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory."
     },
     "toast": {
       "created": "Control added",
@@ -1780,7 +1806,563 @@
       "statusUpdated": "Status saved",
       "deleted": "Control deleted",
       "saveError": "Could not save the control.",
-      "deleteError": "Could not delete the control."
+      "deleteError": "Could not delete the control.",
+      "reload": "Reload",
+      "reloadError": "Could not reload the control."
+    },
+    "soa": {
+      "title": "Requirements",
+      "description": "What ISO asks for and which apply: the Statement of Applicability (SoA) of ISO/IEC 27001:2022.",
+      "back": "Back to Compliance Score",
+      "readOnly": "Only organization admins can change applicability.",
+      "empty": "No requirements yet",
+      "emptyDescription": "The requirements appear here once the framework is set up on the server.",
+      "emptyFiltered": "No requirements match these filters",
+      "emptyFilteredDescription": "Try another search, or show every requirement.",
+      "noControls": "No linked control",
+      "decidedBy": "Set by {name}",
+      "inclusionReason": "Reason for inclusion",
+      "exclusionReason": "Justification",
+      "details": {
+        "description": "What it asks",
+        "guidance": "In practice"
+      },
+      "editApplicability": "Change applicability of {code}",
+      "columns": {
+        "code": "Code",
+        "title": "Requirement",
+        "theme": "Theme",
+        "applicable": "Applicable",
+        "controls": "Linked controls",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "themes": {
+        "ORGANIZATIONAL": "Organizational",
+        "PEOPLE": "People",
+        "PHYSICAL": "Physical",
+        "TECHNOLOGICAL": "Technological"
+      },
+      "applicable": {
+        "yes": "Applicable",
+        "no": "Not applicable"
+      },
+      "statuses": {
+        "IMPLEMENTED": "Implemented",
+        "PARTIALLY_IMPLEMENTED": "Partially implemented",
+        "NOT_IMPLEMENTED": "Not implemented",
+        "NOT_APPLICABLE": "Not applicable"
+      },
+      "filter": {
+        "search": "Search code or title",
+        "applicableAll": "All requirements",
+        "clear": "Clear filters"
+      },
+      "readiness": {
+        "title": "{framework} readiness",
+        "description": "Implemented requirements count fully and partially implemented ones half, over every applicable requirement.",
+        "ariaLabel": "Readiness is {percentage} percent",
+        "noneApplicable": "No requirement is applicable, so there is no readiness",
+        "applicable": "{applicable} of {total} applicable",
+        "gaps": "{count} not implemented",
+        "loadError": "Could not load the readiness.",
+        "missingTitle": "Framework not available",
+        "missingDescription": "ISO/IEC 27001:2022 is not set up on this server yet."
+      },
+      "dialog": {
+        "title": "Applicability of {code}",
+        "titleEmpty": "Applicability",
+        "description": "Decide whether this requirement applies to your organization.",
+        "applicable": "Does it apply?",
+        "justification": "Justification",
+        "inclusionReason": "Reason for inclusion (optional)",
+        "justificationRequiredHint": "Required: why this requirement does not apply to you.",
+        "justificationOptionalHint": "ISO 27001 asks for the reasons for including controls. Leave it empty if you have none to add."
+      },
+      "errors": {
+        "justificationRequired": "Enter why this requirement does not apply.",
+        "justificationTooLong": "Use at most 2000 characters.",
+        "notFound": "This requirement no longer exists.",
+        "notAllowed": "Only organization admins can change applicability.",
+        "invalid": "Some fields are not valid. Check them and try again."
+      },
+      "toast": {
+        "saved": "Applicability saved",
+        "saveError": "Could not save the applicability."
+      }
+    },
+    "register": {
+      "loadError": "Could not load this list.",
+      "pickerError": "The options could not be loaded.",
+      "detailLoadError": "Could not load this item."
+    },
+    "assets": {
+      "title": "Assets",
+      "subtitle": "What we protect.",
+      "back": "Back to Compliance Score",
+      "empty": "No assets yet",
+      "emptyDescription": "Add the information, software and services the organization protects.",
+      "emptyFiltered": "No assets match these filters",
+      "readOnly": "Only organization admins can change assets.",
+      "add": "Add asset",
+      "edit": "Edit asset",
+      "editTitle": "Edit {key}",
+      "deleteTitle": "Delete {key}?",
+      "deleteConfirm": "{key} {name} is deleted. Its number is never handed out again.",
+      "retire": "Retire asset",
+      "dialogDescription": "An asset is something the organization protects. Its criticality follows from confidentiality, integrity and availability.",
+      "ciaLabel": "Confidentiality {confidentiality}, integrity {integrity}, availability {availability}",
+      "columns": {
+        "key": "Key",
+        "name": "Asset",
+        "category": "Category",
+        "owner": "Owner",
+        "cia": "C · I · A",
+        "criticality": "Criticality",
+        "status": "Status",
+        "actions": "Actions",
+        "source": "Source",
+        "resourceType": "Type",
+        "resourceName": "Resource",
+        "providerScope": "Group or organization",
+        "region": "Region",
+        "firstSeen": "First seen",
+        "lastSeen": "Last seen",
+        "discoveryStatus": "Review",
+        "partOf": "Part of"
+      },
+      "filter": {
+        "search": "Search assets",
+        "categoryAll": "All categories",
+        "statusAll": "All statuses",
+        "clear": "Clear filters",
+        "sourceAll": "All sources",
+        "resourceTypeAll": "All types",
+        "missingAll": "Seen or not seen",
+        "missingOnly": "Not seen any more",
+        "stillSeen": "Still seen"
+      },
+      "fields": {
+        "name": "Name",
+        "category": "Category",
+        "ownerRole": "Owner",
+        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "location": "Location",
+        "confidentiality": "Confidentiality",
+        "integrity": "Integrity",
+        "availability": "Availability",
+        "criticality": "Criticality",
+        "criticalityHint": "The median of the three levels.",
+        "description": "Description",
+        "status": "Status",
+        "retirementReason": "Reason for retirement"
+      },
+      "detail": {
+        "risks": "Risks on this asset",
+        "noRisks": "No risks on this asset yet.",
+        "provider": "From the provider",
+        "externalId": "Provider ID",
+        "openIn": {
+          "AZURE": "Open in the Azure portal",
+          "GITHUB": "Open on GitHub"
+        },
+        "providerDetail": "Detail",
+        "tags": "Tags",
+        "parts": "Parts",
+        "noParts": "No finds are linked to this asset.",
+        "moreParts": "Showing {shown} of {total} parts.",
+        "unlink": "Unlink",
+        "unlinkTitle": "Unlink {name}"
+      },
+      "categories": {
+        "SOFTWARE": "Software",
+        "THIRD_PARTY_SERVICE": "Third-party service",
+        "INFORMATION": "Information",
+        "INFRASTRUCTURE": "Infrastructure",
+        "HARDWARE": "Hardware",
+        "PHYSICAL": "Physical",
+        "ACCOUNT": "Account"
+      },
+      "cia": {
+        "LOW": "Low",
+        "MEDIUM": "Medium",
+        "HIGH": "High"
+      },
+      "ciaShort": {
+        "LOW": "L",
+        "MEDIUM": "M",
+        "HIGH": "H"
+      },
+      "statuses": {
+        "ACTIVE": "Active",
+        "RETIRED": "Retired"
+      },
+      "errors": {
+        "nameRequired": "Enter a name.",
+        "ownerRoleRequired": "Enter the owner role.",
+        "retirementReasonRequired": "Say why the asset was retired.",
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This asset no longer exists.",
+        "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
+        "hasRisks": "This asset can't be deleted while risks link to it: {keys}. Retire the asset instead.",
+        "stale": "This asset was changed by someone else. The latest version is loaded; make your change again."
+      },
+      "toast": {
+        "created": "Asset added",
+        "updated": "Asset saved",
+        "deleted": "Asset deleted",
+        "saveError": "Could not save the asset.",
+        "deleteError": "Could not delete the asset."
+      },
+      "sources": {
+        "MANUAL": "Manual",
+        "AZURE": "Azure",
+        "GITHUB": "GitHub"
+      },
+      "discoveryStatuses": {
+        "NEW": "New",
+        "IN_SCOPE": "In scope",
+        "LINKED": "Linked",
+        "IGNORED": "Ignored"
+      },
+      "review": {
+        "selected": "{count, plural, one {# find selected} other {# finds selected}}",
+        "selectHint": "Select finds to review them.",
+        "keepHint": "Leave empty to keep each asset's own value.",
+        "actions": {
+          "NEW": "Back to new",
+          "IN_SCOPE": "In scope…",
+          "LINKED": "Link to…",
+          "IGNORED": "Ignore…"
+        },
+        "titles": {
+          "NEW": "Set {count, plural, one {# find} other {# finds}} back to new?",
+          "IN_SCOPE": "Take {count, plural, one {# find} other {# finds}} into scope",
+          "LINKED": "Link {count, plural, one {# find} other {# finds}} to an asset",
+          "IGNORED": "Ignore {count, plural, one {# find} other {# finds}}"
+        },
+        "descriptions": {
+          "NEW": "The review is undone: the part-of link and the reason are cleared. A key already handed out is kept.",
+          "IN_SCOPE": "Each find joins the inventory with the next key. It needs an owner role and confidentiality, integrity and availability.",
+          "LINKED": "Each find becomes part of a keyed, active asset of the inventory. It keeps syncing but gets no key and takes no risks.",
+          "IGNORED": "Each find stays outside the ISMS scope. Say why, so the next reviewer knows."
+        },
+        "submit": {
+          "NEW": "Back to new",
+          "IN_SCOPE": "Take into scope",
+          "LINKED": "Link",
+          "IGNORED": "Ignore"
+        },
+        "fields": {
+          "partOf": "Part of",
+          "reason": "Reason",
+          "reasonHint": "For example: dev sandbox, outside the ISMS scope."
+        },
+        "errors": {
+          "levelRequired": "Choose a level.",
+          "parentRequired": "Choose the asset these finds are part of.",
+          "reasonRequired": "Say why these finds are ignored.",
+          "stale": "A selected find was changed by someone else. The latest versions are loaded; review again.",
+          "hasRisks": "Risks link to a selected asset. Move them to another asset first.",
+          "notDiscovered": "A selected asset is no longer a find of this organization. The list is reloaded.",
+          "parentNotFound": "The asset to link to no longer exists. The list is reloaded.",
+          "incomplete": "An asset in scope needs an owner role, confidentiality, integrity and availability.",
+          "parentInvalid": "Link to a keyed, active asset that is not itself part of another asset.",
+          "notAllowed": "Only organization admins can review finds.",
+          "invalid": "Some fields are not valid. Check them and try again."
+        },
+        "toast": {
+          "reviewed": "{count, plural, one {# find reviewed} other {# finds reviewed}}",
+          "error": "Could not review the finds."
+        }
+      },
+      "discovery": {
+        "title": "Discovery sources",
+        "lastRun": "Last synced {date}",
+        "neverRun": "Not synced yet",
+        "running": "Syncing",
+        "lastError": "Last sync failed: {code}",
+        "lastErrorHint": "Check the connection of this source and sync again.",
+        "newCount": "{count, plural, one {# new find} other {# new finds}}",
+        "missingCount": "{count, plural, one {# not seen} other {# not seen}}",
+        "loadError": "Could not load the sync state.",
+        "retry": "Try again",
+        "syncNow": "Sync now",
+        "syncing": "Syncing...",
+        "toast": {
+          "synced": "Sync finished",
+          "syncedWithErrors": "Sync finished, but a source failed. Check its error.",
+          "syncError": "Could not sync."
+        },
+        "errors": {
+          "running": "A sync of every source is already running. Try again in a few minutes.",
+          "cooldown": "Every source synced a few minutes ago. Try again in a few minutes.",
+          "cooldownSeconds": "Every source synced a few minutes ago. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+          "cooldownMinutes": "Every source synced a few minutes ago. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+          "notAllowed": "Only organization admins can sync."
+        },
+        "notSeenSince": "Not seen since {date}",
+        "retiredButSeen": "Retired but still seen",
+        "missingParts": "{count, plural, one {# part not seen} other {# parts not seen}}"
+      },
+      "tabs": {
+        "inventory": "Inventory",
+        "new": "Discovered",
+        "newCount": "{count, plural, one {# new find} other {# new finds}}"
+      },
+      "emptyFinds": "No finds to review",
+      "emptyFindsDescription": "Discovery adds what it finds in Azure and GitHub here after each sync.",
+      "resourceTypes": {
+        "AZURE_SUBSCRIPTION": "Azure subscription",
+        "AZURE_AKS_CLUSTER": "AKS cluster",
+        "AZURE_CONTAINER_REGISTRY": "Container registry",
+        "AZURE_KEY_VAULT": "Key vault",
+        "AZURE_POSTGRESQL_SERVER": "PostgreSQL server",
+        "AZURE_STORAGE_ACCOUNT": "Storage account",
+        "GITHUB_ORGANIZATION": "GitHub organization",
+        "GITHUB_REPOSITORY": "GitHub repository"
+      }
+    },
+    "risks": {
+      "title": "Risks",
+      "subtitle": "What can go wrong with it.",
+      "back": "Back to Compliance Score",
+      "empty": "No risks yet",
+      "emptyDescription": "Add a risk as a scenario on one or more assets.",
+      "emptyFiltered": "No risks match these filters",
+      "readOnly": "Only organization admins can change risks.",
+      "add": "Add risk",
+      "edit": "Edit risk",
+      "editTitle": "Edit {key}",
+      "deleteTitle": "Delete {key}?",
+      "deleteConfirm": "{key} is deleted with its links. Its number is never handed out again.",
+      "dialogDescription": "A risk is a scenario on one or more assets, rated before the organization's own controls.",
+      "noCategory": "No category",
+      "scoreFormula": "{likelihood} × {impact} = {score}",
+      "residualNotAssessed": "Not assessed yet",
+      "approvedOnBy": "Approved on {date} by {by}",
+      "columns": {
+        "key": "Key",
+        "title": "Risk",
+        "assets": "Assets",
+        "level": "Level",
+        "treatment": "Treatment",
+        "status": "Status",
+        "owner": "Owner",
+        "category": "Category",
+        "likelihood": "L",
+        "likelihoodFull": "Likelihood",
+        "impact": "I",
+        "impactFull": "Impact",
+        "residual": "Residual",
+        "approval": "Approval",
+        "actions": "Actions"
+      },
+      "filter": {
+        "search": "Search risks",
+        "statusAll": "All statuses",
+        "approvalAll": "All approvals",
+        "treatmentAll": "All treatments",
+        "assetAll": "All assets",
+        "cell": "Likelihood {likelihood} × impact {impact}",
+        "clear": "Clear filters"
+      },
+      "heatMap": {
+        "title": "Heat map",
+        "likelihood": "Likelihood",
+        "impact": "Impact",
+        "cell": "Likelihood {likelihood}, impact {impact}: {count, plural, =0 {no risks} one {# risk} other {# risks}}, {level}"
+      },
+      "fields": {
+        "title": "Title",
+        "category": "Category",
+        "ownerRole": "Owner",
+        "ownerRoleHint": "A role, not a person, such as CISO.",
+        "assets": "Assets",
+        "assetsHint": "Every risk is a scenario on at least one asset.",
+        "assetsPlaceholder": "Choose assets",
+        "description": "Description",
+        "likelihood": "Likelihood (1–5)",
+        "impact": "Impact (1–5)",
+        "score": "Score",
+        "inherentHint": "Inherent: before the organization's own controls.",
+        "treatment": "Treatment",
+        "status": "Status",
+        "acceptanceJustification": "Acceptance justification",
+        "acceptanceHint": "Only top management accepts a risk.",
+        "treatmentPlan": "Treatment plan",
+        "residualLevel": "Residual level",
+        "residualPlaceholder": "Not assessed yet",
+        "residualHint": "Medium or high residual risk goes to top management.",
+        "approval": "Approval",
+        "approvedOn": "Approved on",
+        "approvedBy": "Approved by",
+        "approvedByHint": "Names and roles, such as the CISO and the CEO.",
+        "requirements": "ISO 27001 requirements",
+        "requirementsHint": "The Kazan controls of the risk follow from these.",
+        "requirementsPlaceholder": "Choose Annex A requirements",
+        "derivedControls": "Derived controls",
+        "vulnerabilities": "Vulnerabilities",
+        "vulnerabilitiesHint": "Vulnerabilities that make this risk more likely.",
+        "vulnerabilitiesPlaceholder": "Choose vulnerabilities"
+      },
+      "detail": {
+        "assets": "Assets",
+        "noAssets": "No assets linked.",
+        "requirements": "ISO 27001 requirements",
+        "noRequirements": "No requirements linked yet.",
+        "controls": "Derived controls",
+        "controlsHint": "The controls linked to the risk's requirements. Change them through the requirements.",
+        "noControls": "No controls follow from the linked requirements.",
+        "vulnerabilities": "Vulnerabilities",
+        "noVulnerabilities": "No vulnerabilities linked."
+      },
+      "linked": {
+        "title": "Linked risks",
+        "empty": "No risks are linked to this vulnerability."
+      },
+      "levels": {
+        "LOW": "Low",
+        "MEDIUM": "Medium",
+        "HIGH": "High",
+        "CRITICAL": "Critical"
+      },
+      "treatments": {
+        "REDUCTION": "Reduction",
+        "AVOIDANCE": "Avoidance",
+        "TRANSFER": "Transfer",
+        "ACCEPTANCE": "Acceptance"
+      },
+      "statuses": {
+        "OPEN": "Open",
+        "IN_TREATMENT": "In treatment",
+        "CONTROLLED": "Controlled",
+        "ACCEPTED": "Accepted"
+      },
+      "approvals": {
+        "DRAFT": "Draft",
+        "APPROVED": "Approved"
+      },
+      "errors": {
+        "titleRequired": "Enter a title.",
+        "ownerRoleRequired": "Enter the owner role.",
+        "ratingRange": "Choose a value from 1 to 5.",
+        "assetRequired": "Choose at least one asset.",
+        "tooManyLinks": "Too many items are linked.",
+        "approvedOnRequired": "Enter the approval date.",
+        "approvedOnFuture": "The approval date cannot be in the future.",
+        "approvedByRequired": "Enter who approved the risk.",
+        "justificationRequired": "Explain why the risk is accepted.",
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This risk no longer exists.",
+        "approvalInconsistent": "Approval date and approvers belong to an approved risk only.",
+        "vulnerabilityNotFound": "A linked vulnerability no longer exists.",
+        "assetNotFound": "A linked asset no longer exists.",
+        "stale": "This risk was changed by someone else. The latest version is loaded; make your change again.",
+        "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory.",
+        "requirementNotFound": "A linked requirement no longer exists."
+      },
+      "toast": {
+        "created": "Risk added",
+        "updated": "Risk saved",
+        "deleted": "Risk deleted",
+        "saveError": "Could not save the risk.",
+        "deleteError": "Could not delete the risk.",
+        "linksFailed": "{key} is saved, but its requirement or vulnerability links were not. Save again to retry them."
+      }
+    },
+    "evidence": {
+      "title": "Evidence",
+      "subtitle": "Proof that it works.",
+      "back": "Back to Compliance Score",
+      "empty": "No evidence yet",
+      "emptyDescription": "Add a pull request, ticket, backup run or file that proves a control works.",
+      "emptyFiltered": "No evidence matches these filters",
+      "readOnly": "Only organization admins can change evidence.",
+      "add": "Add evidence",
+      "editTitle": "Edit {key}",
+      "deleteTitle": "Delete {key}?",
+      "deleteConfirm": "{key} is deleted with its links. Its number is never handed out again.",
+      "dialogDescription": "Evidence proves that a control works. Say what it shows and where the proof comes from.",
+      "expired": "No longer valid",
+      "noControls": "No controls",
+      "columns": {
+        "key": "Key",
+        "title": "Evidence",
+        "type": "Type",
+        "source": "Source",
+        "collectedAt": "Collected",
+        "validUntil": "Valid until",
+        "controls": "Controls",
+        "actions": "Actions"
+      },
+      "filter": {
+        "search": "Search evidence",
+        "typeAll": "All types",
+        "clear": "Clear filters"
+      },
+      "source": {
+        "backupRun": "Backup run",
+        "files": "Attached files",
+        "ticket": "Ticket",
+        "ticketHidden": "A ticket on a board you are not on"
+      },
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "descriptionHint": "What this evidence proves.",
+        "type": "Type",
+        "pullRequest": "Pull request",
+        "pullRequestHint": "Paste the link or id of the pull request in Kazan.",
+        "ticket": "Ticket",
+        "ticketPlaceholder": "Search by key or title",
+        "backupRun": "Backup run",
+        "backupRunPlaceholder": "Choose a backup run",
+        "files": "Files",
+        "collectedAt": "Collected on",
+        "validUntil": "Valid until",
+        "validUntilHint": "For periodic evidence, such as an access review.",
+        "controls": "Controls",
+        "controlsPlaceholder": "Choose the controls it supports"
+      },
+      "types": {
+        "PULL_REQUEST": "Pull request",
+        "TICKET": "Ticket",
+        "BACKUP_RUN": "Backup run",
+        "FILE": "File"
+      },
+      "errors": {
+        "titleRequired": "Enter a title.",
+        "collectedAtRequired": "Enter the collection date.",
+        "validUntilBeforeCollected": "Valid until cannot be before the collection date.",
+        "pullRequestRequired": "Paste a Kazan pull request link or id.",
+        "ticketRequired": "Choose a ticket.",
+        "backupRunRequired": "Choose a backup run.",
+        "fileRequired": "Add at least one file.",
+        "tooManyControls": "Too many controls are linked.",
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This evidence no longer exists.",
+        "sourceInvalid": "The source does not match the type, or is not of this organization.",
+        "validityInvalid": "Valid until cannot be before the collection date.",
+        "controlNotFound": "A linked control no longer exists.",
+        "stale": "This evidence was changed by someone else. The latest version is loaded; make your change again."
+      },
+      "toast": {
+        "created": "Evidence added",
+        "updated": "Evidence saved",
+        "deleted": "Evidence deleted",
+        "saveError": "Could not save the evidence.",
+        "deleteError": "Could not delete the evidence.",
+        "filesFailed": "{key} is saved, but its files were not uploaded. Add them again and save.",
+        "filesFailedHint": "The upload failed. The evidence is kept; only the files are missing.",
+        "controlsFailed": "{key} is saved, but its controls were not. Save again to retry them."
+      }
     }
   },
   "metadata": {

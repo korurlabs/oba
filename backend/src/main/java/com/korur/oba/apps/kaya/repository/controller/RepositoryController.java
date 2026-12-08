@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,17 +35,21 @@ import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.apps.kaya.release.dto.response.RepositoryCreateResponse;
+import com.korur.oba.apps.kaya.release.service.RepositoryPackService;
 import com.korur.oba.apps.kaya.repository.constant.controller.RepositoryControllerLogConstant;
 import com.korur.oba.apps.kaya.repository.constant.controller.RepositoryControllerResponseConstant;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryUpdateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.repository.service.RepositoryService;
 
 /**
- * Repositories of the organization named by the X-Organization-ID header. Repositories are
- * connected by ingest when a recorder first reports them; this controller lists them and changes
- * their name, ticket URL template and status.
+ * Repositories of the organization named by the X-Organization-ID header. An OWNER connects one
+ * by its git remote through {@link RepositoryPackService}, which builds its first release in the
+ * same transaction; ingest also connects one when a recorder first reports it. This controller
+ * lists them and changes their name, ticket URL template and status.
  */
 @RestController
 @RequiredArgsConstructor
@@ -56,6 +61,7 @@ public class RepositoryController {
 
     private final RepositoryService repositoryService;
     private final RepositoryQueryService repositoryQueryService;
+    private final RepositoryPackService repositoryPackService;
     private final LoggingService loggingService;
 
     /**
@@ -83,6 +89,45 @@ public class RepositoryController {
                 RepositoryControllerLogConstant.REPOSITORY_LIST_COMPLETED, response.size(), organizationId);
 
         return ResponseUtil.ok(RepositoryControllerResponseConstant.RESPONSE_REPOSITORIES_RETRIEVED, response);
+    }
+
+    /**
+     * Connects a repository by its git remote and builds its first release from the organization's
+     * required packs.
+     */
+    @PostMapping
+    @RequiredUserAccess(OrganizationMemberRole.OWNER)
+    @Operation(summary = "Connect a repository by its git remote",
+            description = "Adds the repository ACTIVE and, in the same transaction, builds its first release from the "
+                    + "organization's required packs; a refusal connects nothing. The next oba kaya sync in a checkout "
+                    + "delivers the release. A name left out or null takes the last part of the remote")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Repository connected with its first release"),
+            @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body; "
+                    + "GEN_API_001 with remoteUrl: the remote is not an accepted git remote"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not OWNER"),
+            @ApiResponse(responseCode = "409", description = "KAY_VAL_019 with repositoryId and status: the organization "
+                    + "already has a repository with this remote, ACTIVE or ARCHIVED; KAY_CFG_038: no required pack nor "
+                    + "an ancestor of one has an approved version, so the repository would get no release; KAY_CFG_003 "
+                    + "with violations: the composition gives a path from two packs not on one chain"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_CFG_001 with "
+                    + "violations: the composition breaks a rule"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<RepositoryCreateResponse>> createRepository(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @RequestBody RepositoryCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                RepositoryControllerLogConstant.REPOSITORY_CREATE_REQUEST, organizationId);
+
+        RepositoryCreateResponse response = repositoryPackService.createRepository(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, RepositoryControllerLogConstant.REPOSITORY_CREATE_COMPLETED,
+                response.repository().id(), organizationId, response.release().number());
+
+        return ResponseUtil.created(RepositoryControllerResponseConstant.RESPONSE_REPOSITORY_CREATED, response);
     }
 
     /**

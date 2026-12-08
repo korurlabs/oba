@@ -3,9 +3,13 @@ import { getTranslations } from "next-intl/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { isKazanClosedOnServer } from "@/components/layout/kazan-access-server";
-import { getComplianceScore, getComplianceScoreTrend } from "@/features/compliance/api";
-import { COMPLIANCE_SCORE_KEYS } from "@/features/compliance/hooks/query-keys";
-import { COMPLIANCE_SCORE_TREND_DAYS } from "@/features/compliance/schemas";
+import {
+  getComplianceScore,
+  getComplianceScoreTrend,
+  listFrameworks,
+} from "@/features/compliance/api";
+import { COMPLIANCE_SCORE_KEYS, FRAMEWORK_KEYS } from "@/features/compliance/hooks/query-keys";
+import { COMPLIANCE_SCORE_TREND_DAYS, ISO27001_FRAMEWORK_KEY } from "@/features/compliance/schemas";
 import { ComplianceAccessGate } from "@/features/compliance/components/compliance-access-gate";
 import { ComplianceScoreOverview } from "@/features/compliance/components/compliance-score-overview";
 import { isComplianceClosedOnServer } from "@/features/compliance/lib/compliance-access-server";
@@ -17,8 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * Compliance score overview: one rating of the organization's security posture,
- * computed from its own controls, with its breakdown by category and its trend.
- * Server-prefetches the score and the trend under the keys the client hooks
+ * computed from its own controls, with its breakdown by category and its trend,
+ * and the ISO 27001 readiness under it. Server-prefetches the score, the
+ * trend and the framework under the keys the client hooks
  * read, so the page renders with data in the first HTML payload. The
  * dashboard layout already gates auth; a guest of the organization, whom the
  * API refuses the compliance score, gets the gate's no-access state instead.
@@ -31,10 +36,16 @@ export default async function ComplianceScorePage() {
   // would refuse it, and the no-access panel takes the place of the page.
   // Skipped for a guest as well, for the same reason.
   if (!(await isKazanClosedOnServer()) && !(await isComplianceClosedOnServer())) {
-    const [score, trend] = await Promise.allSettled([
+    const [score, trend, framework] = await Promise.allSettled([
       getComplianceScore(),
       getComplianceScoreTrend(COMPLIANCE_SCORE_TREND_DAYS),
+      listFrameworks({ key: ISO27001_FRAMEWORK_KEY }),
     ]);
+    if (framework.status === "fulfilled") {
+      queryClient.setQueryData(FRAMEWORK_KEYS.byKey(ISO27001_FRAMEWORK_KEY), framework.value);
+    } else {
+      logPrefetchFailure("framework", framework.reason);
+    }
     if (score.status === "fulfilled") {
       queryClient.setQueryData(COMPLIANCE_SCORE_KEYS.current(), score.value);
     } else {

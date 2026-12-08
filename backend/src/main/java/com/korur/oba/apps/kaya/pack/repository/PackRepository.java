@@ -3,6 +3,8 @@ package com.korur.oba.apps.kaya.pack.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -28,7 +30,16 @@ public interface PackRepository extends JpaRepository<Pack, UUID>, JpaSpecificat
 
     List<Pack> findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(UUID organizationId);
 
-    List<Pack> findByOrganizationIdAndRequiredTrueOrderByNameAsc(UUID organizationId);
+    /**
+     * Reads the ids of the organization's required packs without loading the packs, so a caller
+     * that locks them afterwards reads each pack fresh under its lock rather than an instance the
+     * persistence context kept from before.
+     *
+     * @param organizationId the organization
+     * @return the pack ids, ordered by pack name
+     */
+    @Query("SELECT p.id FROM Pack p WHERE p.organizationId = :organizationId AND p.required = true ORDER BY p.name ASC")
+    List<UUID> findRequiredIdsByOrganizationId(@Param("organizationId") UUID organizationId);
 
     List<Pack> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
 

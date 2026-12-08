@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("compliance");
   return {
     title: t("controls.title"),
-    description: t("controls.description"),
+    description: t("controls.subtitle"),
   };
 }
 

@@ -116,30 +116,6 @@ func printRequired(w io.Writer, name string, result client.PackRequired) {
 	_, _ = fmt.Fprintf(w, "Pack %s (%s): %s, %s created.\n", name, result.PackID, state, releases)
 }
 
-// refusal is Kaya's refusal of the change with every violation it names. The code and message
-// alone say only that a composition breaks a rule; the violations name the paths and rules to fix.
-type refusal struct {
-	err        error
-	violations []client.Violation
-}
-
-func (r *refusal) Error() string {
-	var text strings.Builder
-	text.WriteString(r.err.Error())
-	for _, violation := range r.violations {
-		line := violation.Rule + ": " + violation.Message
-		if violation.Path != "" {
-			line = violation.Path + ": " + line
-		}
-		text.WriteString("\n  " + guardrail.OneLine(line))
-	}
-	return text.String()
-}
-
-func (r *refusal) Unwrap() error {
-	return r.err
-}
-
 // explainRefusal says why Kaya refused the change: a 403 of this call means the user is not an
 // OWNER, since listing the packs before it needs only a membership, and a refusal with violations
 // lists each one. Any other error is returned as it is.
@@ -151,8 +127,5 @@ func explainRefusal(err error) error {
 	if apiErr.Status == http.StatusForbidden {
 		return fmt.Errorf("only an OWNER of the organization may mark a pack required or not required: %w", err)
 	}
-	if violations := client.RefusalViolations(err); len(violations) > 0 {
-		return &refusal{err: err, violations: violations}
-	}
-	return err
+	return client.WithViolations(err)
 }
