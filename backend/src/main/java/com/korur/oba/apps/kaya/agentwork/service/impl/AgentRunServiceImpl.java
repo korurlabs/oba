@@ -369,12 +369,15 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensureRunning(run);
         String pullRequestUrl = request == null || request.pullRequestUrl() == null ? null
                 : request.pullRequestUrl().trim();
-        agentRunValidator.ensurePullRequestReport(run, pullRequestUrl);
+        boolean pullRequestReported = pullRequestUrl != null && !pullRequestUrl.isBlank();
+        boolean drillBuildWithoutPullRequest = run.getKind() == AgentRunKind.BUILD && !pullRequestReported
+                && isDrillTicket(run);
+        agentRunValidator.ensurePullRequestReport(run, pullRequestUrl, drillBuildWithoutPullRequest);
         if (run.getKind() == AgentRunKind.PLAN) {
             agentRunValidator.ensurePlanSubmitted(agentPlanVersionRepository.existsByRunId(runId), run);
         }
         // GitHub is read before any row is locked, so no ticket change waits while GitHub answers.
-        PullRequestOnGithub pullRequest = run.getKind() == AgentRunKind.BUILD
+        PullRequestOnGithub pullRequest = run.getKind() == AgentRunKind.BUILD && pullRequestReported
                 ? readPullRequest(run, pullRequestOf(run, pullRequestUrl))
                 : null;
 
@@ -385,6 +388,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         endForCall(run, AgentRunState.SUCCEEDED, null, null, AgentRunConstant.RUNNING_STATES);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FINISHED,
                 runId, run.getTicketId(), run.getAgentUserId(), run.getKind());
+        if (drillBuildWithoutPullRequest) {
+            moveDrillTicketToReview(run);
+        }
         // A person may decide on the version while its plan run still runs; the decision then waited for
         // this end, so it is queued now, under the ticket row this finish holds.
         if (run.getKind() == AgentRunKind.PLAN && run.getTicketId() != null) {
@@ -981,6 +987,29 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     private Optional<AgentTicketView> findTicket(AgentRun run) {
         return agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId());
+    }
+
+    /**
+     * Whether the run's ticket is a live drill. A ticket that is gone counts as no drill, so its build run
+     * still needs the pull request it opened.
+     */
+    private boolean isDrillTicket(AgentRun run) {
+        Optional<AgentTicketView> ticket = findTicket(run);
+        return ticket.isPresent() && ticket.get().drill();
+    }
+
+    /**
+     * Hands a drill's results to a person: the build run executed the playbook's steps and reported them in
+     * comments, and no pull request will move the ticket on, so the finish moves it to IN_REVIEW, where the
+     * reviewer checks the results and closes the drill. The move runs under the ticket row the finish holds,
+     * and the reviewer's later DONE cancels only open runs, so this SUCCEEDED run stays as it is.
+     */
+    private void moveDrillTicketToReview(AgentRun run) {
+        agentRunTicketReporter.move(run.getOrganizationId(), run.getTicketId(), run.getAgentUserId(),
+                AgentRunConstant.STATUSES_LEFT_ON_DRILL_FINISH, AgentTicketStage.IN_REVIEW);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunServiceLogConstant.DRILL_BUILD_FINISHED_WITHOUT_PULL_REQUEST, run.getId(), run.getTicketId(),
+                run.getAgentUserId());
     }
 
     private boolean isAssignee(AgentTicketView ticket, UUID userId) {

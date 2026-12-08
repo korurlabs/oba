@@ -563,16 +563,22 @@ public class AgentRunValidator {
 
     /**
      * Ensures a run reports a pull request exactly when it is a build run: a build run opens one, and no
-     * other run may link a pull request to the ticket.
+     * other run may link a pull request to the ticket. A build run on a drill ticket may also report none,
+     * since a drill's steps (a backup restore, for one) change no code.
      *
      * @param run            the run that finishes
      * @param pullRequestUrl the pull request it reports, null when none
+     * @param drillTicket    whether the run's ticket is a drill
      * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPORT}
      *         naming the run and its kind
      */
-    public void ensurePullRequestReport(AgentRun run, String pullRequestUrl) {
+    public void ensurePullRequestReport(AgentRun run, String pullRequestUrl, boolean drillTicket) {
         boolean reported = pullRequestUrl != null && !pullRequestUrl.isBlank();
-        if (reported == (run.getKind() == AgentRunKind.BUILD)) {
+        boolean build = run.getKind() == AgentRunKind.BUILD;
+        if (reported == build) {
+            return;
+        }
+        if (build && drillTicket) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_REPORT_INVALID,

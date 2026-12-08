@@ -510,6 +510,7 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    t.title AS title,
                    t.description AS description,
                    CAST(t.status AS text) AS status,
+                   CAST(t.type AS text) AS type,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
                    b.organization_id AS organizationId

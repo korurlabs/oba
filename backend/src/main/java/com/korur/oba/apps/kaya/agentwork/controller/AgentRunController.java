@@ -312,7 +312,8 @@ public class AgentRunController {
     @Operation(summary = "Finish agent run",
             description = "Ends the caller's RUNNING run as SUCCEEDED. A PLAN run must have submitted a plan; a "
                     + "BUILD run reports the pull request it opened in the approved plan's repository, and no "
-                    + "other run reports one. That pull request is read from GitHub and linked to the ticket "
+                    + "other run reports one. A BUILD run on a DRILL ticket may report none: its steps change no "
+                    + "code, and the finish moves the ticket to IN_REVIEW for a person to close. That pull request is read from GitHub and linked to the ticket "
                     + "when its repository is the GitHub organization's and its head branch is the run's, in that "
                     + "repository and not in a fork. The body may be left out for a run that reports no pull "
                     + "request")

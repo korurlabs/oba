@@ -122,7 +122,7 @@ class AgentRunQueryServiceImplUnitTest {
 
     private AgentTicketView ticket(String key, String title, String description) {
         return new AgentTicketView(ticketId, key, title, description, AgentTicketStage.IN_PROGRESS, false,
-                UUID.randomUUID(), organizationId);
+                UUID.randomUUID(), organizationId, false);
     }
 
     private void ticketReads(String title, String description) {
