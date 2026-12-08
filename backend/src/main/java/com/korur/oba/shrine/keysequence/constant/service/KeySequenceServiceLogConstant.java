@@ -57,4 +57,10 @@ public final class KeySequenceServiceLogConstant {
 
     // Logged when all key prefixes of one update are saved.
     public static final String KEY_PREFIXES_UPDATED = "Key prefixes updated: userId={}, organizationId={}, count={}";
+
+    // Logged when the key prefixes of every kind of an organization are asked for.
+    public static final String KEY_PREFIXES_LISTING = "Listing key prefixes: organizationId={}";
+
+    // Logged with how many kinds the list of key prefixes holds.
+    public static final String KEY_PREFIXES_LISTED = "Key prefixes listed: organizationId={}, count={}";
 }

@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -123,11 +122,8 @@ public class KeySequenceServiceImpl implements KeySequenceService {
         // Record who changes which prefix and where.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_CHANGING, user.getId(), organizationId, kind);
         // The prefix in force before the change, the kind's default when the organization never saved one.
-        Optional<String> savedOldPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind);
-        String oldPrefix = kind.getDefaultPrefix();
-        if (savedOldPrefix.isPresent()) {
-            oldPrefix = savedOldPrefix.get();
-        }
+        String oldPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind)
+                .orElse(kind.getDefaultPrefix());
         // Save the new prefix in one atomic upsert; the counter goes on, so existing keys stay unique.
         String savedPrefix = keySequenceRepository.upsertPrefix(organizationId, kind.name(), prefix);
         // Record the change with the user, the trace of who changed the keys of new items.
@@ -169,13 +165,25 @@ public class KeySequenceServiceImpl implements KeySequenceService {
         // Refuse a kind given twice before any write.
         keySequenceValidator.ensureKindsUnique(organizationId, request);
         // Save each prefix in this transaction; each save logs its old and new prefix.
-        for (KeySequencePrefixRequest entry : request.prefixes()) {
-            setPrefix(user, organizationId, entry.kind(), entry.prefix());
-        }
+        saveEachPrefix(user, organizationId, request);
         // Read back every kind, so the answer matches the read of the key prefixes.
         List<KeySequencePrefixResponse> prefixes = keySequenceQueryService.listPrefixes(organizationId);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIXES_UPDATED, user.getId(), organizationId,
                 request.prefixes().size());
         return prefixes;
+    }
+
+    /**
+     * Saves the prefix of every kind named in the request through {@link #setPrefix}, in the order of the request.
+     *
+     * @param user           the admin who saves the prefixes, recorded in the log
+     * @param organizationId the organization of the request
+     * @param request        the new prefixes, already checked for a kind given twice
+     */
+    private void saveEachPrefix(User user, UUID organizationId, KeySequencePrefixesUpdateRequest request) {
+        // Save each entry in the caller's transaction; each save logs its old and new prefix.
+        for (KeySequencePrefixRequest entry : request.prefixes()) {
+            setPrefix(user, organizationId, entry.kind(), entry.prefix());
+        }
     }
 }
