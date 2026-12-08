@@ -10,9 +10,9 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// GetSettings reads the compliance settings of the organization.
-func GetSettings(c *client.Client) (client.ComplianceSettings, error) {
-	return c.GetComplianceSettings()
+// GetSettings reads the key prefixes of the organization, of every kind of key.
+func GetSettings(c *client.Client) ([]client.KeyPrefix, error) {
+	return c.ListKeyPrefixes()
 }
 
 // SettingsInput is what settings set changes: a nil prefix is not changed.
@@ -50,40 +50,34 @@ func (in SettingsInput) Check() error {
 	return nil
 }
 
-// UpdateSettings checks in and sends the prefixes it names. The API needs the control prefix in
-// every update, so without --prefix the saved one is read first and sent unchanged.
-func UpdateSettings(c *client.Client, in SettingsInput) (client.ComplianceSettings, error) {
+// UpdateSettings checks in and sends only the prefixes it names; the API keeps the others.
+func UpdateSettings(c *client.Client, in SettingsInput) ([]client.KeyPrefix, error) {
 	if err := in.Check(); err != nil {
-		return client.ComplianceSettings{}, err
+		return nil, err
 	}
-	trim := func(p *string) *string {
-		if p == nil {
-			return nil
+	var prefixes []client.KeyPrefix
+	for _, p := range []struct {
+		kind  string
+		value *string
+	}{
+		{client.KeyKindControl, in.Control}, {client.KeyKindRisk, in.Risk}, {client.KeyKindAsset, in.Asset},
+		{client.KeyKindEvidence, in.Evidence}, {client.KeyKindPolicy, in.Policy},
+	} {
+		if p.value != nil {
+			prefixes = append(prefixes, client.KeyPrefix{Kind: p.kind, Prefix: strings.TrimSpace(*p.value)})
 		}
-		v := strings.TrimSpace(*p)
-		return &v
 	}
-	var req client.ComplianceSettingsUpdate
-	req.RiskKeyPrefix, req.AssetKeyPrefix, req.EvidenceKeyPrefix = trim(in.Risk), trim(in.Asset), trim(in.Evidence)
-	req.PolicyKeyPrefix = trim(in.Policy)
-	if in.Control != nil {
-		req.ControlKeyPrefix = strings.TrimSpace(*in.Control)
-	} else {
-		current, err := c.Unrecorded().GetComplianceSettings()
-		if err != nil {
-			return client.ComplianceSettings{}, err
-		}
-		req.ControlKeyPrefix = current.ControlKeyPrefix
-	}
-	return c.UpdateComplianceSettings(req)
+	return c.UpdateKeyPrefixes(prefixes)
 }
 
-// PrintSettings writes the prefix of each kind of key with the keys it hands out.
-func PrintSettings(out io.Writer, s client.ComplianceSettings) {
+// PrintSettings writes the prefix of each compliance kind of key with the keys it hands out.
+func PrintSettings(out io.Writer, prefixes []client.KeyPrefix) {
 	for _, p := range []struct{ label, prefix string }{
-		{"Control key prefix:", s.ControlKeyPrefix}, {"Risk key prefix:", s.RiskKeyPrefix},
-		{"Asset key prefix:", s.AssetKeyPrefix}, {"Evidence key prefix:", s.EvidenceKeyPrefix},
-		{"Policy key prefix:", s.PolicyKeyPrefix},
+		{"Control key prefix:", client.KeyPrefixOf(prefixes, client.KeyKindControl)},
+		{"Risk key prefix:", client.KeyPrefixOf(prefixes, client.KeyKindRisk)},
+		{"Asset key prefix:", client.KeyPrefixOf(prefixes, client.KeyKindAsset)},
+		{"Evidence key prefix:", client.KeyPrefixOf(prefixes, client.KeyKindEvidence)},
+		{"Policy key prefix:", client.KeyPrefixOf(prefixes, client.KeyKindPolicy)},
 	} {
 		line := orDash(&p.prefix)
 		if p.prefix != "" {

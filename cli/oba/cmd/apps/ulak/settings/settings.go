@@ -1,5 +1,5 @@
-// Package settings builds the oba ulak settings commands: read and change the settings each app
-// keeps for the current organization.
+// Package settings builds the oba ulak settings commands: read and change the key prefixes of the
+// current organization.
 package settings
 
 import (
@@ -15,38 +15,40 @@ import (
 )
 
 // settingsHelp is the Long text of oba ulak settings.
-var settingsHelp = `Reads and changes the settings each app keeps for the current organization (the one
-'oba org use' chose), such as the key prefix of Kazan's vulnerabilities. The app is named
-exactly as listed. Supported apps: ` + settings.SupportedNames() + `.
+const settingsHelp = `Reads and changes the key prefixes of the current organization (the one 'oba org use'
+chose): the prefix the API puts before the number of each new key, one per kind of key, such as
+KCTL in KCTL-07 for controls or KVE in KVE-03 for vulnerabilities.
 
-  oba ulak settings get kazan
-  oba ulak settings update kazan --help   # the fields, read from the live API`
+  oba ulak settings get
+  oba ulak settings update --help`
 
-var settingsGetHelp = `Prints the settings an app keeps for the current organization as a KEY, VALUE table; with
---json only the API data. Any member who may open the app may read them. Supported apps: ` + settings.SupportedNames() + `.
+const settingsGetHelp = `Prints the prefix of every kind of key of the current organization as a KIND, PREFIX table;
+with --json only the API data. A kind the organization never set shows its default. Any member
+may read them.
 
-  oba ulak settings get kazan`
+  oba ulak settings get`
 
-var settingsUpdateHelp = `Updates the settings an app keeps for the current organization from one JSON object on stdin.
-Only the given keys change: the command reads the settings, lays the keys over their current
-values and sends every field back, since the API replaces them all. The values reach the API as
-given, so the API checks them. A key the API does not know is refused before anything is sent,
-and when every key already has its value nothing is sent. It needs the ADMIN role in the
-organization. Supported apps: ` + settings.SupportedNames() + `.
+const settingsUpdateHelp = `Sets key prefixes of the current organization from one JSON object on stdin that maps a kind to
+its new prefix. The kinds are the ones 'oba ulak settings get' lists, typed exactly as listed.
+Only the given kinds change; existing keys keep theirs, and each number keeps counting across
+prefixes. A prefix reaches the API as given, so the API checks it: 2 to 10 upper-case letters
+and digits, starting with a letter. An unknown kind is refused before anything is sent, and
+when every kind already has its prefix nothing is sent. It needs the ADMIN role in the
+organization.
 
-  echo '{"vulnerabilityKeyPrefix":"KVE"}' | oba ulak settings update kazan
+  echo '{"POLICY":"KPOL"}' | oba ulak settings update
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
 
-  oba ulak settings update kazan <<'EOF'
-  {"vulnerabilityKeyPrefix": "KSE"}
+  oba ulak settings update <<'EOF'
+  {"VULNERABILITY": "KSE", "RISK": "RSK"}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at
 the prompt lands in the shell history:
 
-  oba ulak settings update kazan < patch.json`
+  oba ulak settings update < prefixes.json`
 
 // stdinIsTerminal is a variable so that tests can stand in for a terminal.
 var stdinIsTerminal = terminal.StdinIsTerminal
@@ -55,54 +57,45 @@ var stdinIsTerminal = terminal.StdinIsTerminal
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "settings",
-		Short: "Read and change the settings of each app for the current organization",
+		Short: "Read and change the key prefixes of the current organization",
 		Long:  settingsHelp,
 	}
 
 	getCmd := &cobra.Command{
-		Use:   "get <app>",
-		Short: "Print the settings an app keeps for the current organization",
+		Use:   "get",
+		Short: "Print the prefix of every kind of key of the current organization",
 		Long:  settingsGetHelp,
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.NoArgs,
 		RunE:  runSettingsGet,
 	}
 
 	updateCmd := &cobra.Command{
-		Use:   "update <app>",
-		Short: "Update an app's settings from one JSON object on stdin; only the given keys change",
+		Use:   "update",
+		Short: "Set key prefixes from one JSON object of kind to prefix on stdin; only the given kinds change",
 		Long:  settingsUpdateHelp,
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.NoArgs,
 		RunE:  runSettingsUpdate,
 	}
-	updateCmd.SetHelpFunc(settingsFieldHelp(settingsUpdateHelp))
 
 	cmd.AddCommand(getCmd, updateCmd)
 	return cmd
 }
 
-func runSettingsGet(cmd *cobra.Command, args []string) error {
-	app, err := settings.Lookup(args[0])
-	if err != nil {
-		return err
-	}
+func runSettingsGet(cmd *cobra.Command, _ []string) error {
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
 	}
-	values, err := settings.Get(c, app)
+	prefixes, err := settings.Get(c)
 	if err != nil {
 		return err
 	}
-	return settings.Print(cmd.OutOrStdout(), values)
+	return settings.Print(cmd.OutOrStdout(), prefixes)
 }
 
-// runSettingsUpdate changes the given keys of an app's settings. The organization name is read
-// before the update, so that with --json the update's data stays the result of the run.
-func runSettingsUpdate(cmd *cobra.Command, args []string) error {
-	app, err := settings.Lookup(args[0])
-	if err != nil {
-		return err
-	}
+// runSettingsUpdate sets the given key prefixes. The organization name is read before the
+// update, so that with --json the update's data stays the result of the run.
+func runSettingsUpdate(cmd *cobra.Command, _ []string) error {
 	in, err := settingsStdin(cmd)
 	if err != nil {
 		return err
@@ -122,16 +115,16 @@ func runSettingsUpdate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, sent, err := settings.Update(c, app, given)
+	result, sent, err := settings.Update(c, given)
 	if err != nil {
 		return err
 	}
 	out := cmd.OutOrStdout()
 	if !sent {
-		_, _ = fmt.Fprintf(out, "Nothing to update: %s settings already have these values.\n", app.Name)
+		_, _ = fmt.Fprintln(out, "Nothing to update: the key prefixes already have these values.")
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "Updated %s settings of %s\n", app.Name, guardrail.OneLine(orgName))
+	_, _ = fmt.Fprintf(out, "Updated the key prefixes of %s\n", guardrail.OneLine(orgName))
 	return settings.Print(out, result)
 }
 
@@ -142,20 +135,4 @@ func settingsStdin(cmd *cobra.Command) (io.Reader, error) {
 		return nil, fmt.Errorf("no JSON on stdin; pass one JSON object, as 'oba ulak settings %s --help' shows", cmd.Name())
 	}
 	return cmd.InOrStdin(), nil
-}
-
-// settingsFieldHelp returns a help function that appends the live update fields of every
-// supported app to the command's help. Without the API it prints the usage and the reason, and
-// still succeeds.
-func settingsFieldHelp(intro string) func(*cobra.Command, []string) {
-	return func(cmd *cobra.Command, args []string) {
-		section := "Fields unavailable: "
-		if c, err := session.UserClient(); err != nil {
-			section += err.Error() + "."
-		} else {
-			section = settings.FieldSection(c)
-		}
-		cmd.Long = intro + "\n\n" + section
-		cmd.Root().HelpFunc()(cmd, args)
-	}
 }

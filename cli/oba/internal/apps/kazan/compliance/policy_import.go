@@ -356,11 +356,11 @@ func LoadPolicyImport(c *client.Client, deleteKalkan bool) (PolicyImportPlan, er
 		}
 		d.Pages = append(d.Pages, pg)
 	}
-	settings, err := lookup.GetComplianceSettings()
+	prefixes, err := lookup.ListKeyPrefixes()
 	if err != nil {
 		return PolicyImportPlan{}, err
 	}
-	d.Prefix = settings.PolicyKeyPrefix
+	d.Prefix = client.KeyPrefixOf(prefixes, client.KeyKindPolicy)
 	if d.Policies, err = lookup.ListCompliancePolicies(client.ComplianceListQuery{}); err != nil {
 		return PolicyImportPlan{}, err
 	}

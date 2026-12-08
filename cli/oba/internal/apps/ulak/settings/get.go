@@ -1,12 +1,10 @@
+// Package settings reads and changes the key prefixes of the current organization: the prefix
+// the API puts before the number of each new key, one per kind of key.
 package settings
 
-import (
-	"encoding/json"
+import "github.com/korurlabs/oba-cli/internal/dojo/client"
 
-	"github.com/korurlabs/oba-cli/internal/dojo/client"
-)
-
-// Get reads the settings app keeps for the client's organization.
-func Get(c *client.Client, app App) (map[string]json.RawMessage, error) {
-	return c.GetAppSettings(app.Path)
+// Get reads the prefix of every kind of key of the client's organization, in the API's order.
+func Get(c *client.Client) ([]client.KeyPrefix, error) {
+	return c.ListKeyPrefixes()
 }
