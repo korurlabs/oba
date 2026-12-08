@@ -18,4 +18,20 @@ public final class AzureResourceManagerQueryServiceLogConstant {
             "Reading a PostgreSQL flexible server and its backups through Azure connection {} of organization {}";
     public static final String POSTGRES_SERVER_NOT_FOUND =
             "Azure has no such PostgreSQL flexible server, or the identity cannot see it. Connection: {}";
+    public static final String BACKUP_INSTANCES_LISTING =
+            "Listing the backup instances of an Azure Backup vault through Azure connection {} of organization {}";
+    public static final String BACKUP_INSTANCES_LISTED =
+            "Listed {} backup instances of an Azure Backup vault through Azure connection {}";
+    public static final String BACKUP_VAULT_NOT_FOUND =
+            "Azure has no such backup vault, or the identity cannot see it. Connection: {}";
+    public static final String STORAGE_BLOB_BACKUP_READING =
+            "Reading the blob backup of a storage account through Azure connection {} of organization {}";
+    public static final String STORAGE_BLOB_BACKUP_READ =
+            "Read the blob backup of a storage account through Azure connection {}: {} containers, {} copy jobs";
+    public static final String BACKUP_INSTANCE_NOT_FOUND =
+            "Azure no longer has the backup instance, or the identity cannot see it. Connection: {}";
+    public static final String PROTECTED_STORAGE_ACCOUNT_NOT_FOUND =
+            "Azure has no storage account the backup instance protects, or the identity cannot see it. Connection: {}";
+    public static final String BACKUP_POLICY_NOT_FOUND =
+            "Azure has no backup policy the backup instance names. Connection: {}";
 }

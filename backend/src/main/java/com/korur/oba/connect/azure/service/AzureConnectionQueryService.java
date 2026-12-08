@@ -69,6 +69,26 @@ public interface AzureConnectionQueryService {
     AzureResourceId getReadablePostgresFlexibleServer(UUID organizationId, UUID connectionId, String resourceId);
 
     /**
+     * Ensures an Azure Backup vault can be read through the organization's connection, for a caller
+     * about to follow the vault: the organization has the connection, it is CONNECTED, the resource
+     * id names a top-level Microsoft.DataProtection/backupVaults resource and its subscription is
+     * listed for the connection. Azure is not called.
+     *
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @param resourceId     the resource id as entered
+     * @return the parts of the resource id
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
+     *         for a connection the organization does not have
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AZURE_CONNECTION_NOT_CONNECTED
+     *         for a connection that is not CONNECTED, STA_AZURE_SUBSCRIPTION_NOT_LISTED for a subscription
+     *         the connection does not list
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException VAL_AZURE_RESOURCE_ID_INVALID
+     *         for a malformed resource id, VAL_AZURE_RESOURCE_NOT_BACKUP_VAULT for another type of resource
+     */
+    AzureResourceId getReadableBackupVault(UUID organizationId, UUID connectionId, String resourceId);
+
+    /**
      * Resolves the names of connections of the organization, for lists of another domain that show
      * which connection a row reads through.
      *

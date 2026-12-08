@@ -19,6 +19,7 @@ import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.enums.AzureConnectionStatus;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.azure.helper.AzureResourceIdParser;
+import com.korur.oba.connect.azure.helper.AzureResourceManagerErrorTranslator;
 import com.korur.oba.connect.azure.repository.AzureConnectionRepository;
 import com.korur.oba.connect.azure.repository.AzureConnectionSubscriptionRepository;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
@@ -233,6 +234,144 @@ public class AzureConnectionValidator {
                     Map.of(AzureResourceManagerConstant.FIELD_PROVIDER, resource.provider(),
                             AzureResourceManagerConstant.FIELD_RESOURCE_TYPE, resource.resourceType()));
         }
+    }
+
+    /**
+     * Ensures the resource is a top-level Azure Backup vault whose parts may go into a Resource
+     * Manager path. The provider and type match ignoring case, as Azure treats resource ids.
+     *
+     * @param connection the connection the read goes through, for the log line
+     * @param resource   the parts of the resource id, null for an id that did not parse
+     * @throws ValidationException VAL_AZURE_RESOURCE_ID_INVALID if a part is missing or not allowed,
+     *                             VAL_AZURE_RESOURCE_NOT_BACKUP_VAULT if it names another type of
+     *                             resource
+     */
+    public void ensureBackupVault(AzureConnection connection, AzureResourceId resource) {
+        // Only an id whose every part is safe in a path may reach Azure.
+        if (!isPathSafe(resource, false)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_ID_INVALID, connection.getId());
+            throw new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID);
+        }
+        // Only a backup vault can be followed for its backup instances.
+        if (!isOfType(resource, AzureResourceManagerConstant.DATA_PROTECTION_PROVIDER,
+                AzureResourceManagerConstant.BACKUP_VAULTS_TYPE)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_NOT_BACKUP_VAULT, connection.getId(),
+                    resource.provider(), resource.resourceType());
+            throw new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_NOT_BACKUP_VAULT,
+                    Map.of(AzureResourceManagerConstant.FIELD_PROVIDER, resource.provider(),
+                            AzureResourceManagerConstant.FIELD_RESOURCE_TYPE, resource.resourceType()));
+        }
+    }
+
+    /**
+     * Ensures the resource is a backup instance inside an Azure Backup vault whose parts may go into a
+     * Resource Manager path. The id comes from a stored source, never typed by an admin, so any other
+     * form is simply an invalid id.
+     *
+     * @param connection the connection the read goes through, for the log line
+     * @param resource   the parts of the resource id, null for an id that did not parse
+     * @throws ValidationException VAL_AZURE_RESOURCE_ID_INVALID if a part is missing or not allowed, or
+     *                             it names another type of resource
+     */
+    public void ensureBackupInstance(AzureConnection connection, AzureResourceId resource) {
+        // Only a backup instance id whose every part is safe in a path may reach Azure.
+        if (!isPathSafe(resource, true) || !isOfType(resource, AzureResourceManagerConstant.DATA_PROTECTION_PROVIDER,
+                AzureResourceManagerConstant.BACKUP_INSTANCES_TYPE)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_NOT_BACKUP_INSTANCE, connection.getId());
+            throw new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID);
+        }
+    }
+
+    /**
+     * Ensures the policy Azure names for a backup instance is a policy inside a backup vault whose
+     * parts may go into a Resource Manager path. The id comes from Azure's answer, so another form
+     * means the answer is not what it seems.
+     *
+     * @param connection the connection the read goes through, for the log line
+     * @param resource   the parts of the policy id, null for an id that did not parse
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException UPS_AZURE_ARM_UNEXPECTED_RESPONSE if it is not
+     *         such a policy
+     */
+    public void ensureBackupPolicy(AzureConnection connection, AzureResourceId resource) {
+        // Only a policy id whose every part is safe in a path may reach Azure.
+        if (!isPathSafe(resource, true) || !isOfType(resource, AzureResourceManagerConstant.DATA_PROTECTION_PROVIDER,
+                AzureResourceManagerConstant.BACKUP_POLICIES_TYPE)) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_NOT_BACKUP_POLICY, connection.getId());
+            throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+        }
+    }
+
+    /**
+     * Ensures the resource a blob backup instance protects is a top-level storage account whose parts
+     * may go into a Resource Manager path. The id comes from Azure's answer, so another form means the
+     * answer is not what it seems.
+     *
+     * @param connection the connection the read goes through, for the log line
+     * @param resource   the parts of the protected resource's id, null for an id that did not parse
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException UPS_AZURE_ARM_UNEXPECTED_RESPONSE if it is not
+     *         a storage account
+     */
+    public void ensureStorageAccount(AzureConnection connection, AzureResourceId resource) {
+        // Only a storage account id whose every part is safe in a path may reach Azure.
+        if (!isPathSafe(resource, false) || !isOfType(resource, AzureResourceManagerConstant.STORAGE_PROVIDER,
+                AzureResourceManagerConstant.STORAGE_ACCOUNTS_TYPE)) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_NOT_STORAGE_ACCOUNT, connection.getId());
+            throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+        }
+    }
+
+    /**
+     * Tells whether every part of a resource id is present and safe in a path, and whether it is a
+     * resource inside another exactly when one is expected.
+     */
+    private static boolean isPathSafe(AzureResourceId resource, boolean insideAnotherResource) {
+        // An id that did not parse, or names no subscription, is not safe.
+        if (resource == null || resource.subscriptionId() == null) {
+            return false;
+        }
+        // A resource inside another needs a safe parent name; a top-level one has none.
+        if (insideAnotherResource) {
+            if (!AzureResourceIdParser.isValidSegment(resource.parentName())) {
+                return false;
+            }
+        } else if (resource.parentName() != null) {
+            return false;
+        }
+        return AzureResourceIdParser.isValidSegment(resource.resourceGroup())
+                && AzureResourceIdParser.isValidSegment(resource.provider())
+                && isValidType(resource.resourceType())
+                && AzureResourceIdParser.isValidSegment(resource.name());
+    }
+
+    /**
+     * Tells whether a resource type is safe, also one of a resource inside another, such as
+     * backupVaults/backupInstances, whose every part is checked on its own.
+     */
+    private static boolean isValidType(String resourceType) {
+        // A missing type is not safe.
+        if (resourceType == null) {
+            return false;
+        }
+        // Every part between the separators must be a safe segment.
+        for (String part : resourceType.split(AzureResourceManagerConstant.RESOURCE_ID_SEPARATOR, -1)) {
+            // One unsafe part makes the whole type unsafe.
+            if (!AzureResourceIdParser.isValidSegment(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Tells whether a resource has the given provider and type, ignoring case as Azure does.
+     */
+    private static boolean isOfType(AzureResourceId resource, String provider, String resourceType) {
+        return provider.equalsIgnoreCase(resource.provider()) && resourceType.equalsIgnoreCase(resource.resourceType());
     }
 
     /**
