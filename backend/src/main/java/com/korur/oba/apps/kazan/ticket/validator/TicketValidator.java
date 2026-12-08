@@ -15,6 +15,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.sprint.constant.SprintConstant;
+import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -219,6 +220,47 @@ public class TicketValidator {
                     Map.of(TicketConstant.FIELD_TICKET_KEY, String.valueOf(ticket.getKey()),
                             TicketConstant.FIELD_MISSING_FIELDS, missingFields));
         }
+    }
+
+    /**
+     * Whether an incident documents its cause: both its root cause analysis and its lessons learned hold
+     * text. {@link #ensureIncidentCanBeClosed} refuses a person's close without them; the move a merged agent
+     * pull request asks for must not throw, so it asks this instead and leaves the incident open, which is
+     * logged for a person.
+     *
+     * @param ticket      the incident
+     * @param agentUserId the agent whose run asks to close the incident, named in the log
+     * @return true when neither text is blank; false otherwise, which is logged
+     */
+    public boolean isIncidentReviewWritten(Ticket ticket, UUID agentUserId) {
+        // The review is written only when both its root cause analysis and its lessons learned hold text.
+        if (!isBlank(ticket.getRca()) && !isBlank(ticket.getLessonsLearned())) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING, ticket.getId(), agentUserId);
+        return false;
+    }
+
+    /**
+     * Whether the board of a backlog ticket an agent's run finishes runs an ACTIVE sprint to count it done in. A
+     * backlog ticket may only be TODO, so without such a sprint it stays in the backlog. Not refused with an
+     * exception, for the same reason as {@link #isIncidentReviewWritten}; it is logged for a person to close the
+     * ticket instead.
+     *
+     * @param startedFirst the board's ACTIVE sprint that started first; null when it runs none
+     * @param ticket       the backlog ticket, named in the log
+     * @param agentUserId  the agent whose run finished the ticket, named in the log
+     * @return true when the board runs an ACTIVE sprint; false otherwise, which is logged
+     */
+    public boolean isBoardRunningAnActiveSprint(Sprint startedFirst, Ticket ticket, UUID agentUserId) {
+        // An ACTIVE sprint is there to count the finished ticket in.
+        if (startedFirst != null) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
+                ticket.getId(), ticket.getBoard().getId(), agentUserId);
+        return false;
     }
 
     private static boolean isBlank(String value) {

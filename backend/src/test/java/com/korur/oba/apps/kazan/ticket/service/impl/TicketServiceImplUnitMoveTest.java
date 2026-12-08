@@ -46,6 +46,7 @@ import com.korur.oba.apps.kazan.milestone.repository.MilestoneRepository;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
+import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
@@ -154,6 +155,7 @@ class TicketServiceImplUnitMoveTest {
                 mock(AppAccessValidator.class),
                 mock(AgentValidator.class),
                 sprintService,
+                mock(SprintQueryService.class),
                 sprintValidator,
                 backlogValidator,
                 mock(ProjectValidator.class),

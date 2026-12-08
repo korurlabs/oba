@@ -11,14 +11,16 @@ package com.korur.oba.connect.github.dto.event;
 /**
  * A pull request was opened, pushed to, closed, reopened or otherwise changed (pull_request).
  *
- * @param context     the delivery
- * @param number      the pull request number
- * @param headSha     the head commit after the change
- * @param headRef     the branch with the changes
- * @param baseRef     the branch it merges into
- * @param authorLogin the login of the account that opened it
- * @param merged      true when it was merged; set on the "closed" action of a merge
- * @param before      the head commit before a push; set on the "synchronize" action only
+ * @param context       the delivery
+ * @param number        the pull request number
+ * @param headSha       the head commit after the change
+ * @param headRef       the branch with the changes
+ * @param baseRef       the branch it merges into
+ * @param authorLogin   the login of the account that opened it
+ * @param merged        true when it was merged; set on the "closed" action of a merge
+ * @param before        the head commit before a push; set on the "synchronize" action only
+ * @param defaultBranch the repository's default branch, from pull_request.base.repo.default_branch, which
+ *                      GitHub's webhook schema requires; null when a delivery leaves it out
  */
 public record GithubPullRequestEvent(
         GithubDeliveryContext context,
@@ -28,6 +30,7 @@ public record GithubPullRequestEvent(
         String baseRef,
         String authorLogin,
         boolean merged,
-        String before
+        String before,
+        String defaultBranch
 ) {
 }

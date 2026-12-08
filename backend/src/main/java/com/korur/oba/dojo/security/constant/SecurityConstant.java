@@ -129,7 +129,8 @@ public class SecurityConstant {
     public static final String AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH = "/kazan/github/**";
     // Kazan's pull request shares are refused for the same reason: a preview or a new share runs the same
     // GitHub read of a pull request in any repository of the organization, and the list and get show every
-    // pull request shared in the organization. Only people share pull requests; no agent flow needs them.
+    // pull request shared in the organization. No agent flow needs them: the server itself shares the pull
+    // request an agent's BUILD run links.
     public static final String AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH = "/kazan/pull-request-shares/**";
     // Requests one agent token may send per minute, as many as a machine token may send batches. A run
     // calls the API from the steps of its hosted session, each of which waits on the model, so two a

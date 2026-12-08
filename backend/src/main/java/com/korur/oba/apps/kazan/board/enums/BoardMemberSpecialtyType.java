@@ -29,5 +29,11 @@ public enum BoardMemberSpecialtyType {
     DESIGNER,
 
     // System architecture, technical strategy, and cross-cutting concerns.
-    ARCHITECT
+    ARCHITECT,
+
+    // Server-side code: APIs, services, data access, and the database.
+    BACKEND_DEVELOPER,
+
+    // Client-side code: web and mobile user interfaces.
+    FRONTEND_DEVELOPER
 }

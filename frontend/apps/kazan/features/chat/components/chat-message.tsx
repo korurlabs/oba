@@ -4,10 +4,12 @@ import { memo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Forward, Loader2, MessageSquareOff, RotateCcw, Trash2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
+import { AgentBadge } from "@/components/shared/agent-badge";
 import { Button } from "@/components/ui/button";
 import { getDisplayName, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { PullRequestShareContent } from "@/features/pull-requests/components/pull-request-message-card";
 import { UpdateMessageContent } from "@/features/updates/components/update-message-card";
+import { isAgent } from "@/lib/agent-member";
 import type { UseDateFormat } from "@oba/shared/i18n/use-date-format";
 import {
   CHAT_ERROR_CODES,
@@ -155,6 +157,9 @@ export const ChatMessage = memo(function ChatMessage({
 
   if (message.pullRequestShareId != null && message.pullRequestShare) {
     const share = message.pullRequestShare;
+    // Agents post shares themselves; the bot avatar and the badge keep the team
+    // from reading an agent's pull request as a colleague's.
+    const shareAgent = isAgent({ kind: share.authorKind });
     return (
       <ChatRowFrame
         rowId={message.id}
@@ -167,13 +172,14 @@ export const ChatMessage = memo(function ChatMessage({
         <ChatMessageLayout
           side={side}
           grouped={false}
-          author={user}
+          author={{ ...user, kind: share.authorKind }}
           authorId={message.author?.userId}
           name={name}
           createdAt={message.createdAt}
           dates={dates}
           meta={
             <MessageMeta editedAt={share.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+              {shareAgent && <AgentBadge />}
               {receipt}
             </MessageMeta>
           }

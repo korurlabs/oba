@@ -219,6 +219,7 @@ public interface PullRequestShareMapper {
     @Mapping(target = "authorId", source = "share.author.id")
     @Mapping(target = "authorFirstName", source = "share.author.profile.firstName")
     @Mapping(target = "authorLastName", source = "share.author.profile.lastName")
+    @Mapping(target = "authorKind", source = "share.author.kind")
     @Mapping(target = "repositoryFullName", source = "share.repositoryFullName")
     @Mapping(target = "number", source = "share.number")
     @Mapping(target = "title", source = "share.title")

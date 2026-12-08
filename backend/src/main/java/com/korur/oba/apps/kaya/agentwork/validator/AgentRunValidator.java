@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -47,7 +49,9 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
  * a run of another agent, a start on a run that is not QUEUED or whose ticket is closed or whose agent
  * is busy, a session call on a run that is not RUNNING, a plan or a pull request report the run may
- * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown.
+ * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
+ * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, and logs a merge
+ * that does not.
  */
 @Component
 @RequiredArgsConstructor
@@ -699,16 +703,18 @@ public class AgentRunValidator {
     }
 
     /**
-     * Ensures the GitHub installation lists the repository, and returns its name as the installation spells it.
+     * Ensures the GitHub installation lists the repository, and returns it with its name as the installation
+     * spells it.
      * A repository the installation does not list is not one an organization Owner gave the installation.
      *
-     * @param installed  the installation's "owner/name" of the repository, empty when it does not list it
+     * @param installed  the installation's repository of that name, empty when it does not list it
      * @param run        the plan or build run
      * @param repository the repository the plan or the pull request URL names
-     * @return the installation's "owner/name"
+     * @return the installation's repository, with its "owner/name" and GitHub's ID of it
      * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_REPOSITORY_NOT_FOUND} naming the repository
      */
-    public String ensureRepositoryInstalled(Optional<String> installed, AgentRun run, String repository) {
+    public GithubRepositoryPayload ensureRepositoryInstalled(Optional<GithubRepositoryPayload> installed, AgentRun run,
+                                                             String repository) {
         if (installed.isPresent()) {
             return installed.get();
         }
@@ -760,6 +766,78 @@ public class AgentRunValidator {
                 run.getId(), repository, number);
         throw new ConflictException(ExceptionDomainKayaError.AGW_PULL_REQUEST_ALREADY_LINKED,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
+    }
+
+    /**
+     * Whether the end of an agent's pull request ships its work: only a merge into the repository's default
+     * branch does, because that branch is the one the repository's review rules keep behind a person's approval.
+     * A merge into another branch, such as the branch of another pull request, has not reached the default branch
+     * yet, and a default branch GitHub did not name counts as another branch, so a ticket is never closed on a
+     * guess. Such a merge is not refused with an exception, because the ticket app writes inside the transaction
+     * that records the merge and a throw would roll that record back; it is logged for a person instead.
+     *
+     * @param pullRequest   the agent's pull request, named in the log
+     * @param merged        whether the pull request was merged, not only closed
+     * @param baseRef       the branch the pull request merged into
+     * @param defaultBranch the repository's default branch as GitHub named it; null when it named none
+     * @return true for a merge into the default branch; false for a close without a merge, and for a merge into
+     *         another branch, which is logged
+     */
+    public boolean isMergedIntoTheDefaultBranch(AgentPullRequest pullRequest, boolean merged, String baseRef,
+                                                String defaultBranch) {
+        // A close without a merge ships nothing, and leaves a person nothing to settle.
+        if (!merged) {
+            return false;
+        }
+        // A merge into the default branch GitHub named ships the work.
+        if (defaultBranch != null && defaultBranch.equals(baseRef)) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.MERGED_OUTSIDE_DEFAULT_BRANCH,
+                pullRequest.getId(), pullRequest.getNumber(), baseRef, defaultBranch, pullRequest.getTicketId());
+        return false;
+    }
+
+    /**
+     * Whether the merge of an agent's pull request may still move the ticket to DONE in the agent's name: only
+     * while the agent is assigned to the ticket. A person may unassign the agent and take the ticket over while
+     * the agent's pull request stays linked; the ticket's status is then that person's, and the merge does not
+     * overwrite it. Not refused with an exception, for the same reason as {@link #isMergedIntoTheDefaultBranch};
+     * it is logged for a person instead.
+     *
+     * @param agentAssigned whether the agent is still assigned to the ticket
+     * @param pullRequest   the agent's merged pull request, named in the log
+     * @param agentUserId   the agent
+     * @return true while the agent is assigned; false otherwise, which is logged
+     */
+    public boolean isTicketStillWithTheAgent(boolean agentAssigned, AgentPullRequest pullRequest, UUID agentUserId) {
+        // While the agent is assigned, the ticket's status is still the agent's to set.
+        if (agentAssigned) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                AgentRunExceptionLogConstant.TICKET_NOT_DONE_AGENT_UNASSIGNED, pullRequest.getId(),
+                pullRequest.getNumber(), pullRequest.getTicketId(), agentUserId);
+        return false;
+    }
+
+    /**
+     * Whether the run that opened an agent's pull request still exists: the loop writes on the ticket in the name
+     * of that run's agent, so without the run nothing is written. Not refused with an exception, because the loop
+     * still records what GitHub reports on the pull request itself; it is logged for a person instead.
+     *
+     * @param openingRun  the run that opened the pull request; null when it is gone
+     * @param pullRequest the agent's pull request, named in the log
+     * @return true when the run exists; false otherwise, which is logged
+     */
+    public boolean isRunOfThePullRequestFound(AgentRun openingRun, AgentPullRequest pullRequest) {
+        // The run is there, so its agent is the name the loop writes in.
+        if (openingRun != null) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_PULL_REQUEST_MISSING,
+                pullRequest.getId(), pullRequest.getAgentRunId());
+        return false;
     }
 
     private static boolean isRepositoryPath(String path) {

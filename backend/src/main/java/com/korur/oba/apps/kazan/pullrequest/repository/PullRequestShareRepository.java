@@ -14,6 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
+import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
@@ -46,4 +47,18 @@ public interface PullRequestShareRepository extends SoftDeleteRepository<PullReq
      * @return the shares found, in no particular order
      */
     List<PullRequestShare> findAllByIdInAndOrganizationId(Collection<UUID> ids, UUID organizationId);
+
+    /**
+     * Finds the live shares of one pull request in the organization that are not in the given status. The
+     * repository name is matched without regard to case, as GitHub matches it, so a share keeps matching the
+     * pull request whichever spelling each side stored.
+     *
+     * @param organizationId     organization of the shares
+     * @param repositoryFullName the repository as "owner/name"
+     * @param number             the pull request's number in the repository
+     * @param status             the status the shares found are not in
+     * @return the shares found, in no particular order
+     */
+    List<PullRequestShare> findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(
+            UUID organizationId, String repositoryFullName, Integer number, PullRequestShareStatus status);
 }

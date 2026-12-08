@@ -5,10 +5,12 @@ package com.korur.oba.apps.kazan.pullrequest.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.enums.BoardMemberSpecialtyType;
 import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
@@ -177,4 +179,62 @@ public final class PullRequestShareConstant {
             PullRequestShareStatus.IN_REVIEW, "In Review",
             PullRequestShareStatus.MERGED, "Merged",
             PullRequestShareStatus.DISCUSS, "Discuss");
+
+    // ── Agent shares ────────────────────────────────────────────────────────
+
+    /**
+     * Board member specialties that review an agent's pull request, in the
+     * order their members are listed: the server-side, client-side and
+     * infrastructure kinds of work.
+     */
+    public static final List<BoardMemberSpecialtyType> AGENT_REVIEW_SPECIALTIES = List.of(
+            BoardMemberSpecialtyType.BACKEND_DEVELOPER,
+            BoardMemberSpecialtyType.FRONTEND_DEVELOPER,
+            BoardMemberSpecialtyType.DEVOPS_ENGINEER);
+
+    /**
+     * The specialty a ticket label names, by the label's lower-case name.
+     */
+    public static final Map<String, BoardMemberSpecialtyType> AGENT_REVIEW_SPECIALTIES_BY_LABEL = Map.of(
+            "backend", BoardMemberSpecialtyType.BACKEND_DEVELOPER,
+            "frontend", BoardMemberSpecialtyType.FRONTEND_DEVELOPER,
+            "infra", BoardMemberSpecialtyType.DEVOPS_ENGINEER);
+
+    /**
+     * Separator of the segments of a file scope path.
+     */
+    public static final String PATH_SEPARATOR = "/";
+
+    /**
+     * Path segments that mark client-side code, web or mobile.
+     */
+    public static final Set<String> FRONTEND_PATH_SEGMENTS = Set.of("frontend", "mobile");
+
+    /**
+     * Path segments that mark infrastructure: pipelines, cluster manifests
+     * and infrastructure code.
+     */
+    public static final Set<String> INFRA_PATH_SEGMENTS = Set.of(".github", "kubernetes", "storm");
+
+    /**
+     * File name suffix of infrastructure code.
+     */
+    public static final String INFRA_FILE_SUFFIX = ".tf";
+
+    /**
+     * File name of a container build.
+     */
+    public static final String INFRA_FILE_NAME = "Dockerfile";
+
+    /**
+     * Comment the agent writes on its ticket when its pull request could not
+     * be shared: the repository, the number and the reason.
+     */
+    public static final String COMMENT_AGENT_SHARE_FAILED =
+            "The pull request %s#%d could not be shared in the pull requests channel: %s";
+
+    /**
+     * Reason of a refusal in that comment: the error's message and code.
+     */
+    public static final String AGENT_SHARE_FAILURE_REASON = "%s (%s)";
 }

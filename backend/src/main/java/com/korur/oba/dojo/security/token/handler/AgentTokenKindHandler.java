@@ -52,9 +52,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * way ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH}): they list the pull requests of every
  * repository of the organization, and no agent flow needs them. So are Kazan's pull request shares
  * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH}): a preview or a new share runs
- * the same GitHub read, the list and get show every pull request shared in the organization, and only people
- * share pull requests. Each of the three refusals names its own action, so the caller and the log tell which
- * area was refused.
+ * the same GitHub read, and the list and get show every pull request shared in the organization, so an agent
+ * token can neither read, create, edit nor delete a share. The server itself shares the pull request of an
+ * agent's BUILD run, in {@link com.korur.oba.apps.kazan.pullrequest.listener.AgentPullRequestShareListener}.
+ * Each of the three refusals names its own action, so the caller and the log tell which area was refused.
  * The only unannotated handler it may call is reading
  * its own user ({@link SecurityConstant#AGENT_TOKEN_EXEMPT_ENDPOINTS}), which skips that check, so the
  * principal is built only after this handler has found the user to be an ACTIVE agent of the token's

@@ -80,6 +80,14 @@ public final class AgentPullRequestConstant {
     public static final Set<AgentTicketStage> STATUSES_RESET_TO_TODO =
             Set.of(AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW);
 
+    /**
+     * The statuses a merged pull request moves the ticket out of, to DONE: the merge is the work's end.
+     * WAITING_FOR_THIRD_PARTY is left out, since a person parked the ticket there for a reason the merge
+     * does not settle.
+     */
+    public static final Set<AgentTicketStage> STATUSES_DONE_ON_MERGE =
+            Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW);
+
     // ── Reasons ─────────────────────────────────────────────────────────────
 
     /**
