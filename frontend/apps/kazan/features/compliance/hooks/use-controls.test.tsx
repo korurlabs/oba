@@ -89,7 +89,13 @@ function makeControl(overrides: Partial<ControlListResponse> = {}): ControlListR
 }
 
 function makeDetail(overrides: Partial<ControlDetailResponse> = {}): ControlDetailResponse {
-  return { ...makeControl(), requirementIds: ["r-1", "r-2"], version: 3, ...overrides };
+  return {
+    ...makeControl(),
+    requirementIds: ["r-1", "r-2"],
+    assetIds: [],
+    version: 3,
+    ...overrides,
+  };
 }
 
 const ok = <T,>(data: T): ApiResponse<T> => ({ success: true, message: "ok", data });
@@ -110,6 +116,7 @@ const update: ControlUpdateRequest = {
   outcome: "PASS",
   status: "DONE",
   requirementIds: ["r-1", "r-2"],
+  assetIds: [],
   version: 3,
 };
 

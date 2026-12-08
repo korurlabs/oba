@@ -1,6 +1,9 @@
 import {
   COMPLIANCE_SCORE_TREND_DAYS,
+  type AssetListParams,
   type ControlStatus,
+  type EvidenceListParams,
+  type RiskListParams,
   type RequirementListParams,
 } from "../schemas";
 
@@ -52,4 +55,40 @@ export const FRAMEWORK_KEYS = {
 export const REQUIREMENT_KEYS = {
   all: ["compliance-requirements"] as const,
   list: (params: RequirementListParams) => [...REQUIREMENT_KEYS.all, "list", params] as const,
+};
+
+/*
+ * Assets and risks show each other (an asset lists its risks, a risk its
+ * assets), so a write to either refreshes both roots. Evidence stands alone.
+ * The list keys hold the whole request object; React Query hashes it by
+ * value, and a missing filter is simply absent from it. `detail` holds one
+ * item as read by id, with the version and link ids an edit is based on.
+ */
+
+export const ASSET_KEYS = {
+  all: ["compliance-assets"] as const,
+  lists: () => [...ASSET_KEYS.all, "list"] as const,
+  list: (params: AssetListParams) => [...ASSET_KEYS.lists(), params] as const,
+  detail: (assetId: string) => [...ASSET_KEYS.all, "detail", assetId] as const,
+};
+
+export const RISK_KEYS = {
+  all: ["compliance-risks"] as const,
+  list: (params: RiskListParams) => [...RISK_KEYS.all, "list", params] as const,
+  detail: (riskId: string) => [...RISK_KEYS.all, "detail", riskId] as const,
+};
+
+export const EVIDENCE_KEYS = {
+  all: ["compliance-evidence"] as const,
+  list: (params: EvidenceListParams) => [...EVIDENCE_KEYS.all, "list", params] as const,
+  detail: (evidenceId: string) => [...EVIDENCE_KEYS.all, "detail", evidenceId] as const,
+};
+
+/**
+ * The sync state of the discovery sources. A sync or a review changes the
+ * counts of new and missing finds, so both refresh it with the assets.
+ */
+export const DISCOVERY_KEYS = {
+  all: ["compliance-discovery"] as const,
+  sources: () => [...DISCOVERY_KEYS.all, "sources"] as const,
 };

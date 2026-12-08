@@ -21,7 +21,9 @@ afterAll(() => {
 
 const { useRequirementColumns } = await import("./use-requirement-columns");
 
-function makeRequirement(overrides: Partial<RequirementListResponse> = {}): RequirementListResponse {
+function makeRequirement(
+  overrides: Partial<RequirementListResponse> = {}
+): RequirementListResponse {
   return {
     id: "r-1",
     key: "ISO27001:2022/A.8.13",

@@ -112,6 +112,7 @@ describe("controlFormToUpdateRequest", () => {
     const request = controlFormToUpdateRequest(edited, {
       version: 7,
       requirementIds: ["r-1", "r-2"],
+      assetIds: ["a-1"],
     });
     expect(request).toEqual({
       name: "MFA",
@@ -122,13 +123,19 @@ describe("controlFormToUpdateRequest", () => {
       outcome: "PASS",
       status: "DONE",
       requirementIds: ["r-1", "r-2"],
+      assetIds: ["a-1"],
       version: 7,
     });
   });
 
   test("sends an empty set when the control serves no requirement", () => {
-    const request = controlFormToUpdateRequest(edited, { version: 0, requirementIds: [] });
+    const request = controlFormToUpdateRequest(edited, {
+      version: 0,
+      requirementIds: [],
+      assetIds: [],
+    });
     expect(request.requirementIds).toEqual([]);
+    expect(request.assetIds).toEqual([]);
     expect(request.version).toBe(0);
   });
 });

@@ -26,9 +26,9 @@ import { SIDEBAR_ROW_CLASS } from "./sidebar-item";
 const COMPLIANCE_PATH = COMPLIANCE_ROUTES.score;
 
 /**
- * The pages of the Compliance group, in the order of the audit chain:
- * asset, risk, requirement, control, evidence. Each page has a one-line hint,
- * shown as its tooltip here and as its page's subtitle.
+ * The pages of the Compliance group, after the overview in the order of the
+ * audit chain: asset, risk, requirement, control, evidence. Each page has a
+ * one-line hint, shown as its tooltip here and as its page's subtitle.
  */
 const COMPLIANCE_CHILDREN = [
   {
@@ -36,6 +36,18 @@ const COMPLIANCE_CHILDREN = [
     href: COMPLIANCE_PATH,
     labelKey: "complianceScore",
     hintKey: "complianceScoreHint",
+  },
+  {
+    id: "assets",
+    href: COMPLIANCE_ROUTES.assets,
+    labelKey: "complianceAssets",
+    hintKey: "complianceAssetsHint",
+  },
+  {
+    id: "risks",
+    href: COMPLIANCE_ROUTES.risks,
+    labelKey: "complianceRisks",
+    hintKey: "complianceRisksHint",
   },
   {
     id: "requirements",
@@ -48,6 +60,12 @@ const COMPLIANCE_CHILDREN = [
     href: COMPLIANCE_ROUTES.controls,
     labelKey: "complianceControls",
     hintKey: "complianceControlsHint",
+  },
+  {
+    id: "evidence",
+    href: COMPLIANCE_ROUTES.evidence,
+    labelKey: "complianceEvidence",
+    hintKey: "complianceEvidenceHint",
   },
 ] as const;
 
@@ -65,9 +83,10 @@ export function isComplianceChildActive(pathname: string, href: string): boolean
 }
 
 /**
- * The "Compliance" group: a row that folds open and shut, with Compliance Score,
- * Requirements and Controls under it, built from the menu primitives as the
- * Chats row is. It starts open on a compliance route and closed elsewhere;
+ * The "Compliance" group: a row that folds open and shut, with Compliance
+ * Score, Assets, Risks, Requirements, Controls and Evidence under it, built
+ * from the menu primitives as the Chats row is. It starts open on a compliance
+ * route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active
  * child is highlighted, and so is the row while it is folded over the
  * active page. The collapsed rail hides the children, so there the row is a

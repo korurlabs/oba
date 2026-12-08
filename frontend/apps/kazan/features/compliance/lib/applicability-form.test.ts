@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { RequirementListResponse } from "../schemas";
 import { applicabilityFormDefaults, applicabilityFormToRequest } from "./applicability-form";
 
-function makeRequirement(overrides: Partial<RequirementListResponse> = {}): RequirementListResponse {
+function makeRequirement(
+  overrides: Partial<RequirementListResponse> = {}
+): RequirementListResponse {
   return {
     id: "r-1",
     key: "ISO27001:2022/A.8.13",

@@ -76,17 +76,18 @@ export function controlFormToRequest(values: ControlFormValues): ControlCreateRe
 /**
  * The edit request of validated form values and the control detail the form
  * was filled from. The detail's version makes the server refuse the save
- * when someone changed the control since. Its requirement links go back
- * unchanged, because the server replaces the control's links with exactly
- * the set it receives and the form does not edit them.
+ * when someone changed the control since. Its requirement and asset links go
+ * back unchanged, because the server replaces the control's links with
+ * exactly the sets it receives and the form does not edit them.
  */
 export function controlFormToUpdateRequest(
   values: ControlFormValues,
-  base: Pick<ControlDetailResponse, "version" | "requirementIds">
+  base: Pick<ControlDetailResponse, "version" | "requirementIds" | "assetIds">
 ): ControlUpdateRequest {
   return {
     ...controlFormToRequest(values),
     requirementIds: [...base.requirementIds],
+    assetIds: [...base.assetIds],
     version: base.version,
   };
 }

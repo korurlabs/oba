@@ -105,7 +105,7 @@ describe("Statement of Applicability API", () => {
 
 describe("control writes", () => {
   const fields = { name: "MFA", expected: "MFA everywhere", weight: 10 };
-  const links = { requirementIds: ["r-1", "r-2"] };
+  const links = { requirementIds: ["r-1", "r-2"], assetIds: ["a-1"] };
 
   test("reads one control from its detail path", async () => {
     await api.getControl("c-1");
@@ -116,10 +116,14 @@ describe("control writes", () => {
 
   test("the edit sends the full requirement set next to the fields and the version", async () => {
     await api.updateControl("c-1", { ...fields, ...links, version: 3 });
-    await api.updateControl("c-1", { ...fields, requirementIds: [], version: 4 });
+    await api.updateControl("c-1", { ...fields, requirementIds: [], assetIds: [], version: 4 });
     expect(calls.map((call) => [call.method, call.url, call.body])).toEqual([
       ["PUT", "/kazan/compliance/controls/c-1", { ...fields, ...links, version: 3 }],
-      ["PUT", "/kazan/compliance/controls/c-1", { ...fields, requirementIds: [], version: 4 }],
+      [
+        "PUT",
+        "/kazan/compliance/controls/c-1",
+        { ...fields, requirementIds: [], assetIds: [], version: 4 },
+      ],
     ]);
   });
 

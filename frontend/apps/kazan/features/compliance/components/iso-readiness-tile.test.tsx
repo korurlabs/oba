@@ -35,7 +35,9 @@ afterAll(() => {
 
 const { IsoReadinessTile } = await import("./iso-readiness-tile");
 
-function framework(readiness: Partial<FrameworkListResponse["readiness"]> = {}): FrameworkListResponse {
+function framework(
+  readiness: Partial<FrameworkListResponse["readiness"]> = {}
+): FrameworkListResponse {
   return {
     id: "f-1",
     key: "ISO27001:2022",

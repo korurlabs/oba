@@ -109,7 +109,9 @@ describe("Statement of Applicability responses", () => {
       "NOT_IMPLEMENTED",
       "NOT_APPLICABLE",
     ]);
-    expect(requirementListResponseSchema.safeParse({ ...apiRow, status: "GAP" }).success).toBe(false);
+    expect(requirementListResponseSchema.safeParse({ ...apiRow, status: "GAP" }).success).toBe(
+      false
+    );
   });
 
   test("readiness has one count per status", () => {

@@ -3,6 +3,7 @@ import {
   CONTROL_CATEGORIES,
   CONTROL_ERROR_CODES,
   CONTROL_NAME_MAX_LENGTH,
+  CONTROL_ASSET_IDS_MAX,
   CONTROL_REQUIREMENT_IDS_MAX,
   CONTROL_TEXT_MAX_LENGTH,
   ControlCategory,
@@ -41,13 +42,15 @@ describe("enums", () => {
     ]);
   });
 
-  test("error codes are the five the server sends", () => {
+  test("error codes are the seven the server sends", () => {
     expect(CONTROL_ERROR_CODES).toEqual({
       duplicateName: "KAZ_STA_020",
       notFound: "KAZ_NOT_020",
       notAllowed: "ORG_SEC_003",
       invalid: "GEN_VAL_001",
       stale: "KAZ_STA_031",
+      assetNotFound: "KAZ_VAL_072",
+      assetNotInInventory: "KAZ_VAL_080",
     });
   });
 });
@@ -97,7 +100,7 @@ describe("controlCreateRequestSchema", () => {
 describe("control version", () => {
   test("create carries no version, the edit requires one", () => {
     expect(Object.keys(controlCreateRequestSchema.shape)).not.toContain("version");
-    const links = { requirementIds: [] };
+    const links = { requirementIds: [], assetIds: [] };
     expect(
       controlUpdateRequestSchema.safeParse({ ...validRequest, ...links, version: 0 }).success
     ).toBe(true);
@@ -108,7 +111,7 @@ describe("control version", () => {
   });
 
   test("the edit requires the full requirement set, empty included, and at most 200 ids", () => {
-    const edit = { ...validRequest, version: 3 };
+    const edit = { ...validRequest, assetIds: [], version: 3 };
     expect(controlUpdateRequestSchema.safeParse({ ...edit, requirementIds: [] }).success).toBe(
       true
     );
@@ -124,20 +127,31 @@ describe("control version", () => {
       false
     );
   });
+
+  test("the edit requires the full asset set, empty included, and at most 200 ids", () => {
+    const edit = { ...validRequest, requirementIds: [], version: 3 };
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, assetIds: [] }).success).toBe(true);
+    expect(controlUpdateRequestSchema.safeParse(edit).success).toBe(false);
+    const tooMany = Array.from({ length: CONTROL_ASSET_IDS_MAX + 1 }, (_, i) => `a-${i}`);
+    expect(controlUpdateRequestSchema.safeParse({ ...edit, assetIds: tooMany }).success).toBe(
+      false
+    );
+  });
 });
 
 describe("outcome, status and list params", () => {
   test("outcome request needs a known outcome and the version", () => {
     expect(
-      controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS, version: 3 }).success
+      controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS, version: 3 })
+        .success
     ).toBe(true);
-    expect(controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success).toBe(
-      false
-    );
+    expect(
+      controlOutcomeUpdateRequestSchema.safeParse({ outcome: ControlOutcome.PASS }).success
+    ).toBe(false);
     expect(controlOutcomeUpdateRequestSchema.safeParse({}).success).toBe(false);
-    expect(controlOutcomeUpdateRequestSchema.safeParse({ outcome: "DONE", version: 3 }).success).toBe(
-      false
-    );
+    expect(
+      controlOutcomeUpdateRequestSchema.safeParse({ outcome: "DONE", version: 3 }).success
+    ).toBe(false);
   });
 
   test("status request needs a known status and the version", () => {
@@ -271,7 +285,7 @@ describe("response schemas", () => {
     updatedAt: "2026-11-25T08:30:00Z",
   };
   const control = row;
-  const detail = { ...row, requirementIds: ["r-1", "r-2"], version: 3 };
+  const detail = { ...row, requirementIds: ["r-1", "r-2"], assetIds: ["a-1"], version: 3 };
 
   test("parses a control with its key and number", () => {
     const result = controlListResponseSchema.safeParse(control);
@@ -293,6 +307,7 @@ describe("response schemas", () => {
     expect(parsed).toBeDefined();
     expect(Object.keys(parsed ?? {})).not.toContain("version");
     expect(Object.keys(parsed ?? {})).not.toContain("requirementIds");
+    expect(Object.keys(parsed ?? {})).not.toContain("assetIds");
   });
 
   test("the detail requires the version and the requirement links", () => {

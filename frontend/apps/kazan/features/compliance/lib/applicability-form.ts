@@ -15,7 +15,9 @@ export function applicabilityFormDefaults(
 }
 
 /** The request body of the form; a blank justification is sent as null. */
-export function applicabilityFormToRequest(values: ApplicabilityFormValues): ApplicabilityUpdateRequest {
+export function applicabilityFormToRequest(
+  values: ApplicabilityFormValues
+): ApplicabilityUpdateRequest {
   const justification = values.justification.trim();
   return {
     applicable: values.applicable === "yes",

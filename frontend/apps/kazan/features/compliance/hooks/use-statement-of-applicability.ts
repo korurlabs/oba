@@ -43,8 +43,13 @@ export function useSetRequirementApplicability() {
     ]);
 
   return useMutation({
-    mutationFn: ({ requirementId, data }: { requirementId: string; data: ApplicabilityUpdateRequest }) =>
-      setRequirementApplicability(requirementId, data),
+    mutationFn: ({
+      requirementId,
+      data,
+    }: {
+      requirementId: string;
+      data: ApplicabilityUpdateRequest;
+    }) => setRequirementApplicability(requirementId, data),
     onSuccess: () => {
       toast.success(t("toast.saved"));
       return refresh();

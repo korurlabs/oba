@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
+import { todayDateOnly } from "@oba/shared/lib/date-only";
+import type {
+  VulnerabilitySeverity,
+  VulnerabilityStatus,
+} from "@/features/vulnerabilities/schemas";
+import { pullRequestIdFromInput } from "../lib/evidence-source";
 
 // ── Limits (mirror the control request on the server) ─────────────────
 
@@ -33,6 +39,10 @@ export const CONTROL_ERROR_CODES = {
   invalid: "GEN_VAL_001",
   /** Someone changed the control after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_031",
+  /** A linked asset is not an asset of the organization (422). */
+  assetNotFound: "KAZ_VAL_072",
+  /** A linked asset is a discovered find that is not in the inventory (422). */
+  assetNotInInventory: "KAZ_VAL_080",
 } as const;
 
 /** Refusals of an applicability write that the client names in its own words. */
@@ -41,6 +51,99 @@ export const APPLICABILITY_ERROR_CODES = {
   notFound: "KAZ_NOT_024",
   /** Not applicable without a justification (422). */
   justificationRequired: "KAZ_VAL_067",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+/** Refusals of an asset write that the client names in its own words. */
+export const ASSET_ERROR_CODES = {
+  /** The asset is gone, or belongs to another organization (404). */
+  notFound: "KAZ_NOT_027",
+  /** Risks link to the asset, so it cannot be deleted (409). */
+  hasRisks: "KAZ_STA_026",
+  /** A retired asset without a reason, or an active one with a reason (422). */
+  retirementInconsistent: "KAZ_VAL_073",
+  /** Someone changed the asset after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_032",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+/** Refusals of a discovery review that the client names in its own words. */
+export const ASSET_REVIEW_ERROR_CODES = {
+  /** An asset changed after the list was read (409); nothing was written. */
+  stale: "KAZ_STA_032",
+  /** Risks link to an asset being linked, ignored or set back to new (409). */
+  hasRisks: "KAZ_STA_028",
+  /** An asset is not a discovered asset of the organization (404). */
+  notDiscovered: "KAZ_NOT_029",
+  /** The parent is gone, or belongs to another organization (404). */
+  parentNotFound: "KAZ_NOT_027",
+  /** In scope without an owner role or all three levels (422). */
+  incomplete: "KAZ_VAL_077",
+  /** The parent is not keyed, active and unlinked, or is one of the assets (422). */
+  parentInvalid: "KAZ_VAL_078",
+  /** Ignored without a reason (422). */
+  reasonRequired: "KAZ_VAL_079",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+/** Refusals of a manual discovery sync that the client names in its own words. */
+export const DISCOVERY_SYNC_ERROR_CODES = {
+  /** Every source is already running (409). */
+  running: "KAZ_STA_029",
+  /**
+   * Every source finished a run a few minutes ago (429). Only the
+   * `Retry-After` header says how long to wait; the body has no values.
+   */
+  cooldown: "GEN_API_004",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+} as const;
+
+/** Refusals of a risk write that the client names in its own words. */
+export const RISK_ERROR_CODES = {
+  /** The risk is gone, or belongs to another organization (404). */
+  notFound: "KAZ_NOT_026",
+  /** Approval date and approvers do not match the approval (422). */
+  approvalInconsistent: "KAZ_VAL_069",
+  /** Acceptance without a justification (422). */
+  justificationRequired: "KAZ_VAL_070",
+  /** A linked vulnerability is not a live vulnerability of the organization (422). */
+  vulnerabilityNotFound: "KAZ_VAL_071",
+  /** A linked asset is not an asset of the organization (422). */
+  assetNotFound: "KAZ_VAL_072",
+  /** A linked asset is a discovered find that is not in the inventory (422). */
+  assetNotInInventory: "KAZ_VAL_080",
+  /** No requirement has a linked id (422). */
+  requirementNotFound: "KAZ_VAL_068",
+  /** Someone changed the risk after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_033",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+/** Refusals of an evidence write that the client names in its own words. */
+export const EVIDENCE_ERROR_CODES = {
+  /** The evidence is gone, or belongs to another organization (404). */
+  notFound: "KAZ_NOT_028",
+  /** The source does not match the type, or is not of the organization (422). */
+  sourceInvalid: "KAZ_VAL_074",
+  /** Valid until lies before the collection date (422). */
+  validityInvalid: "KAZ_VAL_075",
+  /** A linked control is not a control of the organization (422). */
+  controlNotFound: "KAZ_VAL_076",
+  /** Someone changed the evidence after this copy was read (409); nothing was written. */
+  stale: "KAZ_STA_034",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
   /** A field broke a limit the form did not catch (422). */
@@ -171,15 +274,19 @@ export const controlCreateRequestSchema = z.object({
 /** The server takes at most this many requirement links in one control update. */
 export const CONTROL_REQUIREMENT_IDS_MAX = 200;
 
+/** The server takes at most this many asset links in one control update. */
+export const CONTROL_ASSET_IDS_MAX = 200;
+
 /**
  * Body of the full edit. A missing outcome keeps the stored one; a missing
- * status is derived from a changed outcome, or kept. `requirementIds` is the
- * control's full set of links over every framework, not a delta: the server
- * unlinks every id left out, so an edit that does not touch links sends the
- * set it read back unchanged.
+ * status is derived from a changed outcome, or kept. `requirementIds` (over
+ * every framework) and `assetIds` are the control's full sets of links, not
+ * deltas: the server unlinks every id left out, so an edit that does not
+ * touch links sends the sets it read back unchanged.
  */
 export const controlUpdateRequestSchema = controlCreateRequestSchema.extend({
   requirementIds: z.array(z.string()).max(CONTROL_REQUIREMENT_IDS_MAX),
+  assetIds: z.array(z.string()).max(CONTROL_ASSET_IDS_MAX),
   version: controlVersionSchema,
 });
 
@@ -303,6 +410,8 @@ export const controlListResponseSchema = z.object({
  */
 export const controlDetailResponseSchema = controlListResponseSchema.extend({
   requirementIds: z.array(z.string()),
+  /** The assets the control protects, sorted, empty rather than null. */
+  assetIds: z.array(z.string()),
   /** Goes up by one on every change of the control, its requirement links included. */
   version: z.number().int(),
 });
@@ -415,7 +524,9 @@ export type ControlFormValues = z.output<ReturnType<typeof createControlFormSche
 export type ControlListResponse = z.infer<typeof controlListResponseSchema>;
 export type ControlDetailResponse = z.infer<typeof controlDetailResponseSchema>;
 export type ComplianceScoreResponse = z.infer<typeof complianceScoreResponseSchema>;
-export type ComplianceScoreTrendPointResponse = z.infer<typeof complianceScoreTrendPointResponseSchema>;
+export type ComplianceScoreTrendPointResponse = z.infer<
+  typeof complianceScoreTrendPointResponseSchema
+>;
 export type ReadinessResponse = z.infer<typeof readinessResponseSchema>;
 export type FrameworkListResponse = z.infer<typeof frameworkListResponseSchema>;
 export type RequirementListResponse = z.infer<typeof requirementListResponseSchema>;
@@ -425,3 +536,951 @@ export type RequirementListParams = z.infer<typeof requirementListParamsSchema>;
 export type ApplicabilityUpdateRequest = z.infer<typeof applicabilityUpdateRequestSchema>;
 export type ApplicabilityFormInput = z.input<ReturnType<typeof createApplicabilityFormSchema>>;
 export type ApplicabilityFormValues = z.output<ReturnType<typeof createApplicabilityFormSchema>>;
+
+// ══ Risk level ═════════════════════════════════════════════════════
+
+/** Level of a score, lowest first: 1–5 low, 6–10 medium, 11–15 high, 16–25 critical. */
+export const RiskLevelSchema = z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]);
+export type RiskLevel = z.infer<typeof RiskLevelSchema>;
+export const RiskLevel = RiskLevelSchema.enum;
+export const RISK_LEVELS: readonly RiskLevel[] = RiskLevelSchema.options;
+
+// ── Limits of the register list filters (mirror the query requests) ──
+
+export const REGISTER_SEARCH_MAX_LENGTH = 255;
+export const REGISTER_KEY_MAX_LENGTH = 32;
+
+// ══ Assets ═════════════════════════════════════════════════════════
+
+// ── Limits (mirror the asset request on the server) ──────────────────
+
+export const ASSET_NAME_MAX_LENGTH = 255;
+export const ASSET_OWNER_ROLE_MAX_LENGTH = 100;
+export const ASSET_LOCATION_MAX_LENGTH = 500;
+export const ASSET_DESCRIPTION_MAX_LENGTH = 20000;
+export const ASSET_RETIREMENT_REASON_MAX_LENGTH = 2000;
+
+// ── Enum Schemas ────────────────────────────────────────────────────
+
+/** What kind of thing an asset is, in the server's order; software and services lead. */
+export const AssetCategorySchema = z.enum([
+  "SOFTWARE",
+  "THIRD_PARTY_SERVICE",
+  "INFORMATION",
+  "INFRASTRUCTURE",
+  "ACCOUNT",
+  "HARDWARE",
+  "PHYSICAL",
+]);
+export type AssetCategory = z.infer<typeof AssetCategorySchema>;
+export const AssetCategory = AssetCategorySchema.enum;
+export const ASSET_CATEGORIES: readonly AssetCategory[] = AssetCategorySchema.options;
+
+/**
+ * The damage when confidentiality, integrity or availability is lost, lowest
+ * first: low is a nuisance, medium a noticeable loss the organization can
+ * absorb, high direct harm to customers or compliance. Criticality uses the
+ * same scale.
+ */
+export const CiaLevelSchema = z.enum(["LOW", "MEDIUM", "HIGH"]);
+export type CiaLevel = z.infer<typeof CiaLevelSchema>;
+export const CiaLevel = CiaLevelSchema.enum;
+export const CIA_LEVELS: readonly CiaLevel[] = CiaLevelSchema.options;
+
+/** A retired asset stays listed with the reason it left the inventory. */
+export const AssetStatusSchema = z.enum(["ACTIVE", "RETIRED"]);
+export type AssetStatus = z.infer<typeof AssetStatusSchema>;
+export const AssetStatus = AssetStatusSchema.enum;
+export const ASSET_STATUSES: readonly AssetStatus[] = AssetStatusSchema.options;
+
+/** Where an asset comes from: added by hand, or found in Azure or GitHub. */
+export const AssetSourceSchema = z.enum(["MANUAL", "AZURE", "GITHUB"]);
+export type AssetSource = z.infer<typeof AssetSourceSchema>;
+export const AssetSource = AssetSourceSchema.enum;
+export const ASSET_SOURCES: readonly AssetSource[] = AssetSourceSchema.options;
+
+/**
+ * The review state of a discovered asset: new, in the inventory, part of
+ * another asset, or outside the ISMS scope. A manual asset has none.
+ */
+export const AssetDiscoveryStatusSchema = z.enum(["NEW", "IN_SCOPE", "LINKED", "IGNORED"]);
+export type AssetDiscoveryStatus = z.infer<typeof AssetDiscoveryStatusSchema>;
+export const AssetDiscoveryStatus = AssetDiscoveryStatusSchema.enum;
+export const ASSET_DISCOVERY_STATUSES: readonly AssetDiscoveryStatus[] =
+  AssetDiscoveryStatusSchema.options;
+
+/** The provider resource a discovered asset stands for. */
+export const AssetResourceTypeSchema = z.enum([
+  "AZURE_SUBSCRIPTION",
+  "AZURE_AKS_CLUSTER",
+  "AZURE_CONTAINER_REGISTRY",
+  "AZURE_KEY_VAULT",
+  "AZURE_POSTGRESQL_SERVER",
+  "AZURE_STORAGE_ACCOUNT",
+  "GITHUB_ORGANIZATION",
+  "GITHUB_REPOSITORY",
+]);
+export type AssetResourceType = z.infer<typeof AssetResourceTypeSchema>;
+export const AssetResourceType = AssetResourceTypeSchema.enum;
+export const ASSET_RESOURCE_TYPES: readonly AssetResourceType[] = AssetResourceTypeSchema.options;
+
+/** Server sort keys of the asset list; `key` sorts by the number behind it. */
+export const AssetSortBySchema = z.enum([
+  "key",
+  "name",
+  "category",
+  "status",
+  "updatedAt",
+  "source",
+  "discoveryStatus",
+  "resourceType",
+  "firstSeenAt",
+  "lastSeenAt",
+]);
+export type AssetSortBy = z.infer<typeof AssetSortBySchema>;
+export const AssetSortBy = AssetSortBySchema.enum;
+export const ASSET_SORT_BY: readonly AssetSortBy[] = AssetSortBySchema.options;
+
+/**
+ * The two lists of the Assets page: the inventory (assets added by hand and
+ * finds taken into scope) and the finds discovery brought, to review.
+ */
+export const AssetTabSchema = z.enum(["inventory", "new"]);
+export type AssetTab = z.infer<typeof AssetTabSchema>;
+export const AssetTab = AssetTabSchema.enum;
+export const ASSET_TABS: readonly AssetTab[] = AssetTabSchema.options;
+
+/** Rows per page of the asset list; the server accepts 1 to 50. */
+export const ASSET_PAGE_SIZE_MAX = 50;
+export const ASSET_PAGE_SIZE_OPTIONS = [10, 25, ASSET_PAGE_SIZE_MAX];
+export const ASSET_PAGE_SIZE_DEFAULT = 25;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/**
+ * Query of the asset list, the one register list the server pages, since
+ * discovered finds can run into the hundreds. `page` is 1-based; `key` is an
+ * exact match; `search` matches part of the key, the name, the provider's
+ * resource name or the external id, case ignored.
+ */
+export const assetListParamsSchema = z.object({
+  page: z.number().int().min(1),
+  amount: z.number().int().min(1).max(ASSET_PAGE_SIZE_MAX),
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
+  category: AssetCategorySchema.optional(),
+  status: AssetStatusSchema.optional(),
+  source: AssetSourceSchema.optional(),
+  discoveryStatus: AssetDiscoveryStatusSchema.optional(),
+  resourceType: AssetResourceTypeSchema.optional(),
+  /** True keeps the inventory alone: manual assets and finds taken into scope. */
+  inventory: z.boolean().optional(),
+  /** The parts of one asset: the finds linked to it. */
+  partOfAssetId: z.string().optional(),
+  /** True keeps the finds their source no longer returns, false every other asset. */
+  missing: z.boolean().optional(),
+  sortBy: AssetSortBySchema,
+  sortDirection: SortDirectionSchema,
+});
+
+/**
+ * The version of the register item copy a write is based on. The server
+ * refuses a write without one, or with one that is not the stored version,
+ * so a save never overwrites a change the user has not seen. It may be 0, so
+ * a caller never drops it as a falsy value.
+ */
+const registerVersionSchema = z.number().int().min(0);
+
+/**
+ * Body of create. The server hands out the key and starts the asset at
+ * version 0; a missing status means active.
+ */
+export const assetCreateRequestSchema = z.object({
+  name: z.string().min(1).max(ASSET_NAME_MAX_LENGTH),
+  category: AssetCategorySchema,
+  ownerRole: z.string().min(1).max(ASSET_OWNER_ROLE_MAX_LENGTH),
+  location: z.string().max(ASSET_LOCATION_MAX_LENGTH).nullable(),
+  confidentiality: CiaLevelSchema,
+  integrity: CiaLevelSchema,
+  availability: CiaLevelSchema,
+  description: z.string().max(ASSET_DESCRIPTION_MAX_LENGTH).nullable(),
+  status: AssetStatusSchema.nullable(),
+  retirementReason: z.string().max(ASSET_RETIREMENT_REASON_MAX_LENGTH).nullable(),
+});
+
+/** Body of the full edit; a missing status keeps the current one. */
+export const assetUpdateRequestSchema = assetCreateRequestSchema.extend({
+  version: registerVersionSchema,
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/**
+ * The asset form with translated messages; `t` is the `compliance`
+ * translator. A retired asset needs the reason it was retired.
+ */
+export const createAssetFormSchema = (t: (key: string) => string) =>
+  z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t("assets.errors.nameRequired"))
+        .max(ASSET_NAME_MAX_LENGTH, t("assets.errors.tooLong")),
+      category: AssetCategorySchema,
+      ownerRole: z
+        .string()
+        .trim()
+        .min(1, t("assets.errors.ownerRoleRequired"))
+        .max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      location: z.string().trim().max(ASSET_LOCATION_MAX_LENGTH, t("assets.errors.tooLong")),
+      confidentiality: CiaLevelSchema,
+      integrity: CiaLevelSchema,
+      availability: CiaLevelSchema,
+      description: z.string().trim().max(ASSET_DESCRIPTION_MAX_LENGTH, t("assets.errors.tooLong")),
+      status: AssetStatusSchema,
+      retirementReason: z
+        .string()
+        .trim()
+        .max(ASSET_RETIREMENT_REASON_MAX_LENGTH, t("assets.errors.tooLong")),
+    })
+    .refine(
+      (values) => values.status !== AssetStatus.RETIRED || values.retirementReason.length > 0,
+      { path: ["retirementReason"], message: t("assets.errors.retirementReasonRequired") }
+    );
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+/** A control linked to an asset, risk or evidence item, with its outcome. */
+export const linkedControlSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  outcome: ControlOutcomeSchema,
+});
+
+/** Who last saved a register item and when it was created and saved. */
+const registerAuditFields = {
+  updatedById: z.string().nullable(),
+  updatedByFirstName: z.string().nullable(),
+  updatedByLastName: z.string().nullable(),
+  createdAt: instantSchema,
+  updatedAt: instantSchema,
+};
+
+/** A risk on an asset, as the asset shows it. */
+export const assetRiskSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  level: RiskLevelSchema,
+});
+
+/** The asset a linked find is part of, as embedded in the find. */
+export const assetPartOfSchema = z.object({
+  id: z.string(),
+  key: z.string().nullable(),
+  name: z.string(),
+  criticality: CiaLevelSchema.nullable(),
+});
+
+/**
+ * An asset row as the server returns it. `criticality` is derived on every
+ * read as the median of confidentiality, integrity and availability. A
+ * discovered find that is not in the inventory yet has no key, number, owner
+ * role or levels; the provider fields are set only on a discovered asset.
+ * Unlike the other register rows it carries `version`, because a discovery
+ * review sends it back per asset.
+ */
+export const assetListResponseSchema = z.object({
+  id: z.string(),
+  key: z.string().nullable(),
+  number: z.number().int().nullable(),
+  name: z.string(),
+  category: AssetCategorySchema,
+  ownerRole: z.string().nullable(),
+  location: z.string().nullable(),
+  confidentiality: CiaLevelSchema.nullable(),
+  integrity: CiaLevelSchema.nullable(),
+  availability: CiaLevelSchema.nullable(),
+  criticality: CiaLevelSchema.nullable(),
+  description: z.string().nullable(),
+  status: AssetStatusSchema,
+  retirementReason: z.string().nullable(),
+  risks: z.array(assetRiskSchema),
+  /** The controls that protect the asset, by control number. */
+  controls: z.array(linkedControlSchema),
+  source: AssetSourceSchema,
+  discoveryStatus: AssetDiscoveryStatusSchema.nullable(),
+  resourceType: AssetResourceTypeSchema.nullable(),
+  externalId: z.string().nullable(),
+  resourceName: z.string().nullable(),
+  subscriptionId: z.string().nullable(),
+  resourceGroup: z.string().nullable(),
+  region: z.string().nullable(),
+  tags: z.record(z.string(), z.string()).nullable(),
+  detail: z.string().nullable(),
+  firstSeenAt: instantSchema.nullable(),
+  lastSeenAt: instantSchema.nullable(),
+  /** The inventory asset a linked find is part of; null unless linked. */
+  partOf: assetPartOfSchema.nullable(),
+  /** True for a find the last complete read of its source no longer returned. */
+  missing: z.boolean(),
+  /** How many linked finds are part of the asset, and how many of them are missing. */
+  partCount: z.number().int(),
+  missingPartCount: z.number().int(),
+  reviewNote: z.string().nullable(),
+  reviewedAt: instantSchema.nullable(),
+  reviewedById: z.string().nullable(),
+  reviewedByFirstName: z.string().nullable(),
+  reviewedByLastName: z.string().nullable(),
+  /** The version to send with the next write of the asset. */
+  version: z.number().int(),
+  ...registerAuditFields,
+});
+
+/** One asset as read by id, created or saved; the same fields as the row. */
+export const assetDetailResponseSchema = assetListResponseSchema;
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type AssetListParams = z.infer<typeof assetListParamsSchema>;
+export type AssetCreateRequest = z.infer<typeof assetCreateRequestSchema>;
+export type AssetUpdateRequest = z.infer<typeof assetUpdateRequestSchema>;
+export type AssetFormInput = z.input<ReturnType<typeof createAssetFormSchema>>;
+export type AssetFormValues = z.output<ReturnType<typeof createAssetFormSchema>>;
+export type AssetRisk = z.infer<typeof assetRiskSchema>;
+export type AssetPartOf = z.infer<typeof assetPartOfSchema>;
+export type AssetListResponse = z.infer<typeof assetListResponseSchema>;
+export type AssetDetailResponse = z.infer<typeof assetDetailResponseSchema>;
+
+// ══ Discovery ══════════════════════════════════════════════════════
+
+// ── Limits (mirror the review request on the server) ─────────────────
+
+/** The server reviews 1 to 200 assets at once. */
+export const ASSET_REVIEW_MAX = 200;
+export const ASSET_REVIEW_NOTE_MAX_LENGTH = 1000;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/**
+ * One asset of a review with the version of the row it was selected from,
+ * so an asset someone changed in between refuses the whole review.
+ */
+export const assetReviewItemSchema = z.object({
+  assetId: z.string(),
+  version: registerVersionSchema,
+});
+
+/**
+ * Body of the bulk review. In scope takes the owner role and levels for
+ * every selected asset (null keeps an asset's own); linked takes the parent;
+ * ignored takes the reason; new undoes a review.
+ */
+export const assetReviewRequestSchema = z.object({
+  assets: z.array(assetReviewItemSchema).min(1).max(ASSET_REVIEW_MAX),
+  discoveryStatus: AssetDiscoveryStatusSchema,
+  ownerRole: z.string().max(ASSET_OWNER_ROLE_MAX_LENGTH).nullable(),
+  confidentiality: CiaLevelSchema.nullable(),
+  integrity: CiaLevelSchema.nullable(),
+  availability: CiaLevelSchema.nullable(),
+  partOfAssetId: z.string().nullable(),
+  reviewNote: z.string().max(ASSET_REVIEW_NOTE_MAX_LENGTH).nullable(),
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/** A level of the review form; empty keeps the level each asset already has. */
+const reviewLevelFieldSchema = z.union([CiaLevelSchema, z.literal("")]);
+
+/**
+ * The review form with translated messages; `t` is the `compliance`
+ * translator. `levelsRequired` is true when a selected asset lacks an owner
+ * role or a level, since the server refuses to take such an asset into scope.
+ */
+export const createAssetReviewFormSchema = (
+  t: (key: string) => string,
+  options: { levelsRequired: boolean }
+) =>
+  z
+    .object({
+      discoveryStatus: AssetDiscoveryStatusSchema,
+      ownerRole: z.string().trim().max(ASSET_OWNER_ROLE_MAX_LENGTH, t("assets.errors.tooLong")),
+      confidentiality: reviewLevelFieldSchema,
+      integrity: reviewLevelFieldSchema,
+      availability: reviewLevelFieldSchema,
+      partOfAssetId: z.string(),
+      reviewNote: z.string().trim().max(ASSET_REVIEW_NOTE_MAX_LENGTH, t("assets.errors.tooLong")),
+    })
+    .superRefine((values, ctx) => {
+      if (values.discoveryStatus === AssetDiscoveryStatus.IN_SCOPE && options.levelsRequired) {
+        if (values.ownerRole.length === 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["ownerRole"],
+            message: t("assets.errors.ownerRoleRequired"),
+          });
+        }
+        for (const field of ["confidentiality", "integrity", "availability"] as const) {
+          if (values[field] === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: [field],
+              message: t("assets.review.errors.levelRequired"),
+            });
+          }
+        }
+      }
+      if (values.discoveryStatus === AssetDiscoveryStatus.LINKED && values.partOfAssetId === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["partOfAssetId"],
+          message: t("assets.review.errors.parentRequired"),
+        });
+      }
+      if (values.discoveryStatus === AssetDiscoveryStatus.IGNORED && values.reviewNote === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["reviewNote"],
+          message: t("assets.review.errors.reasonRequired"),
+        });
+      }
+    });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+/**
+ * The sync state of one discovery source (Azure or GitHub). `lastSucceededAt`
+ * is the start of the last complete read; a find not seen since then counts
+ * as missing. `lastError` is an error code, null after a success.
+ */
+export const discoverySourceResponseSchema = z.object({
+  source: AssetSourceSchema,
+  lastRunAt: instantSchema.nullable(),
+  lastSucceededAt: instantSchema.nullable(),
+  lastError: z.string().nullable(),
+  running: z.boolean(),
+  newCount: z.number().int(),
+  missingCount: z.number().int(),
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type AssetReviewItem = z.infer<typeof assetReviewItemSchema>;
+export type AssetReviewRequest = z.infer<typeof assetReviewRequestSchema>;
+export type AssetReviewFormInput = z.input<ReturnType<typeof createAssetReviewFormSchema>>;
+export type AssetReviewFormValues = z.output<ReturnType<typeof createAssetReviewFormSchema>>;
+export type DiscoverySourceResponse = z.infer<typeof discoverySourceResponseSchema>;
+
+// ══ Risks ══════════════════════════════════════════════════════════
+
+// ── Limits (mirror the risk request on the server) ───────────────────
+
+export const RISK_TITLE_MAX_LENGTH = 255;
+export const RISK_CATEGORY_MAX_LENGTH = 100;
+export const RISK_OWNER_ROLE_MAX_LENGTH = 100;
+export const RISK_TEXT_MAX_LENGTH = 20000;
+export const RISK_APPROVED_BY_MAX_LENGTH = 255;
+export const RISK_JUSTIFICATION_MAX_LENGTH = 2000;
+/** Most ids one link list of a risk may hold: assets, requirements or vulnerabilities. */
+export const RISK_LINKS_MAX = 200;
+
+/** Likelihood and impact are each rated 1 to 5; their product is the score. */
+export const RISK_RATING_MIN = 1;
+export const RISK_RATING_MAX = 5;
+export const RISK_RATINGS: readonly number[] = Array.from(
+  { length: RISK_RATING_MAX - RISK_RATING_MIN + 1 },
+  (_, index) => RISK_RATING_MIN + index
+);
+/** The highest score, likelihood and impact both at their maximum. */
+export const RISK_SCORE_MAX = RISK_RATING_MAX * RISK_RATING_MAX;
+
+// ── Enum Schemas ────────────────────────────────────────────────────
+
+/** Reduction is the norm; acceptance is a decision of top management. */
+export const RiskTreatmentSchema = z.enum(["REDUCTION", "AVOIDANCE", "TRANSFER", "ACCEPTANCE"]);
+export type RiskTreatment = z.infer<typeof RiskTreatmentSchema>;
+export const RiskTreatment = RiskTreatmentSchema.enum;
+export const RISK_TREATMENTS: readonly RiskTreatment[] = RiskTreatmentSchema.options;
+
+export const RiskStatusSchema = z.enum(["OPEN", "IN_TREATMENT", "CONTROLLED", "ACCEPTED"]);
+export type RiskStatus = z.infer<typeof RiskStatusSchema>;
+export const RiskStatus = RiskStatusSchema.enum;
+export const RISK_STATUSES: readonly RiskStatus[] = RiskStatusSchema.options;
+
+export const RiskApprovalSchema = z.enum(["DRAFT", "APPROVED"]);
+export type RiskApproval = z.infer<typeof RiskApprovalSchema>;
+export const RiskApproval = RiskApprovalSchema.enum;
+export const RISK_APPROVALS: readonly RiskApproval[] = RiskApprovalSchema.options;
+
+/** Server sort keys of the risk list; `key` sorts by the number behind it. */
+export const RiskSortBySchema = z.enum([
+  "key",
+  "title",
+  "score",
+  "likelihood",
+  "impact",
+  "status",
+  "treatment",
+  "updatedAt",
+]);
+export type RiskSortBy = z.infer<typeof RiskSortBySchema>;
+export const RiskSortBy = RiskSortBySchema.enum;
+export const RISK_SORT_BY: readonly RiskSortBy[] = RiskSortBySchema.options;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/** Query of the risk list, which is not paged. `key` and `ownerRole` are exact matches. */
+export const riskListParamsSchema = z.object({
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
+  status: RiskStatusSchema.optional(),
+  treatment: RiskTreatmentSchema.optional(),
+  approval: RiskApprovalSchema.optional(),
+  ownerRole: z.string().optional(),
+  assetId: z.string().optional(),
+  requirementId: z.string().optional(),
+  vulnerabilityId: z.string().optional(),
+  sortBy: RiskSortBySchema,
+  sortDirection: SortDirectionSchema,
+});
+
+/**
+ * Body of create, with the asset links: a risk is a scenario on at least one
+ * asset. The request has no key, number or score. Requirement and
+ * vulnerability links are set by the update.
+ */
+export const riskCreateRequestSchema = z.object({
+  title: z.string().min(1).max(RISK_TITLE_MAX_LENGTH),
+  category: z.string().max(RISK_CATEGORY_MAX_LENGTH).nullable(),
+  description: z.string().max(RISK_TEXT_MAX_LENGTH).nullable(),
+  ownerRole: z.string().min(1).max(RISK_OWNER_ROLE_MAX_LENGTH),
+  likelihood: z.number().int().min(RISK_RATING_MIN).max(RISK_RATING_MAX),
+  impact: z.number().int().min(RISK_RATING_MIN).max(RISK_RATING_MAX),
+  treatment: RiskTreatmentSchema,
+  treatmentPlan: z.string().max(RISK_TEXT_MAX_LENGTH).nullable(),
+  residualLevel: RiskLevelSchema.nullable(),
+  status: RiskStatusSchema,
+  approval: RiskApprovalSchema,
+  approvedOn: dateOnlySchema.nullable(),
+  approvedBy: z.string().max(RISK_APPROVED_BY_MAX_LENGTH).nullable(),
+  acceptanceJustification: z.string().max(RISK_JUSTIFICATION_MAX_LENGTH).nullable(),
+  assetIds: z.array(z.string()).min(1).max(RISK_LINKS_MAX),
+});
+
+/**
+ * Body of the full edit, based on the version of the risk copy it was filled
+ * from. Each link list is the full new set, not a delta: the server replaces
+ * the stored set with it, so an edit that does not touch a list sends the set
+ * it read back unchanged. `requirementIds` covers every framework.
+ */
+export const riskUpdateRequestSchema = riskCreateRequestSchema.extend({
+  requirementIds: z.array(z.string()).max(RISK_LINKS_MAX),
+  vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX),
+  version: registerVersionSchema,
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/** A 1-to-5 rating; the select holds it as text. */
+const ratingField = (message: string) =>
+  z.coerce
+    .number<string | number>(message)
+    .int(message)
+    .min(RISK_RATING_MIN, message)
+    .max(RISK_RATING_MAX, message);
+
+/**
+ * The risk form with translated messages; `t` is the `compliance`
+ * translator. At least one asset is required. Approval date and approvers are
+ * required only when approved, and the date may not lie in the future; a
+ * justification is required only for acceptance.
+ */
+export const createRiskFormSchema = (t: (key: string) => string, today: string = todayDateOnly()) =>
+  z
+    .object({
+      title: z
+        .string()
+        .trim()
+        .min(1, t("risks.errors.titleRequired"))
+        .max(RISK_TITLE_MAX_LENGTH, t("risks.errors.tooLong")),
+      category: z.string().trim().max(RISK_CATEGORY_MAX_LENGTH, t("risks.errors.tooLong")),
+      description: z.string().trim().max(RISK_TEXT_MAX_LENGTH, t("risks.errors.tooLong")),
+      ownerRole: z
+        .string()
+        .trim()
+        .min(1, t("risks.errors.ownerRoleRequired"))
+        .max(RISK_OWNER_ROLE_MAX_LENGTH, t("risks.errors.tooLong")),
+      likelihood: ratingField(t("risks.errors.ratingRange")),
+      impact: ratingField(t("risks.errors.ratingRange")),
+      treatment: RiskTreatmentSchema,
+      treatmentPlan: z.string().trim().max(RISK_TEXT_MAX_LENGTH, t("risks.errors.tooLong")),
+      residualLevel: RiskLevelSchema.nullable(),
+      status: RiskStatusSchema,
+      approval: RiskApprovalSchema,
+      approvedOn: z.string().trim(),
+      approvedBy: z.string().trim().max(RISK_APPROVED_BY_MAX_LENGTH, t("risks.errors.tooLong")),
+      acceptanceJustification: z
+        .string()
+        .trim()
+        .max(RISK_JUSTIFICATION_MAX_LENGTH, t("risks.errors.tooLong")),
+      assetIds: z
+        .array(z.string())
+        .min(1, t("risks.errors.assetRequired"))
+        .max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
+      requirementIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
+      vulnerabilityIds: z.array(z.string()).max(RISK_LINKS_MAX, t("risks.errors.tooManyLinks")),
+    })
+    .superRefine((values, ctx) => {
+      if (values.approval === RiskApproval.APPROVED) {
+        if (!dateOnlySchema.safeParse(values.approvedOn).success) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["approvedOn"],
+            message: t("risks.errors.approvedOnRequired"),
+          });
+        } else if (values.approvedOn > today) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["approvedOn"],
+            message: t("risks.errors.approvedOnFuture"),
+          });
+        }
+        if (values.approvedBy.length === 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["approvedBy"],
+            message: t("risks.errors.approvedByRequired"),
+          });
+        }
+      }
+      if (
+        values.treatment === RiskTreatment.ACCEPTANCE &&
+        values.acceptanceJustification.length === 0
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["acceptanceJustification"],
+          message: t("risks.errors.justificationRequired"),
+        });
+      }
+    });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+export const riskAssetSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  /** Null while a level is unset, as on a discovered asset not yet reviewed. */
+  criticality: CiaLevelSchema.nullable(),
+});
+
+export const riskRequirementSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  code: z.string(),
+  title: z.string(),
+});
+
+/** A Kazan control derived through the risk's requirements; read-only here. */
+export const riskControlSchema = linkedControlSchema;
+
+export const riskVulnerabilitySchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  severity: z.custom<VulnerabilitySeverity>((value) => typeof value === "string"),
+  status: z.custom<VulnerabilityStatus>((value) => typeof value === "string"),
+});
+
+/**
+ * A risk row as the server returns it. `score` (likelihood × impact) and
+ * `level` are derived; `controls` are the distinct controls linked to any of
+ * the risk's requirements. A row has no version and no link ids: an edit
+ * first reads the risk's detail.
+ */
+export const riskListResponseSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  category: z.string().nullable(),
+  description: z.string().nullable(),
+  ownerRole: z.string(),
+  likelihood: z.number().int(),
+  impact: z.number().int(),
+  score: z.number().int(),
+  level: RiskLevelSchema,
+  treatment: RiskTreatmentSchema,
+  treatmentPlan: z.string().nullable(),
+  residualLevel: RiskLevelSchema.nullable(),
+  status: RiskStatusSchema,
+  approval: RiskApprovalSchema,
+  approvedOn: dateOnlySchema.nullable(),
+  approvedBy: z.string().nullable(),
+  acceptanceJustification: z.string().nullable(),
+  assets: z.array(riskAssetSchema),
+  requirements: z.array(riskRequirementSchema),
+  controls: z.array(riskControlSchema),
+  vulnerabilities: z.array(riskVulnerabilitySchema),
+  ...registerAuditFields,
+});
+
+/**
+ * One risk as read by id, created or saved: the row plus its stored link sets
+ * (each sorted, empty rather than null), which an update sends back unchanged
+ * when it does not edit them, and the version the update is based on.
+ */
+export const riskDetailResponseSchema = riskListResponseSchema.extend({
+  assetIds: z.array(z.string()),
+  requirementIds: z.array(z.string()),
+  vulnerabilityIds: z.array(z.string()),
+  /** The version to send with the next write of the risk. */
+  version: z.number().int(),
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type RiskListParams = z.infer<typeof riskListParamsSchema>;
+export type RiskCreateRequest = z.infer<typeof riskCreateRequestSchema>;
+export type RiskUpdateRequest = z.infer<typeof riskUpdateRequestSchema>;
+export type RiskFormInput = z.input<ReturnType<typeof createRiskFormSchema>>;
+export type RiskFormValues = z.output<ReturnType<typeof createRiskFormSchema>>;
+export type RiskAsset = z.infer<typeof riskAssetSchema>;
+export type RiskRequirement = z.infer<typeof riskRequirementSchema>;
+export type RiskControl = z.infer<typeof riskControlSchema>;
+export type RiskVulnerability = z.infer<typeof riskVulnerabilitySchema>;
+export type RiskListResponse = z.infer<typeof riskListResponseSchema>;
+export type RiskDetailResponse = z.infer<typeof riskDetailResponseSchema>;
+
+// ══ Evidence ═══════════════════════════════════════════════════════
+
+// ── Limits (mirror the evidence request on the server) ───────────────
+
+export const EVIDENCE_TITLE_MAX_LENGTH = 255;
+export const EVIDENCE_DESCRIPTION_MAX_LENGTH = 20000;
+export const EVIDENCE_CONTROLS_MAX = 200;
+
+// ── Enum Schemas ────────────────────────────────────────────────────
+
+/**
+ * Where the proof comes from. Exactly one source matches the type: a Kazan
+ * pull request, a ticket, a backup run, or one or more attached files.
+ */
+export const EvidenceTypeSchema = z.enum(["PULL_REQUEST", "TICKET", "BACKUP_RUN", "FILE"]);
+export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
+export const EvidenceType = EvidenceTypeSchema.enum;
+export const EVIDENCE_TYPES: readonly EvidenceType[] = EvidenceTypeSchema.options;
+
+/** Server sort keys of the evidence list; `key` sorts by the number behind it. */
+export const EvidenceSortBySchema = z.enum([
+  "key",
+  "title",
+  "type",
+  "collectedAt",
+  "validUntil",
+  "updatedAt",
+]);
+export type EvidenceSortBy = z.infer<typeof EvidenceSortBySchema>;
+export const EvidenceSortBy = EvidenceSortBySchema.enum;
+export const EVIDENCE_SORT_BY: readonly EvidenceSortBy[] = EvidenceSortBySchema.options;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/** Query of the evidence list, which is not paged. `key` is an exact match. */
+export const evidenceListParamsSchema = z.object({
+  search: z.string().max(REGISTER_SEARCH_MAX_LENGTH).optional(),
+  key: z.string().max(REGISTER_KEY_MAX_LENGTH).optional(),
+  type: EvidenceTypeSchema.optional(),
+  controlId: z.string().optional(),
+  sortBy: EvidenceSortBySchema,
+  sortDirection: SortDirectionSchema,
+});
+
+/**
+ * Body of create. Only the source column of the type is set; the others are
+ * null. The controls are set by the update.
+ */
+export const evidenceCreateRequestSchema = z.object({
+  title: z.string().min(1).max(EVIDENCE_TITLE_MAX_LENGTH),
+  description: z.string().max(EVIDENCE_DESCRIPTION_MAX_LENGTH).nullable(),
+  type: EvidenceTypeSchema,
+  pullRequestId: z.string().nullable(),
+  ticketId: z.string().nullable(),
+  backupRunId: z.string().nullable(),
+  collectedAt: dateOnlySchema,
+  validUntil: dateOnlySchema.nullable(),
+});
+
+/**
+ * Body of the full edit, based on the version of the evidence copy it was
+ * filled from. `controlIds` is the full new set of controls the item proves,
+ * not a delta; it may be empty.
+ */
+export const evidenceUpdateRequestSchema = evidenceCreateRequestSchema.extend({
+  controlIds: z.array(z.string()).max(EVIDENCE_CONTROLS_MAX),
+  version: registerVersionSchema,
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+interface EvidenceFormOptions {
+  /**
+   * True when files are staged before the evidence exists (create): a file
+   * evidence then needs at least one. On edit the files are uploaded at once.
+   */
+  requireStagedFiles: boolean;
+}
+
+/**
+ * The evidence form with translated messages; `t` is the `compliance`
+ * translator. The source field of the chosen type is required; valid until,
+ * when set, may not lie before the collection date.
+ */
+export const createEvidenceFormSchema = (
+  t: (key: string) => string,
+  { requireStagedFiles }: EvidenceFormOptions
+) =>
+  z
+    .object({
+      title: z
+        .string()
+        .trim()
+        .min(1, t("evidence.errors.titleRequired"))
+        .max(EVIDENCE_TITLE_MAX_LENGTH, t("evidence.errors.tooLong")),
+      description: z
+        .string()
+        .trim()
+        .max(EVIDENCE_DESCRIPTION_MAX_LENGTH, t("evidence.errors.tooLong")),
+      type: EvidenceTypeSchema,
+      pullRequest: z.string().trim(),
+      ticketId: z.string(),
+      backupRunId: z.string(),
+      stagedFileCount: z.number().int().min(0),
+      collectedAt: dateOnlySchema.or(z.literal("")),
+      validUntil: dateOnlySchema.or(z.literal("")),
+      controlIds: z
+        .array(z.string())
+        .max(EVIDENCE_CONTROLS_MAX, t("evidence.errors.tooManyControls")),
+    })
+    .superRefine((values, ctx) => {
+      if (values.collectedAt === "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["collectedAt"],
+          message: t("evidence.errors.collectedAtRequired"),
+        });
+      }
+      if (values.validUntil !== "" && values.collectedAt !== "") {
+        if (values.validUntil < values.collectedAt) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["validUntil"],
+            message: t("evidence.errors.validUntilBeforeCollected"),
+          });
+        }
+      }
+      switch (values.type) {
+        case EvidenceType.PULL_REQUEST:
+          if (!pullRequestIdFromInput(values.pullRequest)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["pullRequest"],
+              message: t("evidence.errors.pullRequestRequired"),
+            });
+          }
+          break;
+        case EvidenceType.TICKET:
+          if (values.ticketId === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: ["ticketId"],
+              message: t("evidence.errors.ticketRequired"),
+            });
+          }
+          break;
+        case EvidenceType.BACKUP_RUN:
+          if (values.backupRunId === "") {
+            ctx.addIssue({
+              code: "custom",
+              path: ["backupRunId"],
+              message: t("evidence.errors.backupRunRequired"),
+            });
+          }
+          break;
+        case EvidenceType.FILE:
+          if (requireStagedFiles && values.stagedFileCount === 0) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["stagedFileCount"],
+              message: t("evidence.errors.fileRequired"),
+            });
+          }
+          break;
+      }
+    });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+/** A control the evidence proves, with its outcome. */
+export const evidenceControlSchema = linkedControlSchema;
+
+/**
+ * An evidence row as the server returns it. Only the source of its type is
+ * set: a Kazan pull request share, a ticket or a backup run, each with its
+ * id and the display fields of that source. Every display field may be
+ * null, for instance once the source is deleted; the ticket's key and title
+ * are also null for a reader who is not on the ticket's board. A row has no
+ * version and no control ids: an edit first reads the item's detail.
+ */
+export const evidenceListResponseSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  description: z.string().nullable(),
+  type: EvidenceTypeSchema,
+  pullRequestId: z.string().nullable(),
+  pullRequestTitle: z.string().nullable(),
+  pullRequestNumber: z.number().int().nullable(),
+  /** The GitHub repository as `owner/name`. */
+  pullRequestRepository: z.string().nullable(),
+  ticketId: z.string().nullable(),
+  ticketKey: z.string().nullable(),
+  ticketTitle: z.string().nullable(),
+  backupRunId: z.string().nullable(),
+  /** The run's name at its backup provider. */
+  backupRunName: z.string().nullable(),
+  backupRunCompletedAt: instantSchema.nullable(),
+  collectedAt: dateOnlySchema,
+  collectedById: z.string().nullable(),
+  collectedByFirstName: z.string().nullable(),
+  collectedByLastName: z.string().nullable(),
+  validUntil: dateOnlySchema.nullable(),
+  controls: z.array(evidenceControlSchema),
+  ...registerAuditFields,
+});
+
+/**
+ * One evidence item as read by id, created or saved: the row plus its stored
+ * control set (sorted, empty rather than null) and the version an update is
+ * based on.
+ */
+export const evidenceDetailResponseSchema = evidenceListResponseSchema.extend({
+  controlIds: z.array(z.string()),
+  /** The version to send with the next write of the evidence. */
+  version: z.number().int(),
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type EvidenceListParams = z.infer<typeof evidenceListParamsSchema>;
+export type EvidenceCreateRequest = z.infer<typeof evidenceCreateRequestSchema>;
+export type EvidenceUpdateRequest = z.infer<typeof evidenceUpdateRequestSchema>;
+export type EvidenceFormInput = z.input<ReturnType<typeof createEvidenceFormSchema>>;
+export type EvidenceFormValues = z.output<ReturnType<typeof createEvidenceFormSchema>>;
+export type EvidenceControl = z.infer<typeof evidenceControlSchema>;
+export type EvidenceListResponse = z.infer<typeof evidenceListResponseSchema>;
+export type EvidenceDetailResponse = z.infer<typeof evidenceDetailResponseSchema>;

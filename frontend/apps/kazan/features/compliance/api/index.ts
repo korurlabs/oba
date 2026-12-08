@@ -4,6 +4,23 @@ import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   ApplicabilityUpdateRequest,
+  AssetDetailResponse,
+  AssetListResponse,
+  AssetListParams,
+  AssetCreateRequest,
+  AssetUpdateRequest,
+  AssetReviewRequest,
+  DiscoverySourceResponse,
+  EvidenceDetailResponse,
+  EvidenceListResponse,
+  EvidenceListParams,
+  EvidenceCreateRequest,
+  EvidenceUpdateRequest,
+  RiskDetailResponse,
+  RiskListResponse,
+  RiskListParams,
+  RiskCreateRequest,
+  RiskUpdateRequest,
   FrameworkListResponse,
   RequirementDetailResponse,
   RequirementListResponse,
@@ -26,9 +43,12 @@ export async function getComplianceScore() {
 }
 
 export async function getComplianceScoreTrend(days: number) {
-  const res = await api.get<ApiResponse<ComplianceScoreTrendPointResponse[]>>(API_ROUTES.compliance.trend, {
-    params: { days },
-  });
+  const res = await api.get<ApiResponse<ComplianceScoreTrendPointResponse[]>>(
+    API_ROUTES.compliance.trend,
+    {
+      params: { days },
+    }
+  );
   return res.data;
 }
 
@@ -94,9 +114,12 @@ export async function deleteControl(controlId: string): Promise<void> {
 
 /** The frameworks, each with the organization's readiness; `key` narrows them to 0 or 1. */
 export async function listFrameworks(params?: FrameworkListParams) {
-  const res = await api.get<ApiResponse<FrameworkListResponse[]>>(API_ROUTES.compliance.frameworks, {
-    params: filterEmptyValues(params) ?? {},
-  });
+  const res = await api.get<ApiResponse<FrameworkListResponse[]>>(
+    API_ROUTES.compliance.frameworks,
+    {
+      params: filterEmptyValues(params) ?? {},
+    }
+  );
   return res.data;
 }
 
@@ -119,4 +142,161 @@ export async function setRequirementApplicability(
     data
   );
   return res.data;
+}
+
+// ── Assets ──────────────────────────────────────────────────────────
+
+/**
+ * One page of the organization's assets, filtered and sorted on the server;
+ * the totals are in `pagination`. A page past the end has no rows.
+ */
+export async function listAssets(params: AssetListParams) {
+  const res = await api.get<ApiResponse<AssetListResponse[]>>(API_ROUTES.compliance.assets, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+/** One asset; 404 `KAZ_NOT_027` when it is gone. */
+export async function getAsset(assetId: string) {
+  const res = await api.get<ApiResponse<AssetDetailResponse>>(
+    API_ROUTES.compliance.assetDetail(assetId)
+  );
+  return res.data;
+}
+
+export async function createAsset(data: AssetCreateRequest) {
+  const res = await api.post<ApiResponse<AssetDetailResponse>>(API_ROUTES.compliance.assets, data);
+  return res.data;
+}
+
+/** 409 `KAZ_STA_032` when `data.version` is not the stored version; nothing is written then. */
+export async function updateAsset(assetId: string, data: AssetUpdateRequest) {
+  const res = await api.put<ApiResponse<AssetDetailResponse>>(
+    API_ROUTES.compliance.assetDetail(assetId),
+    data
+  );
+  return res.data;
+}
+
+export async function deleteAsset(assetId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.assetDetail(assetId));
+}
+
+// ── Discovery ───────────────────────────────────────────────────────
+
+/**
+ * Reviews discovered assets, all or nothing; answers the reviewed rows with
+ * their new versions. 409 `KAZ_STA_032` when an item's version is not the
+ * stored one; nothing is written then.
+ */
+export async function reviewAssets(data: AssetReviewRequest) {
+  const res = await api.put<ApiResponse<AssetListResponse[]>>(
+    API_ROUTES.compliance.assetReview,
+    data
+  );
+  return res.data;
+}
+
+/** The sync state of each discovery source set up for the organization. */
+export async function listDiscoverySources() {
+  const res = await api.get<ApiResponse<DiscoverySourceResponse[]>>(
+    API_ROUTES.compliance.discoverySources
+  );
+  return res.data;
+}
+
+/**
+ * Syncs every discovery source now and answers their states. 409
+ * `KAZ_STA_029` when every source is already running; 429 `GEN_API_004`
+ * with `Retry-After` when every source ran a few minutes ago.
+ */
+export async function syncDiscovery() {
+  const res = await api.post<ApiResponse<DiscoverySourceResponse[]>>(
+    API_ROUTES.compliance.discoverySync
+  );
+  return res.data;
+}
+
+// ── Risks ───────────────────────────────────────────────────────────
+
+/** The organization's risks, filtered and sorted on the server; not paged. */
+export async function listRisks(params: RiskListParams) {
+  const res = await api.get<ApiResponse<RiskListResponse[]>>(API_ROUTES.compliance.risks, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+/** One risk with its link ids and version; 404 `KAZ_NOT_026` when it is gone. */
+export async function getRisk(riskId: string) {
+  const res = await api.get<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskDetail(riskId)
+  );
+  return res.data;
+}
+
+export async function createRisk(data: RiskCreateRequest) {
+  const res = await api.post<ApiResponse<RiskDetailResponse>>(API_ROUTES.compliance.risks, data);
+  return res.data;
+}
+
+/**
+ * Replaces the risk's fields and its asset, requirement and vulnerability
+ * links in one write. 409 `KAZ_STA_033` when `data.version` is not the stored
+ * version; nothing is written then.
+ */
+export async function updateRisk(riskId: string, data: RiskUpdateRequest) {
+  const res = await api.put<ApiResponse<RiskDetailResponse>>(
+    API_ROUTES.compliance.riskDetail(riskId),
+    data
+  );
+  return res.data;
+}
+
+export async function deleteRisk(riskId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.riskDetail(riskId));
+}
+
+// ── Evidence ────────────────────────────────────────────────────────
+
+/** The organization's evidence, filtered and sorted on the server; not paged. */
+export async function listEvidence(params: EvidenceListParams) {
+  const res = await api.get<ApiResponse<EvidenceListResponse[]>>(API_ROUTES.compliance.evidence, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+/** One evidence item with its control ids and version; 404 `KAZ_NOT_028` when it is gone. */
+export async function getEvidence(evidenceId: string) {
+  const res = await api.get<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidenceDetail(evidenceId)
+  );
+  return res.data;
+}
+
+export async function createEvidence(data: EvidenceCreateRequest) {
+  const res = await api.post<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidence,
+    data
+  );
+  return res.data;
+}
+
+/**
+ * Replaces the evidence item's fields and the controls it proves in one
+ * write. 409 `KAZ_STA_034` when `data.version` is not the stored version;
+ * nothing is written then.
+ */
+export async function updateEvidence(evidenceId: string, data: EvidenceUpdateRequest) {
+  const res = await api.put<ApiResponse<EvidenceDetailResponse>>(
+    API_ROUTES.compliance.evidenceDetail(evidenceId),
+    data
+  );
+  return res.data;
+}
+
+export async function deleteEvidence(evidenceId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.evidenceDetail(evidenceId));
 }

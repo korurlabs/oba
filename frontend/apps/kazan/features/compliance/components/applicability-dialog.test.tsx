@@ -34,7 +34,9 @@ const { ApplicabilityDialog } = await import("./applicability-dialog");
 
 const dialog = en.compliance.soa.dialog;
 
-function makeRequirement(overrides: Partial<RequirementListResponse> = {}): RequirementListResponse {
+function makeRequirement(
+  overrides: Partial<RequirementListResponse> = {}
+): RequirementListResponse {
   return {
     id: "r-1",
     key: "ISO27001:2022/A.8.13",

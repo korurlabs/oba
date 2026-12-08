@@ -6,6 +6,8 @@ import { instantSchema } from "@oba/shared/lib/date-schemas";
 export const VULNERABILITY_TITLE_MAX_LENGTH = 255;
 export const VULNERABILITY_DESCRIPTION_MAX_LENGTH = 5000;
 export const VULNERABILITY_SEARCH_MAX_LENGTH = 255;
+/** The longest key filter the server takes. */
+export const VULNERABILITY_KEY_MAX_LENGTH = 32;
 export const IMPACT_SCORE_MIN = 0;
 export const IMPACT_SCORE_MAX = 10;
 
@@ -105,6 +107,8 @@ export const vulnerabilityListParamsSchema = z.object({
   sortBy: z.string(),
   sortDirection: z.enum(["asc", "desc"]),
   search: z.string().max(VULNERABILITY_SEARCH_MAX_LENGTH).optional(),
+  /** Exact key, case ignored: at most one vulnerability, where `search` is partial. */
+  key: z.string().max(VULNERABILITY_KEY_MAX_LENGTH).optional(),
   statuses: z.array(VulnerabilityStatusSchema).optional(),
   severities: z.array(VulnerabilitySeveritySchema).optional(),
 });
