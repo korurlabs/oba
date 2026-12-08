@@ -719,6 +719,11 @@
       "controlKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
       "controlKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
       "controlExistingKeys": "Bestaande controles houden hun sleutels, zoals KCTL-07. Alleen nieuwe controles krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
+      "policyKeysTitle": "Beleidssleutels",
+      "policyKeyPrefix": "Voorvoegsel van beleidssleutels",
+      "policyKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
+      "policyKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
+      "policyExistingKeys": "Bestaande beleidsregels houden hun sleutels, zoals KPOL-07. Alleen nieuwe beleidsregels krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
       "updateSuccess": "Kazan-instellingen opgeslagen.",
       "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
     }

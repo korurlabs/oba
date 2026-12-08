@@ -3,11 +3,14 @@ import {
   APP_ACCESS_DENIED,
   CONTROL_KEY_PREFIX_PATTERN,
   DEFAULT_CONTROL_KEY_PREFIX,
+  DEFAULT_POLICY_KEY_PREFIX,
+  POLICY_KEY_PREFIX_PATTERN,
   DEFAULT_VULNERABILITY_KEY_PREFIX,
   VULNERABILITY_KEY_PREFIX_PATTERN,
   complianceSettingsSchema,
   createComplianceSettingsFormSchema,
   createKazanSettingsFormSchema,
+  createPolicyKeySettingsFormSchema,
   kazanSettingsSchema,
 } from ".";
 
@@ -89,9 +92,34 @@ describe("createComplianceSettingsFormSchema", () => {
 
 describe("complianceSettingsSchema", () => {
   test("parses the compliance settings response", () => {
-    expect(complianceSettingsSchema.parse({ controlKeyPrefix: "KCTL" })).toEqual({
-      controlKeyPrefix: "KCTL",
-    });
+    expect(
+      complianceSettingsSchema.parse({ controlKeyPrefix: "KCTL", policyKeyPrefix: "KPOL" })
+    ).toEqual({ controlKeyPrefix: "KCTL", policyKeyPrefix: "KPOL" });
+    expect(complianceSettingsSchema.safeParse({ controlKeyPrefix: "KCTL" }).success).toBe(false);
     expect(complianceSettingsSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("createPolicyKeySettingsFormSchema", () => {
+  const policySchema = createPolicyKeySettingsFormSchema((key) => key);
+
+  test("trims and upper-cases the typed prefix", () => {
+    const result = policySchema.safeParse({ policyKeyPrefix: "  kpol " });
+    expect(result.success).toBe(true);
+    expect(result.data?.policyKeyPrefix).toBe("KPOL");
+  });
+
+  test("refuses a prefix outside the rule with the policy message", () => {
+    for (const prefix of ["K", "1AB", "KPOL-X", "ABCDEFGHIJK"]) {
+      const result = policySchema.safeParse({ policyKeyPrefix: prefix });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe("policyKeyPrefixInvalid");
+    }
+  });
+
+  test("follows the backend rule and the default fits it", () => {
+    expect(POLICY_KEY_PREFIX_PATTERN.source).toBe("^[A-Z][A-Z0-9]{1,9}$");
+    expect(DEFAULT_POLICY_KEY_PREFIX).toBe("KPOL");
+    expect(POLICY_KEY_PREFIX_PATTERN.test(DEFAULT_POLICY_KEY_PREFIX)).toBe(true);
   });
 });

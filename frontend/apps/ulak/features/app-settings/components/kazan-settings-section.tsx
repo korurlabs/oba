@@ -23,9 +23,12 @@ import {
   CONTROL_KEY_PREFIX_PATTERN,
   createComplianceSettingsFormSchema,
   createKazanSettingsFormSchema,
+  createPolicyKeySettingsFormSchema,
+  POLICY_KEY_PREFIX_PATTERN,
   VULNERABILITY_KEY_PREFIX_PATTERN,
   type ComplianceSettingsFormValues,
   type KazanSettingsFormValues,
+  type PolicyKeySettingsFormValues,
 } from "../schemas";
 
 interface KazanSettingsSectionProps {
@@ -34,11 +37,11 @@ interface KazanSettingsSectionProps {
 }
 
 /**
- * Kazan's settings of the organization: the vulnerability key prefix and the
- * control key prefix, each in its own card with its own save, as each has its
- * own endpoint. The Kazan API checks the viewer's own access, so a viewer who
- * cannot open Kazan, or whom the API refuses for it, is sent to the Access
- * page and gets no form.
+ * Kazan's settings of the organization: the vulnerability, control and policy
+ * key prefixes, each in its own card with its own save, so that changing one
+ * prefix never resends a half-edited value of another. The Kazan API checks
+ * the viewer's own access, so a viewer who cannot open Kazan, or whom the API
+ * refuses for it, is sent to the Access page and gets no form.
  */
 export function KazanSettingsSection({ organizationId, canEdit }: KazanSettingsSectionProps) {
   const t = useTranslations("appSettings");
@@ -72,6 +75,7 @@ export function KazanSettingsSection({ organizationId, canEdit }: KazanSettingsS
         canEdit={canEdit}
       />
       <ControlKeysCard organizationId={organizationId} canEdit={canEdit} />
+      <PolicyKeysCard organizationId={organizationId} canEdit={canEdit} />
     </div>
   );
 }
@@ -178,6 +182,61 @@ function ControlKeysCard({
   );
 }
 
+/**
+ * The policy key prefix, kept in the compliance settings with the control key
+ * prefix. The backend requires the control key prefix on every save, so the
+ * saved one is sent unchanged with the policy prefix. Loading and load failure
+ * stay inside this card, as for the control keys.
+ */
+function PolicyKeysCard({ organizationId, canEdit }: { organizationId: string; canEdit: boolean }) {
+  const tSettings = useTranslations("appSettings");
+  const t = useTranslations("appSettings.kazan");
+  const schema = useMemo(() => createPolicyKeySettingsFormSchema(t), [t]);
+  const { data, isPending, isError, refetch } = useComplianceSettings(organizationId, true);
+  const updateSettings = useUpdateComplianceSettings(organizationId);
+  const savedControlPrefix = data?.data?.controlKeyPrefix ?? "";
+  const savedPrefix = data?.data?.policyKeyPrefix ?? "";
+
+  return (
+    <Card className="max-w-2xl">
+      <CardHeader>
+        <CardTitle>{t("policyKeysTitle")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isPending ? (
+          <TableLoading label={tSettings("loadingSettings")} />
+        ) : isError && !data ? (
+          <OrganizationLoadError onRetry={() => void refetch()} />
+        ) : (
+          <ObaForm
+            schema={schema}
+            mode="onChange"
+            values={{ policyKeyPrefix: savedPrefix }}
+            onSubmit={(values: PolicyKeySettingsFormValues) =>
+              updateSettings.mutate({
+                controlKeyPrefix: savedControlPrefix,
+                policyKeyPrefix: values.policyKeyPrefix,
+              })
+            }
+            className="flex flex-col gap-6"
+          >
+            <KeyPrefixFields
+              name="policyKeyPrefix"
+              pattern={POLICY_KEY_PREFIX_PATTERN}
+              label={t("policyKeyPrefix")}
+              rule={t("policyKeyPrefixRule")}
+              existingKeys={t("policyExistingKeys")}
+              savedPrefix={savedPrefix}
+              canEdit={canEdit}
+              isPending={updateSettings.isPending}
+            />
+          </ObaForm>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function KeyPrefixFields({
   name,
   pattern,
@@ -188,7 +247,7 @@ function KeyPrefixFields({
   canEdit,
   isPending,
 }: {
-  name: "vulnerabilityKeyPrefix" | "controlKeyPrefix";
+  name: "vulnerabilityKeyPrefix" | "controlKeyPrefix" | "policyKeyPrefix";
   pattern: RegExp;
   label: string;
   rule: string;

@@ -8,8 +8,8 @@ import appEn from "@/locales/en.json";
 
 // The viewer's Kazan access, the settings queries and the update mutations are
 // stand-ins the test sets; the forms, their schemas, the fields and the
-// messages are real. `saved` and `controlSaved` record each prefix the forms
-// send.
+// messages are real. `saved` and `controlSaved` record each body the forms
+// send; the control and policy cards share the compliance update.
 interface Query {
   data?: unknown;
   isPending?: boolean;
@@ -24,7 +24,7 @@ let saved: { vulnerabilityKeyPrefix: string }[];
 let refetches: number;
 let compliance: Query;
 let controlUpdatePending: boolean;
-let controlSaved: { controlKeyPrefix: string }[];
+let controlSaved: { controlKeyPrefix: string; policyKeyPrefix?: string }[];
 let complianceRefetches: number;
 
 const actualCanOpen = { ...(await import("../hooks/use-can-open-app")) };
@@ -55,7 +55,8 @@ mock.module("../hooks/use-kazan-settings", () => ({
   }),
   useUpdateComplianceSettings: () => ({
     isPending: controlUpdatePending,
-    mutate: (body: { controlKeyPrefix: string }) => void controlSaved.push(body),
+    mutate: (body: { controlKeyPrefix: string; policyKeyPrefix?: string }) =>
+      void controlSaved.push(body),
   }),
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
@@ -109,13 +110,24 @@ function controlSaveButton(screen: Screen) {
   return screen.byAttribute("type", "submit")[1] ?? null;
 }
 
+function policyInput(screen: Screen) {
+  const field = screen.byAttribute("name", "policyKeyPrefix")[0];
+  if (!field) throw new Error("no policy key prefix input");
+  return field;
+}
+
+/** The policy card's Save, the third submit button. */
+function policySaveButton(screen: Screen) {
+  return screen.byAttribute("type", "submit")[2] ?? null;
+}
+
 beforeEach(() => {
   canOpenKazan = true;
   settings = { data: { data: { vulnerabilityKeyPrefix: "KVE" } } };
   updatePending = false;
   saved = [];
   refetches = 0;
-  compliance = { data: { data: { controlKeyPrefix: "KCTL" } } };
+  compliance = { data: { data: { controlKeyPrefix: "KCTL", policyKeyPrefix: "KPOL" } } };
   controlUpdatePending = false;
   controlSaved = [];
   complianceRefetches = 0;
@@ -298,13 +310,14 @@ describe("KazanSettingsSection control key prefix", () => {
     const screen = await show(false);
     expect(controlInput(screen).disabled).toBe(true);
     expect(screen.byAttribute("type", "submit")).toHaveLength(0);
-    expect(screen.text().split(organization.readOnlyNote)).toHaveLength(3);
+    expect(screen.text().split(organization.readOnlyNote)).toHaveLength(4);
   });
 
   test("shows the loading outline in its card while the compliance settings load", async () => {
     compliance = { isPending: true };
     const screen = await show();
-    expect(screen.byAttribute("aria-label", texts.loadingSettings)).toHaveLength(1);
+    // The control and the policy card each show their own outline.
+    expect(screen.byAttribute("aria-label", texts.loadingSettings)).toHaveLength(2);
     expect(input(screen).value).toBe("KVE");
     expect(screen.byAttribute("name", "controlKeyPrefix")).toHaveLength(0);
   });
@@ -318,5 +331,71 @@ describe("KazanSettingsSection control key prefix", () => {
     await screen.byText(appEn.errors.tryAgain)?.click();
     expect(complianceRefetches).toBe(1);
     expect(refetches).toBe(0);
+  });
+});
+
+describe("KazanSettingsSection policy key prefix", () => {
+  test("shows its card after the control keys, with the rule, the saved prefix, an example and the hint", async () => {
+    const screen = await show();
+    const text = screen.text();
+    expect(text.indexOf(kazan.policyKeysTitle)).toBeGreaterThan(
+      text.indexOf(kazan.controlKeysTitle)
+    );
+    expect(text).toContain(kazan.policyKeyPrefix);
+    expect(text).toContain(kazan.policyKeyPrefixRule);
+    expect(policyInput(screen).value).toBe("KPOL");
+    expect(text).toContain(`${kazan.example}: KPOL-01`);
+    expect(text).toContain(kazan.policyExistingKeys);
+  });
+
+  test("an invalid value shows the inline error as typed and disables its Save", async () => {
+    const screen = await show();
+    expect(screen.text()).not.toContain(kazan.policyKeyPrefixInvalid);
+    for (const bad of ["K", "1AB", "KPOL-X", "ABCDEFGHIJK"]) {
+      await policyInput(screen).change(bad);
+      expect(screen.text()).toContain(kazan.policyKeyPrefixInvalid);
+      expect(policySaveButton(screen)?.disabled).toBe(true);
+    }
+  });
+
+  test("Save is disabled until the prefix changes, also for a lower-case copy of the saved one", async () => {
+    const screen = await show();
+    expect(policySaveButton(screen)?.disabled).toBe(true);
+    await policyInput(screen).change("kpol");
+    expect(policySaveButton(screen)?.disabled).toBe(true);
+    await policyInput(screen).change("POL");
+    expect(policySaveButton(screen)?.disabled).toBe(false);
+  });
+
+  test("submitting a valid prefix sends it upper-cased with the saved control key prefix", async () => {
+    compliance = { data: { data: { controlKeyPrefix: "CTL", policyKeyPrefix: "KPOL" } } };
+    const screen = await show();
+    await controlInput(screen).change("ABC");
+    await policyInput(screen).change(" pol ");
+    await screen.byTag("form")[2]?.submit();
+    await screen.settle();
+    expect(controlSaved).toEqual([{ controlKeyPrefix: "CTL", policyKeyPrefix: "POL" }]);
+    expect(saved).toEqual([]);
+  });
+
+  test("submitting an invalid prefix sends nothing", async () => {
+    const screen = await show();
+    await policyInput(screen).change("1AB");
+    await screen.byTag("form")[2]?.submit();
+    await screen.settle();
+    expect(controlSaved).toEqual([]);
+  });
+
+  test("a viewer who cannot edit sees a disabled field", async () => {
+    const screen = await show(false);
+    expect(policyInput(screen).disabled).toBe(true);
+  });
+
+  test("a load failure stays in its card, with its own retry", async () => {
+    compliance = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
+    const screen = await show();
+    expect(input(screen).value).toBe("KVE");
+    expect(screen.byAttribute("name", "policyKeyPrefix")).toHaveLength(0);
+    expect(screen.text().split(appEn.errors.somethingWentWrong)).toHaveLength(3);
   });
 });

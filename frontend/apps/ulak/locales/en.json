@@ -719,6 +719,11 @@
       "controlKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
       "controlKeyPrefixInvalid": "This prefix does not follow the rule above.",
       "controlExistingKeys": "Existing controls keep their keys, such as KCTL-07. Only new controls get the new prefix, and their numbers continue.",
+      "policyKeysTitle": "Policy keys",
+      "policyKeyPrefix": "Policy key prefix",
+      "policyKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
+      "policyKeyPrefixInvalid": "This prefix does not follow the rule above.",
+      "policyExistingKeys": "Existing policies keep their keys, such as KPOL-07. Only new policies get the new prefix, and their numbers continue.",
       "updateSuccess": "Kazan settings saved.",
       "updateError": "The Kazan settings could not be saved."
     }

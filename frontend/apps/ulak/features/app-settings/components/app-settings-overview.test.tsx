@@ -106,7 +106,10 @@ beforeEach(() => {
   settingsRequested = [];
   grantsRefetches = 0;
   settingsRefetches = 0;
-  compliance = { data: { data: { controlKeyPrefix: "CTL" } }, isError: false };
+  compliance = {
+    data: { data: { controlKeyPrefix: "CTL", policyKeyPrefix: "POL" } },
+    isError: false,
+  };
   complianceRequested = [];
   complianceRefetches = 0;
 });
@@ -151,6 +154,7 @@ describe("AppSettingsOverview", () => {
     const screen = await show();
     expect(screen.text()).toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
     expect(screen.text()).toContain(`${texts.kazan.controlKeyPrefix}: CTL`);
+    expect(screen.text()).toContain(`${texts.kazan.policyKeyPrefix}: POL`);
     const link = screen.byAttribute("href", "/settings/apps/kazan")[0];
     expect(link?.text).toBe(overview.openSettings);
   });

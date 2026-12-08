@@ -19,8 +19,8 @@ interface KazanSettingsSummaryProps {
 }
 
 /**
- * Kazan's settings on its overview card, the vulnerability and the control key
- * prefix, with the way to change them. The
+ * Kazan's settings on its overview card, the vulnerability, control and policy
+ * key prefixes, with the way to change them. The
  * Kazan API checks the viewer's own access, so a viewer who cannot open Kazan
  * gets no request and is sent to the Access page instead; a load failure
  * stays inside this card, so the other apps' cards remain usable.
@@ -84,6 +84,10 @@ export function KazanSettingsSummary({
         <p className="text-sm">
           <span className="text-muted-foreground">{t("kazan.controlKeyPrefix")}: </span>
           <span className="font-mono">{compliance.data?.data?.controlKeyPrefix}</span>
+        </p>
+        <p className="text-sm">
+          <span className="text-muted-foreground">{t("kazan.policyKeyPrefix")}: </span>
+          <span className="font-mono">{compliance.data?.data?.policyKeyPrefix}</span>
         </p>
       </div>
       <Button asChild variant="outline" size="sm">
