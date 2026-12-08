@@ -94,6 +94,9 @@ beforeEach(() => {
     data: {
       data: [
         { kind: "CONTROL", prefix: "CTL" },
+        { kind: "ASSET", prefix: "AST" },
+        { kind: "RISK", prefix: "RSK" },
+        { kind: "EVIDENCE", prefix: "EVD" },
         { kind: "POLICY", prefix: "POL" },
         { kind: "VULNERABILITY", prefix: "KSE" },
       ],
@@ -141,11 +144,20 @@ describe("AppSettingsOverview", () => {
     expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(3);
   });
 
-  test("the Kazan summary shows the three prefixes and a link to its settings", async () => {
+  test("the Kazan summary shows the six prefixes in card order and a link to its settings", async () => {
     const screen = await show();
-    expect(screen.text()).toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
-    expect(screen.text()).toContain(`${texts.kazan.controlKeyPrefix}: CTL`);
-    expect(screen.text()).toContain(`${texts.kazan.policyKeyPrefix}: POL`);
+    const text = screen.text();
+    const lines = [
+      `${texts.kazan.controlKeyPrefix}: CTL`,
+      `${texts.kazan.assetKeyPrefix}: AST`,
+      `${texts.kazan.riskKeyPrefix}: RSK`,
+      `${texts.kazan.evidenceKeyPrefix}: EVD`,
+      `${texts.kazan.policyKeyPrefix}: POL`,
+      `${texts.kazan.vulnerabilityKeyPrefix}: KSE`,
+    ];
+    const positions = lines.map((line) => text.indexOf(line));
+    expect(positions.every((position) => position > -1)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     const link = screen.byAttribute("href", "/settings/apps/kazan")[0];
     expect(link?.text).toBe(overview.openSettings);
   });

@@ -7,7 +7,7 @@ import { useCanOpenApp } from "../hooks/use-can-open-app";
 import { useKeyPrefixes } from "../hooks/use-key-prefixes";
 import { ACCESS_HREF, SETTINGS_HREF_OF } from "../lib/app-catalog";
 import { prefixOf } from "../lib/key-prefixes";
-import { KeySequenceKind } from "../schemas";
+import { KAZAN_KEY_PREFIX_CARDS } from "./kazan-settings-section";
 
 interface KazanSettingsSummaryProps {
   organizationId: string;
@@ -19,8 +19,8 @@ interface KazanSettingsSummaryProps {
 }
 
 /**
- * Kazan's settings on its overview card, the vulnerability, control and policy
- * key prefixes, with the way to change them. They are shown only to a viewer
+ * Kazan's settings on its overview card, its six key prefixes in the order of
+ * the settings cards, with the way to change them. They are shown only to a viewer
  * who can open Kazan; anyone else gets no request and is sent to the Access
  * page instead. A load failure stays inside this card, so the other apps'
  * cards remain usable.
@@ -65,18 +65,12 @@ export function KazanSettingsSummary({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("kazan.vulnerabilityKeyPrefix")}: </span>
-          <span className="font-mono">{prefixOf(prefixes, KeySequenceKind.VULNERABILITY)}</span>
-        </p>
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("kazan.controlKeyPrefix")}: </span>
-          <span className="font-mono">{prefixOf(prefixes, KeySequenceKind.CONTROL)}</span>
-        </p>
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t("kazan.policyKeyPrefix")}: </span>
-          <span className="font-mono">{prefixOf(prefixes, KeySequenceKind.POLICY)}</span>
-        </p>
+        {KAZAN_KEY_PREFIX_CARDS.map(({ kind, texts }) => (
+          <p key={kind} className="text-sm">
+            <span className="text-muted-foreground">{t(`kazan.${texts.label}`)}: </span>
+            <span className="font-mono">{prefixOf(prefixes, kind)}</span>
+          </p>
+        ))}
       </div>
       <Button asChild variant="outline" size="sm">
         <Link href={SETTINGS_HREF_OF.kazan ?? ""}>{t("overview.openSettings")}</Link>

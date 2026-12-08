@@ -35,18 +35,11 @@ interface KeyPrefixTexts {
   existingKeys: string;
 }
 
-/** The prefixes Kazan shows, in the order of their cards. */
-const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefixTexts }[] = [
-  {
-    kind: KeySequenceKind.VULNERABILITY,
-    texts: {
-      title: "keysTitle",
-      label: "vulnerabilityKeyPrefix",
-      rule: "vulnerabilityKeyPrefixRule",
-      invalid: "vulnerabilityKeyPrefixInvalid",
-      existingKeys: "existingKeys",
-    },
-  },
+/**
+ * The prefixes Kazan shows, in the order of their cards: the compliance
+ * registers as work flows through them, then vulnerabilities.
+ */
+export const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefixTexts }[] = [
   {
     kind: KeySequenceKind.CONTROL,
     texts: {
@@ -55,6 +48,36 @@ const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefix
       rule: "controlKeyPrefixRule",
       invalid: "controlKeyPrefixInvalid",
       existingKeys: "controlExistingKeys",
+    },
+  },
+  {
+    kind: KeySequenceKind.ASSET,
+    texts: {
+      title: "assetKeysTitle",
+      label: "assetKeyPrefix",
+      rule: "assetKeyPrefixRule",
+      invalid: "assetKeyPrefixInvalid",
+      existingKeys: "assetExistingKeys",
+    },
+  },
+  {
+    kind: KeySequenceKind.RISK,
+    texts: {
+      title: "riskKeysTitle",
+      label: "riskKeyPrefix",
+      rule: "riskKeyPrefixRule",
+      invalid: "riskKeyPrefixInvalid",
+      existingKeys: "riskExistingKeys",
+    },
+  },
+  {
+    kind: KeySequenceKind.EVIDENCE,
+    texts: {
+      title: "evidenceKeysTitle",
+      label: "evidenceKeyPrefix",
+      rule: "evidenceKeyPrefixRule",
+      invalid: "evidenceKeyPrefixInvalid",
+      existingKeys: "evidenceExistingKeys",
     },
   },
   {
@@ -67,12 +90,23 @@ const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefix
       existingKeys: "policyExistingKeys",
     },
   },
+  {
+    kind: KeySequenceKind.VULNERABILITY,
+    texts: {
+      title: "keysTitle",
+      label: "vulnerabilityKeyPrefix",
+      rule: "vulnerabilityKeyPrefixRule",
+      invalid: "vulnerabilityKeyPrefixInvalid",
+      existingKeys: "existingKeys",
+    },
+  },
 ];
 
 /**
- * Kazan's key prefixes of the organization: the vulnerability, control and
- * policy prefixes, each in its own card with its own save, so that changing
- * one prefix sends only that prefix and never a half-edited value of another.
+ * Kazan's key prefixes of the organization: the control, asset, risk,
+ * evidence, policy and vulnerability prefixes, each in its own card with its
+ * own save, so that changing one prefix sends only that prefix and never a
+ * half-edited value of another.
  * They are shown only to a viewer who can open Kazan; anyone else is sent to
  * the Access page and gets no form.
  */

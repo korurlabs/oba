@@ -72,15 +72,6 @@ const organization = appEn.organization;
 /** The cards in screen order, with the texts that name them. */
 const CARDS = [
   {
-    kind: "VULNERABILITY",
-    saved: "KVE",
-    title: kazan.keysTitle,
-    label: kazan.vulnerabilityKeyPrefix,
-    rule: kazan.vulnerabilityKeyPrefixRule,
-    invalid: kazan.vulnerabilityKeyPrefixInvalid,
-    existingKeys: kazan.existingKeys,
-  },
-  {
     kind: "CONTROL",
     saved: "KCTL",
     title: kazan.controlKeysTitle,
@@ -90,6 +81,33 @@ const CARDS = [
     existingKeys: kazan.controlExistingKeys,
   },
   {
+    kind: "ASSET",
+    saved: "KAST",
+    title: kazan.assetKeysTitle,
+    label: kazan.assetKeyPrefix,
+    rule: kazan.assetKeyPrefixRule,
+    invalid: kazan.assetKeyPrefixInvalid,
+    existingKeys: kazan.assetExistingKeys,
+  },
+  {
+    kind: "RISK",
+    saved: "KRSK",
+    title: kazan.riskKeysTitle,
+    label: kazan.riskKeyPrefix,
+    rule: kazan.riskKeyPrefixRule,
+    invalid: kazan.riskKeyPrefixInvalid,
+    existingKeys: kazan.riskExistingKeys,
+  },
+  {
+    kind: "EVIDENCE",
+    saved: "KEVD",
+    title: kazan.evidenceKeysTitle,
+    label: kazan.evidenceKeyPrefix,
+    rule: kazan.evidenceKeyPrefixRule,
+    invalid: kazan.evidenceKeyPrefixInvalid,
+    existingKeys: kazan.evidenceExistingKeys,
+  },
+  {
     kind: "POLICY",
     saved: "KPOL",
     title: kazan.policyKeysTitle,
@@ -97,6 +115,15 @@ const CARDS = [
     rule: kazan.policyKeyPrefixRule,
     invalid: kazan.policyKeyPrefixInvalid,
     existingKeys: kazan.policyExistingKeys,
+  },
+  {
+    kind: "VULNERABILITY",
+    saved: "KVE",
+    title: kazan.keysTitle,
+    label: kazan.vulnerabilityKeyPrefix,
+    rule: kazan.vulnerabilityKeyPrefixRule,
+    invalid: kazan.vulnerabilityKeyPrefixInvalid,
+    existingKeys: kazan.existingKeys,
   },
 ] as const;
 
@@ -141,14 +168,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KazanSettingsSection", () => {
-  test("shows the vulnerability, control and policy cards in that order, one field each", async () => {
+  test("shows the control, asset, risk, evidence, policy and vulnerability cards in that order, one field each", async () => {
     const screen = await show();
     const text = screen.text();
     const positions = CARDS.map((card) => text.indexOf(card.title));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(screen.byTag("input")).toHaveLength(3);
-    expect(screen.byTag("form")).toHaveLength(3);
+    expect(screen.byTag("input")).toHaveLength(CARDS.length);
+    expect(screen.byTag("form")).toHaveLength(CARDS.length);
   });
 
   CARDS.forEach((card, index) => {
@@ -220,8 +247,8 @@ describe("KazanSettingsSection", () => {
 
   test("a viewer who cannot edit sees the read-only note on each card, disabled fields and no Save", async () => {
     const screen = await show(false);
-    expect(screen.text().split(organization.readOnlyNote)).toHaveLength(4);
-    for (const index of [0, 1, 2]) expect(input(screen, index).disabled).toBe(true);
+    expect(screen.text().split(organization.readOnlyNote)).toHaveLength(CARDS.length + 1);
+    for (const index of CARDS.keys()) expect(input(screen, index).disabled).toBe(true);
     expect(screen.byAttribute("type", "submit")).toHaveLength(0);
   });
 
