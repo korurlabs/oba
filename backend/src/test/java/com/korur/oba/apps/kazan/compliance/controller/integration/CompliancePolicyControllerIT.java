@@ -269,7 +269,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             linked.andExpect(status().isCreated()).andExpect(jsonPath("$.data.controlIds[0]").value(ownControl));
             foreign.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_076"));
-            assertThat(count("SELECT policy_key_counter FROM kazan.compliance_settings WHERE organization_id = ?",
+            assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
                     tenant.organization().getId())).isEqualTo(1);
         }
 
@@ -315,7 +315,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             third.andExpect(jsonPath("$.data.key").value("POLX-03"));
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ? "
                     + "AND key = 'KPOL-01'", tenant.organization().getId())).isEqualTo(1);
-            assertThat(count("SELECT policy_key_counter FROM kazan.compliance_settings WHERE organization_id = ?",
+            assertThat(count("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? AND kind = 'POLICY'",
                     tenant.organization().getId())).isEqualTo(3);
         }
 
@@ -494,18 +494,20 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("A policy key prefix in lower case and a negative counter are refused by the settings checks")
+        @DisplayName("A policy key prefix in lower case and a negative counter are refused by the key sequence checks")
         void settingsChecks_refuseABadPrefixAndCounter() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
-            // Act and assert: both settings rows are refused by their checks.
-            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_settings "
-                            + "(organization_id, policy_key_prefix) VALUES (?, 'kpol')", tenant.organization().getId()),
-                    "compliance_settings_policy_key_prefix_ck");
-            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_settings "
-                            + "(organization_id, policy_key_counter) VALUES (?, -1)", tenant.organization().getId()),
-                    "compliance_settings_policy_key_counter_ck");
+            // Act and assert: both rows are refused by their checks.
+            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.key_sequences "
+                            + "(organization_id, kind, prefix) VALUES (?, 'POLICY', 'kpol')",
+                            tenant.organization().getId()),
+                    "key_sequences_prefix_ck");
+            assertRefused(() -> jdbcTemplate.update("INSERT INTO kazan.key_sequences "
+                            + "(organization_id, kind, prefix, counter) VALUES (?, 'POLICY', 'KPOL', -1)",
+                            tenant.organization().getId()),
+                    "key_sequences_counter_ck");
         }
     }
 }

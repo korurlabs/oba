@@ -115,7 +115,8 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
      * @return the number of settings rows
      */
     private long rowCount(Tenant tenant) {
-        return count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ?",
+        return count("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ? "
+                + "AND kind IN ('CONTROL', 'ASSET', 'RISK', 'EVIDENCE', 'POLICY')",
                 tenant.organization().getId());
     }
 
@@ -146,11 +147,11 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Pins that the first save creates the row with the prefix, counter 0 and the admin as creator and editor,
+     * Pins that the first save creates the row with the prefix, and counter 0,
      * and that a member reads the new prefix back.
      *
      * Bigger picture:
-     * The settings record who decided the prefixes, which the ISMS keeps as part of its records.
+     * The prefix sits in the shared key sequence table, so a save creates the row the counter later continues.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -159,7 +160,7 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void putSettings_noRow_createsTheRowForTheAdminAndReadsBack() throws Exception {
+    void putSettings_noRow_createsTheControlRowWithCounterZeroAndReadsBack() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
 
@@ -169,18 +170,17 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
                 .andExpect(jsonPath("$.data.controlKeyPrefix").value("ISMS"));
-        assertThat(count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ? "
-                + "AND control_key_prefix = 'ISMS' AND control_key_counter = 0 AND created_by = ? AND updated_by = ?",
-                tenant.organization().getId(), admin.getId(), admin.getId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ? "
+                + "AND kind = 'CONTROL' AND prefix = 'ISMS' AND counter = 0",
+                tenant.organization().getId())).isEqualTo(1);
     }
 
     /**
      * Purpose:
-     * Pins that a second save by the owner changes the prefix, keeps the admin as creator and records the owner
-     * as editor.
+     * Pins that a second save by the owner replaces the prefix and leaves one row.
      *
      * Bigger picture:
-     * The row keeps who created it and who changed it last, not only the last writer.
+     * Whoever saves last decides the prefix, and no second row appears.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -189,7 +189,7 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void putSettings_secondSaveByAnotherAdmin_keepsTheCreatorAndRecordsTheEditor() throws Exception {
+    void putSettings_secondSaveByAnotherAdmin_replacesThePrefixAndKeepsOneRow() throws Exception {
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         User owner = tenant.owner().getUser();
@@ -198,9 +198,9 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(owner), prefixBody("ABC")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.controlKeyPrefix").value("ABC"));
 
-        assertThat(count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ? "
-                + "AND control_key_prefix = 'ABC' AND created_by = ? AND updated_by = ?",
-                tenant.organization().getId(), admin.getId(), owner.getId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ? "
+                + "AND kind = 'CONTROL' AND prefix = 'ABC'",
+                tenant.organization().getId())).isEqualTo(1);
     }
 
     /**
@@ -560,8 +560,8 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
                 .andExpect(jsonPath("$.data.policyKeyPrefix").value("POLX"));
-        assertThat(count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ? "
-                + "AND policy_key_prefix = 'POLX'", tenant.organization().getId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ? "
+                + "AND kind = 'POLICY' AND prefix = 'POLX'", tenant.organization().getId())).isEqualTo(1);
     }
 
     /**

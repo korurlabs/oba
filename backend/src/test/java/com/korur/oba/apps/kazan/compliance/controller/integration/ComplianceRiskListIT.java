@@ -281,7 +281,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         String third = create(tenant, thirdBody);
         String fourthBody = body("Phishing", "Lead Engineer", 1, 1, "REDUCTION", "OPEN", false, secondAsset);
         String fourth = create(tenant, fourthBody);
-        jdbcTemplate.update("UPDATE kazan.compliance_settings SET risk_key_counter = 9 WHERE organization_id = ?",
+        jdbcTemplate.update("UPDATE kazan.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'RISK'",
                 tenant.organization().getId());
         create(tenant, body("Malware", "Lead Engineer", 3, 2, "REDUCTION", "IN_TREATMENT", false, secondAsset));
 

@@ -151,7 +151,7 @@ class ComplianceEvidenceListIT extends AbstractComplianceRegisterIT {
         createdId(postAsAdmin(tenant, EVIDENCE, body("Backup_restore drill", "BACKUP_RUN", "backupRunId",
                 insertRun(tenant).runId(), "2026-11-15")));
         createdId(postAsAdmin(tenant, EVIDENCE, body("Access review", "FILE", null, null, "2026-12-01")));
-        jdbcTemplate.update("UPDATE kazan.compliance_settings SET evidence_key_counter = 9 WHERE organization_id = ?",
+        jdbcTemplate.update("UPDATE kazan.key_sequences SET counter = 9 WHERE organization_id = ? AND kind = 'EVIDENCE'",
                 tenant.organization().getId());
         createdId(postAsAdmin(tenant, EVIDENCE, body("Pen test", "FILE", null, null, "2026-10-01")));
         return first;
