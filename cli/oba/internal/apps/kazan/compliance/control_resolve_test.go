@@ -15,8 +15,8 @@ const (
 )
 
 // sampleControls has two names that differ only in case, which the API's unique name allows.
-func sampleControls() []client.ComplianceControl {
-	return []client.ComplianceControl{
+func sampleControls() []client.ComplianceControlListItem {
+	return []client.ComplianceControlListItem{
 		{ID: idMFA, Name: "MFA enforced"},
 		{ID: idMFALow, Name: "mfa enforced"},
 		{ID: idBackup, Name: "Backups tested"},

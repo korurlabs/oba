@@ -53,7 +53,7 @@ func TestParsePrefix(t *testing.T) {
 // Only a control whose key equals the key counts, so an API that ignored the filter and sent every
 // control still finds the one wanted, or none.
 func TestMatchKeyIgnoresOtherKeys(t *testing.T) {
-	controls := []client.ComplianceControl{{ID: idMFA, Key: "KCTL-20"}, {ID: idBackup, Key: "KCTL-200"}}
+	controls := []client.ComplianceControlListItem{{ID: idMFA, Key: "KCTL-20"}, {ID: idBackup, Key: "KCTL-200"}}
 	ch, err := matchKey(controls, "KCTL-20")
 	if err != nil || ch.ID != idMFA {
 		t.Errorf("got %+v, %v", ch, err)
@@ -64,7 +64,7 @@ func TestMatchKeyIgnoresOtherKeys(t *testing.T) {
 }
 
 func TestMatchKeyAmbiguous(t *testing.T) {
-	controls := []client.ComplianceControl{{ID: idMFA, Key: "KCTL-20"}, {ID: idBackup, Key: "kctl-20"}}
+	controls := []client.ComplianceControlListItem{{ID: idMFA, Key: "KCTL-20"}, {ID: idBackup, Key: "kctl-20"}}
 	if _, err := matchKey(controls, "KCTL-20"); err == nil || !strings.Contains(err.Error(), "ambiguous") ||
 		client.ExitCode(err) != 1 {
 		t.Errorf("err %v exit %d", err, client.ExitCode(err))
