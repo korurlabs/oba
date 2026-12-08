@@ -26,7 +26,6 @@ import type {
   PolicyListParams,
   PolicyCreateRequest,
   PolicyUpdateRequest,
-  PolicyReviewRequest,
   FrameworkListResponse,
   RequirementDetailResponse,
   RequirementListResponse,
@@ -298,15 +297,6 @@ export async function createPolicy(data: PolicyCreateRequest) {
 export async function updatePolicy(policyId: string, data: PolicyUpdateRequest) {
   const res = await api.put<ApiResponse<PolicyDetailResponse>>(
     API_ROUTES.compliance.policyDetail(policyId),
-    data
-  );
-  return res.data;
-}
-
-/** Marks the policy reviewed today; both review dates move. 409 `KAZ_STA_035` when stale. */
-export async function reviewPolicy(policyId: string, data: PolicyReviewRequest) {
-  const res = await api.post<ApiResponse<PolicyDetailResponse>>(
-    API_ROUTES.compliance.policyReview(policyId),
     data
   );
   return res.data;

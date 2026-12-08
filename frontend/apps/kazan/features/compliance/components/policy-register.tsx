@@ -6,7 +6,6 @@ import { ArrowLeft, Info, Plus } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
-import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -24,16 +23,12 @@ import { PolicyDialog } from "./policy-dialog";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
 
-/** The one value of the review filter; no choice lists every policy. */
-const REVIEW_DUE = "due";
-
 /**
  * The policy register: what the organization commits to, each policy with
- * the role that owns it and when it is next reviewed. Search, the "review
- * due" filter and the sort live in the URL and run on the server. A row opens
- * the policy's panel with its text and controls. A policy has no status: one
- * that exists is in force, one no longer in force is deleted. Members read;
- * organization admins add, edit, mark reviewed and delete.
+ * the role that owns it. Search and the sort live in the URL and run on the
+ * server. A row opens the policy's panel with its text and controls. A
+ * policy has no status: one that exists is in force, one no longer in force
+ * is deleted. Members read; organization admins add, edit and delete.
  */
 export function PolicyRegister() {
   const t = useTranslations("compliance.policies");
@@ -45,7 +40,7 @@ export function PolicyRegister() {
   const params = useMemo(() => toPolicyListParams(filters), [filters]);
   const query = usePolicies(params);
   const policies = useMemo((): PolicyListResponse[] => query.data?.data ?? [], [query.data?.data]);
-  const isNarrowed = Boolean(params.search || params.reviewDue);
+  const isNarrowed = Boolean(params.search);
   const selectedPolicy = policies.find((policy) => policy.id === filters.selected);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -80,17 +75,12 @@ export function PolicyRegister() {
     [setFilters]
   );
 
-  const reviewOptions = useMemo(
-    (): SelectOption[] => [{ value: REVIEW_DUE, label: t("filter.reviewDue") }],
-    [t]
-  );
-
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const handleClearFilters = () => {
     setSearchResetSignal((current) => current + 1);
-    void setFilters({ search: null, reviewDue: null });
+    void setFilters({ search: null });
   };
 
   const emptyMessage: ReactNode = (
@@ -135,17 +125,6 @@ export function PolicyRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <div className="w-full sm:w-44">
-          <SelectFieldStandalone
-            value={filters.reviewDue ? REVIEW_DUE : ""}
-            onValueChange={(value) =>
-              void setFilters({ reviewDue: value === REVIEW_DUE ? true : null })
-            }
-            options={reviewOptions}
-            placeholder={t("filter.reviewAll")}
-            clearable
-          />
-        </div>
       </div>
 
       {!canManage && (

@@ -77,19 +77,10 @@ describe("PolicyDialog", () => {
   test("a new policy shows every field with the defaults and a save that waits for valid input", () => {
     const html = render(false, null);
     expect(html).toContain(t.add);
-    for (const label of [
-      t.fields.title,
-      t.fields.ownerRole,
-      t.fields.reviewInterval,
-      t.fields.body,
-      t.fields.controls,
-    ]) {
+    for (const label of [t.fields.title, t.fields.ownerRole, t.fields.body, t.fields.controls]) {
       expect(html).toContain(label);
     }
     expect(html).toContain('value="CISO"');
-    expect(html).toContain('value="12"');
-    expect(html).toContain('min="1"');
-    expect(html).toContain('max="36"');
     expect(html).toContain('maxLength="255"');
     expect(html).toContain('maxLength="100000"');
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
@@ -97,13 +88,10 @@ describe("PolicyDialog", () => {
   });
 
   test("an edit shows the loaded policy in the form", () => {
-    const html = render(
-      true,
-      makePolicyDetail({ title: "Backup policy", reviewIntervalMonths: 6 })
-    );
+    const html = render(true, makePolicyDetail({ title: "Backup policy", ownerRole: "CTO" }));
     expect(html).toContain(t.editTitle.replace("{key}", "KPOL-03"));
     expect(html).toContain('value="Backup policy"');
-    expect(html).toContain('value="6"');
+    expect(html).toContain('value="CTO"');
     expect(html).toContain("# Access");
     expect(html).toContain("KCTL-01 · MFA on admin accounts");
   });

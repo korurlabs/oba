@@ -29,8 +29,6 @@ import {
 import {
   POLICY_BODY_MAX_LENGTH,
   POLICY_OWNER_ROLE_MAX_LENGTH,
-  POLICY_REVIEW_INTERVAL_MAX,
-  POLICY_REVIEW_INTERVAL_MIN,
   POLICY_TITLE_MAX_LENGTH,
   createPolicyFormSchema,
   type PolicyDetailResponse,
@@ -119,31 +117,16 @@ function PolicyForm({ policy, createPolicy, updatePolicy, onClose }: PolicyFormP
             disabled={isPending}
           />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              name="ownerRole"
-              label={tPolicies("fields.ownerRole")}
-              description={tPolicies("fields.ownerRoleHint")}
-              control={form.control}
-              required
-              autoComplete="off"
-              maxLength={POLICY_OWNER_ROLE_MAX_LENGTH}
-              disabled={isPending}
-            />
-            <TextField
-              name="reviewIntervalMonths"
-              type="number"
-              inputMode="numeric"
-              label={tPolicies("fields.reviewInterval")}
-              description={tPolicies("fields.reviewIntervalHint")}
-              control={form.control}
-              required
-              min={POLICY_REVIEW_INTERVAL_MIN}
-              max={POLICY_REVIEW_INTERVAL_MAX}
-              step={1}
-              disabled={isPending}
-            />
-          </div>
+          <TextField
+            name="ownerRole"
+            label={tPolicies("fields.ownerRole")}
+            description={tPolicies("fields.ownerRoleHint")}
+            control={form.control}
+            required
+            autoComplete="off"
+            maxLength={POLICY_OWNER_ROLE_MAX_LENGTH}
+            disabled={isPending}
+          />
 
           <TextareaField
             name="body"
@@ -192,11 +175,9 @@ function PolicyForm({ policy, createPolicy, updatePolicy, onClose }: PolicyFormP
 }
 
 /**
- * Adds or edits a policy: its title, the role that owns it, how often it is
- * reviewed, its Markdown text and the controls it covers. A new policy counts
- * as reviewed on the day it is created; an edit that changes the interval
- * moves the next review from the last one. An edit reads the policy by id
- * first, since only the detail carries the text and the version.
+ * Adds or edits a policy: its title, the role that owns it, its Markdown
+ * text and the controls it covers. An edit reads the policy by id first,
+ * since only the detail carries the text and the version.
  */
 export function PolicyDialog({ policy, open, onOpenChange }: PolicyDialogProps) {
   const tPolicies = useTranslations("compliance.policies");

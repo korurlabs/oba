@@ -156,13 +156,6 @@ describe("toPolicyListParams", () => {
     });
   });
 
-  test("sends review due only when it is true", () => {
-    expect(toPolicyListParams(loadPolicyFilterParams("?reviewDue=true")).reviewDue).toBe(true);
-    expect(toPolicyListParams(loadPolicyFilterParams("?reviewDue=false"))).not.toHaveProperty(
-      "reviewDue"
-    );
-  });
-
   test("trims the search and drops a stale sort", () => {
     expect(
       toPolicyListParams(loadPolicyFilterParams("?search=%20access%20&sortBy=status"))

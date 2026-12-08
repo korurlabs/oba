@@ -270,16 +270,12 @@ export function evidenceFormToUpdateRequest(
 /** Owner role a new policy starts with: the CISO owns the security policies. */
 export const POLICY_DEFAULT_OWNER_ROLE = "CISO";
 
-/** Review interval a new policy starts with: ISO 27001 expects at least a yearly review. */
-export const POLICY_DEFAULT_REVIEW_INTERVAL_MONTHS = 12;
-
 /** Form values of the create dialog, or of the edit dialog for `policy`. */
 export function policyFormDefaults(policy?: PolicyDetailResponse): PolicyFormInput {
   if (!policy) {
     return {
       title: "",
       ownerRole: POLICY_DEFAULT_OWNER_ROLE,
-      reviewIntervalMonths: String(POLICY_DEFAULT_REVIEW_INTERVAL_MONTHS),
       body: "",
       controlIds: [],
     };
@@ -287,7 +283,6 @@ export function policyFormDefaults(policy?: PolicyDetailResponse): PolicyFormInp
   return {
     title: policy.title,
     ownerRole: policy.ownerRole,
-    reviewIntervalMonths: String(policy.reviewIntervalMonths),
     body: policy.body,
     controlIds: [...policy.controlIds],
   };
@@ -298,7 +293,6 @@ export function policyFormToRequest(values: PolicyFormValues): PolicyCreateReque
   return {
     title: values.title,
     ownerRole: values.ownerRole,
-    reviewIntervalMonths: values.reviewIntervalMonths,
     body: values.body,
     controlIds: values.controlIds,
   };
