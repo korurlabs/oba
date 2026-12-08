@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -77,24 +78,25 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
             @Param("excludedKind") PlanKind excludedKind);
 
     /**
-     * The plans of a user whose latest version came from the given session, the plan changed last first:
-     * the plans that session waits on for a verdict. Plans of the excluded kind are left out: an
-     * {@link PlanKind#AGENT} plan is decided in Kaya only, never from the session of its run.
+     * The plans of a user whose latest version came from the given session: the plans that session waits on for a
+     * verdict. Plans of the excluded kind are left out: an {@link PlanKind#AGENT} plan is decided in Kaya only, never
+     * from the session of its run. The order comes from
+     * {@link com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest}, the plan changed last first.
      *
      * @param organizationId  the organization of the session
      * @param userId          the user of the session
      * @param latestSessionId the session's row id
      * @param excludedKind    the kind to leave out
-     * @return the plans, the plan changed last first
+     * @param sort            the order of the plans
+     * @return the plans, in the given order
      */
     @Query("""
             SELECT p FROM Plan p
             WHERE p.organizationId = :organizationId AND p.userId = :userId AND p.latestSessionId = :latestSessionId
               AND p.kind <> :excludedKind
-            ORDER BY p.lastChangedAt DESC, p.id DESC
             """)
     List<Plan> findWrittenLastBySession(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
-            @Param("latestSessionId") UUID latestSessionId, @Param("excludedKind") PlanKind excludedKind);
+            @Param("latestSessionId") UUID latestSessionId, @Param("excludedKind") PlanKind excludedKind, Sort sort);
 
     /**
      * Loads the plans in the given review state whose latest version came from the given session, leaving out

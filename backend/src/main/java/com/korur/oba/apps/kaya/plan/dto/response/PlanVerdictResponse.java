@@ -14,7 +14,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
 @Schema(description = "A plan a session wrote, with the page where it is reviewed and where its verdict stands")
 public record PlanVerdictResponse(
-        @Schema(description = "The plan")
+        @Schema(description = "The plan", example = "2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID planId,
 
         @Schema(description = "SPEC or SESSION", example = "SESSION")

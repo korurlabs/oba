@@ -15,6 +15,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
@@ -203,8 +204,8 @@ public interface PlanQueryService {
      * and a session of another user, answer an empty list.
      *
      * @param principal the machine token's principal
-     * @param sessionId the Claude Code session id
+     * @param query     the Claude Code session id; its fixed order puts the plan changed last first
      * @return the plans, the plan changed last first
      */
-    List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, String sessionId);
+    List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, PlanSessionPlansQueryRequest query);
 }

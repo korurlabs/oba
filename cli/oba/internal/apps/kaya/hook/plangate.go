@@ -81,6 +81,7 @@ func planGate(ctx context.Context, in hookInput, w, stderr io.Writer) error {
 			return nil
 		}
 		logProblem(stderr, "the approval in the terminal did not reach Kaya: "+err.Error())
+
 		// The plan already went ahead in the terminal, so only this message tells the person that Kaya missed it.
 		message := "Kaya did not record the approval you gave in the terminal, so the plan stays unapproved in Kaya: " + err.Error()
 		return hookFailed(stderr, gateAnswer(w, "", "", message, nil))
@@ -219,6 +220,7 @@ func (g *gate) show(ctx context.Context, w, stderr io.Writer) error {
 	if err != nil {
 		return failOpen(w, stderr, err.Error())
 	}
+
 	// Without the state the next call would show the link again instead of waiting.
 	if err := g.save(entry); err != nil {
 		return failOpen(w, stderr, err.Error())

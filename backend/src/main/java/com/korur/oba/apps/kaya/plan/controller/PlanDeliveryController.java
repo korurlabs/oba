@@ -150,7 +150,7 @@ public class PlanDeliveryController {
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
                     + "access"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: sessionId missing or not in the session id "
-                    + "pattern"),
+                    + "pattern, or sortDirection not asc or desc"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<PlanVerdictResponse>>> getSessionPlans(
@@ -160,7 +160,7 @@ public class PlanDeliveryController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.SESSION_PLANS_REQUEST,
                 principal.machineId(), request.getSessionId());
         // Read the plans the session waits on, only among the plans of the token's user.
-        List<PlanVerdictResponse> response = planQueryService.getSessionPlans(principal, request.getSessionId());
+        List<PlanVerdictResponse> response = planQueryService.getSessionPlans(principal, request);
         // Record how many plans the session got.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.SESSION_PLANS_COMPLETED,
                 response.size(), request.getSessionId(), principal.machineId());

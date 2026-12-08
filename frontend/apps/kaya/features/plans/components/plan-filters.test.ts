@@ -21,6 +21,7 @@ function review(filters: PlanFilterParams, changes: Partial<PlanFilterParams>[])
 }
 
 describe("the plan list's Review filter", () => {
+  /** The Review filter starts on Open, which counts as no active filter, and offers Open, Changes requested, Approved, Closed and All in that order. */
   test("defaults to Open, which counts as no filter", () => {
     const category = review(DEFAULTS, []);
     expect(category.key).toBe("reviewState");

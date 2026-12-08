@@ -523,9 +523,14 @@ class PlanValidatorUnitTest {
             assertThat(refusal).isNull();
         }
 
+        /**
+         * A machine token's user approves from another user's session, which wrote the plan: the approval is refused
+         * with {@link ExceptionSecurityError#INCORRECT_ROLE} and no error values, because a 403 tells the caller
+         * nothing about the plan it may not approve.
+         */
         @Test
         @DisplayName("A session of another user may not approve, even one that wrote the plan")
-        void sessionOfAnotherUser_isRefusedNamingThePlan() {
+        void sessionOfAnotherUser_isRefusedAsAMissingRight() {
             // Arrange
             // Another user's session wrote the plan, and the token is the machine user's.
             UUID otherUserId = UUID.randomUUID();
@@ -536,10 +541,10 @@ class PlanValidatorUnitTest {
             Throwable refusal = catchThrowable(() -> validator.ensurePlanOfTheSession(aMachineOf(machineUserId), plan,
                     session));
 
-            // Assert: the approval is refused as a missing right, naming the plan.
+            // Assert: the approval is refused as a missing right, and the refusal names nothing.
             assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) -> {
                 assertThat(exception.getErrorCode()).isEqualTo(ExceptionSecurityError.INCORRECT_ROLE.getCode());
-                assertThat(exception.getErrorValues()).isEqualTo(Map.of("planId", plan.getId().toString()));
+                assertThat(exception.getErrorValues()).isNull();
             });
         }
 
@@ -592,9 +597,14 @@ class PlanValidatorUnitTest {
             assertThat(refusal).isInstanceOf(ForbiddenException.class);
         }
 
+        /**
+         * The user approves an {@link PlanKind#AGENT} plan in the terminal of the session its row names as the writer
+         * of its latest version: the approval is refused with {@link ExceptionSecurityError#INCORRECT_ROLE} and no
+         * error values, because an agent plan is decided in Kaya only and a 403 tells the caller nothing about the plan.
+         */
         @Test
         @DisplayName("An agent plan is never approved from a terminal, even when its row names the session as its latest")
-        void agentPlanNamingTheSession_isRefusedNamingThePlan() {
+        void agentPlanNamingTheSession_isRefusedAsAMissingRight() {
             // Arrange
             // An agent plan of the machine's user whose row names this session as the writer of its latest version.
             Session session = aSessionOf(machineUserId);
@@ -605,10 +615,10 @@ class PlanValidatorUnitTest {
             Throwable refusal = catchThrowable(() -> validator.ensurePlanOfTheSession(aMachineOf(machineUserId), plan,
                     session));
 
-            // Assert: the approval is refused as a missing right, naming the plan.
+            // Assert: the approval is refused as a missing right, and the refusal names nothing.
             assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) -> {
                 assertThat(exception.getErrorCode()).isEqualTo(ExceptionSecurityError.INCORRECT_ROLE.getCode());
-                assertThat(exception.getErrorValues()).isEqualTo(Map.of("planId", plan.getId().toString()));
+                assertThat(exception.getErrorValues()).isNull();
             });
         }
     }

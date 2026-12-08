@@ -131,7 +131,7 @@ public class PlanServiceImpl implements PlanService {
      * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
      * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, or the owner of an agent that
      * wrote one of its versions, writes into it. Checked before the version lookup, so a refused member learns
-     * nothing of the plan's versions; a decision then also needs {@link #requireAgentPlanDecider}.
+     * nothing of the plan's versions; a decision then also needs the right to decide the plan.
      */
     private void requireAgentPlanReader(User user, UUID organizationId, Plan plan) {
         // Every member may give feedback on a SPEC or SESSION plan, so only an AGENT plan is checked.
@@ -155,17 +155,24 @@ public class PlanServiceImpl implements PlanService {
     }
 
     /**
-     * Lets only the people who may decide a plan approve it or send it back. A decision on an {@link PlanKind#AGENT}
-     * plan follows {@link #requireAgentPlanDecider}. An {@link PlanFeedbackDecision#APPROVE} of any other plan comes
-     * from the plan's own user or an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
-     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}. A request for changes on such a
-     * plan, and every comment, needs no further right.
+     * Lets only the people who may decide a plan approve it or send it back. An approval of an {@link PlanKind#AGENT}
+     * plan lets an agent change a repository and a request for changes spends another plan run, so a decision there
+     * comes only from an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, never from the plan's own agent,
+     * and only once per version, because that decision has queued its run. An {@link PlanFeedbackDecision#APPROVE} of
+     * any other plan comes from the plan's own user or an admin or owner. A request for changes on such a plan, and
+     * every comment, needs no further right.
      */
     private void requireRightToDecide(User user, UUID organizationId, Plan plan, PlanVersion version,
             PlanFeedbackDecision decision, boolean decidesAnAgentPlan) {
         // A decision on an agent's plan follows that plan's own rule of who decides.
         if (decidesAnAgentPlan) {
-            requireAgentPlanDecider(user, organizationId, plan, version, decision);
+            // The plan's own agent never decides its plan.
+            planValidator.ensureNotOwnAgentDecision(user, plan, decision);
+            // Only an admin or owner lets an agent change a repository or spend another plan run.
+            userAccessHelper.requireAdmin(user, organizationId);
+            // A version takes one decision, because that decision has already queued its run.
+            planValidator.ensureAgentPlanOpen(user, plan, version, decision);
             return;
         }
         // Any other plan is approved only by its own user or an admin.
@@ -371,18 +378,6 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_CREATED,
                 plan.getId(), ticketId, organizationId, agentUserId);
         return plan;
-    }
-
-    /**
-     * The rule of a decision on an AGENT plan. An approval lets an agent change a repository and a
-     * request for changes spends another plan run, so only an ADMIN or OWNER decides, never the plan's
-     * own agent, and only once per version: the decision has queued its run.
-     */
-    private void requireAgentPlanDecider(User user, UUID organizationId, Plan plan, PlanVersion version,
-            PlanFeedbackDecision decision) {
-        planValidator.ensureNotOwnAgentDecision(user, plan, decision);
-        userAccessHelper.requireAdmin(user, organizationId);
-        planValidator.ensureAgentPlanOpen(user, plan, version, decision);
     }
 
     private Plan lockedPlan(UUID organizationId, UUID planId) {

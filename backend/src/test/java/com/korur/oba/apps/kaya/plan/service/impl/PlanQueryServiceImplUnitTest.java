@@ -9,9 +9,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +29,7 @@ import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
@@ -48,6 +51,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 class PlanQueryServiceImplUnitTest {
 
     private static final String SESSION_ID = "session-1";
+    /** The one order of a session's plans: the plan changed last first, then the id descending. */
+    private static final Sort PLANS_CHANGED_LAST_FIRST = Sort.by(Sort.Direction.DESC, "lastChangedAt")
+            .and(Sort.by(Sort.Direction.DESC, "id"));
 
     @Mock
     private PlanRepository planRepository;
@@ -84,6 +90,13 @@ class PlanQueryServiceImplUnitTest {
                 Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()));
     }
 
+    /** The terminal's question for the plans of its session, without a sort of its own, as the CLI sends it. */
+    private PlanSessionPlansQueryRequest aQueryForTheSession() {
+        PlanSessionPlansQueryRequest query = new PlanSessionPlansQueryRequest();
+        query.setSessionId(SESSION_ID);
+        return query;
+    }
+
     /** A plan of the machine's user in the given state. */
     private Plan aPlanIn(PlanReviewState state) {
         return Plan.builder().id(UUID.randomUUID()).organizationId(organizationId).kind(PlanKind.SESSION)
@@ -92,20 +105,26 @@ class PlanQueryServiceImplUnitTest {
 
     /**
      * Kaya received the session from the machine's organization, and the session wrote the latest version of
-     * these plans, given in the repository's order: the plan changed last first.
+     * these plans, given by the repository in the one order of a session's plans: the plan changed last first.
+     * Answers the received session.
      */
-    private void theReceivedSessionWroteLast(Plan... plansChangedLastFirst) {
+    private Session theReceivedSessionWroteLast(Plan... plansChangedLastFirst) {
         Session session = Session.builder().id(UUID.randomUUID()).organizationId(organizationId).sessionId(SESSION_ID)
                 .userId(machineUserId).build();
         when(sessionQueryService.findEntityBySessionId(organizationId, SESSION_ID)).thenReturn(Optional.of(session));
-        when(planRepository.findWrittenLastBySession(organizationId, machineUserId, session.getId(), PlanKind.AGENT))
-                .thenReturn(List.of(plansChangedLastFirst));
+        when(planRepository.findWrittenLastBySession(organizationId, machineUserId, session.getId(), PlanKind.AGENT,
+                PLANS_CHANGED_LAST_FIRST)).thenReturn(List.of(plansChangedLastFirst));
+        return session;
     }
 
     @Nested
     @DisplayName("Reading the plans a session's terminal waits on")
     class GetSessionPlans {
 
+        /**
+         * The terminal asks for its plans before Kaya received the session: the answer is empty and the plan
+         * repository is never read.
+         */
         @Test
         @DisplayName("A session Kaya has not received yet has written no plan, so no plan is read")
         void sessionNotReceivedYet_returnsNoPlanAndReadsNone() {
@@ -114,13 +133,18 @@ class PlanQueryServiceImplUnitTest {
             when(sessionQueryService.findEntityBySessionId(organizationId, SESSION_ID)).thenReturn(Optional.empty());
 
             // Act: the terminal asks for its plans.
-            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, SESSION_ID);
+            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, aQueryForTheSession());
 
             // Assert: the answer is empty, and no plan was looked up.
             assertTrue(verdicts.isEmpty());
             verifyNoInteractions(planRepository);
         }
 
+        /**
+         * The session wrote four plans, changed last first an approved, an open, a sent-back and an open plan: the
+         * answer holds the approved plan changed last and both open plans, in the repository's order, and leaves out
+         * the older plan sent back.
+         */
         @Test
         @DisplayName("The session sees every plan still open and the verdict of the plan it changed last")
         void decidedAndOpenPlans_keepEveryOpenPlanAndTheLastChangedOneInOrder() {
@@ -133,7 +157,7 @@ class PlanQueryServiceImplUnitTest {
             theReceivedSessionWroteLast(approvedLast, openSecond, sentBackThird, openFourth);
 
             // Act: the terminal asks for its plans.
-            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, SESSION_ID);
+            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, aQueryForTheSession());
 
             // Assert: the plan changed last and both open plans, in that order; the older plan sent back is left out.
             assertEquals(3, verdicts.size());
@@ -141,6 +165,10 @@ class PlanQueryServiceImplUnitTest {
                     List.of(verdicts.get(0).planId(), verdicts.get(1).planId(), verdicts.get(2).planId()));
         }
 
+        /**
+         * The session wrote version 3 of one open plan: the answer describes it with its kind, its page in the web app
+         * (one slash after the configured address that ends in a slash), version 3 and its open state.
+         */
         @Test
         @DisplayName("Each plan comes with its page in the web app, its latest version and its review state")
         void plan_isDescribedWithItsPageVersionAndState() {
@@ -151,11 +179,36 @@ class PlanQueryServiceImplUnitTest {
             theReceivedSessionWroteLast(plan);
 
             // Act: the terminal asks for its plans.
-            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, SESSION_ID);
+            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, aQueryForTheSession());
 
             // Assert: the plan comes with its kind, version and state, and its page has a single slash after the address.
             assertEquals(List.of(new PlanVerdictResponse(plan.getId(), PlanKind.SESSION,
                     "https://kaya.example.com/plans/" + plan.getId(), 3, PlanReviewState.OPEN)), verdicts);
+        }
+
+        /**
+         * The terminal asks for its plans sorted by title, ascending: the sort is ignored and the plans are still
+         * read changed last first, so the plan whose verdict the session shows stays the plan changed last.
+         */
+        @Test
+        @DisplayName("A sort the terminal asks for is ignored: the plans are always read changed last first")
+        void requestedSort_isIgnoredAndThePlansAreReadChangedLastFirst() {
+            // Arrange
+            // The session wrote one open plan, and the terminal asks for the plans sorted by title.
+            Plan plan = aPlanIn(PlanReviewState.OPEN);
+            Session session = theReceivedSessionWroteLast(plan);
+            PlanSessionPlansQueryRequest sortedByTitle = aQueryForTheSession();
+            sortedByTitle.setSortBy("title");
+            sortedByTitle.setSortDirection("asc");
+
+            // Act: the terminal asks for its plans.
+            List<PlanVerdictResponse> verdicts = planQueryService.getSessionPlans(machine, sortedByTitle);
+
+            // Assert: the plan comes back, read in the one order of a session's plans, not by title.
+            assertEquals(1, verdicts.size());
+            assertEquals(plan.getId(), verdicts.get(0).planId());
+            verify(planRepository).findWrittenLastBySession(organizationId, machineUserId, session.getId(),
+                    PlanKind.AGENT, PLANS_CHANGED_LAST_FIRST);
         }
     }
 }

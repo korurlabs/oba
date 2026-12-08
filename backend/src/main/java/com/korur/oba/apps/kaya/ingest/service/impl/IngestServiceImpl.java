@@ -282,18 +282,13 @@ public class IngestServiceImpl implements IngestService {
                 conflictUserId);
         // After the batch's handoffs are stored, so a planning handoff of this batch links the specs it names.
         planIngestService.storePlans(session, request.plans());
-        // After the plans are stored, so a plan written in the batch that ends the session is closed too.
-        closePlansOfEndedSession(session);
-        return acknowledgedSeq;
-    }
-
-    /** Closes the plans the session left undecided, once the batch reports that the session has ended. */
-    private void closePlansOfEndedSession(Session session) {
-        // A session that still runs may still wait for a verdict, so its plans stay open.
-        if (!session.isEnded()) {
-            return;
+        // Close the plans an ended session left undecided, after the plans are stored, so a plan written in the batch
+        // that ends the session is closed too. A session that still runs may still wait for a verdict, so its plans
+        // stay open.
+        if (session.isEnded()) {
+            planIngestService.closeUndecidedPlans(session);
         }
-        planIngestService.closeUndecidedPlans(session);
+        return acknowledgedSeq;
     }
 
     /**

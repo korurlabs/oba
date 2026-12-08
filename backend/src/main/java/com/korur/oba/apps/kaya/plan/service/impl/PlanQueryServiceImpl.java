@@ -49,6 +49,7 @@ import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.service.PlanServiceLogConstant;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanDetailResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
@@ -272,35 +273,36 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
-    public List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, String sessionId) {
+    public List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, PlanSessionPlansQueryRequest query) {
         // Record which session asks for its plans, and for whom.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_PLANS_LISTING,
-                sessionId, principal.userId(), principal.organizationId());
+                query.getSessionId(), principal.userId(), principal.organizationId());
         // The plans whose latest version the session wrote, the plan changed last first.
-        List<Plan> plansTheSessionWrote = findPlansTheSessionWroteLast(principal, sessionId);
+        List<Plan> plansTheSessionWrote = findPlansTheSessionWroteLast(principal, query);
         // The session waits on every plan nobody has decided, and shows the verdict on the plan it changed last.
         List<Plan> plansTheSessionShows = selectUndecidedAndLastChangedPlans(plansTheSessionWrote);
         // Each plan with the page where it is reviewed and where its verdict stands.
         List<PlanVerdictResponse> verdictList = buildVerdictList(plansTheSessionShows);
         // Record how many plans the session got, to explain a session that waits on nothing.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_PLANS_LISTED,
-                verdictList.size(), sessionId, principal.userId());
+                verdictList.size(), query.getSessionId(), principal.userId());
         return verdictList;
     }
 
     /**
      * The {@link PlanKind#SPEC} and {@link PlanKind#SESSION} plans of the machine's user whose latest version the
-     * session wrote. A session Kaya has not received yet wrote none, and a session of another user matches none of the
-     * user's plans.
+     * session wrote, in the fixed order of {@link PlanSessionPlansQueryRequest}: the plan changed last first. A session
+     * Kaya has not received yet wrote none, and a session of another user matches none of the user's plans.
      */
-    private List<Plan> findPlansTheSessionWroteLast(MachinePrincipal principal, String sessionId) {
-        Optional<Session> session = sessionQueryService.findEntityBySessionId(principal.organizationId(), sessionId);
+    private List<Plan> findPlansTheSessionWroteLast(MachinePrincipal principal, PlanSessionPlansQueryRequest query) {
+        Optional<Session> session = sessionQueryService.findEntityBySessionId(principal.organizationId(),
+                query.getSessionId());
         // A session Kaya has not received yet has written no plan; the CLI may ask before its first batch lands.
         if (session.isEmpty()) {
             return List.of();
         }
         return planRepository.findWrittenLastBySession(principal.organizationId(), principal.userId(),
-                session.get().getId(), PlanKind.AGENT);
+                session.get().getId(), PlanKind.AGENT, sortResolver.toSort(query));
     }
 
     /**

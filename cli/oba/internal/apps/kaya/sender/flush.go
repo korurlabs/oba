@@ -122,6 +122,7 @@ func SessionPlanState(sessionID, text string) (queued, sent bool, err error) {
 		return false, false, fmt.Errorf("read %s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
+
 	// The time and the content come from one open file, so a snapshot replaced in between is
 	// never taken for the one Kaya acknowledged.
 	info, err := file.Stat()

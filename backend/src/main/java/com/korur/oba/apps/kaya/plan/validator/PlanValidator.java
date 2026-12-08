@@ -216,7 +216,8 @@ public class PlanValidator {
      * @param principal the machine token's principal
      * @param plan      the plan, locked
      * @param session   the session the approval was given in
-     * @throws ForbiddenException {@link ExceptionSecurityError#INCORRECT_ROLE} naming the plan
+     * @throws ForbiddenException {@link ExceptionSecurityError#INCORRECT_ROLE}, with no error values: a refusal of a
+     *                            right tells the caller nothing more, and the warning names the plan
      */
     public void ensurePlanOfTheSession(MachinePrincipal principal, Plan plan, Session session) {
         // The plan's own user may approve it, in their own session that wrote the plan's latest version.
@@ -226,9 +227,8 @@ public class PlanValidator {
         // Record whose plan and which session the approval named, to explain the refusal.
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.SESSION_APPROVAL_NOT_OWN_PLAN,
                 principal.userId(), plan.getId(), session.getSessionId(), plan.getUserId(), plan.getLatestSessionId());
-        // Refuse the approval as a missing right, naming the plan.
-        throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
-                Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString()));
+        // Refuse the approval as a missing right; the warning above names the plan.
+        throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
     }
 
     /**
