@@ -9,17 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ControlOutcomeChip } from "../components/control-outcome-chip";
 import { ControlOutcomeSelect, ControlStatusSelect } from "../components/control-row-selects";
-import type { Control, ControlOutcome, ControlStatus } from "../schemas";
+import type { ControlListResponse, ControlOutcome, ControlStatus } from "../schemas";
 
 /** A control row, or a category heading row that holds the controls of its category. */
-export type ControlTableRow = Control & { groupControls?: Control[] };
+export type ControlTableRow = ControlListResponse & { groupControls?: ControlListResponse[] };
 
 interface ControlColumnsOptions {
   canManage: boolean;
-  onEdit: (control: Control) => void;
-  onDelete: (control: Control) => void;
-  onOutcomeChange: (control: Control, outcome: ControlOutcome) => void;
-  onStatusChange: (control: Control, status: ControlStatus) => void;
+  onEdit: (control: ControlListResponse) => void;
+  onDelete: (control: ControlListResponse) => void;
+  onOutcomeChange: (control: ControlListResponse, outcome: ControlOutcome) => void;
+  onStatusChange: (control: ControlListResponse, status: ControlStatus) => void;
   /** The controls whose outcome or status is being saved; their selects wait for each answer. */
   savingControlIds: ReadonlySet<string>;
 }
@@ -30,7 +30,7 @@ interface ControlColumnsOptions {
  * popover opens on click, Enter or Space, so the full text is reachable by
  * keyboard and on a touch screen, where a hover tooltip is not.
  */
-function ControlTextPopover({ control }: { control: Control }) {
+function ControlTextPopover({ control }: { control: ControlListResponse }) {
   const t = useTranslations("compliance");
   return (
     <Popover>

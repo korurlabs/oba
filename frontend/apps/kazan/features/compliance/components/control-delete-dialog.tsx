@@ -12,11 +12,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useDeleteControl } from "../hooks/use-controls";
-import type { Control } from "../schemas";
+import type { ControlListResponse } from "../schemas";
 
 interface ControlDeleteDialogProps {
   /** The control to delete; kept after closing so the closing animation still names it. */
-  control?: Control;
+  control?: ControlListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }

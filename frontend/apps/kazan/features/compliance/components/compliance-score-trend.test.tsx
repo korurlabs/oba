@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
-import type { ComplianceScoreTrendPoint } from "../schemas";
+import type { ComplianceScoreTrendPointResponse } from "../schemas";
 import { ComplianceScoreTrend } from "./compliance-score-trend";
 
-function markup(points: ComplianceScoreTrendPoint[]): string {
+function markup(points: ComplianceScoreTrendPointResponse[]): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <ComplianceScoreTrend points={points} />

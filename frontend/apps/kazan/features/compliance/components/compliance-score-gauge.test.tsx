@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
-import type { ComplianceScore } from "../schemas";
+import type { ComplianceScoreResponse } from "../schemas";
 import { ComplianceScoreGauge } from "./compliance-score-gauge";
 
-function markup(score: ComplianceScore): string {
+function markup(score: ComplianceScoreResponse): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <ComplianceScoreGauge score={score} />
@@ -13,7 +13,7 @@ function markup(score: ComplianceScore): string {
   );
 }
 
-const unscored: ComplianceScore = {
+const unscored: ComplianceScoreResponse = {
   scorePercentage: 0,
   scoreLevel: "UNKNOWN",
   breakdownByCategory: {},
@@ -29,7 +29,7 @@ describe("ComplianceScoreGauge", () => {
       breakdownByCategory: { IDENTITY: 72 },
       scorableControlCount: 3,
       lastCalculatedAt: new Date("2026-11-25T08:30:00Z"),
-    } as unknown as ComplianceScore);
+    } as unknown as ComplianceScoreResponse);
     expect(html).toContain("72%");
     expect(html).toContain(en.compliance.levels.LOW);
     expect(html).toContain('stroke-dasharray="72 100"');

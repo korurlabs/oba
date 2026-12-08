@@ -1032,7 +1032,13 @@
     "disasterDrills": "Rampoefeningen",
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
-    "compliance": "Compliancescore",
+    "compliance": "Compliance",
+    "complianceScore": "Compliancescore",
+    "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
+    "complianceRequirements": "Eisen",
+    "complianceRequirementsHint": "Wat ISO vraagt en wat van toepassing is (SoA)",
+    "complianceControls": "Controls",
+    "complianceControlsHint": "Wat we eraan doen",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1644,7 +1650,7 @@
   },
   "compliance": {
     "title": "Compliancescore",
-    "description": "De beoordeling van je beveiliging, opgebouwd uit de staat van je systemen en werkwijzen.",
+    "description": "Overzicht: compliancescore en gereedheid per framework.",
     "emptyTitle": "Nog geen compliancescore",
     "emptyDescription": "Voeg beheersmaatregelen toe en leg hun uitkomst vast, dan verschijnen je compliancescore en hoe die verandert hier.",
     "loadError": "De compliancescore kon niet worden geladen.",
@@ -1653,6 +1659,14 @@
       "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     },
     "viewControls": "Alle beheersmaatregelen bekijken",
+    "isoTile": {
+      "title": "ISO 27001",
+      "description": "Gereedheid voor certificering volgens ISO/IEC 27001:2022.",
+      "gaps": "{count} niet geïmplementeerd",
+      "open": "Eisen openen",
+      "loadError": "De ISO 27001-gereedheid kon niet worden geladen.",
+      "missing": "ISO/IEC 27001:2022 is op deze server nog niet ingericht."
+    },
     "gauge": {
       "title": "Huidige score",
       "description": "Gewogen over elke beheersmaatregel met een uitkomst die meetelt.",
@@ -1715,7 +1729,8 @@
     "controls": {
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
-      "back": "Terug naar compliancescore",
+      "subtitle": "Wat we eraan doen.",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -1741,7 +1756,8 @@
         "status": "Status",
         "category": "Categorie",
         "search": "Beheersmaatregelen zoeken",
-        "clear": "Filters wissen"
+        "clear": "Filters wissen",
+        "clearKey": "Alle beheersmaatregelen tonen, niet alleen {key}"
       },
       "kanban": {
         "emptyColumn": "Geen beheersmaatregelen"
@@ -1771,7 +1787,8 @@
       "duplicateName": "Deze organisatie heeft al een beheersmaatregel met deze naam.",
       "notFound": "Deze beheersmaatregel bestaat niet meer.",
       "notAllowed": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
-      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
+      "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw.",
+      "stale": "Deze beheersmaatregel is door iemand anders gewijzigd. Laad opnieuw om de nieuwste versie te zien."
     },
     "toast": {
       "created": "Beheersmaatregel toegevoegd",
@@ -1780,7 +1797,90 @@
       "statusUpdated": "Status opgeslagen",
       "deleted": "Beheersmaatregel verwijderd",
       "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
-      "deleteError": "De beheersmaatregel kon niet worden verwijderd."
+      "deleteError": "De beheersmaatregel kon niet worden verwijderd.",
+      "reload": "Opnieuw laden",
+      "reloadError": "De beheersmaatregel kon niet opnieuw worden geladen."
+    },
+    "soa": {
+      "title": "Eisen",
+      "description": "Wat ISO vraagt en wat van toepassing is: de Verklaring van toepasselijkheid (Statement of Applicability, SoA) van ISO/IEC 27001:2022.",
+      "back": "Terug naar Compliancescore",
+      "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
+      "empty": "Nog geen eisen",
+      "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",
+      "emptyFiltered": "Geen eisen voldoen aan deze filters",
+      "emptyFilteredDescription": "Probeer een andere zoekopdracht, of toon alle eisen.",
+      "noControls": "Geen gekoppelde control",
+      "decidedBy": "Ingesteld door {name}",
+      "inclusionReason": "Reden voor opname",
+      "exclusionReason": "Onderbouwing",
+      "details": {
+        "description": "Wat het vraagt",
+        "guidance": "In de praktijk"
+      },
+      "editApplicability": "Toepasselijkheid van {code} wijzigen",
+      "columns": {
+        "code": "Code",
+        "title": "Eis",
+        "theme": "Thema",
+        "applicable": "Van toepassing",
+        "controls": "Gekoppelde controls",
+        "status": "Status",
+        "actions": "Acties"
+      },
+      "themes": {
+        "ORGANIZATIONAL": "Organisatorisch",
+        "PEOPLE": "Mensen",
+        "PHYSICAL": "Fysiek",
+        "TECHNOLOGICAL": "Technologisch"
+      },
+      "applicable": {
+        "yes": "Van toepassing",
+        "no": "Niet van toepassing"
+      },
+      "statuses": {
+        "IMPLEMENTED": "Geïmplementeerd",
+        "PARTIALLY_IMPLEMENTED": "Gedeeltelijk geïmplementeerd",
+        "NOT_IMPLEMENTED": "Niet geïmplementeerd",
+        "NOT_APPLICABLE": "Niet van toepassing"
+      },
+      "filter": {
+        "search": "Zoek op code of titel",
+        "applicableAll": "Alle eisen",
+        "clear": "Filters wissen"
+      },
+      "readiness": {
+        "title": "Gereedheid {framework}",
+        "description": "Geïmplementeerde eisen tellen volledig en gedeeltelijk geïmplementeerde voor de helft, over alle eisen die van toepassing zijn.",
+        "ariaLabel": "Gereedheid is {percentage} procent",
+        "noneApplicable": "Geen eis is van toepassing, dus er is geen gereedheid",
+        "applicable": "{applicable} van {total} van toepassing",
+        "gaps": "{count} niet geïmplementeerd",
+        "loadError": "De gereedheid kon niet worden geladen.",
+        "missingTitle": "Framework niet beschikbaar",
+        "missingDescription": "ISO/IEC 27001:2022 is op deze server nog niet ingericht."
+      },
+      "dialog": {
+        "title": "Toepasselijkheid van {code}",
+        "titleEmpty": "Toepasselijkheid",
+        "description": "Bepaal of deze eis op uw organisatie van toepassing is.",
+        "applicable": "Is hij van toepassing?",
+        "justification": "Onderbouwing",
+        "inclusionReason": "Reden voor opname (optioneel)",
+        "justificationRequiredHint": "Verplicht: waarom deze eis niet op u van toepassing is.",
+        "justificationOptionalHint": "ISO 27001 vraagt om de redenen voor het opnemen van beheersmaatregelen. Laat het leeg als u niets toe te voegen hebt."
+      },
+      "errors": {
+        "justificationRequired": "Geef aan waarom deze eis niet van toepassing is.",
+        "justificationTooLong": "Gebruik maximaal 2000 tekens.",
+        "notFound": "Deze eis bestaat niet meer.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
+        "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
+      },
+      "toast": {
+        "saved": "Toepasselijkheid opgeslagen",
+        "saveError": "De toepasselijkheid kon niet worden opgeslagen."
+      }
     }
   },
   "metadata": {

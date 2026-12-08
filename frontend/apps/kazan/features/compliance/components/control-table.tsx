@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { useControlColumns, type ControlTableRow } from "../hooks/use-control-columns";
-import type { Control, ControlOutcome, ControlStatus } from "../schemas";
+import type { ControlListResponse, ControlOutcome, ControlStatus } from "../schemas";
 import type { ControlGroup } from "./control-list";
 
 const HEADER_ID_PREFIX = "category:";
@@ -32,10 +32,10 @@ interface ControlTableProps {
   isLoading: boolean;
   canManage: boolean;
   savingControlIds: ReadonlySet<string>;
-  onEdit: (control: Control) => void;
-  onDelete: (control: Control) => void;
-  onOutcomeChange: (control: Control, outcome: ControlOutcome) => void;
-  onStatusChange: (control: Control, status: ControlStatus) => void;
+  onEdit: (control: ControlListResponse) => void;
+  onDelete: (control: ControlListResponse) => void;
+  onOutcomeChange: (control: ControlListResponse, outcome: ControlOutcome) => void;
+  onStatusChange: (control: ControlListResponse, status: ControlStatus) => void;
 }
 
 /**
