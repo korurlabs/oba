@@ -16,34 +16,78 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
- * JPA Specification builder for ComplianceControl entity queries.
+ * Purpose:
+ * Builds the JPA specification of the {@link ComplianceControl} list from its
+ * {@link ComplianceControlQueryRequest}.
  *
- * Every public builder starts with byOrganization, so a control is only ever
- * listed within its own organization. Uses noOp() with cb.conjunction() for
- * null parameters to ensure correct AND chaining.
+ * Bigger picture:
+ * Backs the status, key and search filters of the controls API, called by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl}.
+ * Every public builder starts with {@link #byOrganization}, so a control is only ever
+ * listed within its own organization. Uses {@link #noOp()} with cb.conjunction() for
+ * null parameters, so the filters always chain with AND.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public final class ComplianceControlSpecification {
 
+    /**
+     * Purpose:
+     * Prevents instances of a class that only holds static specification factories.
+     *
+     * Bigger picture:
+     * Specifications are built through {@link #filterBy}, never through an object, so a
+     * reflective call fails loudly instead of creating a useless instance.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     */
     private ComplianceControlSpecification() {
         throw new UnsupportedOperationException("Utility class");
     }
 
     /**
-     * Returns a no-op specification that matches all records.
-     * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
+     * Purpose:
+     * Returns a specification that matches every row, used where a filter is absent.
      *
-     * WARNING: Do NOT use Specification.anyOf() here -- it matches NOTHING!
+     * Bigger picture:
+     * cb.conjunction() translates to SQL TRUE and keeps the AND chain of
+     * {@link #filterBy} correct when a filter is null. Specification.anyOf() must not be
+     * used here: with no arguments it matches nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @return a specification without a condition
      */
     private static Specification<ComplianceControl> noOp() {
         return (root, query, cb) -> cb.conjunction();
     }
 
     /**
+     * Purpose:
      * Keeps the controls of one organization.
-     * Returns a disjunction (SQL FALSE / match-nothing) if organizationId is
-     * null, so a missing organization never lists the controls of every one.
+     *
+     * Bigger picture:
+     * Controls belong to one organization, so this is the first condition of every
+     * control list. A null organization gives a disjunction (SQL FALSE, matches
+     * nothing), so a missing organization never lists the controls of every one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the request's organization
+     * @return the organization filter, or a match-nothing specification when the organization is null
      */
     private static Specification<ComplianceControl> byOrganization(UUID organizationId) {
+        // Without an organization we must not fall back to "all organizations"; we return nothing instead.
         if (organizationId == null) {
             return (root, query, cb) -> cb.disjunction();
         }
@@ -52,10 +96,21 @@ public final class ComplianceControlSpecification {
     }
 
     /**
-     * Filters by status.
-     * Returns no-op if status is null.
+     * Purpose:
+     * Keeps the controls with this {@link ComplianceControlStatus}.
+     *
+     * Bigger picture:
+     * Backs the status filter of the control list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param status the status, or null for no filter
+     * @return the status filter, or a no-op when the status is null
      */
     private static Specification<ComplianceControl> byStatus(ComplianceControlStatus status) {
+        // No status chosen means every status is shown, so the filter adds no condition.
         if (status == null) {
             return noOp();
         }
@@ -63,11 +118,23 @@ public final class ComplianceControlSpecification {
     }
 
     /**
-     * Keeps the control with this key, case ignored: keys are stored in upper
-     * case and unique per organization, so at most one control matches.
-     * Returns no-op if key is null or blank.
+     * Purpose:
+     * Keeps the control with this key, case ignored.
+     *
+     * Bigger picture:
+     * Keys such as KCTL-23 are stored in upper case and unique per organization, so the
+     * key is upper-cased and at most one control matches. An exact key filter is how
+     * clients look up one control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param key the control key, or null or blank for no filter
+     * @return the key filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceControl> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -76,11 +143,22 @@ public final class ComplianceControlSpecification {
     }
 
     /**
-     * Matches the key or the name, case ignored. The wildcards of LIKE are
-     * escaped, so a search for "100%" matches only that text.
-     * Returns no-op if keyword is null or blank.
+     * Purpose:
+     * Matches the key or the name of a control, partial and case ignored.
+     *
+     * Bigger picture:
+     * Backs the search box of the control list. The wildcards of LIKE are escaped, so a
+     * search for "100%" matches only that text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param keyword the search text, or null or blank for no filter
+     * @return the search filter, or a no-op when the keyword is null or blank
      */
     private static Specification<ComplianceControl> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -96,9 +174,19 @@ public final class ComplianceControlSpecification {
     }
 
     /**
+     * Purpose:
      * Builds the composite specification of the control list: the controls of
      * the organization, narrowed by the request's status, key and search filters.
      *
+     * Bigger picture:
+     * The one entry point
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl}
+     * calls; each absent filter adds no condition, but the organization filter always applies.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -106,6 +194,7 @@ public final class ComplianceControlSpecification {
     public static Specification<ComplianceControl> filterBy(UUID organizationId,
             ComplianceControlQueryRequest request) {
         Specification<ComplianceControl> spec = byOrganization(organizationId);
+        // Without a query request only the organization filter applies.
         if (request == null) {
             return spec;
         }
