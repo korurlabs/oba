@@ -255,7 +255,8 @@ public class BackupVaultServiceImpl implements BackupVaultService {
      * The backup instances that back up the blobs of a storage account.
      *
      * Bigger picture:
-     * A vault may also back up disks, databases or file shares; only blob backups become storage account sources.
+     * A vault may also back up disks, PostgreSQL flexible servers or Kubernetes clusters; only blob backups
+     * become storage account sources, and a PostgreSQL server is followed through its own source instead.
      * An instance without its ids cannot be followed.
      *
      * @docType STANDARD

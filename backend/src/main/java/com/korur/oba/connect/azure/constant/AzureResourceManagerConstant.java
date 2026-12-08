@@ -80,6 +80,8 @@ public final class AzureResourceManagerConstant {
     // --- Azure Backup ---
     // The datasource type of a backup instance that backs up the blobs of a storage account, as
     // dataSourceInfo.datasourceType carries it (confirmed on a live answer of Backup Instances - List).
+    // A vault may also hold other workloads, such as disks or PostgreSQL flexible servers; only an
+    // instance of this datasource type becomes a source.
     public static final String STORAGE_BLOB_DATASOURCE_TYPE = "Microsoft.Storage/storageAccounts/blobServices";
     // protectionStatus.status of an instance whose copies to the vault run as the policy says.
     public static final String PROTECTION_CONFIGURED = "ProtectionConfigured";

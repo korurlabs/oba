@@ -67,6 +67,17 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * source nor a system, and PostgreSQL has no vault because Azure keeps a server's backups inside
  * the server.
  *
+ * A Backup vault protects more than storage accounts: Microsoft lists Azure Blobs, Azure Data Lake
+ * Storage, Azure managed disks, Azure Database for PostgreSQL flexible servers (long-term retention)
+ * and Azure Kubernetes Service clusters, with newer workloads added in preview. It is a different
+ * resource from a Recovery Services vault (Microsoft.RecoveryServices/vaults), which holds the backups
+ * of Azure virtual machines, SQL Server and SAP HANA in Azure virtual machines, Azure Files and
+ * on-premises servers; Kazan reads no Recovery Services vault. Kazan takes only the blob backup
+ * instances out of a Backup vault. Any other workload the vault protects creates no source: a
+ * PostgreSQL flexible server whose backups the vault copies for long-term retention, for example,
+ * stays out of the vault's sources, because Kazan's PostgreSQL source reads the server's own automatic
+ * backups from the server and not the vault copy.
+ *
  * The row is kept, and not used once and forgotten, so that a storage account the vault starts
  * protecting later also appears in Kazan without anyone adding it by hand: the hourly discovery job
  * reads the vault's backup instances again. The row exists only while it has a live source and is
@@ -76,6 +87,8 @@ import com.korur.oba.dojo.entity.BaseEntity;
  *
  * @see BackupSource
  * @see "Azure Blob backup overview: https://learn.microsoft.com/en-us/azure/backup/blob-backup-overview"
+ * @see "What can I back up with Azure Backup: https://learn.microsoft.com/en-us/azure/backup/backup-overview#what-can-i-back-up"
+ * @see "Datasources per vault type: https://learn.microsoft.com/en-us/azure/backup/backup-azure-backup-faq#what-are-the-various-vaults-supported-for-backup-and-restore-"
  * @see "Backup Vaults - Get, api-version 2026-07-01: https://learn.microsoft.com/en-us/rest/api/dataprotection/backup-vaults/get?view=rest-dataprotection-2026-07-01"
  * @see "Backup Instances - List, api-version 2026-07-01: https://learn.microsoft.com/en-us/rest/api/dataprotection/backup-instances/list?view=rest-dataprotection-2026-07-01"
  *
