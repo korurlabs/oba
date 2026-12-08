@@ -11,7 +11,6 @@ import {
   ShieldAlert,
   Siren,
   Ticket,
-  Tornado,
 } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
@@ -86,10 +85,6 @@ export function useKazanNavGroups(): KazanNavGroups {
             node: <SidebarItem href="/backup-runs" label={t("backupRuns")} icon={DatabaseBackup} />,
           },
         ]),
-    {
-      id: "chaosEngineering",
-      node: <SidebarItem href="/chaos-engineering" label={t("chaosEngineering")} icon={Tornado} />,
-    },
   ];
   if (!complianceClosed) {
     operations.push({

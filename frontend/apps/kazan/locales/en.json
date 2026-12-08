@@ -1031,7 +1031,6 @@
     "vulnerabilities": "Vulnerabilities",
     "disasterDrills": "Disaster Drills",
     "backupRuns": "Backup Runs",
-    "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
     "complianceScore": "Compliance Score",
     "complianceScoreHint": "Overview: compliance score and framework readiness",
@@ -1648,12 +1647,6 @@
       "deleteError": "Could not delete the backup source",
       "saveError": "Could not add the backup source"
     }
-  },
-  "chaosEngineering": {
-    "title": "Chaos Engineering",
-    "description": "The controlled failures you inject into your systems to find weak spots before a real outage does.",
-    "emptyTitle": "No chaos experiments yet",
-    "emptyDescription": "Chaos experiments and their results will appear here."
   },
   "compliance": {
     "title": "Compliance Score",

@@ -1031,7 +1031,6 @@
     "vulnerabilities": "Zafiyetler",
     "disasterDrills": "Afet Tatbikatları",
     "backupRuns": "Yedekleme Çalıştırmaları",
-    "chaosEngineering": "Kaos Mühendisliği",
     "compliance": "Uyum",
     "complianceScore": "Uyum Puanı",
     "complianceScoreHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
@@ -1648,12 +1647,6 @@
       "deleteError": "Yedekleme kaynağı silinemedi",
       "saveError": "Yedekleme kaynağı eklenemedi"
     }
-  },
-  "chaosEngineering": {
-    "title": "Kaos Mühendisliği",
-    "description": "Zayıf noktaları gerçek bir kesintiden önce bulmak için sistemlerinize bilerek verdiğiniz kontrollü arızalar.",
-    "emptyTitle": "Henüz kaos deneyi yok",
-    "emptyDescription": "Kaos deneyleri ve sonuçları burada görünecek."
   },
   "compliance": {
     "title": "Uyum Puanı",

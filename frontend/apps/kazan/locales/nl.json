@@ -1031,7 +1031,6 @@
     "vulnerabilities": "Kwetsbaarheden",
     "disasterDrills": "Rampoefeningen",
     "backupRuns": "Back-upruns",
-    "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
     "complianceScore": "Compliancescore",
     "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
@@ -1648,12 +1647,6 @@
       "deleteError": "Kon de back-upbron niet verwijderen",
       "saveError": "Kon de back-upbron niet toevoegen"
     }
-  },
-  "chaosEngineering": {
-    "title": "Chaos Engineering",
-    "description": "De gecontroleerde storingen die je in je systemen veroorzaakt om zwakke plekken te vinden voordat een echte storing dat doet.",
-    "emptyTitle": "Nog geen chaosexperimenten",
-    "emptyDescription": "Chaosexperimenten en hun resultaten verschijnen hier."
   },
   "compliance": {
     "title": "Compliancescore",

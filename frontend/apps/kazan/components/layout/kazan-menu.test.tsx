@@ -161,7 +161,6 @@ describe("KazanMenu", () => {
       `<span>${sidebar.vulnerabilities}</span>`,
       `<span>${sidebar.disasterDrills}</span>`,
       `<span>${sidebar.backupRuns}</span>`,
-      `<span>${sidebar.chaosEngineering}</span>`,
       `<span>${sidebar.compliance}</span>`,
       `>${sidebar.work}<`,
       `<span>${sidebar.tickets}</span>`,
@@ -183,7 +182,7 @@ describe("KazanMenu", () => {
     expect(sidebar).not.toHaveProperty("navigation");
   });
 
-  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Chaos Engineering, Compliance Score and Chats to their pages", () => {
+  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Compliance Score and Chats to their pages", () => {
     const html = markup();
     expect(html).toContain('href="/home"');
     expect(html).toContain(`<span>${sidebar.home}</span>`);
@@ -192,7 +191,6 @@ describe("KazanMenu", () => {
     expect(html).toContain('href="/vulnerabilities"');
     expect(html).toContain('href="/disaster-drills"');
     expect(html).toContain('href="/backup-runs"');
-    expect(html).toContain('href="/chaos-engineering"');
     expect(html).toContain('href="/compliance"');
     expect(html).not.toContain("/disaster-recovery");
     expect(html).toContain('href="/chats"');
