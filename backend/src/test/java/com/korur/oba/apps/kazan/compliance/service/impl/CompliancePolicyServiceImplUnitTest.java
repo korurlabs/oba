@@ -23,10 +23,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +31,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyReviewRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
@@ -56,14 +51,12 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Pins the policy writes: a new policy gets its number, key and both review dates before its first flush, an edit
- * keeps the last review and lets a new interval move the next one, a review moves both dates from today, every write
- * that names a version is refused when the policy changed since, and a delete is a soft delete.
+ * Pins the policy writes: a new policy gets its number and key before its first flush, an edit keeps the key and
+ * number, every write that names a version is refused when the policy changed since, and a delete is a soft delete.
  *
  * Bigger picture:
  * The policy register is what an organization presents for the ISO/IEC 27001 policy requirements, so a refused write
- * must not use up a number, the review dates must follow the interval, and a deleted policy stays in the database for
- * the records that cite it.
+ * must not use up a number, and a deleted policy stays in the database for the records that cite it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -73,15 +66,6 @@ import com.korur.oba.shrine.identity.entity.User;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Writing compliance policies")
 class CompliancePolicyServiceImplUnitTest {
-
-    // Late evening in UTC, when Istanbul is already on the next day, so a date taken in the wrong zone shows.
-    private static final Instant NOW = Instant.parse("2026-12-08T23:30:00Z");
-
-    // Today in UTC at that moment.
-    private static final LocalDate TODAY = LocalDate.parse("2026-12-08");
-
-    // The day the stored test policy was last reviewed.
-    private static final LocalDate LAST_REVIEW = LocalDate.parse("2026-11-01");
 
     // The organization that owns the policies.
     private final UUID organizationId = UUID.randomUUID();
@@ -97,7 +81,7 @@ class CompliancePolicyServiceImplUnitTest {
     @Mock
     private CompliancePolicyRepository policyRepository;
 
-    // Finds the policy, checks the version, the interval and the controls.
+    // Finds the policy, checks the version and the controls.
     @Mock
     private CompliancePolicyValidator policyValidator;
 
@@ -122,12 +106,12 @@ class CompliancePolicyServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the service with the real policy mapper and mapper helper, a clock fixed at {@link #NOW} in the
-     * Istanbul zone, and lets a save answer the policy it was given.
+     * Builds the service with the real policy mapper and mapper helper, and lets a save answer the policy it was
+     * given.
      *
      * Bigger picture:
      * The real mapper keeps the test honest about which request field lands on the policy, and the real helper about
-     * which controls a write links. The clock's own zone is not UTC, so the tests prove the service asks for UTC.
+     * which controls a write links.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -138,15 +122,14 @@ class CompliancePolicyServiceImplUnitTest {
     void setUp() {
         service = new CompliancePolicyServiceImpl(policyRepository, Mappers.getMapper(CompliancePolicyMapper.class),
                 policyValidator, new CompliancePolicyMapperHelper(policyValidator, new ComplianceLinkSetReplacer()),
-                policyQueryService, settingService, settingQueryService,
-                Clock.fixed(NOW, ZoneId.of("Europe/Istanbul")), loggingService);
+                policyQueryService, settingService, settingQueryService, loggingService);
         lenient().when(policyRepository.saveAndFlush(any(CompliancePolicy.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     /**
      * Purpose:
-     * Builds a create request with a twelve-month interval, linked to the test control.
+     * Builds a create request linked to the test control.
      *
      * Bigger picture:
      * Tests vary only the texts, the fields the cleaning rule reads.
@@ -161,12 +144,12 @@ class CompliancePolicyServiceImplUnitTest {
      * @return the policy create request
      */
     private CompliancePolicyCreateRequest aCreateRequest(String title, String ownerRole, String body) {
-        return new CompliancePolicyCreateRequest(title, ownerRole, 12, body, List.of(control.getId()));
+        return new CompliancePolicyCreateRequest(title, ownerRole, body, List.of(control.getId()));
     }
 
     /**
      * Purpose:
-     * Builds an update request with new texts, the given interval and controls, based on the given version.
+     * Builds an update request with new texts and the given controls, based on the given version.
      *
      * Bigger picture:
      * An update carries the full control list, which replaces the stored links, and names the version it was edited
@@ -176,24 +159,20 @@ class CompliancePolicyServiceImplUnitTest {
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @param reviewIntervalMonths the new interval
      * @param controlIds the controls the policy must back after the update
      * @param version the policy version the edit is based on
      * @return the policy update request
      */
-    private CompliancePolicyUpdateRequest anUpdateRequest(int reviewIntervalMonths, List<UUID> controlIds,
-                                                          long version) {
-        return new CompliancePolicyUpdateRequest("Access policy", "CTO", reviewIntervalMonths, "## New text",
-                controlIds, version);
+    private CompliancePolicyUpdateRequest anUpdateRequest(List<UUID> controlIds, long version) {
+        return new CompliancePolicyUpdateRequest("Access policy", "CTO", "## New text", controlIds, version);
     }
 
     /**
      * Purpose:
-     * Builds a stored policy KPOL-03 with a twelve-month interval, last reviewed on {@link #LAST_REVIEW}, version 2,
-     * backing the given controls.
+     * Builds a stored policy KPOL-03 at version 2, backing the given controls.
      *
      * Bigger picture:
-     * Update, review and delete start from a policy that already exists, so it is in force and carries both dates.
+     * Update and delete start from a policy that already exists, so it is in force.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -204,8 +183,7 @@ class CompliancePolicyServiceImplUnitTest {
      */
     private CompliancePolicy aStoredPolicy(ComplianceControl... controls) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(3)
-                .key("KPOL-03").title("Old title").ownerRole("CISO").body("## Old text").reviewIntervalMonths(12)
-                .lastReviewedOn(LAST_REVIEW).nextReviewOn(LAST_REVIEW.plusMonths(12)).createdById(UUID.randomUUID())
+                .key("KPOL-03").title("Old title").ownerRole("CISO").body("## Old text").createdById(UUID.randomUUID())
                 .version(2L).controls(new HashSet<>(Set.of(controls))).build();
     }
 
@@ -246,12 +224,12 @@ class CompliancePolicyServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that a valid create checks the interval, then takes number 7 and key KPOL-07, links the control,
-         * records the creator and starts the review cycle today, all before the flush.
+         * Pins that a valid create checks the controls, then takes number 7 and key KPOL-07, links the control and
+         * records the creator, all before the flush.
          *
          * Bigger picture:
-         * Key and review dates are required columns, so they must be set before the first flush, and the checks
-         * come first so a refused policy takes no number.
+         * Number and key are required columns, so they must be set before the first flush, and the checks come
+         * first so a refused policy takes no number.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -260,7 +238,7 @@ class CompliancePolicyServiceImplUnitTest {
          */
         @Test
         @DisplayName("A valid policy is checked first, then numbered and keyed before its first flush")
-        void validRequest_checksTheIntervalAndIssuesTheKeyBeforeTheFlush() {
+        void validRequest_checksTheControlsAndIssuesTheKeyBeforeTheFlush() {
             // Arrange: the control belongs to the organization, the next policy number is 7 and the prefix is KPOL.
             when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId())))
                     .thenReturn(List.of(control));
@@ -279,42 +257,12 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(policy.getControls()).containsExactly(control);
             assertThat(policy.getCreatedById()).isEqualTo(user.getId());
             assertThat(policy.getUpdatedById()).isEqualTo(user.getId());
-            // The interval check ran before the number was issued, the policy was saved and answered.
+            // The control check ran before the number was issued, the policy was saved and answered.
             InOrder writeOrder = inOrder(policyValidator, settingService, policyRepository, policyQueryService);
-            writeOrder.verify(policyValidator).ensureReviewIntervalInRange(12);
+            writeOrder.verify(policyValidator).ensureControlsExist(organizationId, List.of(control.getId()));
             writeOrder.verify(settingService).nextPolicyNumber(organizationId);
             writeOrder.verify(policyRepository).saveAndFlush(policy);
             writeOrder.verify(policyQueryService).toDetailResponse(organizationId, policy);
-        }
-
-        /**
-         * Purpose:
-         * Pins that a new policy counts as reviewed today in UTC and is next due one interval later.
-         *
-         * Bigger picture:
-         * A policy is in force from its creation, and the review-due list compares against the UTC day; the clock
-         * of the test is already on the next day in Istanbul.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A new policy is last reviewed today in UTC and next due one interval later")
-        void newPolicy_isReviewedTodayInUtcAndDueOneIntervalLater() {
-            // Arrange: the control belongs to the organization and the prefix is KPOL.
-            when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId())))
-                    .thenReturn(List.of(control));
-            when(settingQueryService.getPolicyKeyPrefix(organizationId)).thenReturn("KPOL");
-
-            // Act: the admin records a policy reviewed every twelve months.
-            service.createPolicy(user, organizationId, aCreateRequest("Access policy", "CISO", "## Purpose"));
-
-            // Assert: the last review is today in UTC and the next one twelve months later.
-            CompliancePolicy policy = theSavedPolicy();
-            assertThat(policy.getLastReviewedOn()).isEqualTo(TODAY);
-            assertThat(policy.getNextReviewOn()).isEqualTo(LocalDate.parse("2027-12-08"));
         }
 
         /**
@@ -340,36 +288,6 @@ class CompliancePolicyServiceImplUnitTest {
             // Act and Assert: the create is refused as invalid.
             assertThatThrownBy(() -> service.createPolicy(user, organizationId,
                     aCreateRequest("Access policy", "CISO", "## Purpose"))).isInstanceOf(ValidationException.class);
-
-            // Assert: no number was issued and nothing was saved.
-            verify(settingService, never()).nextPolicyNumber(organizationId);
-            verify(policyRepository, never()).saveAndFlush(any());
-        }
-
-        /**
-         * Purpose:
-         * Pins that an interval outside the allowed months refuses the create before a number is issued.
-         *
-         * Bigger picture:
-         * The next review is derived from the interval, so a bad one must never reach a stored policy.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("An interval outside the allowed months is refused before a number is issued")
-        void intervalOutOfRange_isRefusedBeforeANumberIsIssued() {
-            // Arrange: the interval check refuses a policy reviewed every forty months.
-            doThrow(new ValidationException(
-                    ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE, Map.of()))
-                    .when(policyValidator).ensureReviewIntervalInRange(40);
-
-            // Act and Assert: the create is refused as invalid.
-            assertThatThrownBy(() -> service.createPolicy(user, organizationId,
-                    new CompliancePolicyCreateRequest("Access policy", "CISO", 40, "## Purpose", List.of())))
-                    .isInstanceOf(ValidationException.class);
 
             // Assert: no number was issued and nothing was saved.
             verify(settingService, never()).nextPolicyNumber(organizationId);
@@ -413,8 +331,7 @@ class CompliancePolicyServiceImplUnitTest {
      * Pins how {@link CompliancePolicyServiceImpl#updatePolicy} edits a policy.
      *
      * Bigger picture:
-     * An edit overwrites the text and replaces the controls, but it is no review, so only the interval may move the
-     * next review.
+     * An edit overwrites the text and replaces the controls, but never the key or number.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -447,7 +364,7 @@ class CompliancePolicyServiceImplUnitTest {
             when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
 
             // Act: the admin saves a new title, owner and text.
-            service.updatePolicy(user, organizationId, storedPolicy.getId(), anUpdateRequest(12, List.of(), 2L));
+            service.updatePolicy(user, organizationId, storedPolicy.getId(), anUpdateRequest(List.of(), 2L));
 
             // Assert: the new fields are stored, identity and creator stay, and the admin is the last editor.
             CompliancePolicy policy = theSavedPolicy();
@@ -459,36 +376,6 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(policy.getCreatedById()).isEqualTo(creator);
             assertThat(policy.getUpdatedById()).isEqualTo(user.getId());
             verify(policyValidator).ensureVersion(organizationId, storedPolicy, 2L);
-        }
-
-        /**
-         * Purpose:
-         * Pins that a new interval moves the next review from the stored last review, which stays.
-         *
-         * Bigger picture:
-         * An edit is no review, so the last review date must not move; a shorter interval brings the next review
-         * forward at once.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A new interval moves the next review from the last review, which stays")
-        void newInterval_movesTheNextReviewFromTheLastReview() {
-            // Arrange: the stored policy was last reviewed on 1 November 2026 with a twelve-month interval.
-            CompliancePolicy storedPolicy = aStoredPolicy();
-            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
-
-            // Act: the admin changes the interval to six months.
-            service.updatePolicy(user, organizationId, storedPolicy.getId(), anUpdateRequest(6, List.of(), 2L));
-
-            // Assert: the last review stays and the next review is six months after it.
-            CompliancePolicy policy = theSavedPolicy();
-            assertThat(policy.getLastReviewedOn()).isEqualTo(LAST_REVIEW);
-            assertThat(policy.getNextReviewOn()).isEqualTo(LocalDate.parse("2027-05-01"));
-            verify(policyValidator).ensureReviewIntervalInRange(6);
         }
 
         /**
@@ -516,7 +403,7 @@ class CompliancePolicyServiceImplUnitTest {
 
             // Act: the admin saves the policy with only the other control.
             service.updatePolicy(user, organizationId, storedPolicy.getId(),
-                    anUpdateRequest(12, List.of(otherControl.getId()), 2L));
+                    anUpdateRequest(List.of(otherControl.getId()), 2L));
 
             // Assert: the policy backs only the other control.
             assertThat(theSavedPolicy().getControls()).containsExactly(otherControl);
@@ -545,89 +432,10 @@ class CompliancePolicyServiceImplUnitTest {
 
             // Act and Assert: the edit is refused as a conflict.
             assertThatThrownBy(() -> service.updatePolicy(user, organizationId, storedPolicy.getId(),
-                    anUpdateRequest(6, List.of(), 1L))).isInstanceOf(ConflictException.class);
+                    anUpdateRequest(List.of(), 1L))).isInstanceOf(ConflictException.class);
 
             // Assert: the text is untouched and nothing was saved.
             assertThat(storedPolicy.getBody()).isEqualTo("## Old text");
-            verify(policyRepository, never()).saveAndFlush(any());
-        }
-    }
-
-    /**
-     * Purpose:
-     * Pins how {@link CompliancePolicyServiceImpl#reviewPolicy} records a review.
-     *
-     * Bigger picture:
-     * A review is the planned check of a policy; it moves both dates and nothing else.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     */
-    @Nested
-    @DisplayName("Marking a policy reviewed")
-    class ReviewPolicy {
-
-        /**
-         * Purpose:
-         * Pins that a review sets the last review to today in UTC and the next review one interval later, and
-         * leaves the text and controls alone.
-         *
-         * Bigger picture:
-         * The review takes the policy off the review-due list until its next planned review.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A review moves the last review to today and the next review one interval later")
-        void review_movesBothDatesFromToday() {
-            // Arrange: the stored policy, last reviewed on 1 November 2026, backs one control.
-            CompliancePolicy storedPolicy = aStoredPolicy(control);
-            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
-
-            // Act: the admin marks the policy reviewed.
-            service.reviewPolicy(user, organizationId, storedPolicy.getId(), new CompliancePolicyReviewRequest(2L));
-
-            // Assert: both dates moved, the reviewer is the last editor, and text and controls stay.
-            CompliancePolicy policy = theSavedPolicy();
-            assertThat(policy.getLastReviewedOn()).isEqualTo(TODAY);
-            assertThat(policy.getNextReviewOn()).isEqualTo(LocalDate.parse("2027-12-08"));
-            assertThat(policy.getUpdatedById()).isEqualTo(user.getId());
-            assertThat(policy.getBody()).isEqualTo("## Old text");
-            assertThat(policy.getControls()).containsExactly(control);
-        }
-
-        /**
-         * Purpose:
-         * Pins that a review based on an older version is refused and the dates stay.
-         *
-         * Bigger picture:
-         * A review confirms the text the reviewer read, never one changed after that.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("A review based on an older version is refused and the dates stay")
-        void staleVersion_isRefusedAndTheDatesStay() {
-            // Arrange: the policy changed since the reviewer read version 1.
-            CompliancePolicy storedPolicy = aStoredPolicy();
-            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_VERSION_OUTDATED, Map.of()))
-                    .when(policyValidator).ensureVersion(organizationId, storedPolicy, 1L);
-
-            // Act and Assert: the review is refused as a conflict.
-            assertThatThrownBy(() -> service.reviewPolicy(user, organizationId, storedPolicy.getId(),
-                    new CompliancePolicyReviewRequest(1L))).isInstanceOf(ConflictException.class);
-
-            // Assert: the last review did not move and nothing was saved.
-            assertThat(storedPolicy.getLastReviewedOn()).isEqualTo(LAST_REVIEW);
             verify(policyRepository, never()).saveAndFlush(any());
         }
     }

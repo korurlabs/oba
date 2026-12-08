@@ -17,11 +17,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 // 3. Java SDK
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -33,13 +30,11 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 /**
  * Purpose:
  * One written policy in an organization's register, known by a key such as KPOL-07:
- * its title, owner role, text, review interval and the controls it backs.
+ * its title, owner role, text and the controls it backs.
  *
  * Bigger picture:
- * ISO/IEC 27001 asks for policies that are in force, owned and reviewed at planned
- * intervals. A policy that exists is in force from its creation, so it always carries
- * the day it was last reviewed and the day its next review is due, derived from the
- * interval. A policy that is no longer in force is soft deleted.
+ * ISO/IEC 27001 asks for policies that are in force and owned. A policy that exists is
+ * in force from its creation; a policy that is no longer in force is soft deleted.
  *
  * Number and key come from the organization's policy counter and prefix in
  * {@link ComplianceSetting}, as for risks, and stay unique within the organization with
@@ -98,19 +93,6 @@ public class CompliancePolicy extends SoftDeleteBaseEntity {
     // Markdown text of the policy, overwritten in place on edit; the database caps its length.
     @Column(name = "body", nullable = false, columnDefinition = "TEXT")
     private String body;
-
-    // Months between two reviews, 1 to 36; a SMALLINT column, so the JDBC type is named for schema validation.
-    @JdbcTypeCode(SqlTypes.SMALLINT)
-    @Column(name = "review_interval_months", nullable = false)
-    private int reviewIntervalMonths;
-
-    // Day of the last review in UTC; the day of creation until the first review.
-    @Column(name = "last_reviewed_on", nullable = false)
-    private LocalDate lastReviewedOn;
-
-    // Day the next review is due, the last review plus the interval.
-    @Column(name = "next_review_on", nullable = false)
-    private LocalDate nextReviewOn;
 
     // Member who created the policy, as a plain user id; null once that user is deleted, which the foreign key's
     // ON DELETE SET NULL does.

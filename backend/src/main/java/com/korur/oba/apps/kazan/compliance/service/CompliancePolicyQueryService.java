@@ -36,7 +36,7 @@ public interface CompliancePolicyQueryService {
      *
      * Bigger picture:
      * Feeds the policy register and the policies shown on a control, which filter by
-     * control. The review-due filter compares with today in UTC.
+     * control.
      *
      * @docType STANDARD
      * @author Merthan Tukus

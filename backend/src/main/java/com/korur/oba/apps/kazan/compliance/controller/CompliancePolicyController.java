@@ -33,7 +33,6 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.CompliancePolicyC
 import com.korur.oba.apps.kazan.compliance.constant.controller.CompliancePolicyControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyReviewRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResponse;
@@ -52,17 +51,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Serves the policy register of an organization: the written policies it commits to, who owns
- * them and when each is due for review. One policy is read with the key filter of the list;
- * there is no by-key endpoint.
+ * Serves the policy register of an organization: the written policies it commits to and who
+ * owns them. One policy is read with the key filter of the list; there is no by-key endpoint.
  *
  * Bigger picture:
  * Entry point of the policy register in Kazan Compliance. ISO/IEC 27001 asks for policies that
- * are in force, owned and reviewed at planned intervals. A policy that exists is in force, so the
- * register has no lifecycle: a policy is created, edited, marked reviewed and, once no longer in
- * force, deleted. Members and above may read it, guests may not; only organization admins may
- * change it. Writes, control links included, go to {@link CompliancePolicyService}, reads to
- * {@link CompliancePolicyQueryService}.
+ * are in force and owned. A policy that exists is in force, so the register has no lifecycle: a
+ * policy is created, edited and, once no longer in force, deleted. Members and above may read
+ * it, guests may not; only organization admins may change it. Writes, control links included,
+ * go to {@link CompliancePolicyService}, reads to {@link CompliancePolicyQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -73,7 +70,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 @RequestMapping("/kazan/compliance/policies")
 @Tag(name = "Compliance policies", description = "The policy register: the written policies of the organization, "
-        + "their owners, controls and review dates")
+        + "their owners and controls")
 public class CompliancePolicyController {
 
     // Tags every log line of this controller with its class.
@@ -93,8 +90,8 @@ public class CompliancePolicyController {
      * Lists the policies, optionally filtered and sorted, without their text.
      *
      * Bigger picture:
-     * Feeds the register screen, the review-due list and the policies of a control through the
-     * control filter. The rows carry no text, so the list stays small.
+     * Feeds the register screen and the policies of a control through the control filter. The
+     * rows carry no text, so the list stays small.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -109,16 +106,14 @@ public class CompliancePolicyController {
     @Operation(summary = "List policies", description = "Every policy of the organization without its text, by "
             + "key unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
             + "partial and case ignored; key keeps the one policy with exactly that key, case ignored; ownerRole, "
-            + "exact and case ignored; controlId keeps the policies linked to that control; reviewDue=true keeps "
-            + "the policies whose next review is on or before today (UTC)")
+            + "exact and case ignored; controlId keeps the policies linked to that control")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Malformed ID or boolean, or a filter too long "
-                    + "(GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Malformed ID, or a filter too long (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<CompliancePolicyListResponse>>> listPolicies(
@@ -140,7 +135,7 @@ public class CompliancePolicyController {
      *
      * Bigger picture:
      * The policy screen and the edit dialog load this, because the list rows carry neither the
-     * text, the control IDs nor the version that an update or review must send back. Members and
+     * text, the control IDs nor the version that an update must send back. Members and
      * above may read it, like the list. The work is done by
      * {@link CompliancePolicyQueryService#getPolicy}.
      *
@@ -155,7 +150,7 @@ public class CompliancePolicyController {
     @GetMapping("/{policyId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get policy", description = "One policy with its text, its controls, controlIds (the full "
-            + "set an update sends back unless it edits the links), its review dates and its version")
+            + "set an update sends back unless it edits the links) and its version")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -181,11 +176,10 @@ public class CompliancePolicyController {
 
     /**
      * Purpose:
-     * Creates a policy with the next number and key, linked to its controls and reviewed today.
+     * Creates a policy with the next number and key, linked to its controls.
      *
      * Bigger picture:
-     * A policy is in force from its creation, so the creation counts as its first review and the
-     * next review falls one interval later. The work is done by
+     * A policy is in force from its creation. The work is done by
      * {@link CompliancePolicyService#createPolicy}.
      *
      * @docType STANDARD
@@ -200,17 +194,15 @@ public class CompliancePolicyController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create policy", description = "Adds a policy with the next number and the policy key "
-            + "prefix in force, linked to the given controls (an empty list links none). The last review is today "
-            + "(UTC) and the next review one interval later; organization admins only")
+            + "prefix in force, linked to the given controls (an empty list links none); organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a review interval "
-                    + "outside 1 to 36 months (KAZ_VAL_081), or a control of no or another organization "
-                    + "(KAZ_VAL_076, error values name the IDs)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a control of no "
+                    + "or another organization (KAZ_VAL_076, error values name the IDs)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CompliancePolicyDetailResponse>> createPolicy(
@@ -234,8 +226,7 @@ public class CompliancePolicyController {
      *
      * Bigger picture:
      * Number and key never change, so audit records that cite the policy stay valid. The text is
-     * overwritten in place. An edit is not a review, so the last review stays and a new interval
-     * moves the next review at once. The controls travel in the same body as the fields, as a full
+     * overwritten in place. The controls travel in the same body as the fields, as a full
      * replace, so one write is checked against one version: an edit against a policy that changed
      * since is refused instead of overwriting it. The work is done by
      * {@link CompliancePolicyService#updatePolicy}.
@@ -254,8 +245,7 @@ public class CompliancePolicyController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update policy", description = "Replaces the fields and text of a policy, with the rules "
             + "of a create, and its full set of controls; an empty list unlinks them all and duplicate IDs "
-            + "collapse. The last review stays and the next review follows it by the interval sent. The body "
-            + "carries the version read; organization admins only")
+            + "collapse. The body carries the version read; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -267,8 +257,7 @@ public class CompliancePolicyController {
             @ApiResponse(responseCode = "409", description = "The policy changed since the client read it "
                     + "(KAZ_STA_035, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version "
-                    + "or no control list; a review interval outside 1 to 36 months (KAZ_VAL_081), or a control of "
-                    + "no or another organization (KAZ_VAL_076)"),
+                    + "or no control list, or a control of no or another organization (KAZ_VAL_076)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CompliancePolicyDetailResponse>> updatePolicy(
@@ -285,60 +274,6 @@ public class CompliancePolicyController {
                 CompliancePolicyControllerLogConstant.POLICY_UPDATE_COMPLETED);
 
         return ResponseUtil.ok(CompliancePolicyControllerResponseConstant.RESPONSE_POLICY_UPDATED, response);
-    }
-
-    /**
-     * Purpose:
-     * Marks a policy reviewed today.
-     *
-     * Bigger picture:
-     * The planned review of ISO/IEC 27001 is its own action: it moves the last review to today
-     * (UTC) and the next review one interval later, and changes nothing else. The body names the
-     * version the reviewer read, so a review never confirms a text that changed since. The work is
-     * done by {@link CompliancePolicyService#reviewPolicy}.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param user the admin who records the review
-     * @param organizationId the organization of the request, from the X-Organization-ID header
-     * @param policyId the policy reviewed
-     * @param request the version the review is based on
-     * @return the reviewed policy with its new dates and version, wrapped in the standard response
-     */
-    @PostMapping("/{policyId}/review")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Mark policy reviewed", description = "Sets the last review of a policy to today (UTC) and "
-            + "the next review one interval later; text and controls stay. The body carries the version read; "
-            + "organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Policy not found, deleted or of another "
-                    + "organization (KAZ_NOT_030)"),
-            @ApiResponse(responseCode = "409", description = "The policy changed since the reviewer read it "
-                    + "(KAZ_STA_035, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request, such as no version (GEN_VAL_001)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<CompliancePolicyDetailResponse>> reviewPolicy(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID policyId,
-            @RequestBody @Valid CompliancePolicyReviewRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                CompliancePolicyControllerLogConstant.POLICY_REVIEW_REQUEST);
-
-        CompliancePolicyDetailResponse response = policyService.reviewPolicy(user, organizationId, policyId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                CompliancePolicyControllerLogConstant.POLICY_REVIEW_COMPLETED);
-
-        return ResponseUtil.ok(CompliancePolicyControllerResponseConstant.RESPONSE_POLICY_REVIEWED, response);
     }
 
     /**

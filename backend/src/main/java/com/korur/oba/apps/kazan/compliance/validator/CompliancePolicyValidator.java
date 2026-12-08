@@ -34,8 +34,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks policy lookups, the version a write is based on, the review interval and the
- * controls a policy links to.
+ * Checks policy lookups, the version a write is based on and the controls a policy
+ * links to.
  *
  * Bigger picture:
  * Holds the business rules of the policy register, so the policy services ask one place.
@@ -124,36 +124,6 @@ public class CompliancePolicyValidator {
             errorValues.put(CompliancePolicyConstant.FIELD_VERSION, policy.getVersion());
             throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_VERSION_OUTDATED, errorValues);
         }
-    }
-
-    /**
-     * Purpose:
-     * Ensures the review interval lies between 1 and 36 months.
-     *
-     * Bigger picture:
-     * The next review date is derived from the interval on every creation, review and edit of a policy. The
-     * request DTOs bound it too, but the check here also covers writes that do not come from a bound request, so the
-     * service never computes a date the column check would refuse.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param reviewIntervalMonths the interval in months
-     * @throws ValidationException with
-     *         {@link ExceptionDomainKazanError#VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE} if it is out of range
-     */
-    public void ensureReviewIntervalInRange(int reviewIntervalMonths) {
-        // An interval inside the bounds passes.
-        if (reviewIntervalMonths >= CompliancePolicyConstant.MIN_REVIEW_INTERVAL_MONTHS
-                && reviewIntervalMonths <= CompliancePolicyConstant.MAX_REVIEW_INTERVAL_MONTHS) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                CompliancePolicyExceptionLogConstant.REVIEW_INTERVAL_OUT_OF_RANGE, reviewIntervalMonths,
-                CompliancePolicyConstant.MIN_REVIEW_INTERVAL_MONTHS, CompliancePolicyConstant.MAX_REVIEW_INTERVAL_MONTHS);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE,
-                Map.of(CompliancePolicyConstant.FIELD_REVIEW_INTERVAL, reviewIntervalMonths));
     }
 
     /**

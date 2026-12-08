@@ -8,9 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -46,9 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * A list row carries neither text nor controls, so a list is one policy query and one
- * user query whatever its length. The detail reads the controls of its one policy. The
- * review-due filter needs today, taken from the injected clock in UTC, so the answer
- * does not depend on the zone of the machine that runs it.
+ * user query whatever its length. The detail reads the controls of its one policy.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -78,9 +73,6 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
     // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
-    // Gives today in UTC for the review-due filter.
-    private final Clock clock;
-
     // Records each read, so a slow or surprising answer can be traced to its request.
     private final LoggingService loggingService;
 
@@ -105,11 +97,9 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
     public List<CompliancePolicyListResponse> listPolicies(UUID organizationId, CompliancePolicyQueryRequest query) {
         // Record which organization asks for its register, so a slow or surprising list can be traced to its request.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_LISTING, organizationId);
-        // A review is due on a calendar day, so today is taken in UTC from the clock, never from the host's zone.
-        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
         // Read the organization's policies that match the filters, in the order the register asked for.
         List<CompliancePolicy> matchingPolicies = policyRepository.findAll(
-                CompliancePolicySpecification.filterBy(organizationId, query, today), sortResolver.toSort(query));
+                CompliancePolicySpecification.filterBy(organizationId, query), sortResolver.toSort(query));
         // Put together each row with the name of the member who last saved it.
         List<CompliancePolicyListResponse> policyList = buildPolicyList(matchingPolicies);
         // Record how many policies the register shows, to explain a list that looks too short.

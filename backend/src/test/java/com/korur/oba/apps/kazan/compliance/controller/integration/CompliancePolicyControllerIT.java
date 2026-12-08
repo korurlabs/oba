@@ -18,8 +18,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -27,14 +25,12 @@ import java.util.UUID;
 /**
  * Purpose:
  * Pins the policy endpoints against the migrated database: a member reads and an admin writes, a create takes the
- * next KPOL key and the review dates from today, an edit recomputes the next review from the interval, "mark
- * reviewed" moves both dates, a delete hides the policy but never frees its number, the review-due filter compares
- * with today, and the table checks refuse rows the application would never write.
+ * next KPOL key, an edit overwrites the text and the control links, a delete hides the policy but never frees its
+ * number, and the table checks refuse rows the application would never write.
  *
  * Bigger picture:
  * The policy register is what an organization shows an ISO/IEC 27001 auditor as its written policies (A.5.1), so
- * a key handed out stays that policy's key, the review dates cannot contradict each other and a member can read
- * but never change the register.
+ * a key handed out stays that policy's key and a member can read but never change the register.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -51,21 +47,20 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * Builds the JSON body of a policy create request with the owner CISO and a short Markdown body.
      *
      * Bigger picture:
-     * Every test needs a valid policy; only the title, the interval and the controls differ.
+     * Every test needs a valid policy; only the title and the controls differ.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
      * @param title the title, sent as given
-     * @param intervalMonths the review interval in months
      * @param controlIds the JSON array of control IDs
      * @return the JSON body
      */
-    private static String policyBody(String title, int intervalMonths, String controlIds) {
-        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\",\"reviewIntervalMonths\":%d,"
+    private static String policyBody(String title, String controlIds) {
+        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\","
                 + "\"body\":\"## Purpose\\n\\nProtect information.\",\"controlIds\":%s}")
-                .formatted(title, intervalMonths, controlIds);
+                .formatted(title, controlIds);
     }
 
     /**
@@ -80,21 +75,19 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @since 2026-12-08
      * @updated 2026-12-08
      * @param title the new title
-     * @param intervalMonths the new review interval in months
      * @param body the new Markdown body
      * @param controlIds the JSON array of control IDs
      * @param version the version the client read
      * @return the JSON body
      */
-    private static String policyUpdateBody(String title, int intervalMonths, String body, String controlIds,
-            long version) {
-        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\",\"reviewIntervalMonths\":%d,\"body\":\"%s\","
-                + "\"controlIds\":%s,\"version\":%d}").formatted(title, intervalMonths, body, controlIds, version);
+    private static String policyUpdateBody(String title, String body, String controlIds, long version) {
+        return ("{\"title\":\"%s\",\"ownerRole\":\"CISO\",\"body\":\"%s\","
+                + "\"controlIds\":%s,\"version\":%d}").formatted(title, body, controlIds, version);
     }
 
     /**
      * Purpose:
-     * Creates a policy of 12 months through the API as the admin and returns its ID.
+     * Creates a policy through the API as the admin and returns its ID.
      *
      * Bigger picture:
      * Most tests start from one existing policy.
@@ -109,7 +102,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     private String createPolicy(Tenant tenant, String title) throws Exception {
-        return createdId(postAsAdmin(tenant, POLICIES, policyBody(title, 12, "[]")));
+        return createdId(postAsAdmin(tenant, POLICIES, policyBody(title, "[]")));
     }
 
     /**
@@ -156,42 +149,11 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
      * @param title the title
      * @param ownerRole the owner role
      * @param body the body
-     * @param intervalMonths the review interval
-     * @param lastReviewedOn the last review day
-     * @param nextReviewOn the next review day
      */
-    private void insertPolicyRow(Tenant tenant, int number, String key, String title, String ownerRole, String body,
-            int intervalMonths, LocalDate lastReviewedOn, LocalDate nextReviewOn) {
+    private void insertPolicyRow(Tenant tenant, int number, String key, String title, String ownerRole, String body) {
         jdbcTemplate.update("INSERT INTO kazan.compliance_policies (organization_id, number, key, title, owner_role, "
-                        + "body, review_interval_months, last_reviewed_on, next_review_on) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                tenant.organization().getId(), number, key, title, ownerRole, body, intervalMonths,
-                java.sql.Date.valueOf(lastReviewedOn), java.sql.Date.valueOf(nextReviewOn));
-    }
-
-    /**
-     * Purpose:
-     * Moves the review dates of a stored policy, as the passing of time would.
-     *
-     * Bigger picture:
-     * The review-due filter compares with today, so the tests age a policy instead of waiting.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param policyId the policy ID
-     * @param lastReviewedOn the last review day
-     * @param nextReviewOn the next review day
-     */
-    private void setReviewDates(String policyId, LocalDate lastReviewedOn, LocalDate nextReviewOn) {
-        jdbcTemplate.update("UPDATE kazan.compliance_policies SET last_reviewed_on = ?, next_review_on = ? "
-                        + "WHERE id = ?::uuid", java.sql.Date.valueOf(lastReviewedOn),
-                java.sql.Date.valueOf(nextReviewOn), policyId);
-    }
-
-    private static LocalDate today() {
-        return LocalDate.now(ZoneOffset.UTC);
+                        + "body) VALUES (?, ?, ?, ?, ?, ?)",
+                tenant.organization().getId(), number, key, title, ownerRole, body);
     }
 
     // -------------------------------------------------------------------------
@@ -222,26 +184,23 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("A member who creates, edits, reviews or deletes a policy is refused with 403 ORG_SEC_003 and the policy stays unchanged")
+        @DisplayName("A member who creates, edits or deletes a policy is refused with 403 ORG_SEC_003 and the policy stays unchanged")
         void memberWrites_areForbidden() throws Exception {
             // Arrange: a new organization with one policy.
             Tenant tenant = newTenant();
             String policy = createPolicy(tenant, "Access control");
 
-            // Act: the member tries all four writes.
+            // Act: the member tries all three writes.
             ResultActions create = mockMvc.perform(in(tenant, post(POLICIES), jwtOf(tenant.member().getUser()),
-                    policyBody("Second", 12, "[]")));
+                    policyBody("Second", "[]")));
             ResultActions update = mockMvc.perform(in(tenant, put(POLICIES + "/" + policy),
-                    jwtOf(tenant.member().getUser()), policyUpdateBody("Changed", 12, "text", "[]", 0)));
-            ResultActions review = mockMvc.perform(in(tenant, post(POLICIES + "/" + policy + "/review"),
-                    jwtOf(tenant.member().getUser()), "{\"version\":0}"));
+                    jwtOf(tenant.member().getUser()), policyUpdateBody("Changed", "text", "[]", 0)));
             ResultActions removal = mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy),
                     jwtOf(tenant.member().getUser()), null));
 
             // Assert: every write answers 403 and the register still holds the one unchanged, undeleted policy.
             create.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
             update.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
-            review.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
             removal.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
                     tenant.organization().getId())).isEqualTo(1);
@@ -250,25 +209,21 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("An admin creates, edits, reviews and deletes a policy, and each write answers 2xx")
-        void admin_writesAllFour() throws Exception {
+        @DisplayName("An admin creates, edits and deletes a policy, and each write answers 2xx")
+        void admin_writesAllThree() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
-            // Act: the admin creates, edits, reviews and deletes in turn.
+            // Act: the admin creates, edits and deletes in turn.
             String policy = createPolicy(tenant, "Access control");
             ResultActions update = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Access control v2", 12, "new", "[]", 0));
+                    policyUpdateBody("Access control v2", "new", "[]", 0));
             long versionAfterUpdate = versionIn(update);
-            ResultActions review = postAsAdmin(tenant, POLICIES + "/" + policy + "/review",
-                    "{\"version\":" + versionAfterUpdate + "}");
-            long versionAfterReview = versionIn(review);
             ResultActions removal = mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy),
                     jwtOf(tenant.admin().getUser()), null));
 
-            // Assert: the versions rose with each write and the delete answered 200.
+            // Assert: the edit raised the version and the delete answered 200.
             assertThat(versionAfterUpdate).isGreaterThan(0);
-            assertThat(versionAfterReview).isGreaterThan(versionAfterUpdate);
             removal.andExpect(status().isOk());
         }
     }
@@ -278,24 +233,22 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
     class CreatePolicy {
 
         @Test
-        @DisplayName("A valid policy takes KPOL-01, a stripped title, today as last review and today plus the interval as next review")
-        void validPolicy_takesTheFirstKeyAndTheReviewDates() throws Exception {
+        @DisplayName("A valid policy takes KPOL-01 and a stripped title")
+        void validPolicy_takesTheFirstKeyAndAStrippedTitle() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
-            // Act: the admin creates a policy of 6 months with a padded title.
-            ResultActions creation = postAsAdmin(tenant, POLICIES, policyBody("  Access control  ", 6, "[]"));
+            // Act: the admin creates a policy with a padded title.
+            ResultActions creation = postAsAdmin(tenant, POLICIES, policyBody("  Access control  ", "[]"));
 
-            // Assert: the answer carries the key, title and the two dates, and the row is stored with them.
+            // Assert: the answer carries the key and the stripped title, and the row is stored with them.
             creation.andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.key").value("KPOL-01"))
                     .andExpect(jsonPath("$.data.number").value(1))
                     .andExpect(jsonPath("$.data.title").value("Access control"))
-                    .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
-                    .andExpect(jsonPath("$.data.nextReviewOn").value(today().plusMonths(6).toString()))
                     .andExpect(jsonPath("$.data.version").value(0));
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ? "
-                    + "AND key = 'KPOL-01' AND next_review_on = last_reviewed_on + interval '6 months'",
+                    + "AND key = 'KPOL-01' AND title = 'Access control'",
                     tenant.organization().getId())).isEqualTo(1);
         }
 
@@ -309,8 +262,8 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             String foreignControl = createControl(other, "Foreign");
 
             // Act: the admin links the own control, then the foreign one.
-            ResultActions linked = postAsAdmin(tenant, POLICIES, policyBody("Linked", 12, idArray(ownControl)));
-            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody("Foreign", 12, idArray(foreignControl)));
+            ResultActions linked = postAsAdmin(tenant, POLICIES, policyBody("Linked", idArray(ownControl)));
+            ResultActions foreign = postAsAdmin(tenant, POLICIES, policyBody("Foreign", idArray(foreignControl)));
 
             // Assert: the own control is linked and the foreign one is refused without using a number.
             linked.andExpect(status().isCreated()).andExpect(jsonPath("$.data.controlIds[0]").value(ownControl));
@@ -321,22 +274,17 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("An interval of 0 or 37 months, a blank title and a missing control list are refused with 422 GEN_VAL_001")
+        @DisplayName("A blank title and a missing control list are refused with 422 GEN_VAL_001")
         void invalidRequest_isRefused() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
 
             // Act: the admin posts the invalid requests.
-            ResultActions zero = postAsAdmin(tenant, POLICIES, policyBody("Access", 0, "[]"));
-            ResultActions tooLong = postAsAdmin(tenant, POLICIES, policyBody("Access", 37, "[]"));
-            ResultActions blank = postAsAdmin(tenant, POLICIES, policyBody("   ", 12, "[]"));
+            ResultActions blank = postAsAdmin(tenant, POLICIES, policyBody("   ", "[]"));
             ResultActions noControls = postAsAdmin(tenant, POLICIES,
-                    "{\"title\":\"x\",\"ownerRole\":\"CISO\",\"reviewIntervalMonths\":12,\"body\":\"b\"}");
+                    "{\"title\":\"x\",\"ownerRole\":\"CISO\",\"body\":\"b\"}");
 
-            // Assert: all four answer 422 and nothing is stored.
-            zero.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
-            tooLong.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            // Assert: both answer 422 and nothing is stored.
             blank.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
             noControls.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
@@ -355,12 +303,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a new organization with two policies.
             Tenant tenant = newTenant();
             createPolicy(tenant, "One");
-            ResultActions second = postAsAdmin(tenant, POLICIES, policyBody("Two", 12, "[]"));
+            ResultActions second = postAsAdmin(tenant, POLICIES, policyBody("Two", "[]"));
             putAsAdmin(tenant, SETTINGS, "{\"controlKeyPrefix\":\"KCTL\",\"policyKeyPrefix\":\"POLX\"}")
                     .andExpect(status().isOk());
 
             // Act: the admin creates a third policy.
-            ResultActions third = postAsAdmin(tenant, POLICIES, policyBody("Three", 12, "[]"));
+            ResultActions third = postAsAdmin(tenant, POLICIES, policyBody("Three", "[]"));
 
             // Assert: the second kept KPOL-02, the third takes POLX-03 and the counter stands at 3.
             second.andExpect(jsonPath("$.data.key").value("KPOL-02"));
@@ -379,8 +327,8 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant second = newTenant();
 
             // Act: each admin creates a policy.
-            ResultActions firstPolicy = postAsAdmin(first, POLICIES, policyBody("A", 12, "[]"));
-            ResultActions secondPolicy = postAsAdmin(second, POLICIES, policyBody("B", 12, "[]"));
+            ResultActions firstPolicy = postAsAdmin(first, POLICIES, policyBody("A", "[]"));
+            ResultActions secondPolicy = postAsAdmin(second, POLICIES, policyBody("B", "[]"));
 
             // Assert: both answer KPOL-01.
             firstPolicy.andExpect(jsonPath("$.data.key").value("KPOL-01"));
@@ -397,7 +345,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(status().isOk());
 
             // Act: the admin creates another policy and the member reads the deleted one.
-            ResultActions next = postAsAdmin(tenant, POLICIES, policyBody("Two", 12, "[]"));
+            ResultActions next = postAsAdmin(tenant, POLICIES, policyBody("Two", "[]"));
             ResultActions deleted = mockMvc.perform(in(tenant, get(POLICIES + "/" + policy),
                     jwtOf(tenant.member().getUser()), null));
 
@@ -415,27 +363,23 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
     class UpdatePolicy {
 
         @Test
-        @DisplayName("An edit overwrites the text and links the controls, and a new interval moves the next review from the last review")
-        void edit_overwritesAndRecomputesTheNextReview() throws Exception {
-            // Arrange
-            // A policy of 12 months whose last review was a year ago, and one control.
+        @DisplayName("An edit overwrites the title and text and links the controls, and the key stays")
+        void edit_overwritesTheTextAndLinksTheControls() throws Exception {
+            // Arrange: a policy and one control.
             Tenant tenant = newTenant();
             String policy = createPolicy(tenant, "Access control");
-            setReviewDates(policy, LocalDate.of(2025, 12, 1), LocalDate.of(2026, 12, 1));
             String control = createControl(tenant, "Access");
 
-            // Act: the admin changes the interval to 6 months, the body, and links the control.
+            // Act: the admin changes the title and the body, and links the control.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Access policy", 6, "Rewritten", idArray(control), 0));
+                    policyUpdateBody("Access policy", "Rewritten", idArray(control), 0));
 
-            // Assert: the key stays, the text and links change, the last review stays and the next review is 6 months later.
+            // Assert: the key stays, the text and links change and the version rose.
             edit.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.key").value("KPOL-01"))
                     .andExpect(jsonPath("$.data.title").value("Access policy"))
                     .andExpect(jsonPath("$.data.body").value("Rewritten"))
                     .andExpect(jsonPath("$.data.controlIds[0]").value(control))
-                    .andExpect(jsonPath("$.data.lastReviewedOn").value("2025-12-01"))
-                    .andExpect(jsonPath("$.data.nextReviewOn").value("2026-06-01"))
                     .andExpect(jsonPath("$.data.version").value(1));
         }
 
@@ -445,11 +389,11 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a policy linked to one control.
             Tenant tenant = newTenant();
             String control = createControl(tenant, "Access");
-            String policy = createdId(postAsAdmin(tenant, POLICIES, policyBody("Linked", 12, idArray(control))));
+            String policy = createdId(postAsAdmin(tenant, POLICIES, policyBody("Linked", idArray(control))));
 
             // Act: the admin saves it with no controls.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Linked", 12, "text", "[]", 0));
+                    policyUpdateBody("Linked", "text", "[]", 0));
 
             // Assert: the answer and the join table hold no link.
             edit.andExpect(status().isOk()).andExpect(jsonPath("$.data.controlIds.length()").value(0));
@@ -463,12 +407,12 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             // Arrange: a policy edited once, so version 0 is old.
             Tenant tenant = newTenant();
             String policy = createPolicy(tenant, "Access control");
-            putAsAdmin(tenant, POLICIES + "/" + policy, policyUpdateBody("First", 12, "a", "[]", 0))
+            putAsAdmin(tenant, POLICIES + "/" + policy, policyUpdateBody("First", "a", "[]", 0))
                     .andExpect(status().isOk());
 
             // Act: a second client saves with version 0.
             ResultActions stale = putAsAdmin(tenant, POLICIES + "/" + policy,
-                    policyUpdateBody("Second", 12, "b", "[]", 0));
+                    policyUpdateBody("Second", "b", "[]", 0));
 
             // Assert: the edit is refused and the first title stays.
             stale.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAZ_STA_035"));
@@ -484,116 +428,10 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
             // Act: the admin edits a random ID.
             ResultActions edit = putAsAdmin(tenant, POLICIES + "/" + UUID.randomUUID(),
-                    policyUpdateBody("x", 12, "b", "[]", 0));
+                    policyUpdateBody("x", "b", "[]", 0));
 
             // Assert: the answer is 404 KAZ_NOT_030.
             edit.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
-        }
-    }
-
-    @Nested
-    @DisplayName("Marking a policy reviewed")
-    class ReviewPolicy {
-
-        @Test
-        @DisplayName("A review sets the last review to today and the next review to today plus the interval, and keeps the text")
-        void review_movesBothDates() throws Exception {
-            // Arrange: a policy of 12 months whose reviews are a year old.
-            Tenant tenant = newTenant();
-            String policy = createPolicy(tenant, "Access control");
-            setReviewDates(policy, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 1, 1));
-
-            // Act: the admin marks it reviewed.
-            ResultActions review = postAsAdmin(tenant, POLICIES + "/" + policy + "/review", "{\"version\":0}");
-
-            // Assert: both dates moved, the text stayed and the version rose.
-            review.andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.lastReviewedOn").value(today().toString()))
-                    .andExpect(jsonPath("$.data.nextReviewOn").value(today().plusMonths(12).toString()))
-                    .andExpect(jsonPath("$.data.title").value("Access control"))
-                    .andExpect(jsonPath("$.data.version").value(1));
-        }
-
-        @Test
-        @DisplayName("A review with an old version is refused with 409 KAZ_STA_035 and the dates stay")
-        void staleVersion_isRefused() throws Exception {
-            // Arrange: a policy with old dates, edited once so version 0 is old.
-            Tenant tenant = newTenant();
-            String policy = createPolicy(tenant, "Access control");
-            putAsAdmin(tenant, POLICIES + "/" + policy, policyUpdateBody("Access control", 12, "a", "[]", 0))
-                    .andExpect(status().isOk());
-            setReviewDates(policy, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 1, 1));
-
-            // Act: the admin reviews with version 0.
-            ResultActions review = postAsAdmin(tenant, POLICIES + "/" + policy + "/review", "{\"version\":0}");
-
-            // Assert: the review is refused and the dates are unchanged.
-            review.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAZ_STA_035"));
-            assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE id = ?::uuid "
-                    + "AND last_reviewed_on = DATE '2025-01-01'", policy)).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("A review without a version is refused with 422 GEN_VAL_001")
-        void missingVersion_isRefused() throws Exception {
-            // Arrange: a policy.
-            Tenant tenant = newTenant();
-            String policy = createPolicy(tenant, "Access control");
-
-            // Act: the admin posts an empty body.
-            ResultActions review = postAsAdmin(tenant, POLICIES + "/" + policy + "/review", "{}");
-
-            // Assert: the answer is 422 GEN_VAL_001.
-            review.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
-        }
-    }
-
-    @Nested
-    @DisplayName("Listing the policies due for review")
-    class ReviewDueFilter {
-
-        @Test
-        @DisplayName("reviewDue=true keeps the policies due today or earlier and leaves out the later ones, and no filter lists all")
-        void reviewDue_comparesWithToday() throws Exception {
-            // Arrange
-            // Four policies: overdue, due today, due tomorrow and due next year.
-            Tenant tenant = newTenant();
-            String overdue = createPolicy(tenant, "Overdue");
-            String dueToday = createPolicy(tenant, "Today");
-            String tomorrow = createPolicy(tenant, "Tomorrow");
-            createPolicy(tenant, "Later");
-            LocalDate base = today().minusYears(2);
-            setReviewDates(overdue, base, today().minusDays(1));
-            setReviewDates(dueToday, base, today());
-            setReviewDates(tomorrow, base, today().plusDays(1));
-
-            // Act: the member lists with and without the filter, and with reviewDue=false.
-            List<String> due = listedKeys(tenant, "?reviewDue=true");
-            List<String> all = listedKeys(tenant, "");
-            List<String> notFiltered = listedKeys(tenant, "?reviewDue=false");
-
-            // Assert: only the overdue and the due-today policies are due; the other lists hold all four.
-            assertThat(due).containsExactly("KPOL-01", "KPOL-02");
-            assertThat(all).containsExactly("KPOL-01", "KPOL-02", "KPOL-03", "KPOL-04");
-            assertThat(notFiltered).containsExactly("KPOL-01", "KPOL-02", "KPOL-03", "KPOL-04");
-        }
-
-        @Test
-        @DisplayName("Marking an overdue policy reviewed takes it out of the review-due list")
-        void reviewedPolicy_leavesTheDueList() throws Exception {
-            // Arrange: an overdue policy.
-            Tenant tenant = newTenant();
-            String policy = createPolicy(tenant, "Overdue");
-            setReviewDates(policy, today().minusYears(2), today().minusDays(1));
-            List<String> before = listedKeys(tenant, "?reviewDue=true");
-
-            // Act: the admin marks it reviewed.
-            postAsAdmin(tenant, POLICIES + "/" + policy + "/review", "{\"version\":0}").andExpect(status().isOk());
-            List<String> after = listedKeys(tenant, "?reviewDue=true");
-
-            // Assert: it was listed and is not any more.
-            assertThat(before).containsExactly("KPOL-01");
-            assertThat(after).isEmpty();
         }
     }
 
@@ -607,49 +445,19 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("A review interval of 0 or 37 months is refused by compliance_policies_review_interval_months_ck")
-        void intervalOutsideOneToThirtySix_isRefused() throws Exception {
-            // Arrange: a new organization.
-            Tenant tenant = newTenant();
-            LocalDate last = today();
-
-            // Act and assert: both intervals are refused by the check.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "t", "CISO", "b", 0, last, last.plusDays(1)),
-                    "compliance_policies_review_interval_months_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "CISO", "b", 37, last, last.plusDays(1)),
-                    "compliance_policies_review_interval_months_ck");
-        }
-
-        @Test
-        @DisplayName("A next review on or before the last review is refused by compliance_policies_review_dates_ck")
-        void nextReviewNotAfterLastReview_isRefused() throws Exception {
-            // Arrange: a new organization.
-            Tenant tenant = newTenant();
-            LocalDate last = today();
-
-            // Act and assert: the same day and an earlier day are both refused.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "t", "CISO", "b", 12, last, last),
-                    "compliance_policies_review_dates_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "CISO", "b", 12, last, last.minusDays(1)),
-                    "compliance_policies_review_dates_ck");
-        }
-
-        @Test
         @DisplayName("A blank title, owner role or body and a number below 1 are refused by their checks")
         void blankTextAndNumberBelowOne_areRefused() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
-            LocalDate last = today();
-            LocalDate next = last.plusMonths(12);
 
             // Act and assert: each bad value is refused by its own check.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "  ", "CISO", "b", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-01", "  ", "CISO", "b"),
                     "compliance_policies_title_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "  ", "b", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "  ", "b"),
                     "compliance_policies_owner_role_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 3, "KPOL-03", "t", "CISO", "  ", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 3, "KPOL-03", "t", "CISO", "  "),
                     "compliance_policies_body_ck");
-            assertRefused(() -> insertPolicyRow(tenant, 0, "KPOL-00", "t", "CISO", "b", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 0, "KPOL-00", "t", "CISO", "b"),
                     "compliance_policies_number_ck");
         }
 
@@ -658,16 +466,14 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         void bodyLength_isBoundedAtOneHundredThousand() throws Exception {
             // Arrange: a new organization.
             Tenant tenant = newTenant();
-            LocalDate last = today();
-            LocalDate next = last.plusMonths(12);
 
             // Act: the longest allowed body is stored.
-            insertPolicyRow(tenant, 1, "KPOL-01", "t", "CISO", "x".repeat(100000), 12, last, next);
+            insertPolicyRow(tenant, 1, "KPOL-01", "t", "CISO", "x".repeat(100000));
 
             // Assert: it is stored, and one character more is refused.
             assertThat(count("SELECT count(*) FROM kazan.compliance_policies WHERE organization_id = ?",
                     tenant.organization().getId())).isEqualTo(1);
-            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "CISO", "x".repeat(100001), 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 2, "KPOL-02", "t", "CISO", "x".repeat(100001)),
                     "compliance_policies_body_ck");
         }
 
@@ -679,13 +485,11 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             String policy = createPolicy(tenant, "One");
             mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk());
-            LocalDate last = today();
-            LocalDate next = last.plusMonths(12);
 
             // Act and assert: the same number and the same key are refused.
-            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-77", "t", "CISO", "b", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 1, "KPOL-77", "t", "CISO", "b"),
                     "compliance_policies_organization_id_number_uk");
-            assertRefused(() -> insertPolicyRow(tenant, 78, "KPOL-01", "t", "CISO", "b", 12, last, next),
+            assertRefused(() -> insertPolicyRow(tenant, 78, "KPOL-01", "t", "CISO", "b"),
                     "compliance_policies_organization_id_key_uk");
         }
 

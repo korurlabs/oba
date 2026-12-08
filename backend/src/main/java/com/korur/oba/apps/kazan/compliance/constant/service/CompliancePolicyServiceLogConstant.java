@@ -52,23 +52,14 @@ public final class CompliancePolicyServiceLogConstant {
     // Logged when an admin starts to create a policy.
     public static final String POLICY_CREATING = "Creating policy: userId={}, organizationId={}";
 
-    // Logged after a new policy is saved with its key, next review and number of controls.
-    public static final String POLICY_CREATED = "Policy created: id={}, organizationId={}, key={}, nextReviewOn={}, "
-            + "controls={}";
+    // Logged after a new policy is saved with its key and number of controls.
+    public static final String POLICY_CREATED = "Policy created: id={}, organizationId={}, key={}, controls={}";
 
     // Logged when an admin starts to edit a policy.
     public static final String POLICY_UPDATING = "Updating policy: id={}, userId={}, organizationId={}";
 
-    // Logged after the fields and controls of a policy are saved, with its interval and next review.
-    public static final String POLICY_UPDATED = "Policy updated: id={}, organizationId={}, reviewIntervalMonths={}, "
-            + "nextReviewOn={}, controls={}";
-
-    // Logged when an admin starts to mark a policy reviewed.
-    public static final String POLICY_REVIEWING = "Reviewing policy: id={}, userId={}, organizationId={}";
-
-    // Logged after a policy is marked reviewed, with its new review dates.
-    public static final String POLICY_REVIEWED = "Policy reviewed: id={}, organizationId={}, lastReviewedOn={}, "
-            + "nextReviewOn={}";
+    // Logged after the fields and controls of a policy are saved, with the number of controls.
+    public static final String POLICY_UPDATED = "Policy updated: id={}, organizationId={}, controls={}";
 
     // Logged when an admin starts to delete a policy.
     public static final String POLICY_DELETING = "Deleting policy: id={}, userId={}, organizationId={}";

@@ -27,9 +27,8 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Bigger picture:
  * Not paged: a register holds tens of policies. The policy of one key, and the
  * policies that back one control, are read through this list too. Sorting goes through
- * {@link QuerySortRequest}: sortBy takes key (sorted by number), title,
- * reviewIntervalMonths, lastReviewedOn, nextReviewOn or updatedAt; any other value, or
- * none, sorts by number ascending, the order of the register.
+ * {@link QuerySortRequest}: sortBy takes key (sorted by number), title or updatedAt;
+ * any other value, or none, sorts by number ascending, the order of the register.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -43,8 +42,6 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
 
     // The only fields a client may sort by under their own name; key is offered too and sorts by number.
     private static final Set<String> SORTABLE_FIELDS = Set.of(CompliancePolicyConstant.FIELD_TITLE,
-            CompliancePolicyConstant.FIELD_REVIEW_INTERVAL_MONTHS,
-            CompliancePolicyConstant.FIELD_LAST_REVIEWED_ON, CompliancePolicyConstant.FIELD_NEXT_REVIEW_ON,
             CompliancePolicyConstant.FIELD_UPDATED_AT);
 
     // Partial match on key or title, case ignored; null or blank means no search.
@@ -68,11 +65,6 @@ public class CompliancePolicyQueryRequest extends QuerySortRequest {
     @Schema(description = "Keep the policies linked to this control", nullable = true,
             example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
     private UUID controlId;
-
-    // True keeps the policies whose next review is due today or earlier; null or false adds no filter.
-    @Schema(description = "Keep the policies whose next review is due on or before today (UTC)",
-            nullable = true, example = "true")
-    private Boolean reviewDue;
 
     /**
      * Purpose:

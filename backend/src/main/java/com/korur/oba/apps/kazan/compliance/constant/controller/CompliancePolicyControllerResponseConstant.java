@@ -44,9 +44,6 @@ public final class CompliancePolicyControllerResponseConstant {
     // Returned after a policy is updated.
     public static final String RESPONSE_POLICY_UPDATED = "Policy updated successfully";
 
-    // Returned after a policy is marked reviewed.
-    public static final String RESPONSE_POLICY_REVIEWED = "Policy marked reviewed successfully";
-
     // Returned after a policy is deleted.
     public static final String RESPONSE_POLICY_DELETED = "Policy deleted successfully";
 }

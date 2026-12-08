@@ -22,10 +22,6 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,9 +63,6 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading compliance policies")
 class CompliancePolicyQueryServiceImplUnitTest {
-
-    // A fixed moment, so the day of the review-due filter is known.
-    private static final Instant NOW = Instant.parse("2026-12-08T10:00:00Z");
 
     // The organization whose policies every test reads.
     private final UUID organizationId = UUID.randomUUID();
@@ -113,16 +106,15 @@ class CompliancePolicyQueryServiceImplUnitTest {
                 Mappers.getMapper(CompliancePolicyMapper.class),
                 new CompliancePolicyValidator(policyRepository, controlRepository, loggingService),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()),
-                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                loggingService);
     }
 
     /**
      * Purpose:
-     * Builds a policy of the organization with a key, a number and its review dates.
+     * Builds a policy of the organization with a key, a number, an owner and a text.
      *
      * Bigger picture:
-     * Every policy that exists is in force, so it always carries both review dates; each
-     * test adds only the other fields its rule is about.
+     * Every test adds only the other fields its rule is about.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -134,8 +126,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
     private CompliancePolicy aPolicy(int number) {
         return CompliancePolicy.builder().id(UUID.randomUUID()).organizationId(organizationId).number(number)
                 .key(String.format("KPOL-%02d", number)).title("Policy " + number).ownerRole("CISO")
-                .body("## Purpose").reviewIntervalMonths(12).lastReviewedOn(LocalDate.parse("2026-11-01"))
-                .nextReviewOn(LocalDate.parse("2027-11-01")).build();
+                .body("## Purpose").build();
     }
 
     /**
@@ -277,10 +268,10 @@ class CompliancePolicyQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that the detail shows the text, review dates, users and version of the policy.
+         * Pins that the detail shows the text, owner, users and version of the policy.
          *
          * Bigger picture:
-         * The reader opens a policy to read what the organization commits to and when it is next reviewed.
+         * The reader opens a policy to read what the organization commits to and who owns it.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -288,15 +279,13 @@ class CompliancePolicyQueryServiceImplUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("An existing policy answers with its text, review dates, creator, last editor and version")
-        void policyExists_answersItsTextDatesUsersAndVersion() {
+        @DisplayName("An existing policy answers with its text, owner, creator, last editor and version")
+        void policyExists_answersItsTextOwnerUsersAndVersion() {
             // Arrange
             // KPOL-04 is at version 5, created by Ada and last saved by Grace.
             User ada = aNamedUser("Ada", "Lovelace");
             User grace = aNamedUser("Grace", "Hopper");
             CompliancePolicy policy = aPolicy(4);
-            policy.setLastReviewedOn(LocalDate.parse("2026-12-01"));
-            policy.setNextReviewOn(LocalDate.parse("2027-12-01"));
             policy.setCreatedById(ada.getId());
             policy.setUpdatedById(grace.getId());
             policy.setVersion(5);
@@ -308,10 +297,10 @@ class CompliancePolicyQueryServiceImplUnitTest {
             // Act: the reader opens the policy.
             CompliancePolicyDetailResponse policyDetail = service.getPolicy(organizationId, policy.getId());
 
-            // Assert: the detail shows the text, both dates, both users and version 5.
+            // Assert: the detail shows the text, the owner, both users and version 5.
             assertThat(policyDetail.key()).isEqualTo("KPOL-04");
             assertThat(policyDetail.body()).isEqualTo("## Purpose");
-            assertThat(policyDetail.nextReviewOn()).isEqualTo(LocalDate.parse("2027-12-01"));
+            assertThat(policyDetail.ownerRole()).isEqualTo("CISO");
             assertThat(policyDetail.createdByFirstName()).isEqualTo("Ada");
             assertThat(policyDetail.updatedByFirstName()).isEqualTo("Grace");
             assertThat(policyDetail.version()).isEqualTo(5);

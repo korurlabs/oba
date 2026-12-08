@@ -9,7 +9,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyReviewRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -21,9 +20,8 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.CompliancePolicyController}. ISO/IEC 27001
- * asks for policies that are in force, owned and reviewed at planned intervals. A policy that exists is in
- * force, so there is no lifecycle to move through: it is created, edited, reviewed and, once no longer in
- * force, soft deleted. The control links are written together with the fields, and answers go through
+ * asks for policies that are in force and owned. A policy that exists is in force, so there is no
+ * lifecycle to move through: it is created, edited and, once no longer in force, soft deleted. The control links are written together with the fields, and answers go through
  * {@link CompliancePolicyQueryService}.
  *
  * @docType STANDARD
@@ -36,8 +34,7 @@ public interface CompliancePolicyService {
     /**
      * Purpose:
      * Creates a policy with the next policy number of the organization and the policy key prefix in force,
-     * linked to the controls of the request. The policy counts as reviewed today (UTC), so its next review
-     * falls one interval later.
+     * linked to the controls of the request.
      *
      * Bigger picture:
      * The number and key come from the organization's compliance setting counter, so a key is never handed
@@ -56,13 +53,12 @@ public interface CompliancePolicyService {
 
     /**
      * Purpose:
-     * Replaces the fields of a policy of the organization and its full set of controls. Number, key and the
-     * last review stay; the next review follows the last review and the interval of the request.
+     * Replaces the fields of a policy of the organization and its full set of controls. Number and key
+     * stay.
      *
      * Bigger picture:
-     * Number and key identify the policy in audit records, so an edit keeps them. An edit of the text is not a
-     * review, so the last review date stays; a new interval moves the next review at once. Fields and controls
-     * come in one {@link CompliancePolicyUpdateRequest}, so one write is checked against one version: the edit
+     * Number and key identify the policy in audit records, so an edit keeps them. Fields and controls come
+     * in one {@link CompliancePolicyUpdateRequest}, so one write is checked against one version: the edit
      * is refused with 409 and the stored version when the policy changed since.
      *
      * @docType STANDARD
@@ -77,29 +73,6 @@ public interface CompliancePolicyService {
      */
     CompliancePolicyDetailResponse updatePolicy(User user, UUID organizationId, UUID policyId,
                                                 CompliancePolicyUpdateRequest request);
-
-    /**
-     * Purpose:
-     * Marks a policy of the organization reviewed today (UTC): the last review becomes today and the next
-     * review one interval later. Text, controls, number and key stay.
-     *
-     * Bigger picture:
-     * The review is the planned check ISO/IEC 27001 asks for, so it records the day and nothing else. The
-     * review names the version the reviewer read, so a policy that changed since is refused with 409 instead
-     * of confirming a text nobody reviewed.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param user the authenticated user, recorded as last editor
-     * @param organizationId the organization of the request
-     * @param policyId the policy
-     * @param request the version the review is based on
-     * @return the reviewed policy with its new dates and version
-     */
-    CompliancePolicyDetailResponse reviewPolicy(User user, UUID organizationId, UUID policyId,
-                                                CompliancePolicyReviewRequest request);
 
     /**
      * Purpose:

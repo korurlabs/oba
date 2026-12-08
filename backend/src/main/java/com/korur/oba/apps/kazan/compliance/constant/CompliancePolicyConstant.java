@@ -56,15 +56,6 @@ public final class CompliancePolicyConstant {
     // Role accountable for the policy, filtered by exact value.
     public static final String FIELD_OWNER_ROLE = "ownerRole";
 
-    // Review interval in months, offered as a sort.
-    public static final String FIELD_REVIEW_INTERVAL_MONTHS = "reviewIntervalMonths";
-
-    // Day of the last review, offered as a sort.
-    public static final String FIELD_LAST_REVIEWED_ON = "lastReviewedOn";
-
-    // Day the next review is due, used by the review-due filter and offered as a sort.
-    public static final String FIELD_NEXT_REVIEW_ON = "nextReviewOn";
-
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
@@ -99,9 +90,6 @@ public final class CompliancePolicyConstant {
     // Names the control list of a policy write that holds an ID that is no control of the organization.
     public static final String FIELD_CONTROL_IDS = "controlIds";
 
-    // Names the review interval of a policy write outside the allowed months.
-    public static final String FIELD_REVIEW_INTERVAL = "reviewIntervalMonths";
-
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------
@@ -120,12 +108,6 @@ public final class CompliancePolicyConstant {
 
     // Longest policy text in characters; the column check uses the same limit.
     public static final int BODY_MAX_LENGTH = 100000;
-
-    // Shortest review interval in months; the column check uses the same bound.
-    public static final int MIN_REVIEW_INTERVAL_MONTHS = 1;
-
-    // Longest review interval in months, three years; the column check uses the same bound.
-    public static final int MAX_REVIEW_INTERVAL_MONTHS = 36;
 
     // Longest search text.
     public static final int SEARCH_MAX_LENGTH = 255;
@@ -165,10 +147,6 @@ public final class CompliancePolicyConstant {
 
     // The text stays within the column check.
     public static final String BODY_SIZE_MESSAGE = "Policy text must not exceed " + BODY_MAX_LENGTH + " characters";
-
-    // The review interval stays within the column check.
-    public static final String REVIEW_INTERVAL_RANGE_MESSAGE = "Review interval must be between "
-            + MIN_REVIEW_INTERVAL_MONTHS + " and " + MAX_REVIEW_INTERVAL_MONTHS + " months";
 
     // The control list is a full replace, so a missing list would be ambiguous.
     public static final String CONTROL_IDS_REQUIRED_MESSAGE = "Control IDs are required; send an empty list to "

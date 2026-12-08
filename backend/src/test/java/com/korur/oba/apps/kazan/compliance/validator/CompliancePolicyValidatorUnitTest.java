@@ -38,7 +38,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the policy rules: a lookup never leaks another organization's policy, a stale
- * version is refused, the review interval stays within one to 36 months, and linked controls belong to the organization.
+ * version is refused, and linked controls belong to the organization.
  *
  * Bigger picture:
  * The policy register is what an organization shows for ISO/IEC 27001 clause 5.2 and
@@ -262,71 +262,6 @@ class CompliancePolicyValidatorUnitTest {
                             ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_VERSION_OUTDATED))
                     .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
                             .containsEntry(CompliancePolicyConstant.FIELD_VERSION, 3L));
-        }
-    }
-
-    /**
-     * Purpose:
-     * Groups the bounds of the review interval.
-     *
-     * Bigger picture:
-     * The next review date is derived from the interval, so it must fit the column check.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     */
-    @Nested
-    @DisplayName("Keeping the review interval between 1 and 36 months")
-    class EnsureReviewIntervalInRange {
-
-        /**
-         * Purpose:
-         * Checks that both bounds pass.
-         *
-         * Bigger picture:
-         * Monthly and three-yearly reviews are both allowed.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("1 and 36 months pass")
-        void bounds_pass() {
-            // Act and Assert: the lowest and the highest interval pass.
-            assertThatCode(() -> validator.ensureReviewIntervalInRange(1)).doesNotThrowAnyException();
-            assertThatCode(() -> validator.ensureReviewIntervalInRange(36)).doesNotThrowAnyException();
-        }
-
-        /**
-         * Purpose:
-         * Checks that 0 and 37 months answer 422 (KAZ_VAL_081).
-         *
-         * Bigger picture:
-         * A policy is reviewed at least every three years and at most monthly.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-08
-         * @updated 2026-12-08
-         */
-        @Test
-        @DisplayName("0 and 37 months are refused")
-        void outsideBounds_isRefused() {
-            // Act and Assert: just below and just above the bounds are refused with the interval code.
-            assertThatThrownBy(() -> validator.ensureReviewIntervalInRange(0))
-                    .isInstanceOf(ValidationException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE));
-            assertThatThrownBy(() -> validator.ensureReviewIntervalInRange(37))
-                    .isInstanceOf(ValidationException.class)
-                    .satisfies(exception -> assertCode(exception,
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE))
-                    .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
-                            .containsEntry(CompliancePolicyConstant.FIELD_REVIEW_INTERVAL, 37));
         }
     }
 

@@ -9,7 +9,6 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
-import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -212,33 +211,6 @@ public final class CompliancePolicySpecification {
 
     /**
      * Purpose:
-     * Keeps the policies whose next review is due on or before today.
-     * Returns no-op unless reviewDue is true.
-     *
-     * Bigger picture:
-     * The list of reviews the policy owners owe. Every policy that exists is in force and
-     * carries a next review date. Today comes from the caller's UTC clock, so the filter
-     * and the dates the service writes agree on the day.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-08
-     * @param reviewDue true to keep only the due reviews; null or false for all
-     * @param today     the current day in UTC
-     * @return the review-due filter
-     */
-    private static Specification<CompliancePolicy> byReviewDue(Boolean reviewDue, LocalDate today) {
-        // Only an explicit true narrows the list; null and false show every policy.
-        if (!Boolean.TRUE.equals(reviewDue)) {
-            return noOp();
-        }
-        return (root, query, cb) -> cb.lessThanOrEqualTo(
-                root.<LocalDate>get(CompliancePolicyConstant.FIELD_NEXT_REVIEW_ON), today);
-    }
-
-    /**
-     * Purpose:
      * Builds the composite specification of the policy list: the policies of the
      * organization, narrowed by every filter of the request.
      *
@@ -252,11 +224,9 @@ public final class CompliancePolicySpecification {
      * @updated 2026-12-08
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
-     * @param today          the current day in UTC, for the review-due filter
      * @return combined specification with all applicable filters
      */
-    public static Specification<CompliancePolicy> filterBy(UUID organizationId, CompliancePolicyQueryRequest request,
-                                                           LocalDate today) {
+    public static Specification<CompliancePolicy> filterBy(UUID organizationId, CompliancePolicyQueryRequest request) {
         Specification<CompliancePolicy> spec = byOrganization(organizationId);
         // Without a query request only the organization filter applies.
         if (request == null) {
@@ -266,7 +236,6 @@ public final class CompliancePolicySpecification {
                 .and(byKey(request.getKey()))
                 .and(byOwnerRole(request.getOwnerRole()))
                 .and(bySearch(request.getSearch()))
-                .and(byControl(request.getControlId()))
-                .and(byReviewDue(request.getReviewDue(), today));
+                .and(byControl(request.getControlId()));
     }
 }

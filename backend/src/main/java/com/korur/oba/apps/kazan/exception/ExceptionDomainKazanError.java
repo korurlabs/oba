@@ -128,9 +128,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
-    // A policy is reviewed at a planned interval of one month to three years, which the next review date is derived from.
-    VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE("KAZ_VAL_081", "The review interval of a policy must be between 1 and 36 months.", ExceptionCategory.VAL),
-
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,9 +34,6 @@ import java.util.UUID;
  * @param title the policy title
  * @param ownerRole the role accountable for the policy
  * @param body the policy text in Markdown
- * @param reviewIntervalMonths the months between two reviews
- * @param lastReviewedOn the day of the last review
- * @param nextReviewOn the day the next review is due
  * @param controls the controls the policy backs, by control number
  * @param controlIds the IDs of those controls, sorted, never null
  * @param createdById the ID of the creator, or null
@@ -77,20 +73,6 @@ public record CompliancePolicyDetailResponse(
         @Schema(description = "Policy text, Markdown",
                 example = "## Purpose\n\nThis policy sets how Acme protects the information it holds.")
         String body,
-
-        // Months between two reviews.
-        @Schema(description = "Months between two reviews, 1 to 36", example = "12")
-        int reviewIntervalMonths,
-
-        // The day of the last review; the day of creation until the first review.
-        @Schema(description = "Day of the last review; the day of creation until the first review",
-                example = "2026-12-08")
-        LocalDate lastReviewedOn,
-
-        // The day the next review is due, the last review plus the interval.
-        @Schema(description = "Day the next review is due, the last review plus the interval",
-                example = "2027-12-08")
-        LocalDate nextReviewOn,
 
         // The controls the policy backs, by control number.
         @Schema(description = "Controls the policy backs, by control number",

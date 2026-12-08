@@ -56,12 +56,6 @@ public final class CompliancePolicyControllerLogConstant {
     // Logged when a policy update request completes.
     public static final String POLICY_UPDATE_COMPLETED = "Update policy request completed";
 
-    // Logged when a request to mark a policy reviewed arrives.
-    public static final String POLICY_REVIEW_REQUEST = "Received request to review policy";
-
-    // Logged when a request to mark a policy reviewed completes.
-    public static final String POLICY_REVIEW_COMPLETED = "Review policy request completed";
-
     // Logged when a policy delete request arrives.
     public static final String POLICY_DELETE_REQUEST = "Received request to delete policy";
 

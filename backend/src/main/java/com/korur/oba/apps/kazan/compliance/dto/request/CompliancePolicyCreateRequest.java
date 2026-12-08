@@ -4,8 +4,6 @@ package com.korur.oba.apps.kazan.compliance.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -23,12 +21,9 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * POST /kazan/compliance/policies.
  *
  * Bigger picture:
- * Feeds the policy register. Key, number and review dates are never sent: the key comes
- * from the organization's policy counter and prefix, and a new policy is in force from
- * creation, so it counts as reviewed today and its next review falls one interval later. The
- * review interval is a primitive, so a missing or null value is refused with 422
- * GEN_VAL_001 naming the field instead of being read as 0. Every control must be a
- * control of the organization; duplicate IDs collapse.
+ * Feeds the policy register. Key and number are never sent: the key comes from the
+ * organization's policy counter and prefix, and a new policy is in force from creation.
+ * Every control must be a control of the organization; duplicate IDs collapse.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -36,7 +31,6 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * @updated 2026-12-08
  * @param title the policy title
  * @param ownerRole the role accountable for the policy
- * @param reviewIntervalMonths the months between two reviews, 1 to 36
  * @param body the policy text in Markdown
  * @param controlIds the controls the policy backs; empty links none
  */
@@ -57,15 +51,6 @@ public record CompliancePolicyCreateRequest(
         @Size(max = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH,
                 message = CompliancePolicyConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
-
-        // Months between two reviews; a primitive, so a missing or null value is refused with 422, never read as 0.
-        @Schema(description = "Months between two reviews, 1 to 36", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "12")
-        @Min(value = CompliancePolicyConstant.MIN_REVIEW_INTERVAL_MONTHS,
-                message = CompliancePolicyConstant.REVIEW_INTERVAL_RANGE_MESSAGE)
-        @Max(value = CompliancePolicyConstant.MAX_REVIEW_INTERVAL_MONTHS,
-                message = CompliancePolicyConstant.REVIEW_INTERVAL_RANGE_MESSAGE)
-        int reviewIntervalMonths,
 
         // The text the organization commits to, in Markdown.
         @Schema(description = "Policy text, Markdown", requiredMode = Schema.RequiredMode.REQUIRED,

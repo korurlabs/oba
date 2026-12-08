@@ -4,8 +4,6 @@ package com.korur.oba.apps.kazan.compliance.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -23,13 +21,12 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * were edited against, the body of PUT /kazan/compliance/policies/{policyId}.
  *
  * Bigger picture:
- * An edit overwrites the text and fields of a policy in place; the review dates stay,
- * apart from the next review that follows a new interval. The control list is a full replace,
+ * An edit overwrites the text and fields of a policy in place. The control list is a full replace,
  * never a delta: links that stay are kept, new ones are added and missing ones are
  * removed, so an empty list unlinks every control. The version is the one the client
  * read from the policy detail: when the policy changed since, the edit is refused with
- * 409 instead of overwriting the newer change. Interval and version are primitives, so
- * a missing or null value is refused with 422 GEN_VAL_001 naming the field.
+ * 409 instead of overwriting the newer change. The version is a primitive, so a missing
+ * or null value is refused with 422 GEN_VAL_001 naming the field.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,7 +34,6 @@ import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
  * @updated 2026-12-08
  * @param title the policy title
  * @param ownerRole the role accountable for the policy
- * @param reviewIntervalMonths the months between two reviews, 1 to 36
  * @param body the policy text in Markdown, which replaces the stored text
  * @param controlIds the full new set of controls the policy backs; empty unlinks all
  * @param version the policy version the change is based on
@@ -59,16 +55,6 @@ public record CompliancePolicyUpdateRequest(
         @Size(max = CompliancePolicyConstant.OWNER_ROLE_MAX_LENGTH,
                 message = CompliancePolicyConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
-
-        // Months between two reviews; the policy's next review moves with it.
-        @Schema(description = "Months between two reviews, 1 to 36; the next review date "
-                + "follows from the last review and this interval", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "12")
-        @Min(value = CompliancePolicyConstant.MIN_REVIEW_INTERVAL_MONTHS,
-                message = CompliancePolicyConstant.REVIEW_INTERVAL_RANGE_MESSAGE)
-        @Max(value = CompliancePolicyConstant.MAX_REVIEW_INTERVAL_MONTHS,
-                message = CompliancePolicyConstant.REVIEW_INTERVAL_RANGE_MESSAGE)
-        int reviewIntervalMonths,
 
         // The text the organization commits to, in Markdown; it overwrites the stored text.
         @Schema(description = "Policy text, Markdown; replaces the stored text",

@@ -27,9 +27,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * Maps policy requests to entities and policies to their response DTOs.
  *
  * Bigger picture:
- * Organization, number, key, review dates and the users are set by the command service,
- * never taken from a body, so a client cannot date a policy's review by editing it. The controls of a request are written as links by
- * {@link CompliancePolicyMapperHelper}, never by this mapper. The version is never
+ * Organization, number, key and the users are set by the command service, never taken
+ * from a body, so a client cannot claim another key or author. The controls of a request
+ * are written as links by {@link CompliancePolicyMapperHelper}, never by this mapper. The version is never
  * mapped from a request: Hibernate counts it, and the detail response returns it for the
  * client's next write. The users and the sorted control lists are resolved by the caller
  * and passed in, so this mapper only copies.
@@ -44,11 +44,11 @@ public interface CompliancePolicyMapper {
 
     /**
      * Purpose:
-     * Maps a create request to a new policy with its title, owner role, interval and text.
+     * Maps a create request to a new policy with its title, owner role and text.
      *
      * Bigger picture:
      * Fills only the fields a client may set. The command service then sets the
-     * organization, number, key, review dates and creator, and links the controls. The
+     * organization, number, key and creator, and links the controls. The
      * version starts at 0 and is Hibernate's to count.
      *
      * @docType STANDARD
@@ -65,8 +65,6 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "lastReviewedOn", ignore = true)
-    @Mapping(target = "nextReviewOn", ignore = true)
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
@@ -74,15 +72,12 @@ public interface CompliancePolicyMapper {
 
     /**
      * Purpose:
-     * Replaces the title, owner role, interval and text of a policy.
+     * Replaces the title, owner role and text of a policy.
      *
      * Bigger picture:
-     * An edit overwrites the text in place; the policy keeps no history of it. The review
-     * dates belong to creation and the review action, so an edit never changes them here;
-     * the command service recomputes the next review from the last review and the new
-     * interval. The version in the request is only
-     * compared with the stored one by the validator and never copied, and the control
-     * list is replaced by {@link CompliancePolicyMapperHelper#replaceControls}.
+     * An edit overwrites the text in place; the policy keeps no history of it. The version
+     * in the request is only compared with the stored one by the validator and never
+     * copied, and the control list is replaced by {@link CompliancePolicyMapperHelper#replaceControls}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -98,8 +93,6 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "lastReviewedOn", ignore = true)
-    @Mapping(target = "nextReviewOn", ignore = true)
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
@@ -127,9 +120,6 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "number", source = "policy.number")
     @Mapping(target = "title", source = "policy.title")
     @Mapping(target = "ownerRole", source = "policy.ownerRole")
-    @Mapping(target = "reviewIntervalMonths", source = "policy.reviewIntervalMonths")
-    @Mapping(target = "lastReviewedOn", source = "policy.lastReviewedOn")
-    @Mapping(target = "nextReviewOn", source = "policy.nextReviewOn")
     @Mapping(target = "updatedById", source = "policy.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
@@ -164,9 +154,6 @@ public interface CompliancePolicyMapper {
     @Mapping(target = "title", source = "policy.title")
     @Mapping(target = "ownerRole", source = "policy.ownerRole")
     @Mapping(target = "body", source = "policy.body")
-    @Mapping(target = "reviewIntervalMonths", source = "policy.reviewIntervalMonths")
-    @Mapping(target = "lastReviewedOn", source = "policy.lastReviewedOn")
-    @Mapping(target = "nextReviewOn", source = "policy.nextReviewOn")
     @Mapping(target = "controls", source = "controls")
     @Mapping(target = "controlIds", source = "controlIds")
     @Mapping(target = "createdById", source = "policy.createdById")

@@ -10,7 +10,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 2. Third-party
 
 // 3. Java SDK
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,7 +29,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * responses, and what it leaves to the command service.
  *
  * Bigger picture:
- * A client must never set a policy's key, review dates or version through a
+ * A client must never set a policy's key, number or version through a
  * body, and a list row must never carry the policy text.
  *
  * @docType STANDARD
@@ -46,10 +45,10 @@ class CompliancePolicyMapperUnitTest {
 
     /**
      * Purpose:
-     * Builds a stored policy with its review dates.
+     * Builds a stored policy with its key and version.
      *
      * Bigger picture:
-     * A stored policy carries the key, review dates and version an edit must keep.
+     * A stored policy carries the key, number and version an edit must keep.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -59,9 +58,7 @@ class CompliancePolicyMapperUnitTest {
      */
     private static CompliancePolicy aStoredPolicy() {
         return CompliancePolicy.builder().id(UUID.randomUUID()).number(3).key("KPOL-03").title("Access policy")
-                .ownerRole("CISO").body("Old text").reviewIntervalMonths(12)
-                .lastReviewedOn(LocalDate.parse("2026-12-01")).nextReviewOn(LocalDate.parse("2027-12-01"))
-                .version(4).build();
+                .ownerRole("CISO").body("Old text").version(4).build();
     }
 
     /**
@@ -89,7 +86,7 @@ class CompliancePolicyMapperUnitTest {
      * Pins the mapping of a create request.
      *
      * Bigger picture:
-     * A new policy is in force from creation; the command service sets its review dates, never the body.
+     * A new policy is in force from creation; the command service sets its key and number, never the body.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -105,7 +102,7 @@ class CompliancePolicyMapperUnitTest {
          * Checks that the client's fields are copied and every field the service owns stays empty.
          *
          * Bigger picture:
-         * Key and review dates come from the counter and the day of creation, never from a body.
+         * Number and key come from the organization's policy counter, never from a body.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -113,10 +110,10 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("Title, owner, interval and text are copied, while key, review dates and controls are left to the service")
+        @DisplayName("Title, owner and text are copied, while number, key and controls are left to the service")
         void createRequest_copiesTheClientFieldsOnly() {
             // Arrange: an admin asks for a policy with one control.
-            CompliancePolicyCreateRequest request = new CompliancePolicyCreateRequest("Access policy", "CISO", 6,
+            CompliancePolicyCreateRequest request = new CompliancePolicyCreateRequest("Access policy", "CISO",
                     "## Purpose", List.of(UUID.randomUUID()));
 
             // Act: the request becomes a new policy.
@@ -125,11 +122,9 @@ class CompliancePolicyMapperUnitTest {
             // Assert: the client's fields are set, and nothing the service owns is.
             assertThat(policy.getTitle()).isEqualTo("Access policy");
             assertThat(policy.getOwnerRole()).isEqualTo("CISO");
-            assertThat(policy.getReviewIntervalMonths()).isEqualTo(6);
             assertThat(policy.getBody()).isEqualTo("## Purpose");
             assertThat(policy.getKey()).isNull();
-            assertThat(policy.getLastReviewedOn()).isNull();
-            assertThat(policy.getNextReviewOn()).isNull();
+            assertThat(policy.getNumber()).isZero();
             assertThat(policy.getControls()).isEmpty();
         }
     }
@@ -139,7 +134,7 @@ class CompliancePolicyMapperUnitTest {
      * Pins the mapping of a full update.
      *
      * Bigger picture:
-     * An edit overwrites the text in place but must not move the review dates, key or number.
+     * An edit overwrites the text in place but must not change the key or number.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -152,10 +147,10 @@ class CompliancePolicyMapperUnitTest {
 
         /**
          * Purpose:
-         * Checks that an edit replaces the client's fields and keeps key, review dates and version.
+         * Checks that an edit replaces the client's fields and keeps key, number and version.
          *
          * Bigger picture:
-         * Only creation and the review action set the dates, and only Hibernate bumps the version.
+         * Audit records cite the key, and only Hibernate bumps the version.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -163,24 +158,22 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("An edit overwrites the text and fields but keeps the key, review dates and stored version")
-        void updateRequest_overwritesTheTextAndKeepsTheReviewDates() {
+        @DisplayName("An edit overwrites the text and fields but keeps the key, number and stored version")
+        void updateRequest_overwritesTheTextAndKeepsTheKey() {
             // Arrange: a policy at version 4 is edited against version 9.
             CompliancePolicy policy = aStoredPolicy();
             CompliancePolicyUpdateRequest request = new CompliancePolicyUpdateRequest("Access control policy",
-                    "CTO", 24, "New text", List.of(), 9);
+                    "CTO", "New text", List.of(), 9);
 
             // Act: the edit is applied.
             policyMapper.updateEntity(policy, request);
 
-            // Assert: the client's fields changed; the key, the review dates and the version did not.
+            // Assert: the client's fields changed; the key, the number and the version did not.
             assertThat(policy.getTitle()).isEqualTo("Access control policy");
             assertThat(policy.getOwnerRole()).isEqualTo("CTO");
-            assertThat(policy.getReviewIntervalMonths()).isEqualTo(24);
             assertThat(policy.getBody()).isEqualTo("New text");
             assertThat(policy.getKey()).isEqualTo("KPOL-03");
-            assertThat(policy.getLastReviewedOn()).isEqualTo(LocalDate.parse("2026-12-01"));
-            assertThat(policy.getNextReviewOn()).isEqualTo(LocalDate.parse("2027-12-01"));
+            assertThat(policy.getNumber()).isEqualTo(3);
             assertThat(policy.getVersion()).isEqualTo(4);
         }
     }
@@ -190,7 +183,7 @@ class CompliancePolicyMapperUnitTest {
      * Pins a row of the policy register.
      *
      * Bigger picture:
-     * The register shows the review state of every policy at a glance.
+     * The register shows every policy, its owner and who changed it last at a glance.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -203,10 +196,10 @@ class CompliancePolicyMapperUnitTest {
 
         /**
          * Purpose:
-         * Checks that a row shows the review state and the last editor.
+         * Checks that a row shows the key, the owner and the last editor.
          *
          * Bigger picture:
-         * A reviewer scans the register for the next review dates and who changed a policy.
+         * An auditor scans the register for who owns and who changed a policy.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -214,8 +207,8 @@ class CompliancePolicyMapperUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("A row shows the key, next review and the name of the member who last saved the policy")
-        void storedPolicy_showsItsReviewStateAndEditor() {
+        @DisplayName("A row shows the key, the owner and the name of the member who last saved the policy")
+        void storedPolicy_showsItsKeyOwnerAndEditor() {
             // Arrange: Grace last saved the policy KPOL-03.
             CompliancePolicy policy = aStoredPolicy();
             User grace = aNamedUser("Grace");
@@ -224,9 +217,9 @@ class CompliancePolicyMapperUnitTest {
             // Act: the row is built.
             CompliancePolicyListResponse row = policyMapper.toListResponse(policy, grace);
 
-            // Assert: the row shows the review state and Grace.
+            // Assert: the row shows the key, the owner and Grace.
             assertThat(row.key()).isEqualTo("KPOL-03");
-            assertThat(row.nextReviewOn()).isEqualTo(LocalDate.parse("2027-12-01"));
+            assertThat(row.ownerRole()).isEqualTo("CISO");
             assertThat(row.updatedById()).isEqualTo(grace.getId());
             assertThat(row.updatedByFirstName()).isEqualTo("Grace");
         }
