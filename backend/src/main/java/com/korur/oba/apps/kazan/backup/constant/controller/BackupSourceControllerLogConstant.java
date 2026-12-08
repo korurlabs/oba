@@ -13,6 +13,8 @@ public final class BackupSourceControllerLogConstant {
     public static final String SOURCE_LIST_REQUEST = "Received request to list backup sources";
     public static final String SOURCE_LIST_COMPLETED = "List backup sources request completed";
 
+    public static final String SOURCE_GET_REQUEST = "Received request to get backup source";
+    public static final String SOURCE_GET_COMPLETED = "Get backup source request completed";
     public static final String SOURCE_CREATE_REQUEST = "Received request to create backup source";
     public static final String SOURCE_CREATE_COMPLETED = "Create backup source request completed";
 

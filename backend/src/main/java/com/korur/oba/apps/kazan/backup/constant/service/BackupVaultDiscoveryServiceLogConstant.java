@@ -19,6 +19,10 @@ public final class BackupVaultDiscoveryServiceLogConstant {
     public static final String VAULT_FOLLOWED_CONCURRENTLY = "Backup vault followed by a concurrent request, reading "
             + "it back: organizationId={}, connectionId={}";
 
+    // A concurrent discovery of another vault added a storage account of this vault first; this one reads again.
+    public static final String SOURCES_ADDED_CONCURRENTLY = "Backup source added by a concurrent discovery, reading "
+            + "the followed storage accounts again: vaultId={}";
+
     // A new source whose first check failed unexpectedly; it stays PENDING for the hourly check.
     public static final String FIRST_SYNC_FAILED = "First sync of a discovered backup source failed, the source "
             + "stays PENDING: id={}";

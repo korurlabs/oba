@@ -125,7 +125,7 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
         BackupVaultFollowed followedVault =
                 recordVaultFollowedOrFindTheEarlierOne(user, organizationId, request.connectionId(), vault, resourceId);
         // Add a source per storage account not followed yet; removed ones come back, as the admin adds the vault.
-        List<UUID> sourcesAdded = vaultService.recordDiscoveredInstances(followedVault.vaultId(), instances, true);
+        List<UUID> sourcesAdded = recordDiscoveredInstancesOrReadAgain(followedVault.vaultId(), instances);
         // Check each new source with Azure now; a failure leaves it waiting for the hourly check.
         syncEachNewSource(sourcesAdded);
         // The vault with the sources this call added.
@@ -198,6 +198,36 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VAULT_FOLLOWED_CONCURRENTLY, organizationId,
                     connectionId);
             return vaultService.recordVaultFollowed(user, organizationId, connectionId, vault, resourceId);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Adds a source per storage account of the vault not followed yet, or, when a concurrent discovery added one
+     * of them first, reads the followed storage accounts again and adds the rest.
+     *
+     * Bigger picture:
+     * The vault row lock keeps two discoveries of one vault apart, but the hourly discovery of another vault that
+     * backs up the same storage account may add its source at the same moment. The unique index on the source's
+     * resource then fails this request's write and rolls back its transaction. A second call in a new transaction
+     * sees that source as followed and skips it, so the admin's request succeeds with the sources it did add. A
+     * second failure is not this race and goes up as it is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param vaultId   the followed vault
+     * @param instances the instances Azure lists for the vault
+     * @return the sources this request added
+     */
+    private List<UUID> recordDiscoveredInstancesOrReadAgain(UUID vaultId, List<AzureBackupInstancePayload> instances) {
+        try {
+            return vaultService.recordDiscoveredInstances(vaultId, instances, true);
+        } catch (DataIntegrityViolationException exception) {
+            // A concurrent discovery followed one of the storage accounts first; the second call skips it.
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SOURCES_ADDED_CONCURRENTLY, vaultId);
+            return vaultService.recordDiscoveredInstances(vaultId, instances, true);
         }
     }
 

@@ -27,7 +27,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.constant.controller.BackupRunControllerLogConstant;
 import com.korur.oba.apps.kazan.backup.constant.controller.BackupRunControllerResponseConstant;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
-import com.korur.oba.apps.kazan.backup.dto.response.BackupRunResponse;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupRunListResponse;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -59,24 +59,25 @@ public class BackupRunController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List backup runs", description = "One page of the organization's backup runs, newest "
-            + "completion first. Optional filters, combined: sourceId, exact; kind; completedFrom keeps runs "
-            + "completed at or after, completedTo runs completed before, both ISO-8601 instants")
+            + "start first. Optional filters, combined: sourceId, exact; startedBy; status; startedFrom keeps runs "
+            + "started at or after, startedTo runs started before, both ISO-8601 instants. sortBy takes startedAt, "
+            + "finishedAt, startedBy, status, externalName or syncedAt")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "GUEST role (ORG_SEC_003), no access to Kazan "
                     + "(APP_SEC_001), not a member, or membership or organization disabled (ORG_SEC_001, "
                     + "ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, unknown kind, "
-                    + "or a malformed source id or instant (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, unknown "
+                    + "startedBy or status, or a malformed source id or instant (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<BackupRunResponse>>> listRuns(
+    public ResponseEntity<CustomResponse<List<BackupRunListResponse>>> listRuns(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject BackupRunQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, BackupRunControllerLogConstant.RUN_LIST_REQUEST);
 
-        Page<BackupRunResponse> response = runQueryService.listRuns(organizationId, query);
+        Page<BackupRunListResponse> response = runQueryService.listRuns(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, BackupRunControllerLogConstant.RUN_LIST_COMPLETED);
 
