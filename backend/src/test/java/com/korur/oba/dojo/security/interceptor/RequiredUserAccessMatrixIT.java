@@ -33,7 +33,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -42,9 +41,10 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -528,7 +528,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                     || controller.equals("ComplianceRiskController")
                     || controller.equals("ComplianceEvidenceController")
                     || controller.equals("ComplianceDiscoveryController")
-                    || controller.equals("CompliancePlaybookController")
                     || controller.equals("ComplianceDrillController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
@@ -562,11 +561,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceEvidenceController#createEvidence", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#updateEvidence", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceEvidenceController#deleteEvidence", OrganizationMemberRole.ADMIN),
-                Map.entry("CompliancePlaybookController#listPlaybooks", OrganizationMemberRole.MEMBER),
-                Map.entry("CompliancePlaybookController#getPlaybook", OrganizationMemberRole.MEMBER),
-                Map.entry("CompliancePlaybookController#createPlaybook", OrganizationMemberRole.ADMIN),
-                Map.entry("CompliancePlaybookController#updatePlaybook", OrganizationMemberRole.ADMIN),
-                Map.entry("CompliancePlaybookController#deletePlaybook", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceDrillController#listDrills", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceDrillController#getDrill", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceDrillController#createDrill", OrganizationMemberRole.ADMIN),
@@ -576,6 +570,38 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN))),
                 "The compliance handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Purpose:
+     * Pins the minimum role of every playbook handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * A playbook is the guide an agent follows in a drill and that a vulnerability points to, so only admins may change
+     * it, and a new playbook handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     */
+    @Test
+    void playbookController_joinsTheMatrixWithMemberReadsAndAdminWrites() {
+        Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
+        for (Target target : annotatedHandlers()) {
+            String controller = target.handler().getBeanType().getSimpleName();
+            if (controller.equals("PlaybookController")) {
+                pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
+            }
+        }
+
+        assertTrue(pinned.equals(Map.ofEntries(
+                Map.entry("PlaybookController#listPlaybooks", OrganizationMemberRole.MEMBER),
+                Map.entry("PlaybookController#getPlaybook", OrganizationMemberRole.MEMBER),
+                Map.entry("PlaybookController#createPlaybook", OrganizationMemberRole.ADMIN),
+                Map.entry("PlaybookController#updatePlaybook", OrganizationMemberRole.ADMIN),
+                Map.entry("PlaybookController#deletePlaybook", OrganizationMemberRole.ADMIN))),
+                "The playbook handlers in the matrix differ from the expected roles: " + pinned);
     }
 
     /**

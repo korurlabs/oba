@@ -129,7 +129,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
     // A vulnerability may only name a live playbook of its own organization.
-    VAL_COMPLIANCE_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
+    VAL_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
 
     // A drill tests one live risk of its own organization.
     VAL_COMPLIANCE_DRILL_RISK_NOT_FOUND("KAZ_VAL_082", "The risk must be a risk of this organization.", ExceptionCategory.VAL),
@@ -188,7 +188,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_COMPLIANCE_POLICY_FOUND("KAZ_NOT_030", "Compliance policy not found.", ExceptionCategory.NOT),
 
     // A playbook ID that matches no live playbook of the organization.
-    NOT_COMPLIANCE_PLAYBOOK_FOUND("KAZ_NOT_031", "Compliance playbook not found.", ExceptionCategory.NOT),
+    NOT_PLAYBOOK_FOUND("KAZ_NOT_031", "Playbook not found.", ExceptionCategory.NOT),
 
     // A drill ID that matches no live drill of the organization.
     NOT_COMPLIANCE_DRILL_FOUND("KAZ_NOT_032", "Compliance drill not found.", ExceptionCategory.NOT),
@@ -228,10 +228,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
-    // A write of a compliance playbook names the version it read; another stored version means someone changed it since.
-    STA_COMPLIANCE_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_036", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a playbook names the version it read; another stored version means someone changed it since.
+    STA_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_036", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting a playbook would leave the drills that rehearse it and the vulnerabilities it answers without their guide.
-    STA_COMPLIANCE_PLAYBOOK_IN_USE("KAZ_STA_037", "Drills or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    STA_PLAYBOOK_IN_USE("KAZ_STA_037", "Drills or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
     // Optimistic locking: another admin saved the drill after this client read it.
     STA_COMPLIANCE_DRILL_VERSION_OUTDATED("KAZ_STA_038", "The drill was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Deleting a risk would leave the drills that test its treatment without their risk.

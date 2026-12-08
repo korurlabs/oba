@@ -19,18 +19,18 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceDrillConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceDrillExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.constant.CompliancePlaybookConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.dto.embedded.ComplianceDrillObjective;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDrill;
-import com.korur.oba.apps.kazan.compliance.entity.CompliancePlaybook;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
-import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -78,7 +78,7 @@ public class ComplianceDrillValidator {
     private final ComplianceRiskRepository riskRepository;
 
     // Reads live playbooks scoped by organization.
-    private final CompliancePlaybookRepository playbookRepository;
+    private final PlaybookRepository playbookRepository;
 
     // Reads the controls of the organization.
     private final ComplianceControlRepository controlRepository;
@@ -192,7 +192,7 @@ public class ComplianceDrillValidator {
      * @throws ValidationException if the organization has no live playbook with this ID
      */
     public void ensurePlaybookUsable(UUID organizationId, UUID playbookId) {
-        Optional<CompliancePlaybook> playbook = playbookRepository.findByIdAndOrganizationId(playbookId,
+        Optional<Playbook> playbook = playbookRepository.findByIdAndOrganizationId(playbookId,
                 organizationId);
         // A live playbook of the organization may be exercised.
         if (playbook.isPresent()) {
@@ -200,8 +200,8 @@ public class ComplianceDrillValidator {
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 ComplianceDrillExceptionLogConstant.DRILL_PLAYBOOK_NOT_FOUND, playbookId, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_PLAYBOOK_NOT_FOUND,
-                Map.of(CompliancePlaybookConstant.FIELD_PLAYBOOK_ID, playbookId));
+        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
+                Map.of(PlaybookConstant.FIELD_PLAYBOOK_ID, playbookId));
     }
 
     /**

@@ -21,7 +21,7 @@ import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Purpose:
- * Pins the key prefix endpoints of an organization end to end: the defaults for all six kinds in enum order, saving
+ * Pins the key prefix endpoints of an organization end to end: the defaults for all seven kinds in enum order, saving
  * several prefixes in one call, the role gate, the refusals and that a saved prefix reaches the next created key.
  *
  * Bigger picture:
@@ -73,7 +73,7 @@ class KeySequenceControllerIT extends AbstractTenantIT {
     }
 
     private void assertAllDefaults(ResultActions result) throws Exception {
-        result.andExpect(jsonPath("$.data.length()").value(6))
+        result.andExpect(jsonPath("$.data.length()").value(7))
                 .andExpect(jsonPath("$.data[0].kind").value("CONTROL"))
                 .andExpect(jsonPath("$.data[0].prefix").value("KCTL"))
                 .andExpect(jsonPath("$.data[1].kind").value("ASSET"))
@@ -85,11 +85,13 @@ class KeySequenceControllerIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[4].kind").value("POLICY"))
                 .andExpect(jsonPath("$.data[4].prefix").value("KPOL"))
                 .andExpect(jsonPath("$.data[5].kind").value("VULNERABILITY"))
-                .andExpect(jsonPath("$.data[5].prefix").value("KVE"));
+                .andExpect(jsonPath("$.data[5].prefix").value("KVE"))
+                .andExpect(jsonPath("$.data[6].kind").value("PLAYBOOK"))
+                .andExpect(jsonPath("$.data[6].prefix").value("KPBK"));
     }
 
     @Test
-    @DisplayName("GET answers the default prefix of all six kinds in enum order for an organization that saved none")
+    @DisplayName("GET answers the default prefix of all seven kinds in enum order for an organization that saved none")
     void listPrefixes_nothingSaved_answersEveryDefaultInEnumOrder() throws Exception {
         // Arrange
         Tenant tenant = newTenant();
@@ -132,7 +134,7 @@ class KeySequenceControllerIT extends AbstractTenantIT {
 
         // Assert
         result.andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(6))
+                .andExpect(jsonPath("$.data.length()").value(7))
                 .andExpect(jsonPath("$.data[0].kind").value("CONTROL"))
                 .andExpect(jsonPath("$.data[0].prefix").value("ISMS"))
                 .andExpect(jsonPath("$.data[1].prefix").value("KAST"))

@@ -105,8 +105,7 @@ class KeySequenceQueryServiceImplUnitTest {
                 "EVIDENCE, KEVD",
                 "POLICY, KPOL",
                 "VULNERABILITY, KVE",
-                "PLAYBOOK, KPBK",
-                "DRILL, KDRL"
+                "PLAYBOOK, KPBK"
         })
         @DisplayName("An organization that never saved a prefix for a kind reads the kind's default prefix")
         void noSavedPrefix_readsTheDefaultOfTheKind(KeySequenceKind kind, String defaultPrefix) {

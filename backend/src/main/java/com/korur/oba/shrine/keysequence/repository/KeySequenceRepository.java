@@ -22,11 +22,11 @@ import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
  * number handed out.
  *
  * Bigger picture:
- * Gives every control, asset, risk, evidence, policy and vulnerability its key, such as KCTL-23 or KVE-04. An
- * organization without a row for a kind has the kind's default prefix and counter 0. Every write is a native upsert
- * on the unique (organization_id, kind) constraint, so a first claim and a first prefix save cannot both insert the
- * row. An inserted row takes its id and timestamps from the column defaults, and an update sets updated_at. The
- * repository declares no delete: a deleted row would restart its counter and reuse keys. Used only by
+ * Gives every control, asset, risk, evidence, policy, vulnerability and playbook its key, such as KCTL-23 or
+ * KVE-04. An organization without a row for a kind has the kind's default prefix and counter 0. Every write is a
+ * native upsert on the unique (organization_id, kind) constraint, so a first claim and a first prefix save cannot
+ * both insert the row. An inserted row takes its id and timestamps from the column defaults, and an update sets
+ * updated_at. The repository declares no delete: a deleted row would restart its counter and reuse keys. Used only by
  * {@link com.korur.oba.shrine.keysequence.service.impl.KeySequenceServiceImpl} and
  * {@link com.korur.oba.shrine.keysequence.service.impl.KeySequenceQueryServiceImpl}; other domains reach the
  * sequences through those services.

@@ -28,13 +28,13 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDrillConstant;
 import com.korur.oba.apps.kazan.compliance.dto.embedded.ComplianceDrillObjective;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDrill;
-import com.korur.oba.apps.kazan.compliance.entity.CompliancePlaybook;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
-import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -75,7 +75,7 @@ class ComplianceDrillValidatorUnitTest {
 
     // Answers the playbook reads.
     @Mock
-    private CompliancePlaybookRepository playbookRepository;
+    private PlaybookRepository playbookRepository;
 
     // Answers the control reads.
     @Mock
@@ -215,7 +215,7 @@ class ComplianceDrillValidatorUnitTest {
             // Arrange: the playbook is live in the organization.
             UUID playbookId = UUID.randomUUID();
             when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
-                    .thenReturn(Optional.of(CompliancePlaybook.builder().id(playbookId).build()));
+                    .thenReturn(Optional.of(Playbook.builder().id(playbookId).build()));
 
             // Act and Assert: the playbook passes.
             assertThatCode(() -> validator.ensurePlaybookUsable(organizationId, playbookId))
@@ -234,7 +234,7 @@ class ComplianceDrillValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensurePlaybookUsable(organizationId, playbookId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertThat(codeOf(exception)).isEqualTo(
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_PLAYBOOK_NOT_FOUND.getCode()));
+                            ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode()));
         }
     }
 

@@ -44,8 +44,8 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDrillMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
-import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDrillValidator;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -94,7 +94,7 @@ class ComplianceDrillQueryServiceImplUnitTest {
 
     // Answers the playbook keys.
     @Mock
-    private CompliancePlaybookQueryService playbookQueryService;
+    private PlaybookQueryService playbookQueryService;
 
     // Finds the drill of the organization.
     @Mock

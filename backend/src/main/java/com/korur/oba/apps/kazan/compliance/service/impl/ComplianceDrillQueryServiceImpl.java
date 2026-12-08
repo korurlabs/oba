@@ -36,9 +36,9 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
-import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceDrillSpecification;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDrillValidator;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -78,7 +78,7 @@ public class ComplianceDrillQueryServiceImpl implements ComplianceDrillQueryServ
     private final ComplianceControlRepository controlRepository;
 
     // Reads the keys of the playbooks the drills exercise.
-    private final CompliancePlaybookQueryService playbookQueryService;
+    private final PlaybookQueryService playbookQueryService;
 
     // Builds the list rows and the detail.
     private final ComplianceDrillMapper drillMapper;
