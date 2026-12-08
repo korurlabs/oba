@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Link Tickets To Vulnerabilities And Risks
--- V1_2_189__Kazan_Link_Tickets_To_Vulnerabilities_And_Risks.sql
+-- V1_2_191__Kazan_Link_Tickets_To_Vulnerabilities_And_Risks.sql
 --
 -- A ticket can name the vulnerability it fixes (ISO 27001 A.8.8) and the risk whose treatment it carries
 -- out (clause 6.1.3), so the remediation work is traceable from the compliance chain to the board.
