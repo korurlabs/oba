@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Link Vulnerabilities To Assets
--- V1_2_188__Kazan_Link_Vulnerabilities_To_Assets.sql
+-- V1_2_190__Kazan_Link_Vulnerabilities_To_Assets.sql
 --
 -- A vulnerability states which inventory assets it exposes (ISO 27001 A.8.8). The
 -- vulnerability owns the link, as a risk owns its asset links.
