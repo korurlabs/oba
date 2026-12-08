@@ -509,11 +509,11 @@ describe("ControlList views", () => {
     expect(markup().match(/aria-roledescription="sortable"/g)).toHaveLength(3);
   });
 
-  test("the board goes full width; cards and list keep the compact width", () => {
+  test("every view takes the full width", () => {
     controls = mixed();
-    expect(markup()).toContain("max-w-6xl");
+    expect(markup()).not.toContain("max-w-6xl");
     filters = { ...filters, view: "list" };
-    expect(markup()).toContain("max-w-6xl");
+    expect(markup()).not.toContain("max-w-6xl");
     filters = { ...filters, view: "kanban" };
     expect(markup()).not.toContain("max-w-6xl");
   });
