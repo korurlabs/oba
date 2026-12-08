@@ -4,33 +4,34 @@ package com.korur.oba.apps.kazan.playbook.mapper;
 
 // 2. Third-party
 import org.mapstruct.InjectionStrategy;
-import org.mapstruct.IterableMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 import org.mapstruct.Named;
 
 // 3. Java SDK
-import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
+import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookStepRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookListResponse;
+import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookStepResponse;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.entity.PlaybookStep;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Converts between playbook requests, the playbook entity and its list and detail responses.
+ * Converts between playbook requests, the playbook and step entities and their list and detail responses.
  *
  * Bigger picture:
  * Copies only the fields a client may write; organization, number, key, editors and version are set by the service.
- * Texts are stored stripped and a blank description as null, so a field has one empty state. An update is full: a
- * null description clears it and the steps replace the stored list.
+ * The steps are child rows, so {@link PlaybookMapperHelper} builds them with the step methods here and puts them on
+ * the playbook's managed list. Texts are stored stripped and a blank description as null, so a field has one empty
+ * state. An update is full: a null description clears it and the steps replace the stored list.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -45,7 +46,7 @@ public interface PlaybookMapper {
      * Builds a new playbook from a create request.
      *
      * Bigger picture:
-     * Called by the playbook create before the number and key are taken.
+     * Called by the playbook create before the number and key are taken; the steps are added by the mapper helper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -66,7 +67,7 @@ public interface PlaybookMapper {
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
-    @Mapping(target = "steps", source = "steps", qualifiedByName = "toStoredSteps")
+    @Mapping(target = "steps", ignore = true)
     Playbook toEntity(PlaybookCreateRequest request);
 
     /**
@@ -74,7 +75,8 @@ public interface PlaybookMapper {
      * Copies an update request onto a stored playbook.
      *
      * Bigger picture:
-     * A full update; the version of the request is checked by the validator, never copied.
+     * A full update; the version of the request is checked by the validator, never copied, and the steps are
+     * replaced by the mapper helper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -95,7 +97,7 @@ public interface PlaybookMapper {
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "strip")
     @Mapping(target = "description", source = "description", qualifiedByName = "blankToNull")
-    @Mapping(target = "steps", source = "steps", qualifiedByName = "toStoredSteps")
+    @Mapping(target = "steps", ignore = true)
     void updateEntity(@MappingTarget Playbook playbook, PlaybookUpdateRequest request);
 
     /**
@@ -152,42 +154,46 @@ public interface PlaybookMapper {
 
     /**
      * Purpose:
-     * Copies the steps of a request in their order, each with stripped texts.
+     * Builds a new step at a position from a step of a request, with its texts stripped.
      *
      * Bigger picture:
-     * Used only for writes, by name, so a response returns the stored steps unchanged.
+     * The request already refuses a blank text, so stripping never empties a required one. The mapper helper sets the
+     * playbook the step joins.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @param steps the steps of the request
-     * @return the steps to store
+     * @param request  the step of the request
+     * @param position the zero-based place of the step in the list
+     * @return the new, unattached step
      */
-    @Named("toStoredSteps")
-    @IterableMapping(qualifiedByName = "toStoredStep")
-    List<PlaybookStep> toStoredSteps(List<PlaybookStep> steps);
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "playbook", ignore = true)
+    @Mapping(target = "position", source = "position")
+    @Mapping(target = "title", source = "request.title", qualifiedByName = "strip")
+    @Mapping(target = "instructions", source = "request.instructions", qualifiedByName = "strip")
+    @Mapping(target = "command", source = "request.command", qualifiedByName = "strip")
+    @Mapping(target = "expectedOutcome", source = "request.expectedOutcome", qualifiedByName = "strip")
+    PlaybookStep toStepEntity(PlaybookStepRequest request, int position);
 
     /**
      * Purpose:
-     * Copies one step with its texts stripped.
+     * Builds the response of one stored step.
      *
      * Bigger picture:
-     * The request already refuses a blank text, so stripping never empties a required one.
+     * Used for every step of the detail, in the order of the playbook's list.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @param step the step of the request
-     * @return the step to store
+     * @param step the stored step
+     * @return the step response with its ID
      */
-    @Named("toStoredStep")
-    @Mapping(target = "title", source = "title", qualifiedByName = "strip")
-    @Mapping(target = "instructions", source = "instructions", qualifiedByName = "strip")
-    @Mapping(target = "command", source = "command", qualifiedByName = "strip")
-    @Mapping(target = "expectedOutcome", source = "expectedOutcome", qualifiedByName = "strip")
-    PlaybookStep toStoredStep(PlaybookStep step);
+    PlaybookStepResponse toStepResponse(PlaybookStep step);
 
     /**
      * Purpose:

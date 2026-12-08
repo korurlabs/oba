@@ -52,8 +52,9 @@ public interface PlaybookService {
      * Replaces the title, description and steps of a playbook, based on the version the client read.
      *
      * Bigger picture:
-     * An agent reads the steps when it works a drill ticket, so an update reaches every drill ticket not yet
-     * worked.
+     * The steps are replaced as a whole: the stored steps are deleted and the request's steps are stored as new
+     * rows with new IDs. An agent reads the steps when it works a drill ticket, so an update reaches every drill
+     * ticket not yet worked.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapper;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperHelper;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookService;
@@ -41,7 +42,9 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  *
  * Bigger picture:
  * The number of a new playbook comes from the organization's playbook key sequence under its row lock, and the key
- * joins it with the prefix in force. An update is checked against the version the client read. A delete asks the
+ * joins it with the prefix in force. The steps are child rows the mapper helper puts on the playbook, and the save
+ * writes them with it. An update is checked against the version the client read and replaces the steps as a
+ * whole. A delete asks the
  * ticket and vulnerability features, through their query services, which open drill tickets and vulnerabilities
  * still name the playbook, and the validator refuses the delete while any do.
  *
@@ -62,6 +65,9 @@ public class PlaybookServiceImpl implements PlaybookService {
 
     // Copies the request fields onto a new or existing playbook.
     private final PlaybookMapper playbookMapper;
+
+    // Puts the request's steps on the playbook's managed step list.
+    private final PlaybookMapperHelper playbookMapperHelper;
 
     // Checks that the playbook exists, that an update is based on the stored version and that a delete is allowed.
     private final PlaybookValidator playbookValidator;
@@ -92,6 +98,8 @@ public class PlaybookServiceImpl implements PlaybookService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_CREATING, user.getId(), organizationId);
         // Copy the request onto a new playbook with stripped texts.
         Playbook playbook = playbookMapper.toEntity(request);
+        // Add the steps in request order; the save cascades them.
+        playbookMapperHelper.setCreateRelations(request, playbook);
         // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
         int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK);
         // Read the prefix after that lock and join it with the number into the key.
@@ -116,8 +124,10 @@ public class PlaybookServiceImpl implements PlaybookService {
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
         // Refuse the edit when someone saved the playbook after this client read it.
         playbookValidator.ensureVersion(organizationId, playbook, request.version());
-        // Copy the new title, description and steps.
+        // Copy the new title and description.
         playbookMapper.updateEntity(playbook, request);
+        // Replace the steps as a whole; the steps that leave the list are deleted.
+        playbookMapperHelper.setUpdateRelations(request, playbook);
         // Store the editor of this save.
         playbook.setUpdatedById(user.getId());
         playbook = playbookRepository.saveAndFlush(playbook);

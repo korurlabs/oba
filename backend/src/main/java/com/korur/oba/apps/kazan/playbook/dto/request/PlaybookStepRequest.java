@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.playbook.dto.embedded;
+package com.korur.oba.apps.kazan.playbook.dto.request;
 
 // 1. Framework-level
 
@@ -15,14 +15,14 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * One step of a playbook: what the agent does, the optional shell command it runs and the outcome that counts as
- * success.
+ * One step of a playbook in a create or update request: what the agent does, the optional shell command it runs
+ * and the outcome that counts as success.
  *
  * Bigger picture:
- * Stored as an element of the JSONB list {@code kazan.playbooks.steps}, whose order is the order the agent
- * works the steps in, and sent and returned as is by the playbook endpoints. The same record is the element of the
- * create and update requests, so its constraints are the stored limits. Every step is performed by the agent, which
- * reads the steps from the playbook when it works a drill ticket, so an edit reaches every drill not yet worked.
+ * The element of the create and update requests, so its constraints are the stored limits of a
+ * {@code PlaybookStep} row. The place of the step in the request list becomes its stored position, the order the
+ * agent works the steps in; the agent reads the steps from the playbook when it works a drill ticket, so an edit
+ * reaches every drill not yet worked.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -34,7 +34,7 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  * @param expectedOutcome what the agent compares its result with to pass or fail the step
  */
 @Schema(description = "A playbook step the agent performs")
-public record PlaybookStep(
+public record PlaybookStepRequest(
 
         // Short name of the step; stored stripped.
         @Schema(description = "Title of the step", requiredMode = Schema.RequiredMode.REQUIRED,
