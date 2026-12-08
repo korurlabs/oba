@@ -16,7 +16,7 @@ var riskUpdate = recordUpdate{kind: "risk", group: "risk", linkFields: riskLinkF
 // UpdateRisk changes only the given keys of the risk arg names, against the version given: it
 // reads the risk, lays the given keys over its stored values, null included, and sends every
 // request field with PUT, since the API replaces them all. The link sets (assetIds,
-// requirementIds, vulnerabilityIds) go back as the detail has them unless given; assetKeys, when
+// controlIds, vulnerabilityIds) go back as the detail has them unless given; assetKeys, when
 // any, name assets whose ids replace assetIds. An approval of DRAFT without approvedOn or
 // approvedBy clears the stored ones, which the API refuses on a draft. The bool reports whether a
 // call was sent: when every given key already has its value, nothing is, and the read is the

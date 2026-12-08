@@ -122,8 +122,8 @@ export const RISK_DEFAULT_OWNER_ROLE = "CISO";
 
 /**
  * Form values of the create dialog, or of the edit dialog for `risk`. The
- * links come from the detail's stored id sets, so requirements of every
- * framework are kept, not only the ones the picker offers.
+ * links come from the detail's stored id sets, so a saved link is kept even
+ * when the picker has not loaded it.
  */
 export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
   if (!risk) {
@@ -143,7 +143,7 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
       approvedBy: "",
       acceptanceJustification: "",
       assetIds: [],
-      requirementIds: [],
+      controlIds: [],
       vulnerabilityIds: [],
     };
   }
@@ -163,7 +163,7 @@ export function riskFormDefaults(risk?: RiskDetailResponse): RiskFormInput {
     approvedBy: risk.approvedBy ?? "",
     acceptanceJustification: risk.acceptanceJustification ?? "",
     assetIds: [...risk.assetIds],
-    requirementIds: [...risk.requirementIds],
+    controlIds: [...risk.controlIds],
     vulnerabilityIds: [...risk.vulnerabilityIds],
   };
 }
@@ -196,7 +196,7 @@ export function riskFormToRequest(values: RiskFormValues): RiskCreateRequest {
 
 /**
  * The edit request body, based on the risk copy at `version`, with the full
- * sets of requirement and vulnerability links the form holds.
+ * sets of control and vulnerability links the form holds.
  */
 export function riskFormToUpdateRequest(
   values: RiskFormValues,
@@ -204,7 +204,7 @@ export function riskFormToUpdateRequest(
 ): RiskUpdateRequest {
   return {
     ...riskFormToRequest(values),
-    requirementIds: values.requirementIds,
+    controlIds: values.controlIds,
     vulnerabilityIds: values.vulnerabilityIds,
     version,
   };

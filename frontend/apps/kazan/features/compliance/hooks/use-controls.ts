@@ -30,7 +30,7 @@ import type {
   ControlUpdateRequest,
 } from "../schemas";
 import type { ApiResponse } from "@oba/shared/schema";
-import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS } from "./query-keys";
+import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS, RISK_KEYS } from "./query-keys";
 
 export { CONTROL_KEYS };
 
@@ -79,12 +79,15 @@ function invalidateControls(queryClient: QueryClient) {
 
 /*
  * After a successful write the cached detail is the server's answer and
- * stays as it is; only the lists and the score are read again.
+ * stays as it is; only the lists, the score and the risks are read again.
+ * A risk shows the key, name and outcome of the controls that treat it, so
+ * a changed or deleted control must not linger on the risk register.
  */
 function invalidateControlListsAndScore(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: CONTROL_KEYS.lists() }),
     queryClient.invalidateQueries({ queryKey: COMPLIANCE_SCORE_KEYS.all }),
+    queryClient.invalidateQueries({ queryKey: RISK_KEYS.all }),
   ]);
 }
 
@@ -92,6 +95,7 @@ function invalidateControlsAndScore(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: CONTROL_KEYS.all }),
     queryClient.invalidateQueries({ queryKey: COMPLIANCE_SCORE_KEYS.all }),
+    queryClient.invalidateQueries({ queryKey: RISK_KEYS.all }),
   ]);
 }
 
@@ -311,7 +315,10 @@ export function useSetControlStatus() {
     onSuccess: (response) => {
       writeSavedControl(queryClient, response.data);
       toast.success(t("toast.statusUpdated"));
-      return queryClient.invalidateQueries({ queryKey: CONTROL_KEYS.lists() });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: CONTROL_KEYS.lists() }),
+        queryClient.invalidateQueries({ queryKey: RISK_KEYS.all }),
+      ]);
     },
     onError: (error: Error, { controlId }) => showError(error, "toast.saveError", controlId),
   });

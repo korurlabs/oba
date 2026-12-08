@@ -100,6 +100,7 @@ export const riskFilterParams = {
   treatment: parseAsStringEnum<RiskTreatment>([...RISK_TREATMENTS]),
   approval: parseAsStringEnum<RiskApproval>([...RISK_APPROVALS]),
   asset: parseAsId,
+  control: parseAsId,
   likelihood: parseAsInteger,
   impact: parseAsInteger,
   sortBy: parseAsStringEnum<RiskSortBy>([...RISK_SORT_BY]).withDefault("score"),
@@ -180,6 +181,7 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   if (filters.treatment) params.treatment = filters.treatment;
   if (filters.approval) params.approval = filters.approval;
   if (filters.asset) params.assetId = filters.asset;
+  if (filters.control) params.controlId = filters.control;
   return params;
 }
 

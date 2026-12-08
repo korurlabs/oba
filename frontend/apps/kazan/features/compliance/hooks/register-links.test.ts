@@ -75,13 +75,13 @@ beforeEach(() => {
 describe("link steps", () => {
   test("a risk sends its links in one update based on the version the create answered", async () => {
     const result = await linkRisk(saved as RiskDetailResponse, riskData, {
-      requirementIds: ["q-1"],
+      controlIds: ["c-1"],
       vulnerabilityIds: [],
     });
     expect(calls).toEqual([
       {
         url: "/kazan/compliance/risks/item-1",
-        body: { ...riskData, requirementIds: ["q-1"], vulnerabilityIds: [], version: 0 },
+        body: { ...riskData, controlIds: ["c-1"], vulnerabilityIds: [], version: 0 },
       },
     ]);
     expect(result).toEqual({
@@ -92,7 +92,7 @@ describe("link steps", () => {
 
   test("a risk without links writes nothing after the create", async () => {
     const result = await linkRisk(saved as RiskDetailResponse, riskData, {
-      requirementIds: [],
+      controlIds: [],
       vulnerabilityIds: [],
     });
     expect(calls).toEqual([]);
@@ -102,7 +102,7 @@ describe("link steps", () => {
   test("a refused link update keeps the created risk and reports the refusal", async () => {
     refusal = new Error("refused");
     const result = await linkRisk(saved as RiskDetailResponse, riskData, {
-      requirementIds: [],
+      controlIds: [],
       vulnerabilityIds: ["v-1"],
     });
     expect(result.risk).toBe(saved as RiskDetailResponse);

@@ -105,11 +105,11 @@ func TestImportWithoutATerminalOrYesWritesNothing(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(aksJSON, "BM-03")))
 	api.Respond("GET "+risksURL, http.StatusOK, data())
-	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
+	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
 	assetsPath := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
 		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
 	risksPath := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,A.5.16,,\n")
+		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n")
 	for _, args := range [][]string{
 		{"kazan", "compliance", "asset", "import", assetsPath},
 		{"kazan", "compliance", "risk", "import", risksPath},
@@ -179,29 +179,29 @@ func TestAssetImportRefusesAnAssetWithoutTheNote(t *testing.T) {
 }
 
 const riskCSVHeader = "kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
-	"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan\n"
+	"approved_on,approved_by,acceptance_justification,assets,controls,description,treatment_plan\n"
 
 // riskImportAPI serves the assets imported from BM-03 and BM-04, the risk imported from R-01 and
-// the ISO requirements.
+// the organization's controls.
 func riskImportAPI(t *testing.T) (*clitest.MockAPI, string) {
 	t.Helper()
 	api := newAPI(t)
 	api.Respond("GET "+risksURL, http.StatusOK, data(noted(krsk01JSON, "R-01")))
 	api.Respond("GET "+assetsURL, http.StatusOK, data(noted(aksJSON, "BM-03"), noted(cloudJSON, "BM-04")))
-	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
+	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
 	path := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,A.5.16,,\n"+
-		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,OPEN,,DRAFT,,,,BM-04;BM-03,A.8.13,,\n")
+		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,KCTL-01,,\n"+
+		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,OPEN,,DRAFT,,,,BM-04;BM-03,KCTL-02,,\n")
 	return api, path
 }
 
 // A risk row's Kalkan asset keys link the assets imported from them, and the risk gets the next
-// Kazan key; the requirement links of a new risk go in one update of the ID the create answers,
+// Kazan key; the control links of a new risk go in one update of the ID the create answers,
 // against the version it answered.
 func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 	api, path := riskImportAPI(t)
 	created := strings.TrimSuffix(withKey(krsk01JSON, idKRSK01, "k5", "KRSK-01", "KRSK-05"), "}") +
-		`,"assetIds":["` + idAKS + `","` + idCloud + `"],"requirementIds":[],"vulnerabilityIds":[],"version":0}`
+		`,"assetIds":["` + idAKS + `","` + idCloud + `"],"controlIds":[],"vulnerabilityIds":[],"version":0}`
 	api.Respond("POST "+risksURL, http.StatusCreated, `{"data":`+created+`}`)
 	api.Respond("PUT "+risksURL+"/k5", http.StatusOK, `{"data":`+created+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "import", path, "--yes")
@@ -210,7 +210,7 @@ func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 	}
 	want := "unchanged R-01 → KRSK-01 \"Single source\"\n" +
 		"create    R-02 → new \"Backups untested\"\n" +
-		"  add requirements: A.8.13\n" +
+		"  add controls: KCTL-02\n" +
 		"2 risk(s): 1 to create, 0 to update, 1 unchanged.\n" +
 		"created   R-02 → KRSK-05\n" +
 		"Wrote 1 risk(s).\n"
@@ -224,7 +224,7 @@ func TestRiskImportMapsAssetLinksAndCreatesInOrder(t *testing.T) {
 	}
 	put := api.Request("PUT " + risksURL + "/k5").Body
 	for _, s := range []string{`"title":"Backups untested"`, `"assetIds":["` + idCloud + `","` + idAKS + `"]`,
-		`"requirementIds":["` + idA813 + `"]`, `"vulnerabilityIds":[]`, `"version":0`} {
+		`"controlIds":["` + idBackup + `"]`, `"vulnerabilityIds":[]`, `"version":0`} {
 		if !strings.Contains(put, s) {
 			t.Errorf("PUT body lacks %s: %s", s, put)
 		}
@@ -250,7 +250,8 @@ func TestRiskImportRerunChangesNothing(t *testing.T) {
 		`"description":"Kalkan: R-02","ownerRole":"CISO","likelihood":3,"impact":5,"score":15,"level":"HIGH",` +
 		`"treatment":"REDUCTION","residualLevel":null,"status":"OPEN","approval":"DRAFT","approvedOn":null,"approvedBy":null,` +
 		`"assets":[{"id":"` + idAKS + `","key":"KAST-03"},{"id":"` + idCloud + `","key":"KAST-04"}],` +
-		`"requirements":[{"id":"` + idA813 + `","code":"A.8.13"}],"controls":[],"vulnerabilities":[]}`
+		`"requirements":[{"id":"` + idA813 + `","code":"A.8.13"}],` +
+		`"controls":[{"id":"` + idBackup + `","key":"KCTL-02","name":"Backups tested","outcome":"TODO"}],"vulnerabilities":[]}`
 	api.Respond("GET "+risksURL, http.StatusOK, data(noted(krsk01JSON, "R-01"), krsk05))
 	out, _, err := runCLI(t, "", "kazan", "compliance", "risk", "import", path, "--yes")
 	if err != nil {
@@ -271,13 +272,13 @@ func TestRiskImportRerunChangesNothing(t *testing.T) {
 func TestRiskImportUnknownAssetKeyFailsTheDryRun(t *testing.T) {
 	api, _ := riskImportAPI(t)
 	path := writeFile(t, "risks.csv", riskCSVHeader+
-		"R-01,No asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,A.5.16,,\n"+
-		"R-03,Unknown asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03;BM-99,A.5.16,,\n"+
-		"R-04,Partial code,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,A.8.1,,\n")
+		"R-01,No asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,KCTL-01,,\n"+
+		"R-03,Unknown asset,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03;BM-99,KCTL-01,,\n"+
+		"R-04,Partial key,Configuration,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,KCTL-1,,\n")
 	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "import", path, "--dry-run")
 	if err == nil || !strings.Contains(err.Error(), "line 2: R-01: a risk needs at least one asset") ||
 		!strings.Contains(err.Error(), `line 3: R-03: asset BM-99 is not imported: no asset has the note "Kalkan: BM-99"`) ||
-		!strings.Contains(err.Error(), `line 4: R-04: "A.8.1" is not a requirement of ISO27001:2022`) {
+		!strings.Contains(err.Error(), "line 4: R-04: control KCTL-1 not found in this organization") {
 		t.Errorf("err = %v", err)
 	}
 	assertOnlyReads(t, api.Calls())

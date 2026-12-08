@@ -64,7 +64,7 @@ export function useRisksOfAsset(assetId: string | undefined) {
  *
  * An edit stores the risk and all its links in one write. A new risk is
  * created with its assets only, since the create takes no other links; its
- * requirement and vulnerability links then go in an update based on the
+ * control and vulnerability links then go in an update based on the
  * version the create answered with. When that update fails, the risk exists:
  * the result carries it with the link error, the toast says that only the
  * links failed, and the dialog keeps editing that risk, so a retry updates
@@ -114,12 +114,12 @@ function riskOf(response: ApiResponse<RiskDetailResponse>, message: string): Ris
 
 /** The links a create cannot carry, each the full set the new risk should hold. */
 export interface RiskLinks {
-  requirementIds: string[];
+  controlIds: string[];
   vulnerabilityIds: string[];
 }
 
 /**
- * Stores the requirement and vulnerability links of a risk just created from
+ * Stores the control and vulnerability links of a risk just created from
  * `data`, keeping a failure apart from the create. Without links there is
  * nothing to write. The update is based on the version the create answered
  * with, so it is never refused as stale by the create just before it.
@@ -129,13 +129,13 @@ export async function linkRisk(
   data: RiskCreateRequest,
   links: RiskLinks
 ): Promise<SavedRisk> {
-  if (links.requirementIds.length === 0 && links.vulnerabilityIds.length === 0) {
+  if (links.controlIds.length === 0 && links.vulnerabilityIds.length === 0) {
     return { risk: created, linkError: null };
   }
   try {
     const linked = await updateRisk(created.id, {
       ...data,
-      requirementIds: links.requirementIds,
+      controlIds: links.controlIds,
       vulnerabilityIds: links.vulnerabilityIds,
       version: created.version,
     });

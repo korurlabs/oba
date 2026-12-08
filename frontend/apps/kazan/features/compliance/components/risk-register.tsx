@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useAssetDetail } from "../hooks/use-assets";
 import { useAssetPicker } from "../hooks/use-asset-picker";
+import { useControls } from "../hooks/use-controls";
 import { assetOption } from "../lib/asset-inventory";
 import { useDeleteRisk, useRisks } from "../hooks/use-risks";
 import { useRiskColumns } from "../hooks/use-risk-columns";
@@ -43,9 +44,10 @@ import { RiskHeatMap, RiskHeatMapSkeleton } from "./risk-heat-map";
  * The risk register: what can go wrong with the organization's assets, each
  * risk rated for likelihood and impact, with its treatment and status. The
  * heat map counts the listed risks per cell; a click on a cell narrows the
- * table to it in the browser. Search, status, treatment, approval and asset
- * filters and the sort live in the URL and run on the server. A row opens the risk's
- * panel with its derived controls and vulnerabilities. Members read;
+ * table to it in the browser. Search, status, treatment, approval, asset and
+ * control filters and the sort live in the URL and run on the server. A row
+ * opens the risk's panel with its controls, the requirements they meet and
+ * its vulnerabilities. Members read;
  * organization admins add, edit and delete.
  */
 export function RiskRegister() {
@@ -73,6 +75,7 @@ export function RiskRegister() {
     params.treatment ||
     params.approval ||
     params.assetId ||
+    params.controlId ||
     hasCell
   );
   const selectedRisk = risks.find((risk) => risk.id === filters.selected);
@@ -91,6 +94,17 @@ export function RiskRegister() {
     known: filteredAssetOptions,
   });
   const assetsQuery = assetPicker.query;
+
+  // The organization's controls are few and not paged, so the filter offers all of them.
+  const controlsQuery = useControls();
+  const controlOptions = useMemo(
+    (): SelectOption[] =>
+      (controlsQuery.data?.data ?? []).map((control) => ({
+        value: control.id,
+        label: `${control.key} · ${control.name}`,
+      })),
+    [controlsQuery.data?.data]
+  );
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RiskListResponse | undefined>(undefined);
@@ -150,6 +164,7 @@ export function RiskRegister() {
       treatment: null,
       approval: null,
       asset: null,
+      control: null,
       likelihood: null,
       impact: null,
     });
@@ -265,6 +280,22 @@ export function RiskRegister() {
                 if (assetsQuery.isError) void assetsQuery.refetch();
                 if (filteredAssetQuery.isError) void filteredAssetQuery.refetch();
               }}
+            />
+          )}
+        </div>
+        <div className="w-full sm:w-56">
+          <SelectFieldStandalone
+            value={filters.control ?? ""}
+            onValueChange={(value) => void setFilters({ control: value === "" ? null : value })}
+            options={controlOptions}
+            placeholder={t("filter.controlAll")}
+            isLoading={controlsQuery.isPending}
+            clearable
+          />
+          {controlsQuery.isError && (
+            <PickerLoadError
+              isRetrying={controlsQuery.isFetching}
+              onRetry={() => void controlsQuery.refetch()}
             />
           )}
         </div>

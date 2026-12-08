@@ -30,7 +30,7 @@ const (
 		`"treatmentPlan":null,"residualLevel":"MEDIUM","status":"CONTROLLED","approval":"APPROVED","approvedOn":"2026-11-18",` +
 		`"approvedBy":"CISO and CEO","acceptanceJustification":null,` +
 		`"assets":[{"id":"` + idKAST03 + `","key":"KAST-03","name":"AKS production cluster","criticality":"HIGH"}],` +
-		`"requirements":[],"controls":[],"vulnerabilities":[],"assetIds":["` + idKAST03 + `"],"requirementIds":[],` +
+		`"requirements":[],"controls":[],"vulnerabilities":[],"assetIds":["` + idKAST03 + `"],"controlIds":[],` +
 		`"vulnerabilityIds":[],"version":4,"updatedAt":"2026-12-05T10:00:00Z"}`
 	kevd03JSON = `{"id":"` + idKEVD03 + `","key":"KEVD-03","number":3,"title":"Logs outside the cluster","description":null,` +
 		`"type":"PULL_REQUEST","pullRequestId":"` + idPRShare + `","ticketId":null,"backupRunId":null,"collectedAt":"2026-12-05",` +
@@ -168,8 +168,8 @@ func TestRiskUpdatePartialKeepsAssetsAndApproval(t *testing.T) {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"acceptanceJustification":null,"approval":"APPROVED","approvedBy":"CISO and CEO","approvedOn":"2026-11-18",` +
-		`"assetIds":["` + idKAST03 + `"],"category":"Configuration","description":null,"impact":4,"likelihood":2,` +
-		`"ownerRole":"CISO","requirementIds":[],"residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
+		`"assetIds":["` + idKAST03 + `"],"category":"Configuration","controlIds":[],"description":null,"impact":4,` +
+		`"likelihood":2,"ownerRole":"CISO","residualLevel":"MEDIUM","status":"CONTROLLED","title":"Single source",` +
 		`"treatment":"REDUCTION","treatmentPlan":null,"version":4,"vulnerabilityIds":[]}`
 	if body := api.Request("PUT " + risksURL + "/" + idKRSK07).Body; body != want {
 		t.Errorf("body = %s", body)

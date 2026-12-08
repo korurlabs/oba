@@ -71,7 +71,7 @@ func TestComplianceRiskRequestSendsZeroRatings(t *testing.T) {
 
 func TestComplianceRiskUpdateRequestSendsEmptyLinksAndZeroVersion(t *testing.T) {
 	assertKeys(t, ComplianceRiskUpdateRequest{}, map[string]string{
-		"title": `""`, "likelihood": "0", "assetIds": "[]", "requirementIds": "[]", "vulnerabilityIds": "[]",
+		"title": `""`, "likelihood": "0", "assetIds": "[]", "controlIds": "[]", "vulnerabilityIds": "[]",
 		"version": "0",
 	})
 }

@@ -21,7 +21,7 @@ const (
 var (
 	controlLinkFields  = []string{requirementIDsField, assetIDsField}
 	assetLinkFields    = []string{}
-	riskLinkFields     = []string{assetIDsField, requirementIDsField, vulnerabilityIDsField}
+	riskLinkFields     = []string{assetIDsField, controlIDsField, vulnerabilityIDsField}
 	evidenceLinkFields = []string{controlIDsField}
 	policyLinkFields   = []string{controlIDsField}
 )

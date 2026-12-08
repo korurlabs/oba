@@ -2309,6 +2309,7 @@
         "approvalAll": "Tüm onay durumları",
         "treatmentAll": "Tüm işleme seçenekleri",
         "assetAll": "Tüm varlıklar",
+        "controlAll": "Tüm kontroller",
         "cell": "Olasılık {likelihood} × etki {impact}",
         "clear": "Filtreleri temizle"
       },
@@ -2343,10 +2344,10 @@
         "approvedOn": "Onay tarihi",
         "approvedBy": "Onaylayan",
         "approvedByHint": "Ad ve rol; örneğin CISO ve CEO.",
-        "requirements": "ISO 27001 gereksinimleri",
-        "requirementsHint": "Riskin Kazan kontrolleri bunlardan türetilir.",
-        "requirementsPlaceholder": "Ek A gereksinimlerini seçin",
-        "derivedControls": "Türetilen kontroller",
+        "controls": "Kontroller",
+        "controlsHint": "Bu riski işleyen kontroller.",
+        "controlsPlaceholder": "Kontrolleri seçin",
+        "derivedRequirements": "Türetilen gereksinimler",
         "vulnerabilities": "Zafiyetler",
         "vulnerabilitiesHint": "Bu riskin olasılığını artıran zafiyetler.",
         "vulnerabilitiesPlaceholder": "Zafiyet seçin"
@@ -2354,11 +2355,11 @@
       "detail": {
         "assets": "Varlıklar",
         "noAssets": "Bağlı varlık yok.",
+        "controls": "Kontroller",
+        "noControls": "Henüz bağlı kontrol yok.",
         "requirements": "ISO 27001 gereksinimleri",
-        "noRequirements": "Henüz bağlı gereksinim yok.",
-        "controls": "Türetilen kontroller",
-        "controlsHint": "Riskin gereksinimlerine bağlı kontroller. Gereksinimler üzerinden değiştirilir.",
-        "noControls": "Bağlı gereksinimlerden türetilen kontrol yok.",
+        "requirementsHint": "Riskin kontrolleri tarafından karşılanır.",
+        "noRequirements": "Bağlı kontrollerden türetilen gereksinim yok.",
         "vulnerabilities": "Zafiyetler",
         "noVulnerabilities": "Bağlı zafiyet yok."
       },
@@ -2407,7 +2408,7 @@
         "assetNotFound": "Bağlı bir varlık artık yok.",
         "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
         "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
-        "requirementNotFound": "Bağlı bir gereksinim artık yok."
+        "controlNotFound": "Bağlı bir kontrol bu kuruluşa ait değil."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2415,7 +2416,7 @@
         "deleted": "Risk silindi",
         "saveError": "Risk kaydedilemedi.",
         "deleteError": "Risk silinemedi.",
-        "linksFailed": "{key} kaydedildi, ancak gereksinim veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+        "linksFailed": "{key} kaydedildi, ancak kontrol veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
       }
     },
     "policies": {
