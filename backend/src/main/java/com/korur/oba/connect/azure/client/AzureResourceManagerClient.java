@@ -14,6 +14,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 // 3. Java SDK
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,11 +26,36 @@ import java.util.function.Function;
 
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
+import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
+import com.korur.oba.connect.azure.dto.AzureBackupJobPayload;
+import com.korur.oba.connect.azure.dto.AzureBackupPolicyPayload;
+import com.korur.oba.connect.azure.dto.AzureBlobServicePayload;
 import com.korur.oba.connect.azure.dto.AzureGraphResourcePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupDataSourceInfo;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupInstance;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupInstanceList;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupInstanceProperties;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupJob;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupJobError;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupJobList;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupJobProperties;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupLifecycle;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupPolicy;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupPolicyInfo;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupPolicyRule;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupProtectionStatus;
+import com.korur.oba.connect.azure.dto.api.AzureApiBackupVault;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobAutoProtectionRule;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobBackupDatasourceParameters;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobContainer;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobContainerList;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobRetentionPolicy;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobService;
+import com.korur.oba.connect.azure.dto.api.AzureApiBlobServiceProperties;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackup;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupList;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupSettings;
@@ -40,6 +67,7 @@ import com.korur.oba.connect.azure.dto.api.AzureApiResourceGraphRow;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscription;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscriptionList;
 import com.korur.oba.connect.azure.entity.AzureConnection;
+import com.korur.oba.connect.azure.helper.AzureBackupValueParser;
 import com.korur.oba.connect.azure.helper.AzureResourceManagerErrorTranslator;
 import com.korur.oba.connect.azure.mapper.AzureResourceManagerPayloadMapper;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -273,6 +301,163 @@ public class AzureResourceManagerClient {
     }
 
     /**
+     * Reads an Azure Backup vault, to learn whether it exists and the identity can see it.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param vault      the vault, which the caller checked is a Microsoft.DataProtection/backupVaults
+     *                   resource in a subscription the connection lists
+     * @return the vault's name as Azure spells it, empty when Azure has no such vault or the
+     *         identity cannot see it
+     */
+    public Optional<String> getBackupVaultName(AzureConnection connection, AzureResourceId vault) {
+        // The vault's own address in Data Protection.
+        URI uri = buildUri(backupVaultPath(vault.subscriptionId(), vault.resourceGroup(), vault.name()),
+                AzureResourceManagerConstant.DATA_PROTECTION_API_VERSION);
+        // Ask Azure for the vault; a missing or invisible vault answers 404, which reads as empty.
+        Optional<AzureApiBackupVault> answer =
+                get(OPERATION_GET_BACKUP_VAULT, connection, uri, AzureApiBackupVault.class);
+        // The vault's name, or nothing when Azure has no such vault.
+        return selectVaultName(connection, vault, answer);
+    }
+
+    /**
+     * Lists the backup instances of an Azure Backup vault, following the next page links within
+     * Resource Manager. An instance Azure lists without its id, name or protected resource is left
+     * out with a warn line.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param vault      the vault, which the caller checked is a Microsoft.DataProtection/backupVaults
+     *                   resource in a subscription the connection lists
+     * @return the instances in Azure's order, empty when Azure has no such vault or the identity
+     *         cannot see it
+     */
+    public Optional<List<AzureBackupInstancePayload>> listBackupInstances(AzureConnection connection,
+                                                                         AzureResourceId vault) {
+        // The first page of the vault's backup instances.
+        URI firstPage = buildUri(backupVaultPath(vault.subscriptionId(), vault.resourceGroup(), vault.name())
+                        .pathSegment(AzureResourceManagerConstant.SEGMENT_BACKUP_INSTANCES),
+                AzureResourceManagerConstant.DATA_PROTECTION_API_VERSION);
+        // Every instance on every page; nothing when the vault is missing or invisible.
+        Optional<List<AzureApiBackupInstance>> listed = readAllPages(OPERATION_LIST_BACKUP_INSTANCES, connection,
+                firstPage, AzureApiBackupInstanceList.class, AzureApiBackupInstanceList::value,
+                AzureApiBackupInstanceList::nextLink);
+        // The complete instances, in the form the rest of the application reads.
+        return buildBackupInstancesWhenListed(connection, listed);
+    }
+
+    /**
+     * Reads one backup instance of an Azure Backup vault.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param instance   the instance, which the caller checked is a
+     *                   Microsoft.DataProtection/backupVaults/backupInstances resource in a
+     *                   subscription the connection lists
+     * @return the instance, empty when Azure no longer has it or the identity cannot see it
+     */
+    public Optional<AzureBackupInstancePayload> getBackupInstance(AzureConnection connection,
+                                                                  AzureResourceId instance) {
+        // The instance's own address, inside its vault.
+        URI uri = buildUri(backupVaultPath(instance.subscriptionId(), instance.resourceGroup(), instance.parentName())
+                        .pathSegment(AzureResourceManagerConstant.SEGMENT_BACKUP_INSTANCES, instance.name()),
+                AzureResourceManagerConstant.DATA_PROTECTION_API_VERSION);
+        // Ask Azure for the instance; a removed instance answers 404, which reads as empty.
+        Optional<AzureApiBackupInstance> answer =
+                get(OPERATION_GET_BACKUP_INSTANCE, connection, uri, AzureApiBackupInstance.class);
+        // The instance in the form the rest of the application reads; an incomplete answer is refused.
+        return buildBackupInstanceWhenFound(connection, answer);
+    }
+
+    /**
+     * Reads the schedule and the vault retention of a backup policy. A schedule or retention Azure
+     * writes in a form Kazan cannot read is left empty with a warn line.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param vault      the vault that holds the policy, checked by the caller
+     * @param policyName the policy's name, a checked segment of a resource id
+     * @return the policy, empty when Azure has no such policy or the identity cannot see it
+     */
+    public Optional<AzureBackupPolicyPayload> getBackupPolicy(AzureConnection connection, AzureResourceId vault,
+                                                              String policyName) {
+        // The policy's own address, inside its vault.
+        URI uri = buildUri(backupVaultPath(vault.subscriptionId(), vault.resourceGroup(), vault.name())
+                        .pathSegment(AzureResourceManagerConstant.SEGMENT_BACKUP_POLICIES, policyName),
+                AzureResourceManagerConstant.DATA_PROTECTION_API_VERSION);
+        // Ask Azure for the policy; a missing policy answers 404, which reads as empty.
+        Optional<AzureApiBackupPolicy> answer =
+                get(OPERATION_GET_BACKUP_POLICY, connection, uri, AzureApiBackupPolicy.class);
+        // The policy's schedule and vault retention.
+        return buildBackupPolicyWhenFound(connection, answer);
+    }
+
+    /**
+     * Lists the copy jobs of one backup instance, following the next page links within Resource
+     * Manager. Azure has no filter for this list, so the vault's whole job history is read and only
+     * the jobs of category Backup for the instance are kept, its id compared ignoring case.
+     *
+     * @param connection       the connection, loaded by the caller; it must have a client id
+     * @param vault            the vault, checked by the caller
+     * @param backupInstanceId the full resource id of the instance whose jobs are wanted
+     * @return the instance's copy jobs in Azure's order, empty when Azure has no such vault or the
+     *         identity cannot see it
+     */
+    public Optional<List<AzureBackupJobPayload>> listBackupJobs(AzureConnection connection, AzureResourceId vault,
+                                                                String backupInstanceId) {
+        // The first page of the vault's jobs.
+        URI firstPage = buildUri(backupVaultPath(vault.subscriptionId(), vault.resourceGroup(), vault.name())
+                        .pathSegment(AzureResourceManagerConstant.SEGMENT_BACKUP_JOBS),
+                AzureResourceManagerConstant.DATA_PROTECTION_API_VERSION);
+        // Every job of the vault on every page; nothing when the vault is missing or invisible.
+        Optional<List<AzureApiBackupJob>> listed = readAllPages(OPERATION_LIST_BACKUP_JOBS, connection, firstPage,
+                AzureApiBackupJobList.class, AzureApiBackupJobList::value, AzureApiBackupJobList::nextLink);
+        // Only the instance's copies to the vault, in the form the rest of the application reads.
+        return selectCopyJobsOfInstance(connection, listed, backupInstanceId);
+    }
+
+    /**
+     * Reads the recovery settings of a storage account's blob service: versioning, the recycle bins
+     * of blobs and containers, and point-in-time restore.
+     *
+     * @param connection     the connection, loaded by the caller; it must have a client id
+     * @param storageAccount the storage account, which the caller checked is a
+     *                       Microsoft.Storage/storageAccounts resource in a subscription the
+     *                       connection lists
+     * @return the settings, empty when Azure has no such account or the identity cannot see it
+     */
+    public Optional<AzureBlobServicePayload> getBlobServiceProperties(AzureConnection connection,
+                                                                      AzureResourceId storageAccount) {
+        // The address of the account's only blob service.
+        URI uri = buildUri(blobServicePath(storageAccount), AzureResourceManagerConstant.STORAGE_API_VERSION);
+        // Ask Azure for the blob service; a missing account answers 404, which reads as empty.
+        Optional<AzureApiBlobService> answer =
+                get(OPERATION_GET_BLOB_SERVICE, connection, uri, AzureApiBlobService.class);
+        // The recovery settings; an answer without properties is refused.
+        return buildBlobServiceWhenFound(connection, answer);
+    }
+
+    /**
+     * Lists the names of a storage account's containers, following the next page links within
+     * Resource Manager. A deleted container still kept by the recycle bin and a container without a
+     * name are left out.
+     *
+     * @param connection     the connection, loaded by the caller; it must have a client id
+     * @param storageAccount the storage account, checked by the caller
+     * @return the container names in Azure's order, empty when Azure has no such account or the
+     *         identity cannot see it
+     */
+    public Optional<List<String>> listBlobContainers(AzureConnection connection, AzureResourceId storageAccount) {
+        // The first page of the account's containers.
+        URI firstPage = buildUri(blobServicePath(storageAccount)
+                        .pathSegment(AzureResourceManagerConstant.SEGMENT_CONTAINERS),
+                AzureResourceManagerConstant.STORAGE_API_VERSION);
+        // Every container on every page; nothing when the account is missing or invisible.
+        Optional<List<AzureApiBlobContainer>> listed = readAllPages(OPERATION_LIST_BLOB_CONTAINERS, connection,
+                firstPage, AzureApiBlobContainerList.class, AzureApiBlobContainerList::value,
+                AzureApiBlobContainerList::nextLink);
+        // The names of the containers that exist now.
+        return selectExistingContainerNames(connection, listed);
+    }
+
+    /**
      * Builds the Resource Graph query. Each type must match a lower-case resource type before it is
      * quoted into the query, so a type can never close the literal and add a clause.
      */
@@ -373,6 +558,499 @@ public class AzureResourceManagerClient {
             }
             subscriptions.add(payloadMapper.toSubscriptionPayload(item));
         }
+    }
+
+    /**
+     * Starts the path of an Azure Backup vault. The provider and type are Oba's own constants; the
+     * subscription, resource group and vault name each go into a segment of their own and are
+     * encoded when the URI is built.
+     */
+    private UriComponentsBuilder backupVaultPath(UUID subscriptionId, String resourceGroup, String vaultName) {
+        return UriComponentsBuilder.fromUriString(AzureResourceManagerConstant.BASE_URL)
+                .pathSegment(AzureResourceManagerConstant.SEGMENT_SUBSCRIPTIONS, subscriptionId.toString(),
+                        AzureResourceManagerConstant.SEGMENT_RESOURCE_GROUPS, resourceGroup,
+                        AzureResourceManagerConstant.SEGMENT_PROVIDERS, AzureResourceManagerConstant.DATA_PROTECTION_PROVIDER,
+                        AzureResourceManagerConstant.BACKUP_VAULTS_TYPE, vaultName);
+    }
+
+    /**
+     * Starts the path of a storage account's blob service, which Azure always names default.
+     */
+    private UriComponentsBuilder blobServicePath(AzureResourceId storageAccount) {
+        return UriComponentsBuilder.fromUriString(AzureResourceManagerConstant.BASE_URL)
+                .pathSegment(AzureResourceManagerConstant.SEGMENT_SUBSCRIPTIONS,
+                        storageAccount.subscriptionId().toString(),
+                        AzureResourceManagerConstant.SEGMENT_RESOURCE_GROUPS, storageAccount.resourceGroup(),
+                        AzureResourceManagerConstant.SEGMENT_PROVIDERS, AzureResourceManagerConstant.STORAGE_PROVIDER,
+                        AzureResourceManagerConstant.STORAGE_ACCOUNTS_TYPE, storageAccount.name(),
+                        AzureResourceManagerConstant.SEGMENT_BLOB_SERVICES, AzureResourceManagerConstant.BLOB_SERVICE_NAME);
+    }
+
+    /**
+     * Finishes a path with its api-version and encodes each segment on its own.
+     */
+    private static URI buildUri(UriComponentsBuilder path, String apiVersion) {
+        return path.queryParam(AzureResourceManagerConstant.PARAM_API_VERSION, apiVersion)
+                .build()
+                .encode()
+                .toUri();
+    }
+
+    /**
+     * Reads a list page after page, following the next page links within Resource Manager, up to
+     * {@link AzureResourceManagerConstant#MAX_PAGES}.
+     *
+     * Purpose: one place for the paging rules every list of a backup vault or storage account shares.
+     * Bigger picture: a 404 on the first page means the parent resource is missing or invisible and
+     * reads as empty; a 404 on a later page means the answer is not what it seems and is refused.
+     */
+    private <P, I> Optional<List<I>> readAllPages(String operation, AzureConnection connection, URI firstPage,
+                                                  Class<P> pageType, Function<P, List<I>> itemsOfPage,
+                                                  Function<P, String> nextLinkOfPage) {
+        List<I> items = new ArrayList<>();
+        URI pageUri = firstPage;
+        int pages = 0;
+        // Ask page after page until Azure sends no next page link.
+        while (pageUri != null) {
+            // Stop at the page limit, so a link that keeps pointing on cannot loop forever.
+            if (pages == AzureResourceManagerConstant.MAX_PAGES) {
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, PAGE_LIMIT_REACHED,
+                        AzureResourceManagerConstant.MAX_PAGES, operation, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            Optional<P> page = get(operation, connection, pageUri, pageType);
+            // A missing first page means the parent is missing; a missing later page is refused.
+            if (page.isEmpty()) {
+                if (pages == 0) {
+                    return Optional.empty();
+                }
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NEXT_PAGE_ABSENT, operation, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            List<I> pageItems = itemsOfPage.apply(page.get());
+            // A page without items adds nothing.
+            if (pageItems != null) {
+                items.addAll(pageItems);
+            }
+            pageUri = nextPage(operation, connection, nextLinkOfPage.apply(page.get()));
+            pages++;
+        }
+        return Optional.of(items);
+    }
+
+    /**
+     * The vault's name as Azure spells it, or the name the caller asked for when Azure sent none.
+     */
+    private Optional<String> selectVaultName(AzureConnection connection, AzureResourceId vault,
+                                             Optional<AzureApiBackupVault> answer) {
+        // A missing or invisible vault has no name to give.
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BACKUP_VAULT_LOADED, connection.getId());
+        // Azure always names the vault; the asked name stands in should it ever not.
+        if (isBlank(answer.get().name())) {
+            return Optional.of(vault.name());
+        }
+        return Optional.of(answer.get().name());
+    }
+
+    /**
+     * The complete instances of a vault's list, each in the form the rest of the application reads.
+     */
+    private Optional<List<AzureBackupInstancePayload>> buildBackupInstancesWhenListed(
+            AzureConnection connection, Optional<List<AzureApiBackupInstance>> listed) {
+        // A missing or invisible vault lists nothing.
+        if (listed.isEmpty()) {
+            return Optional.empty();
+        }
+        List<AzureBackupInstancePayload> instances = new ArrayList<>();
+        // Look at every instance Azure listed.
+        for (AzureApiBackupInstance item : listed.get()) {
+            // An instance without what a source needs is left out with a warning, so one bad item never fails the list.
+            if (!isCompleteBackupInstance(item)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_INSTANCE_INCOMPLETE, connection.getId());
+                continue;
+            }
+            instances.add(buildBackupInstance(item));
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BACKUP_INSTANCES_LOADED, instances.size(), connection.getId());
+        return Optional.of(List.copyOf(instances));
+    }
+
+    /**
+     * The one instance Azure answered, or nothing when it is gone; an incomplete answer is refused.
+     */
+    private Optional<AzureBackupInstancePayload> buildBackupInstanceWhenFound(
+            AzureConnection connection, Optional<AzureApiBackupInstance> answer) {
+        // A removed or invisible instance reads as empty, for the caller to decide what that means.
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        // An instance read by its own id must say what it protects, so an incomplete one is not what it seems.
+        if (!isCompleteBackupInstance(answer.get())) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, BACKUP_INSTANCE_ANSWER_INCOMPLETE, connection.getId());
+            throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BACKUP_INSTANCE_LOADED, connection.getId());
+        return Optional.of(buildBackupInstance(answer.get()));
+    }
+
+    /**
+     * Tells whether an instance names itself and the resource it protects.
+     */
+    private static boolean isCompleteBackupInstance(AzureApiBackupInstance item) {
+        // Without its id, name or properties an instance cannot be followed.
+        if (item == null || isBlank(item.id()) || isBlank(item.name()) || item.properties() == null) {
+            return false;
+        }
+        AzureApiBackupDataSourceInfo dataSource = item.properties().dataSourceInfo();
+        // Without its protected resource an instance cannot become a source.
+        if (dataSource == null) {
+            return false;
+        }
+        return !isBlank(dataSource.datasourceType()) && !isBlank(dataSource.resourceId())
+                && !isBlank(dataSource.resourceName());
+    }
+
+    /**
+     * Puts together one instance: what it protects, its policy, its state and its containers.
+     */
+    private static AzureBackupInstancePayload buildBackupInstance(AzureApiBackupInstance item) {
+        AzureApiBackupInstanceProperties properties = item.properties();
+        AzureApiBackupDataSourceInfo dataSource = properties.dataSourceInfo();
+        List<AzureApiBlobBackupDatasourceParameters> parameters = selectDatasourceParameters(properties.policyInfo());
+        return new AzureBackupInstancePayload(item.id(), item.name(), dataSource.datasourceType(),
+                dataSource.resourceId(), dataSource.resourceName(), selectPolicyId(properties.policyInfo()),
+                isProtectionConfigured(properties.protectionStatus()), selectProtectedContainers(parameters),
+                isAutoProtectionOn(parameters), selectExcludedContainerPrefixes(parameters));
+    }
+
+    /**
+     * The policy's resource id, or null when Azure names none.
+     */
+    private static String selectPolicyId(AzureApiBackupPolicyInfo policyInfo) {
+        // An instance without policy information names no policy.
+        if (policyInfo == null) {
+            return null;
+        }
+        return policyInfo.policyId();
+    }
+
+    /**
+     * The instance's datasource parameters, empty when it has none.
+     */
+    private static List<AzureApiBlobBackupDatasourceParameters> selectDatasourceParameters(
+            AzureApiBackupPolicyInfo policyInfo) {
+        // Without policy parameters no container is named.
+        if (policyInfo == null || policyInfo.policyParameters() == null
+                || policyInfo.policyParameters().backupDatasourceParametersList() == null) {
+            return List.of();
+        }
+        return policyInfo.policyParameters().backupDatasourceParametersList();
+    }
+
+    /**
+     * Tells whether the copies to the vault run as the policy says.
+     */
+    private static boolean isProtectionConfigured(AzureApiBackupProtectionStatus protectionStatus) {
+        // An instance without a protection state is not known to copy anything.
+        if (protectionStatus == null) {
+            return false;
+        }
+        return AzureResourceManagerConstant.PROTECTION_CONFIGURED.equalsIgnoreCase(protectionStatus.status());
+    }
+
+    /**
+     * The containers the instance copies to the vault by name.
+     */
+    private static List<String> selectProtectedContainers(List<AzureApiBlobBackupDatasourceParameters> parameters) {
+        List<String> protectedContainers = new ArrayList<>();
+        // Look at every parameter entry of the instance.
+        for (AzureApiBlobBackupDatasourceParameters entry : parameters) {
+            // Only an entry that lists containers names them.
+            if (entry == null || entry.containersList() == null) {
+                continue;
+            }
+            // Keep every named container once.
+            for (String container : entry.containersList()) {
+                // A blank name or one listed twice adds nothing.
+                if (!isBlank(container) && !protectedContainers.contains(container)) {
+                    protectedContainers.add(container);
+                }
+            }
+        }
+        return List.copyOf(protectedContainers);
+    }
+
+    /**
+     * Tells whether the instance copies every container, also one created later.
+     */
+    private static boolean isAutoProtectionOn(List<AzureApiBlobBackupDatasourceParameters> parameters) {
+        // Look at every parameter entry of the instance.
+        for (AzureApiBlobBackupDatasourceParameters entry : parameters) {
+            // An entry with auto-protection switched on covers every container.
+            if (entry != null && entry.autoProtectionSettings() != null
+                    && Boolean.TRUE.equals(entry.autoProtectionSettings().enabled())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The name prefixes auto-protection leaves out, from its Exclude rules.
+     */
+    private static List<String> selectExcludedContainerPrefixes(
+            List<AzureApiBlobBackupDatasourceParameters> parameters) {
+        List<String> excludedPrefixes = new ArrayList<>();
+        // Look at every parameter entry of the instance.
+        for (AzureApiBlobBackupDatasourceParameters entry : parameters) {
+            // Only an entry with auto-protection rules can leave containers out.
+            if (entry == null || entry.autoProtectionSettings() == null
+                    || entry.autoProtectionSettings().rules() == null) {
+                continue;
+            }
+            // Keep the prefix of every Exclude rule.
+            for (AzureApiBlobAutoProtectionRule rule : entry.autoProtectionSettings().rules()) {
+                // Only an Exclude rule with a prefix leaves containers out.
+                if (rule != null && AzureResourceManagerConstant.AUTO_PROTECTION_RULE_EXCLUDE.equalsIgnoreCase(rule.type())
+                        && !isBlank(rule.pattern())) {
+                    excludedPrefixes.add(rule.pattern());
+                }
+            }
+        }
+        return List.copyOf(excludedPrefixes);
+    }
+
+    /**
+     * The policy's schedule and vault retention, or nothing when Azure has no such policy.
+     */
+    private Optional<AzureBackupPolicyPayload> buildBackupPolicyWhenFound(AzureConnection connection,
+                                                                          Optional<AzureApiBackupPolicy> answer) {
+        // A missing or invisible policy reads as empty, for the caller to decide what that means.
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        List<AzureApiBackupPolicyRule> rules = selectPolicyRules(answer.get());
+        String schedule = selectVaultSchedule(rules);
+        String retention = selectDefaultVaultRetention(rules);
+        LocalTime scheduleTime = AzureBackupValueParser.parseScheduleTimeUtc(schedule);
+        String schedulePeriod = AzureBackupValueParser.parseSchedulePeriod(schedule);
+        Integer retentionDays = AzureBackupValueParser.parseRetentionDays(retention);
+        // A schedule Azure wrote that cannot be read is left empty and noted.
+        if (schedule != null && (scheduleTime == null || schedulePeriod == null)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_POLICY_VALUE_UNREADABLE, VALUE_SCHEDULE,
+                    connection.getId());
+        }
+        // A retention Azure wrote that cannot be read is left empty and noted.
+        if (retention != null && retentionDays == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_POLICY_VALUE_UNREADABLE, VALUE_RETENTION,
+                    connection.getId());
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BACKUP_POLICY_LOADED, connection.getId());
+        return Optional.of(new AzureBackupPolicyPayload(answer.get().name(), scheduleTime, schedulePeriod,
+                retentionDays));
+    }
+
+    /**
+     * The rules of a policy, empty when it has none.
+     */
+    private static List<AzureApiBackupPolicyRule> selectPolicyRules(AzureApiBackupPolicy policy) {
+        // A policy without properties or rules says nothing about schedule or retention.
+        if (policy.properties() == null || policy.properties().policyRules() == null) {
+            return List.of();
+        }
+        return policy.properties().policyRules();
+    }
+
+    /**
+     * The first repeating interval of the backup rule that copies to the vault, or null when there is none.
+     */
+    private static String selectVaultSchedule(List<AzureApiBackupPolicyRule> rules) {
+        // Look at every rule of the policy.
+        for (AzureApiBackupPolicyRule rule : rules) {
+            // Only a backup rule that copies to the vault has the schedule wanted here.
+            if (rule == null || !AzureResourceManagerConstant.POLICY_RULE_BACKUP.equalsIgnoreCase(rule.objectType())
+                    || rule.dataStore() == null
+                    || !AzureResourceManagerConstant.DATA_STORE_VAULT.equalsIgnoreCase(rule.dataStore().dataStoreType())) {
+                continue;
+            }
+            // A vault rule without a written schedule has no time to give.
+            if (rule.trigger() == null || rule.trigger().schedule() == null
+                    || rule.trigger().schedule().repeatingTimeIntervals() == null
+                    || rule.trigger().schedule().repeatingTimeIntervals().isEmpty()) {
+                return null;
+            }
+            return rule.trigger().schedule().repeatingTimeIntervals().get(0);
+        }
+        return null;
+    }
+
+    /**
+     * How long the default retention rule keeps a copy in the vault, as Azure writes the period, or
+     * null when the policy keeps no copy there.
+     */
+    private static String selectDefaultVaultRetention(List<AzureApiBackupPolicyRule> rules) {
+        // Look at every rule of the policy.
+        for (AzureApiBackupPolicyRule rule : rules) {
+            // Only the default retention rule says how long a copy is kept.
+            if (rule == null || !AzureResourceManagerConstant.POLICY_RULE_RETENTION.equalsIgnoreCase(rule.objectType())
+                    || !Boolean.TRUE.equals(rule.isDefault()) || rule.lifecycles() == null) {
+                continue;
+            }
+            // Look at every lifecycle of the default rule.
+            for (AzureApiBackupLifecycle lifecycle : rule.lifecycles()) {
+                // Only the copies in the vault count here; the copies in the account itself are another layer.
+                if (lifecycle != null && lifecycle.sourceDataStore() != null && lifecycle.deleteAfter() != null
+                        && AzureResourceManagerConstant.DATA_STORE_VAULT
+                        .equalsIgnoreCase(lifecycle.sourceDataStore().dataStoreType())) {
+                    return lifecycle.deleteAfter().duration();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The vault's copy jobs of one instance, or nothing when the vault is missing.
+     */
+    private Optional<List<AzureBackupJobPayload>> selectCopyJobsOfInstance(
+            AzureConnection connection, Optional<List<AzureApiBackupJob>> listed, String backupInstanceId) {
+        // A missing or invisible vault lists nothing.
+        if (listed.isEmpty()) {
+            return Optional.empty();
+        }
+        List<AzureBackupJobPayload> jobs = new ArrayList<>();
+        // Look at every job of the vault.
+        for (AzureApiBackupJob item : listed.get()) {
+            // Keep only the copies to the vault of this instance; restores and other instances are not its runs.
+            if (!isCopyJobOfInstance(item, backupInstanceId)) {
+                continue;
+            }
+            jobs.add(buildBackupJob(connection, item));
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BACKUP_JOBS_LOADED, jobs.size(), listed.get().size(),
+                connection.getId());
+        return Optional.of(List.copyOf(jobs));
+    }
+
+    /**
+     * Tells whether a job copied the given instance to the vault.
+     */
+    private static boolean isCopyJobOfInstance(AzureApiBackupJob item, String backupInstanceId) {
+        // A job without properties says nothing about what it did.
+        if (item == null || item.properties() == null) {
+            return false;
+        }
+        AzureApiBackupJobProperties properties = item.properties();
+        return AzureResourceManagerConstant.JOB_CATEGORY_BACKUP.equalsIgnoreCase(properties.operationCategory())
+                && backupInstanceId.equalsIgnoreCase(properties.backupInstanceId());
+    }
+
+    /**
+     * Puts together one copy job. A time or duration Azure wrote that cannot be read is left empty
+     * and noted; only Azure's error code is kept.
+     */
+    private AzureBackupJobPayload buildBackupJob(AzureConnection connection, AzureApiBackupJob item) {
+        AzureApiBackupJobProperties properties = item.properties();
+        Instant startTime = AzureBackupValueParser.parseTime(properties.startTime());
+        Instant endTime = AzureBackupValueParser.parseTime(properties.endTime());
+        Long durationSeconds = AzureBackupValueParser.parseDurationSeconds(properties.duration());
+        // A start Azure wrote that cannot be read is noted.
+        if (!isBlank(properties.startTime()) && startTime == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_JOB_VALUE_UNREADABLE, VALUE_START_TIME,
+                    item.name(), connection.getId());
+        }
+        // An end Azure wrote that cannot be read is noted.
+        if (!isBlank(properties.endTime()) && endTime == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_JOB_VALUE_UNREADABLE, VALUE_END_TIME,
+                    item.name(), connection.getId());
+        }
+        // A duration Azure wrote that cannot be read is noted.
+        if (!isBlank(properties.duration()) && durationSeconds == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BACKUP_JOB_VALUE_UNREADABLE, VALUE_DURATION,
+                    item.name(), connection.getId());
+        }
+        return new AzureBackupJobPayload(item.name(), startTime, endTime, durationSeconds, properties.status(),
+                Boolean.TRUE.equals(properties.isUserTriggered()), selectJobErrorCode(properties.errorDetails()));
+    }
+
+    /**
+     * The code of a failed job's first error, cut to the stored length, or null without one.
+     */
+    private static String selectJobErrorCode(List<AzureApiBackupJobError> errorDetails) {
+        // A job without errors has no code.
+        if (errorDetails == null || errorDetails.isEmpty() || errorDetails.get(0) == null
+                || isBlank(errorDetails.get(0).code())) {
+            return null;
+        }
+        String code = errorDetails.get(0).code();
+        // A code longer than the stored length is cut rather than refused.
+        if (code.length() > AzureResourceManagerConstant.JOB_ERROR_CODE_MAX_LENGTH) {
+            return code.substring(0, AzureResourceManagerConstant.JOB_ERROR_CODE_MAX_LENGTH);
+        }
+        return code;
+    }
+
+    /**
+     * The recovery settings of a blob service, or nothing when the account is missing.
+     */
+    private Optional<AzureBlobServicePayload> buildBlobServiceWhenFound(AzureConnection connection,
+                                                                        Optional<AzureApiBlobService> answer) {
+        // A missing or invisible account reads as empty, for the caller to decide what that means.
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        AzureApiBlobServiceProperties properties = answer.get().properties();
+        // A blob service always has properties, so an answer without them is not what it seems.
+        if (properties == null) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, BLOB_SERVICE_PROPERTIES_ABSENT, connection.getId());
+            throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BLOB_SERVICE_LOADED, connection.getId());
+        return Optional.of(new AzureBlobServicePayload(Boolean.TRUE.equals(properties.isVersioningEnabled()),
+                selectDaysWhenOn(properties.restorePolicy()), selectDaysWhenOn(properties.deleteRetentionPolicy()),
+                selectDaysWhenOn(properties.containerDeleteRetentionPolicy())));
+    }
+
+    /**
+     * The days of a recovery setting, or null when it is off or absent.
+     */
+    private static Integer selectDaysWhenOn(AzureApiBlobRetentionPolicy policy) {
+        // A setting that is absent or off reaches back no day.
+        if (policy == null || !Boolean.TRUE.equals(policy.enabled())) {
+            return null;
+        }
+        return policy.days();
+    }
+
+    /**
+     * The names of the containers that exist now, or nothing when the account is missing.
+     */
+    private Optional<List<String>> selectExistingContainerNames(AzureConnection connection,
+                                                                Optional<List<AzureApiBlobContainer>> listed) {
+        // A missing or invisible account lists nothing.
+        if (listed.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> containerNames = new ArrayList<>();
+        // Look at every container Azure listed.
+        for (AzureApiBlobContainer item : listed.get()) {
+            // A container without a name is left out with a warning, so one bad item never fails the list.
+            if (item == null || isBlank(item.name())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, BLOB_CONTAINER_INCOMPLETE, connection.getId());
+                continue;
+            }
+            // A deleted container kept by the recycle bin no longer holds data to back up.
+            if (item.properties() != null && Boolean.TRUE.equals(item.properties().deleted())) {
+                continue;
+            }
+            containerNames.add(item.name());
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, BLOB_CONTAINERS_LOADED, containerNames.size(),
+                connection.getId());
+        return Optional.of(List.copyOf(containerNames));
     }
 
     /**

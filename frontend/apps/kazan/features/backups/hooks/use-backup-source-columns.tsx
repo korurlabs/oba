@@ -2,39 +2,40 @@
 
 import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { BackupStatusChip } from "../components/backup-status-chip";
 import { backupErrorKeyOfCode } from "../lib/backup-errors";
-import { geoRedundantKey } from "../lib/backup-status";
-import { BackupSourceStatus, type BackupSource } from "../schemas";
+import { backupStatusReasonKey, isStorageBlobSource } from "../lib/backup-status";
+import { BackupSourceStatus, type BackupSourceListResponse } from "../schemas";
+import { useBackupSourceTypeLine } from "./use-backup-run-columns";
 
 interface BackupSourceColumnsOptions {
-  /** True for an organization OWNER or ADMIN, the only roles the server lets sync and delete. */
+  /** True for an organization OWNER or ADMIN, the only roles the server lets check a source. */
   canManage: boolean;
-  /** The sources whose sync is running; their sync button spins and waits. */
+  /** The sources whose check is running; their button spins and waits. */
   syncingIds: ReadonlySet<string>;
-  onSync: (source: BackupSource) => void;
-  onDelete: (source: BackupSource) => void;
+  onSync: (source: BackupSourceListResponse) => void;
 }
 
 /**
  * Columns of the source table. A column's id is the server's `sortBy` value,
- * so a header click asks the server for the new order; the earliest restore
- * and geo-redundancy columns have no server sort and are not sortable. The
- * last error of a failing source is a code from the server and shows as
- * plain text, with its sentence on hover when the code is known.
+ * so a header click asks the server for the new order; the protection column
+ * sorts by how long each copy is kept. The name opens the source's own page.
+ * The last error of a source Kazan could not check is a code from the server
+ * and shows as plain text, with its sentence on hover when the code is known.
  */
 export function useBackupSourceColumns({
   canManage,
   syncingIds,
   onSync,
-  onDelete,
 }: BackupSourceColumnsOptions) {
   const t = useTranslations("backupRuns");
   const dates = useDateFormat();
+  const typeLine = useBackupSourceTypeLine();
   const lastErrorHint = useCallback(
     (code: string) => {
       const key = backupErrorKeyOfCode(code);
@@ -42,18 +43,31 @@ export function useBackupSourceColumns({
     },
     [t]
   );
+  const protectionSummary = useCallback(
+    (source: BackupSourceListResponse) => {
+      if (source.retentionDays === null) return t("notKnown");
+      if (isStorageBlobSource(source)) {
+        return t("sources.protection.storageBlob", {
+          period: source.schedulePeriod ?? "other",
+          days: source.retentionDays,
+        });
+      }
+      return t("sources.protection.postgres", { days: source.retentionDays });
+    },
+    [t]
+  );
 
-  return useMemo<ColumnDef<BackupSource, unknown>[]>(() => {
+  return useMemo<ColumnDef<BackupSourceListResponse, unknown>[]>(() => {
     const time = (value: string | null, emptyLabel: string) =>
       value ? (
-        <span className="text-muted-foreground font-mono text-xs whitespace-nowrap tabular-nums">
+        <span className="text-foreground text-sm whitespace-nowrap tabular-nums">
           {dates.formatDateTime(value)}
         </span>
       ) : (
-        <span className="text-muted-foreground text-xs">{emptyLabel}</span>
+        <span className="text-muted-foreground text-sm">{emptyLabel}</span>
       );
 
-    const base: ColumnDef<BackupSource, unknown>[] = [
+    const base: ColumnDef<BackupSourceListResponse, unknown>[] = [
       {
         id: "name",
         accessorKey: "name",
@@ -61,12 +75,13 @@ export function useBackupSourceColumns({
         meta: { flex: true },
         cell: ({ row }) => (
           <div className="flex min-w-0 flex-col gap-0.5 py-1">
-            <span className="text-foreground truncate text-sm font-medium">
+            <Link
+              href={`/backup-runs/${row.original.id}`}
+              className="text-primary truncate text-sm font-semibold hover:underline"
+            >
               {row.original.name}
-            </span>
-            <span className="text-muted-foreground truncate font-mono text-xs">
-              {row.original.serverName}
-            </span>
+            </Link>
+            <span className="text-muted-foreground truncate text-xs">{typeLine(row.original)}</span>
           </div>
         ),
       },
@@ -74,10 +89,13 @@ export function useBackupSourceColumns({
         id: "status",
         accessorKey: "status",
         header: t("sources.columns.status"),
-        size: 170,
+        size: 220,
         cell: ({ row }) => (
           <div className="flex min-w-0 flex-col items-start gap-1 py-1">
             <BackupStatusChip status={row.original.status} />
+            <span className="text-muted-foreground text-xs">
+              {t(backupStatusReasonKey(row.original.statusReason))}
+            </span>
             {row.original.status === BackupSourceStatus.FAILING && row.original.lastError && (
               <span
                 className="text-destructive block max-w-full truncate font-mono text-[11px]"
@@ -93,46 +111,23 @@ export function useBackupSourceColumns({
         id: "lastBackupAt",
         accessorKey: "lastBackupAt",
         header: t("sources.columns.lastBackup"),
-        size: 150,
+        size: 170,
         cell: ({ row }) => time(row.original.lastBackupAt, t("sources.never")),
-      },
-      {
-        id: "earliestRestoreAt",
-        header: t("sources.columns.earliestRestore"),
-        size: 150,
-        enableSorting: false,
-        cell: ({ row }) => time(row.original.earliestRestoreAt, "—"),
       },
       {
         id: "retentionDays",
         accessorKey: "retentionDays",
-        header: t("sources.columns.retention"),
-        size: 100,
+        header: t("sources.columns.protection"),
+        size: 190,
         cell: ({ row }) => (
-          <span className="text-muted-foreground text-xs whitespace-nowrap">
-            {row.original.retentionDays === null
-              ? "—"
-              : t("sources.retentionDays", { count: row.original.retentionDays })}
-          </span>
+          <span className="text-foreground text-sm">{protectionSummary(row.original)}</span>
         ),
-      },
-      {
-        id: "geoRedundant",
-        header: t("sources.columns.geoRedundant"),
-        size: 100,
-        enableSorting: false,
-        cell: ({ row }) => {
-          const key = geoRedundantKey(row.original.geoRedundant);
-          return (
-            <span className="text-muted-foreground text-xs">{key ? t(`sources.${key}`) : "—"}</span>
-          );
-        },
       },
       {
         id: "lastSyncedAt",
         accessorKey: "lastSyncedAt",
-        header: t("sources.columns.lastSynced"),
-        size: 150,
+        header: t("sources.columns.lastChecked"),
+        size: 160,
         cell: ({ row }) => time(row.original.lastSyncedAt, t("sources.never")),
       },
     ];
@@ -142,21 +137,17 @@ export function useBackupSourceColumns({
       {
         id: "actions",
         header: () => <span className="sr-only">{t("sources.columns.actions")}</span>,
-        size: 84,
+        size: 160,
         enableSorting: false,
         cell: ({ row }) => {
           const isSyncing = syncingIds.has(row.original.id);
           return (
-            // A click on a button must not also filter the runs to the row.
-            <div
-              className="flex items-center justify-end gap-1"
-              onClick={(event) => event.stopPropagation()}
-            >
+            <div className="flex items-center justify-end">
               <Button
                 variant="ghost"
-                size="icon-sm"
+                size="sm"
+                className="text-primary gap-1.5"
                 aria-label={`${t("sources.sync")}: ${row.original.name}`}
-                title={t("sources.sync")}
                 aria-busy={isSyncing}
                 disabled={isSyncing}
                 onClick={() => onSync(row.original)}
@@ -166,21 +157,12 @@ export function useBackupSourceColumns({
                 ) : (
                   <RefreshCw className="h-4 w-4" />
                 )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${t("sources.delete")}: ${row.original.name}`}
-                title={t("sources.delete")}
-                className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
-                onClick={() => onDelete(row.original)}
-              >
-                <Trash2 className="h-4 w-4" />
+                {t("sources.sync")}
               </Button>
             </div>
           );
         },
       },
     ];
-  }, [t, dates, lastErrorHint, canManage, syncingIds, onSync, onDelete]);
+  }, [t, dates, typeLine, lastErrorHint, protectionSummary, canManage, syncingIds, onSync]);
 }

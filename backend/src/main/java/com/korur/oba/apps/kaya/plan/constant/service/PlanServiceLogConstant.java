@@ -25,6 +25,8 @@ public final class PlanServiceLogConstant {
     public static final String PLAN_UNCHANGED = "Plan {} is unchanged at version {}; capture of session {} skipped";
     public static final String PLAN_CAPTURE_STALE = "Plan {} capture of session {} at {} is older than version {} at {}; skipped";
     public static final String PLAN_OF_ANOTHER_USER_SKIPPED = "Plan {} belongs to user {}; agent session {} leaves it unchanged";
+    public static final String PLANS_OF_ENDED_SESSION_CLOSING = "Closing the undecided plans of ended session {}";
+    public static final String PLANS_OF_ENDED_SESSION_CLOSED = "Closed {} undecided plans of ended session {}";
     public static final String PLAN_FEATURE_LINKED = "Linked plan {} to feature {} from planning handoff of session {}";
     public static final String PLAN_FEATURE_TOO_LONG = "Feature directory of handoff {} of session {} exceeds {} characters; not linked";
     public static final String PLAN_TITLE_TRUNCATED = "Cut a plan title of session {} to {} characters";
@@ -41,9 +43,7 @@ public final class PlanServiceLogConstant {
     public static final String FEEDBACK_NOT_FOUND = "Feedback {} of plan {} not found";
 
     // --- Feedback ---
-    public static final String FEEDBACK_COMMENT_MISSING = "{} on plan {} by user {} has no comment";
-    public static final String FEEDBACK_LINES_INVALID = "Feedback on plan {} version {} by user {} has lines {} to {}, the version has {}";
-    public static final String FEEDBACK_VERSION_NOT_LATEST = "{} on plan {} version {} by user {} refused; the latest version is {}";
+    public static final String FEEDBACK_RECORDING = "Recording {} by user {} on plan {} version {}";
     public static final String FEEDBACK_RECORDED = "User {} gave {} on plan {} version {}; review state {}";
     public static final String FEEDBACK_NOT_OWN = "User {} may not withdraw feedback {} of user {} on plan {}";
     public static final String FEEDBACK_ALREADY_DELIVERED = "Feedback {} on plan {} was delivered to session {}; withdraw by user {} refused";
@@ -57,11 +57,14 @@ public final class PlanServiceLogConstant {
     public static final String DELIVERY_QUERY_INVALID = "Pending plan feedback request of machine {} names {} session ids, remote given {}, branch given {}";
     public static final String ACKNOWLEDGING_FEEDBACK = "Acknowledging {} plan feedback for session {} of user {} in organization {}";
     public static final String FEEDBACK_ACKNOWLEDGED = "Marked {} plan feedback of plan {} delivered to session {}; {} still open";
+    public static final String SESSION_PLANS_LISTING = "Reading the plans of session {} for user {} of organization {}";
+    public static final String SESSION_PLANS_LISTED = "Found {} plans of session {} for user {}";
+    public static final String SESSION_APPROVAL_RECORDING = "Recording the approval by user {} of plan {} version {} from session {}";
+    public static final String SESSION_APPROVAL_RECORDED = "Plan {} version {} is {} after the approval by user {} from session {}";
 
     // --- Agent plans ---
     public static final String AGENT_PLAN_CREATED = "Agent plan {} created for ticket {} of organization {} by agent {}";
     public static final String AGENT_VERSION_ADDED = "Version {} of agent plan {} stored for ticket {} by agent {}";
-    public static final String AGENT_PLAN_DECIDED = "Agent plan {} of ticket {} decided {} on version {} by user {}";
 
     // --- Pack matching ---
     public static final String PLAN_PACK_UNMATCHED = "Plans directory {} names no pack that repository {} uses; spec of session {} stored without a pack";

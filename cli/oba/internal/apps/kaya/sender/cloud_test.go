@@ -120,7 +120,9 @@ func readSenderState(t *testing.T, state string) map[string]any {
 	return got
 }
 
-// queueFiles reads every file of a queued session, to show that a run left it as it was.
+// queueFiles reads every file of a queued session, to show that a run left it as it was. The
+// session's lock file holds nothing queued: the hook creates it with its first event, and the
+// sender creates it when it reads a queue written by hand.
 func queueFiles(t *testing.T, dir string) map[string][]byte {
 	t.Helper()
 	files := map[string][]byte{}
@@ -129,6 +131,9 @@ func queueFiles(t *testing.T, dir string) map[string][]byte {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
+		if entry.Name() == ".lock" {
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(dir, entry.Name())) // #nosec G304 -- a queue file in the test's directory
 		if err != nil {
 			t.Fatal(err)

@@ -12,14 +12,16 @@ import java.util.UUID;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 
 /**
- * The writes of plans: a member's feedback and its withdrawal, and the CLI's acknowledgement that a
- * session received feedback. Each locks the plan row, so they run one after the other with a new
- * version of the plan, the review state always describes the latest version, and the open feedback
- * count stays the number of undelivered rows.
+ * The writes of plans: a member's feedback and its withdrawal, the CLI's acknowledgement that a
+ * session received feedback, and an approval given in a session's terminal. Each locks the plan row,
+ * so they run one after the other with a new version of the plan, the review state always describes
+ * the latest version, and the open feedback count stays the number of undelivered rows.
  */
 public interface PlanService {
 
@@ -80,6 +82,39 @@ public interface PlanService {
      * @return the number of rows marked now
      */
     int acknowledge(MachinePrincipal principal, String sessionId, List<UUID> feedbackIds);
+
+    /**
+     * Records the approval the plan's own user gave in the terminal of the session that wrote the plan's latest
+     * version, and sets the plan {@link com.korur.oba.apps.kaya.plan.enums.PlanReviewState#APPROVED}. The approval
+     * counts as delivered to that session, so the CLI never hands it back and the open feedback count stays as it is. A
+     * plan already {@link com.korur.oba.apps.kaya.plan.enums.PlanReviewState#APPROVED}, by an earlier call or in Kaya,
+     * is returned as it is and gets no second approval. An approval from a terminal stands for the person at that
+     * terminal, so a token of an agent is refused before any lookup: a hosted run holds its agent's machine token and
+     * never approves the plan its own session wrote.
+     *
+     * @param principal the machine token's principal
+     * @param planId    the plan
+     * @param request   the session the approval was given in and the version the user approved
+     * @return the plan with its page and its review state
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
+     *         {@link com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError#SEC_AGENT_ACTION_REFUSED} when the
+     *         token belongs to an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError#NOT_PLAN_FOUND} when the
+     *         organization has no such plan or version,
+     *         {@link com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError#NOT_RESOURCE_FOUND} when it
+     *         has no such session
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
+     *         {@link com.korur.oba.dojo.exception.enums.ExceptionSecurityError#INCORRECT_ROLE} when the plan is not the
+     *         machine user's, is an {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#AGENT} plan, or its latest
+     *         version came from another session
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         {@link com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError#PLN_VERSION_NOT_LATEST} when
+     *         the version is not the latest,
+     *         {@link com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError#PLN_NOT_OPEN} when the plan
+     *         was sent back for changes or closed
+     */
+    PlanVerdictResponse approveFromSession(MachinePrincipal principal, UUID planId, PlanSessionApprovalRequest request);
 
     /**
      * Stores the plan an agent's PLAN run submitted as the next version of the ticket's AGENT plan,

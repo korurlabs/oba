@@ -244,4 +244,47 @@ class BackupSourceEvidenceIT extends AbstractBackupSourceIT {
         mockMvc.perform(in(tenant, delete(SOURCES_PATH + "/" + doomed), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
     }
+
+    /**
+     * Purpose:
+     * Proves that a run still in progress or failed cannot be cited as evidence, and that a completed run can.
+     *
+     * Bigger picture:
+     * Evidence must show a backup that finished, so the status stored at write time decides; the refusal is a 409
+     * KAZ_STA_036 that names the run and its status, and stores nothing.
+     *
+     * @docType STANDARD
+     * @since 2026-12-08
+     * @throws Exception if a request fails
+     */
+    @Test
+    void createEvidence_runNotCompleted_answers409AndStoresNothing_completedRunIsAccepted() throws Exception {
+        Tenant tenant = newTenant();
+        UUID organizationId = tenant.organization().getId();
+        UUID sourceId = insertSource(organizationId, insertConnection(organizationId), "Production DB");
+        Instant started = Instant.parse("2026-12-01T02:00:00Z");
+        UUID failedRun = insertRun(organizationId, sourceId, "failed-run", "SCHEDULED", "FAILED", started);
+        UUID runningRun = insertRun(organizationId, sourceId, "running-run", "MANUAL", "IN_PROGRESS", started);
+        UUID completedRun = insertRun(organizationId, sourceId, "completed-run", started.plusSeconds(60));
+
+        mockMvc.perform(in(tenant, post(EVIDENCE_PATH), jwtOf(tenant.admin().getUser()),
+                        "{\"title\":\"Nightly backup\",\"type\":\"BACKUP_RUN\",\"backupRunId\":\"" + failedRun
+                                + "\",\"collectedAt\":\"2026-12-01\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_036"))
+                .andExpect(jsonPath("$.error.errorValues.status").value("FAILED"));
+        mockMvc.perform(in(tenant, post(EVIDENCE_PATH), jwtOf(tenant.admin().getUser()),
+                        "{\"title\":\"Nightly backup\",\"type\":\"BACKUP_RUN\",\"backupRunId\":\"" + runningRun
+                                + "\",\"collectedAt\":\"2026-12-01\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_036"))
+                .andExpect(jsonPath("$.error.errorValues.status").value("IN_PROGRESS"));
+        assertThat(count("SELECT count(*) FROM kazan.compliance_evidence WHERE backup_run_id IN (?, ?)",
+                failedRun, runningRun)).isZero();
+
+        mockMvc.perform(in(tenant, post(EVIDENCE_PATH), jwtOf(tenant.admin().getUser()),
+                        "{\"title\":\"Nightly backup\",\"type\":\"BACKUP_RUN\",\"backupRunId\":\"" + completedRun
+                                + "\",\"collectedAt\":\"2026-12-01\"}"))
+                .andExpect(status().isCreated());
+    }
 }

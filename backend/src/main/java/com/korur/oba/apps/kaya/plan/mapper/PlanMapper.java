@@ -7,6 +7,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFiltersResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanHandoffResponse;
@@ -129,4 +131,32 @@ public interface PlanMapper {
             String sessionId, String reviewerName);
 
     PlanFeedbackAckResponse toAckResponse(String sessionId, int acknowledged);
+
+    /** A plan a session wrote, as the session's CLI shows it while the session waits for the verdict. */
+    @Mapping(target = "planId", source = "plan.id")
+    @Mapping(target = "kind", source = "plan.kind")
+    @Mapping(target = "planUrl", source = "planUrl")
+    @Mapping(target = "latestVersionNumber", source = "plan.latestVersionNumber")
+    @Mapping(target = "reviewState", source = "plan.reviewState")
+    PlanVerdictResponse toVerdictResponse(Plan plan, String planUrl);
+
+    /**
+     * The approval the plan's own user gave in the terminal of the session that wrote the plan. It counts
+     * as delivered to that session at once: the session gave it, so the CLI never hands it back.
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "comment", ignore = true)
+    @Mapping(target = "lineStart", ignore = true)
+    @Mapping(target = "lineEnd", ignore = true)
+    @Mapping(target = "quote", ignore = true)
+    @Mapping(target = "decision", constant = "APPROVE")
+    @Mapping(target = "planId", source = "planId")
+    @Mapping(target = "versionId", source = "versionId")
+    @Mapping(target = "reviewerId", source = "reviewerId")
+    @Mapping(target = "deliveredAt", source = "deliveredAt")
+    @Mapping(target = "deliveredSessionId", source = "deliveredSessionId")
+    PlanFeedback toSessionApprovalEntity(UUID planId, UUID versionId, UUID reviewerId, Instant deliveredAt,
+            String deliveredSessionId);
 }

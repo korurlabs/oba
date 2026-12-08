@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,18 +27,20 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.FileHashUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.service.PlanServiceLogConstant;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
@@ -52,8 +53,11 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.service.PlanService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
+import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 
@@ -66,6 +70,9 @@ public class PlanServiceImpl implements PlanService {
     private final PlanRepository planRepository;
     private final PlanVersionRepository planVersionRepository;
     private final PlanFeedbackRepository planFeedbackRepository;
+    private final PlanQueryService planQueryService;
+    private final SessionQueryService sessionQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
     private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
     private final PlanValidator planValidator;
@@ -77,56 +84,131 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public PlanFeedbackResponse giveFeedback(User user, UUID organizationId, UUID planId, PlanFeedbackRequest request) {
+        // Record who gives which feedback on which version of which plan.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDING,
+                request.decision(), user.getId(), planId, request.versionNumber());
         // The CLI injects plan feedback into the plan owner's live session, so only a person gives it.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_PLAN_FEEDBACK);
         // The plan row is locked before the version is checked, so a version stored by the ingest
         // meanwhile either commits first and makes this version old, or waits for this decision.
         Plan plan = lockedPlan(organizationId, planId);
-        if (plan.getKind() == PlanKind.AGENT) {
-            // An AGENT plan is written from a ticket that may sit on a board the member cannot open, so only
-            // the people who may read it write into it: an ADMIN or OWNER, or the owner of an agent that wrote
-            // one of its versions. Checked before the version lookup, so a refused member learns nothing of
-            // the plan's versions; a decision then also needs the decider rule below.
-            userAccessHelper.requireAdminOrAgentOwner(user, organizationId, planRepository.findAgentUserIdsOfPlan(plan.getId()));
-        }
-        PlanVersion version = planVersionRepository.findByPlanIdAndNumber(plan.getId(), request.versionNumber()).orElseThrow(() -> {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.VERSION_NOT_FOUND, request.versionNumber(), planId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
-                    Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString(), PlanConstant.FIELD_VERSION_NUMBER, request.versionNumber()));
-        });
-        requireValidFeedback(user, plan, version, request);
-        requireLatestForDecision(user, plan, version, request.decision());
-        boolean agentDecision = plan.getKind() == PlanKind.AGENT
-                && PlanConstant.DECIDING_DECISIONS.contains(request.decision());
-        if (agentDecision) {
-            requireAgentPlanDecider(user, organizationId, plan, version, request.decision());
-        } else if (request.decision() == PlanFeedbackDecision.APPROVE) {
-            userAccessHelper.requireAdminOrSelf(user, organizationId, plan.getUserId());
-        }
-
+        // An agent's plan comes from a ticket the member may not open, so only its readers give feedback on it.
+        requireAgentPlanReader(user, organizationId, plan);
+        // The version the reviewer read, which must exist.
+        PlanVersion version = planValidator.ensureVersionExists(user.getId(), plan, request.versionNumber());
+        // A request for changes or a comment says what to change, so only an approval may come without words.
+        planValidator.ensureCommentUnlessApproval(user.getId(), plan, request);
+        // The lines the feedback points at must be lines of the version the reviewer read.
+        planValidator.ensureLinesWithinTheVersion(user.getId(), plan, version, request);
+        // A decision speaks about the latest version; an older version takes only comments.
+        planValidator.ensureDecisionOnLatestVersion(user.getId(), plan, version, request.decision());
+        // An approval or a request for changes on an agent's plan queues the agent's next run.
+        boolean decidesAnAgentPlan = isAgentPlanDecision(plan, request.decision());
+        // Only the people who may decide the plan approve it or send it back; a comment needs no further right.
+        requireRightToDecide(user, organizationId, plan, version, request.decision(), decidesAnAgentPlan);
+        // Store the feedback on the version it speaks about.
         PlanFeedback feedback = planFeedbackRepository.save(
                 planMapper.toFeedbackEntity(plan.getId(), version.getId(), user.getId(), request));
-        switch (request.decision()) {
+        // An approval or a request for changes becomes the plan's verdict; a comment leaves the verdict as it is.
+        recordTheVerdict(plan, request.decision());
+        // The new feedback is not delivered yet, so the plan counts one more open feedback.
+        plan.setOpenFeedbackCount(plan.getOpenFeedbackCount() + 1);
+        // Store the plan's verdict and its count of open feedback.
+        planRepository.save(plan);
+        // A decision on an agent's plan queues the run it asks for, once this decision commits.
+        queueTheNextAgentRun(organizationId, plan, version, decidesAnAgentPlan);
+        // Record the feedback and the plan's verdict after it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
+                user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
+        // Show the reviewer the feedback as stored, with the reviewer's name as its author.
+        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
+                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
+    }
+
+    /**
+     * Lets only the people who may read an {@link PlanKind#AGENT} plan give feedback on it. Such a plan is written
+     * from a ticket that may sit on a board the member cannot open, so only an
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, or the owner of an agent that
+     * wrote one of its versions, writes into it. Checked before the version lookup, so a refused member learns
+     * nothing of the plan's versions; a decision then also needs the right to decide the plan.
+     */
+    private void requireAgentPlanReader(User user, UUID organizationId, Plan plan) {
+        // Every member may give feedback on a SPEC or SESSION plan, so only an AGENT plan is checked.
+        if (plan.getKind() == PlanKind.AGENT) {
+            userAccessHelper.requireAdminOrAgentOwner(user, organizationId,
+                    planRepository.findAgentUserIdsOfPlan(plan.getId()));
+        }
+    }
+
+    /**
+     * Whether the feedback decides an {@link PlanKind#AGENT} plan: an {@link PlanFeedbackDecision#APPROVE} or a
+     * {@link PlanFeedbackDecision#REQUEST_CHANGES} there queues the agent's next run, while a comment decides nothing.
+     */
+    private static boolean isAgentPlanDecision(Plan plan, PlanFeedbackDecision decision) {
+        // Only an agent's plan has a run that a decision queues.
+        if (plan.getKind() != PlanKind.AGENT) {
+            return false;
+        }
+        // An approval or a request for changes decides the plan; a comment does not.
+        return PlanConstant.DECIDING_DECISIONS.contains(decision);
+    }
+
+    /**
+     * Lets only the people who may decide a plan approve it or send it back. An approval of an {@link PlanKind#AGENT}
+     * plan lets an agent change a repository and a request for changes spends another plan run, so a decision there
+     * comes only from an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, never from the plan's own agent,
+     * and only once per version, because that decision has queued its run. An {@link PlanFeedbackDecision#APPROVE} of
+     * any other plan comes from the plan's own user or an admin or owner. A request for changes on such a plan, and
+     * every comment, needs no further right.
+     */
+    private void requireRightToDecide(User user, UUID organizationId, Plan plan, PlanVersion version,
+            PlanFeedbackDecision decision, boolean decidesAnAgentPlan) {
+        // A decision on an agent's plan follows that plan's own rule of who decides.
+        if (decidesAnAgentPlan) {
+            // The plan's own agent never decides its plan.
+            planValidator.ensureNotOwnAgentDecision(user, plan, decision);
+            // Only an admin or owner lets an agent change a repository or spend another plan run.
+            userAccessHelper.requireAdmin(user, organizationId);
+            // A version takes one decision, because that decision has already queued its run.
+            planValidator.ensureAgentPlanOpen(user, plan, version, decision);
+            return;
+        }
+        // Any other plan is approved only by its own user or an admin.
+        if (decision == PlanFeedbackDecision.APPROVE) {
+            userAccessHelper.requireAdminOrSelf(user, organizationId, plan.getUserId());
+        }
+    }
+
+    /**
+     * Sets the plan's verdict from the decision: an {@link PlanFeedbackDecision#APPROVE} makes it
+     * {@link PlanReviewState#APPROVED} and a {@link PlanFeedbackDecision#REQUEST_CHANGES} makes it
+     * {@link PlanReviewState#CHANGES_REQUESTED}. A {@link PlanFeedbackDecision#COMMENT} is review input, not a
+     * decision, so the verdict stays as it is.
+     */
+    private static void recordTheVerdict(Plan plan, PlanFeedbackDecision decision) {
+        // Each decision sets its own verdict, and a comment leaves the verdict as it is.
+        switch (decision) {
             case APPROVE -> plan.setReviewState(PlanReviewState.APPROVED);
             case REQUEST_CHANGES -> plan.setReviewState(PlanReviewState.CHANGES_REQUESTED);
             case COMMENT -> {
                 // A comment is review input, not a decision; the state stays as it is.
             }
         }
-        plan.setOpenFeedbackCount(plan.getOpenFeedbackCount() + 1);
-        planRepository.save(plan);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
-                user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
-        if (agentDecision) {
-            // The run the decision asks for is queued after the commit, so a decision that rolls back
-            // queues nothing.
+    }
+
+    /**
+     * Asks for the run a decision on an {@link PlanKind#AGENT} plan calls for, by publishing an
+     * {@link AgentPlanReviewedEvent}. Its listener queues the run after the commit, so a decision that rolls back
+     * queues nothing.
+     */
+    private void queueTheNextAgentRun(UUID organizationId, Plan plan, PlanVersion version, boolean decidesAnAgentPlan) {
+        // Only a decision on an agent's plan asks for a run; a comment, or feedback on another plan, queues nothing.
+        if (decidesAnAgentPlan) {
             applicationEventPublisher.publishEvent(new AgentPlanReviewedEvent(organizationId, plan.getTicketId(),
                     plan.getId(), version.getId()));
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_DECIDED,
-                    plan.getId(), plan.getTicketId(), request.decision(), version.getNumber(), user.getId());
         }
-        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
-                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
     }
 
     @Override
@@ -199,6 +281,57 @@ public class PlanServiceImpl implements PlanService {
 
     @Override
     @Transactional
+    public PlanVerdictResponse approveFromSession(MachinePrincipal principal, UUID planId,
+            PlanSessionApprovalRequest request) {
+        // Record who approves which version of which plan, and from which session.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDING,
+                principal.userId(), planId, request.versionNumber(), request.sessionId());
+        // The user the machine token belongs to: a person at a laptop, or an agent whose hosted run holds the token.
+        User tokenUser = kayaUserQueryService.getEntityById(principal.userId());
+        // An approval from a terminal stands for the person at that terminal, so an agent's run never approves the
+        // plan its own session wrote. Refused before any lookup, so an agent gets the same answer whatever it names.
+        agentValidator.ensureCallerIsNotAgent(tokenUser, AgentConstant.ACTION_KAYA_PLAN_SESSION_APPROVE);
+        // Lock the plan first, so a new version or a decision in Kaya either lands before this approval or waits.
+        Plan plan = lockedPlan(principal.organizationId(), planId);
+        // The session the approval was given in, as Kaya received it in the machine's organization.
+        Session session = sessionQueryService.getEntityBySessionId(principal.organizationId(), request.sessionId());
+        // Only the machine's own user approves from a terminal, and only in the session that wrote the plan.
+        planValidator.ensurePlanOfTheSession(principal, plan, session);
+        // The version the user read in the terminal, which must exist.
+        PlanVersion approvedVersion = planValidator.ensureVersionExists(principal.userId(), plan, request.versionNumber());
+        // The approval speaks about the version the user read; a newer version needs its own verdict.
+        planValidator.ensureDecisionOnLatestVersion(principal.userId(), plan, approvedVersion, PlanFeedbackDecision.APPROVE);
+        // A plan sent back for changes, or closed, no longer waits for this session's approval.
+        planValidator.ensureAwaitingSessionApproval(principal, plan, request.sessionId());
+        // Record the approval once; a repeated call finds the plan approved and records nothing.
+        recordApprovalUnlessApproved(principal, plan, approvedVersion, session);
+        // Record where the plan stands now.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDED,
+                planId, approvedVersion.getNumber(), plan.getReviewState(), principal.userId(), request.sessionId());
+        // The session shows the plan's page and its verdict.
+        return planMapper.toVerdictResponse(plan, planQueryService.getPlanPageUrl(plan.getId()));
+    }
+
+    /**
+     * Records the approval of the plan's own user on the version the user read, and sets the plan
+     * {@link PlanReviewState#APPROVED}. The approval counts as delivered to the session that gave it, so it never waits
+     * for delivery and the plan's count of undelivered feedback stays as it is. A plan already
+     * {@link PlanReviewState#APPROVED}, by this session or in Kaya, keeps that approval and gets no second one.
+     */
+    private void recordApprovalUnlessApproved(MachinePrincipal principal, Plan plan, PlanVersion approvedVersion,
+            Session session) {
+        // An approval already given stays the only one, so a retried call changes nothing.
+        if (plan.getReviewState() == PlanReviewState.APPROVED) {
+            return;
+        }
+        planFeedbackRepository.save(planMapper.toSessionApprovalEntity(plan.getId(), approvedVersion.getId(),
+                principal.userId(), Instant.now(clock), session.getSessionId()));
+        plan.setReviewState(PlanReviewState.APPROVED);
+        planRepository.save(plan);
+    }
+
+    @Override
+    @Transactional
     public PlanVersion submitAgentVersion(UUID organizationId, UUID ticketId, UUID agentUserId, UUID repositoryId,
             String title, String content) {
         Instant now = Instant.now(clock);
@@ -247,76 +380,12 @@ public class PlanServiceImpl implements PlanService {
         return plan;
     }
 
-    /**
-     * The rule of a decision on an AGENT plan. An approval lets an agent change a repository and a
-     * request for changes spends another plan run, so only an ADMIN or OWNER decides, never the plan's
-     * own agent, and only once per version: the decision has queued its run.
-     */
-    private void requireAgentPlanDecider(User user, UUID organizationId, Plan plan, PlanVersion version,
-            PlanFeedbackDecision decision) {
-        planValidator.ensureNotOwnAgentDecision(user, plan, decision);
-        userAccessHelper.requireAdmin(user, organizationId);
-        planValidator.ensureAgentPlanOpen(user, plan, version, decision);
-    }
-
     private Plan lockedPlan(UUID organizationId, UUID planId) {
         return planRepository.findByIdAndOrganizationIdForUpdate(planId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLAN_NOT_FOUND, planId, organizationId);
             return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString()));
         });
-    }
-
-    /**
-     * The rules a feedback must meet on its own version: a comment unless it approves, and a line
-     * range that has both bounds in order within the version's lines, or no range at all.
-     */
-    private void requireValidFeedback(User user, Plan plan, PlanVersion version, PlanFeedbackRequest request) {
-        if (request.decision() != PlanFeedbackDecision.APPROVE && request.comment() == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_COMMENT_MISSING,
-                    request.decision(), plan.getId(), user.getId());
-            throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
-                    Map.of(PlanConstant.FIELD_COMMENT, PlanConstant.COMMENT_REQUIRED_MESSAGE));
-        }
-        Integer start = request.lineStart();
-        Integer end = request.lineEnd();
-        if (start == null && end == null) {
-            return;
-        }
-        String refusal = null;
-        String field = PlanConstant.FIELD_LINE_END;
-        if (start == null || end == null) {
-            refusal = PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE;
-            field = start == null ? PlanConstant.FIELD_LINE_START : PlanConstant.FIELD_LINE_END;
-        } else if (end < start) {
-            refusal = PlanConstant.LINE_BOUNDS_ORDER_MESSAGE;
-        } else if (end > version.getLineCount()) {
-            refusal = PlanConstant.LINE_BOUNDS_RANGE_MESSAGE;
-        }
-        if (refusal == null) {
-            return;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_LINES_INVALID,
-                plan.getId(), version.getNumber(), user.getId(), start, end, version.getLineCount());
-        Map<String, Object> errorValues = new HashMap<>();
-        errorValues.put(field, refusal);
-        errorValues.put(PlanConstant.FIELD_LINE_COUNT, version.getLineCount());
-        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID, errorValues);
-    }
-
-    /**
-     * A decision always speaks about the latest version; an older version takes only comments, so
-     * a decision never lands on content Claude has already replaced.
-     */
-    private void requireLatestForDecision(User user, Plan plan, PlanVersion version, PlanFeedbackDecision decision) {
-        if (decision == PlanFeedbackDecision.COMMENT || version.getNumber() == plan.getLatestVersionNumber()) {
-            return;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_VERSION_NOT_LATEST,
-                decision, plan.getId(), version.getNumber(), user.getId(), plan.getLatestVersionNumber());
-        throw new ConflictException(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST,
-                Map.of(PlanConstant.FIELD_VERSION_NUMBER, version.getNumber(),
-                        PlanConstant.FIELD_LATEST_VERSION_NUMBER, plan.getLatestVersionNumber()));
     }
 
     /** The last APPROVE or REQUEST_CHANGES on the latest version decides the state; without one it is OPEN. */

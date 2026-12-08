@@ -85,7 +85,7 @@ public final class BackupSourceSpecification {
     }
 
     /**
-     * Matches the name or the server name, case ignored. The wildcards of LIKE are escaped, so a
+     * Matches the name or the resource name, case ignored. The wildcards of LIKE are escaped, so a
      * search for "100%" matches only that text.
      * Returns no-op if keyword is null or blank.
      */
@@ -100,7 +100,7 @@ public final class BackupSourceSpecification {
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_NAME)), pattern,
                         BackupSourceConstant.LIKE_ESCAPE),
-                cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_SERVER_NAME)), pattern,
+                cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_RESOURCE_NAME)), pattern,
                         BackupSourceConstant.LIKE_ESCAPE));
     }
 

@@ -39,9 +39,9 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
 
 
     /**
-     * Matches the name or the server name, partial and case ignored. Null or blank means no search.
+     * Matches the name or the resource name, partial and case ignored. Null or blank means no search.
      */
-    @Schema(description = "Matches the name or the server name, partial and case ignored", nullable = true,
+    @Schema(description = "Matches the name or the resource name, partial and case ignored", nullable = true,
             example = "prod")
     @Size(max = BackupSourceConstant.SEARCH_MAX_LENGTH, message = BackupSourceConstant.SEARCH_SIZE_MESSAGE)
     private String search;
@@ -49,7 +49,7 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
     /**
      * Filter by status. Null means all statuses.
      */
-    @Schema(description = "Filter by status", nullable = true, example = "STALE")
+    @Schema(description = "Filter by status", nullable = true, example = "NEEDS_ATTENTION")
     private BackupSourceStatus status;
 
     /**
@@ -84,7 +84,11 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
-        return SORTABLE_FIELDS.contains(requestedSortBy) ? requestedSortBy : null;
+        // A field the list does not offer sorts by the default.
+        if (!SORTABLE_FIELDS.contains(requestedSortBy)) {
+            return null;
+        }
+        return requestedSortBy;
     }
 
     /**

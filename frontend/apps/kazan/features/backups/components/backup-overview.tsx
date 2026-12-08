@@ -25,28 +25,29 @@ import {
   useBackupSourceFilterParams,
 } from "../hooks/use-backup-filter-params";
 import {
-  BACKUP_RUN_KINDS,
   BACKUP_RUN_PAGE_SIZE_OPTIONS,
-  BackupRunKindSchema,
-  type BackupRun,
+  BACKUP_RUN_STARTED_BY,
+  BackupRunStartedBySchema,
+  type BackupRunListResponse,
   type BackupSortDirection,
-  type BackupSource,
+  type BackupSourceListResponse,
 } from "../schemas";
 import { BackupRunTable } from "./backup-run-table";
-import { BackupSourceDeleteDialog } from "./backup-source-delete-dialog";
 import { BackupSourceDialog } from "./backup-source-dialog";
 import { BackupSourceTable } from "./backup-source-table";
 
-/** The value of the "all" option in the run filters; never an id or a kind. */
+/** The value of the "all" option in the run filters; never an id or a started-by value. */
 const ALL = "__all__";
 
 /**
- * Backup Runs: the organization's backup sources with their health, and the
- * backups Azure took of them, newest first unless the reader sorts
- * otherwise. Both lists are sorted by the server; the filters, sort and
- * page live in the URL, so a link or a reload shows the same view. Every member reads it; only an OWNER or ADMIN of the default
- * organization adds, syncs and deletes sources, which the server enforces as
- * well. Clicking a source filters the runs to it.
+ * Backups: the organization's backup sources (PostgreSQL servers and file
+ * storage accounts) with their health and why, and the recent runs of all of
+ * them, newest first unless the reader sorts otherwise. Both lists are
+ * sorted by the server; the filters, sort and page live in the URL, so a link
+ * or a reload shows the same view. Every member reads it; only an OWNER or
+ * ADMIN of the default organization adds sources and asks Azure again, which
+ * the server enforces as well. A source's name opens its own page, where it
+ * is also removed.
  */
 export function BackupOverview() {
   const t = useTranslations("backupRuns");
@@ -63,9 +64,12 @@ export function BackupOverview() {
     [setSourceFilters]
   );
   const sourcesQuery = useBackupSources(toBackupSourceListParams(sourceFilters));
-  const sources = useMemo((): BackupSource[] => sourcesQuery.data?.data ?? [], [sourcesQuery.data]);
-  const sourceNames = useMemo(
-    () => new Map(sources.map((source) => [source.id, source.name])),
+  const sources = useMemo(
+    (): BackupSourceListResponse[] => sourcesQuery.data?.data ?? [],
+    [sourcesQuery.data]
+  );
+  const sourcesById = useMemo(
+    () => new Map(sources.map((source) => [source.id, source])),
     [sources]
   );
 
@@ -78,7 +82,7 @@ export function BackupOverview() {
   );
   // Query keys hash by value, so a new object with the same values reads the same page.
   const runsQuery = useBackupRuns(toBackupRunListParams(filters));
-  const runs = useMemo((): BackupRun[] => runsQuery.data?.data ?? [], [runsQuery.data]);
+  const runs = useMemo((): BackupRunListResponse[] => runsQuery.data?.data ?? [], [runsQuery.data]);
   const totalPages = runsQuery.data?.pagination?.totalPages ?? 0;
   const totalElements = runsQuery.data?.pagination?.totalElements ?? 0;
 
@@ -96,7 +100,7 @@ export function BackupOverview() {
   const { mutateAsync: syncSource } = useSyncBackupSource();
   const [syncingIds, setSyncingIds] = useState<ReadonlySet<string>>(() => new Set());
   const handleSync = useCallback(
-    (source: BackupSource) => {
+    (source: BackupSourceListResponse) => {
       // A mutation reports only its latest call, so each row's sync is
       // tracked by its own id and released when that sync settles.
       setSyncingIds((current) => new Set(current).add(source.id));
@@ -121,24 +125,7 @@ export function BackupOverview() {
   );
 
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  // Kept after the dialog closes, so its closing animation still names the source.
-  const [deleting, setDeleting] = useState<BackupSource | undefined>(undefined);
   const handleAdd = useCallback(() => setIsAddOpen(true), []);
-  const handleDelete = useCallback((source: BackupSource) => {
-    setDeleting(source);
-    setIsDeleteOpen(true);
-  }, []);
-  const handleDeleted = useCallback(
-    (source: BackupSource) => {
-      if (filters.sourceId === source.id) updateFilters({ sourceId: null, page: 1 });
-    },
-    [filters.sourceId, updateFilters]
-  );
-  const handleSelectSource = useCallback(
-    (source: BackupSource) => updateFilters({ sourceId: source.id, page: 1 }),
-    [updateFilters]
-  );
 
   const pagination: SenseyTablePaginationConfig = {
     page: filters.page,
@@ -159,7 +146,7 @@ export function BackupOverview() {
     />
   );
 
-  const isNarrowed = Boolean(filters.sourceId || filters.kind);
+  const isNarrowed = Boolean(filters.sourceId || filters.startedBy);
   const runsEmpty = (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
       <span
@@ -176,7 +163,7 @@ export function BackupOverview() {
           variant="outline"
           size="sm"
           className="mt-2"
-          onClick={() => updateFilters({ sourceId: null, kind: null, page: 1 })}
+          onClick={() => updateFilters({ sourceId: null, startedBy: null, page: 1 })}
         >
           {t("runs.clearFilters")}
         </Button>
@@ -212,9 +199,7 @@ export function BackupOverview() {
         sortDirection={sourceFilters.sourcesSortDirection}
         onSortChange={handleSourceSortChange}
         emptyMessage={sourcesEmpty}
-        onSelect={handleSelectSource}
         onSync={handleSync}
-        onDelete={handleDelete}
       />
     );
   };
@@ -262,20 +247,20 @@ export function BackupOverview() {
               </SelectContent>
             </Select>
             <Select
-              value={filters.kind ?? ALL}
+              value={filters.startedBy ?? ALL}
               onValueChange={(value) => {
-                const kind = BackupRunKindSchema.safeParse(value);
-                updateFilters({ kind: kind.success ? kind.data : null, page: 1 });
+                const startedBy = BackupRunStartedBySchema.safeParse(value);
+                updateFilters({ startedBy: startedBy.success ? startedBy.data : null, page: 1 });
               }}
             >
-              <SelectTrigger size="sm" className="w-40" aria-label={t("runs.filterKind")}>
+              <SelectTrigger size="sm" className="w-44" aria-label={t("runs.filterStartedBy")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>{t("runs.allKinds")}</SelectItem>
-                {BACKUP_RUN_KINDS.map((kind) => (
-                  <SelectItem key={kind} value={kind}>
-                    {t(`kinds.${kind}`)}
+                <SelectItem value={ALL}>{t("runs.allStartedBy")}</SelectItem>
+                {BACKUP_RUN_STARTED_BY.map((startedBy) => (
+                  <SelectItem key={startedBy} value={startedBy}>
+                    {t(`startedBy.${startedBy}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -287,7 +272,7 @@ export function BackupOverview() {
         ) : (
           <BackupRunTable
             runs={runs}
-            sourceNames={sourceNames}
+            sources={sourcesById}
             isLoading={runsQuery.isPending}
             pagination={pagination}
             sortBy={filters.sortBy}
@@ -298,17 +283,7 @@ export function BackupOverview() {
         )}
       </section>
 
-      {canManage && (
-        <>
-          <BackupSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
-          <BackupSourceDeleteDialog
-            source={deleting}
-            open={isDeleteOpen}
-            onOpenChange={setIsDeleteOpen}
-            onDeleted={handleDeleted}
-          />
-        </>
-      )}
+      {canManage && <BackupSourceDialog open={isAddOpen} onOpenChange={setIsAddOpen} />}
     </div>
   );
 }

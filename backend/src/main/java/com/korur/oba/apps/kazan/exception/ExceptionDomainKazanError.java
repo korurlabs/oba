@@ -186,9 +186,11 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A policy ID that matches no live policy of the organization.
     NOT_COMPLIANCE_POLICY_FOUND("KAZ_NOT_030", "Compliance policy not found.", ExceptionCategory.NOT),
+    // A backup vault that is no longer followed, because its last live source was removed meanwhile.
+    NOT_BACKUP_VAULT_FOUND("KAZ_NOT_031", "Backup vault not found.", ExceptionCategory.NOT),
 
     // A playbook ID that matches no live playbook of the organization.
-    NOT_PLAYBOOK_FOUND("KAZ_NOT_031", "Playbook not found.", ExceptionCategory.NOT),
+    NOT_PLAYBOOK_FOUND("KAZ_NOT_032", "Playbook not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -225,19 +227,20 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
-    // A write of a playbook names the version it read; another stored version means someone changed it since.
-    STA_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_036", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
-    // Deleting a playbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
-    STA_PLAYBOOK_IN_USE("KAZ_STA_037", "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
     STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
-
     // A write of a compliance policy or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Evidence must cite a backup that finished successfully; a run in progress or failed proves no backup.
+    STA_BACKUP_RUN_NOT_COMPLETED("KAZ_STA_036", "Only a completed backup run can be cited as evidence.", ExceptionCategory.STA),
+    // A write of a playbook names the version it read; another stored version means someone changed it since.
+    STA_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_037", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Deleting a playbook would leave the open drill tickets that rehearse it and the vulnerabilities it answers without their guide.
+    STA_PLAYBOOK_IN_USE("KAZ_STA_038", "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

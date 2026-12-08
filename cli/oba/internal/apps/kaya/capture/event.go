@@ -33,6 +33,7 @@ const (
 	preToolUse         = "PreToolUse"
 	postToolUse        = "PostToolUse"
 	postToolUseFailure = "PostToolUseFailure"
+	permissionDenied   = "PermissionDenied"
 )
 
 // branchEvents carry the branch. Only they may run git: they are rare, and a tool event must
@@ -366,6 +367,11 @@ func eventFrom(in map[string]any, at string) map[string]any {
 		event["last_assistant_message"] = cutAny(redactAny(in["last_assistant_message"]), MessageLimit)
 	case name == sessionEnd:
 		event["reason"] = in["reason"]
+	case name == permissionDenied:
+		// Auto mode refused the call: which tool, and the policy it named, never the tool's input.
+		event["tool_name"] = firstTruthy(in["tool_name"], "")
+		event["tool_use_id"] = in["tool_use_id"]
+		event["reason"] = cutAny(redactAny(in["reason"]), MessageLimit)
 	}
 	for key, value := range event {
 		if value == nil {

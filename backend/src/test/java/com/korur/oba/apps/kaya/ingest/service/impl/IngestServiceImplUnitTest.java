@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.ingest.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -239,6 +240,45 @@ class IngestServiceImplUnitTest {
             assertEquals(GIT_EMAIL, applied.getValue().summary().gitAuthorEmail());
             verify(loggingService, never()).info(any(), any(), eq(IngestServiceLogConstant.IDENTITY_CONFLICT),
                     any(Object[].class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Receiving a batch of a session from a machine")
+    class IngestBatch {
+
+        @Test
+        @DisplayName("A batch that ends the session closes its undecided plans after the batch's own plans are stored")
+        void endedSession_closesItsUndecidedPlansAfterTheBatchsPlansAreStored() {
+            // Arrange
+            // The batch carries the session's SessionEnd, so the stored session is ended.
+            session = Session.builder().id(UUID.randomUUID()).ended(true).build();
+            // The machine's batch is accepted.
+            IngestBatchRequest request = batch(null);
+            stubAcceptedBatch(request, null);
+
+            // Act: the machine sends the batch.
+            service.ingestBatch(principal, request);
+
+            // Assert: a plan the last batch revised is stored first, then closed with the session's other open plans.
+            InOrder order = inOrder(planIngestService);
+            order.verify(planIngestService).storePlans(session, null);
+            order.verify(planIngestService).closeUndecidedPlans(session);
+        }
+
+        @Test
+        @DisplayName("A batch of a running session closes none of its plans")
+        void runningSession_closesNoPlan() {
+            // Arrange
+            // The session has not ended, and the machine's batch is accepted.
+            IngestBatchRequest request = batch(null);
+            stubAcceptedBatch(request, null);
+
+            // Act: the machine sends the batch.
+            service.ingestBatch(principal, request);
+
+            // Assert: the session's plans keep waiting for their verdict.
+            verify(planIngestService, never()).closeUndecidedPlans(any());
         }
     }
 

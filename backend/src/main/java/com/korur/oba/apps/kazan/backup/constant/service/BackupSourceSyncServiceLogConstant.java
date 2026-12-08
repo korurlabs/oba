@@ -11,7 +11,7 @@ public final class BackupSourceSyncServiceLogConstant {
     }
 
     public static final String SYNC_STARTED = "Backup source sync started: id={}";
-    public static final String SYNC_SUCCEEDED = "Backup source sync succeeded: id={}, backups={}";
+    public static final String SYNC_FINISHED = "Backup source sync finished: id={}";
     public static final String SYNC_FAILED = "Backup source sync refused by Azure: id={}, errorCode={}";
     public static final String FIRST_SYNC_FAILED = "First sync of a new backup source failed, the source stays "
             + "PENDING: id={}, organizationId={}";

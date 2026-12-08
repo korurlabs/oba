@@ -4,14 +4,14 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { useBackupSourceColumns } from "../hooks/use-backup-source-columns";
-import type { BackupSortDirection, BackupSource } from "../schemas";
+import type { BackupSortDirection, BackupSourceListResponse } from "../schemas";
 
 interface BackupSourceTableProps {
-  sources: BackupSource[];
+  sources: BackupSourceListResponse[];
   isLoading: boolean;
-  /** True for an organization OWNER or ADMIN, the only roles the server lets sync and delete. */
+  /** True for an organization OWNER or ADMIN, the only roles the server lets check a source. */
   canManage: boolean;
-  /** The sources whose sync is running; their sync button spins and waits. */
+  /** The sources whose check is running; their button spins and waits. */
   syncingIds: ReadonlySet<string>;
   /** The source the runs below are filtered to, highlighted. */
   selectedSourceId: string | null;
@@ -20,14 +20,12 @@ interface BackupSourceTableProps {
   /** A null column restores the default order, by name. */
   onSortChange: (sortBy: string | null, sortDirection: BackupSortDirection | null) => void;
   emptyMessage: ReactNode;
-  onSelect: (source: BackupSource) => void;
-  onSync: (source: BackupSource) => void;
-  onDelete: (source: BackupSource) => void;
+  onSync: (source: BackupSourceListResponse) => void;
 }
 
 /**
- * The organization's backup sources, a row each. Clicking a row filters the
- * runs below to that source. The sort is the URL's and runs on the server;
+ * The organization's backup sources, a row each; a source's name opens its
+ * own page. The source the runs below are filtered to is highlighted. The sort is the URL's and runs on the server;
  * the table only reflects it.
  */
 export function BackupSourceTable({
@@ -40,11 +38,9 @@ export function BackupSourceTable({
   sortDirection,
   onSortChange,
   emptyMessage,
-  onSelect,
   onSync,
-  onDelete,
 }: BackupSourceTableProps) {
-  const columns = useBackupSourceColumns({ canManage, syncingIds, onSync, onDelete });
+  const columns = useBackupSourceColumns({ canManage, syncingIds, onSync });
   const sorting = useMemo(
     (): SortingState => [{ id: sortBy, desc: sortDirection === "desc" }],
     [sortBy, sortDirection]
@@ -62,7 +58,7 @@ export function BackupSourceTable({
   );
 
   return (
-    <SenseyTable<BackupSource>
+    <SenseyTable<BackupSourceListResponse>
       columns={columns}
       data={sources}
       sorting={sorting}
@@ -72,10 +68,7 @@ export function BackupSourceTable({
       virtualized={false}
       enableColumnResizing={false}
       getRowId={(row) => row.id}
-      onRowClick={onSelect}
-      rowClassName={(row) =>
-        row.id === selectedSourceId ? "bg-primary/5 cursor-pointer" : "cursor-pointer"
-      }
+      rowClassName={(row) => (row.id === selectedSourceId ? "bg-primary/5" : "")}
     />
   );
 }

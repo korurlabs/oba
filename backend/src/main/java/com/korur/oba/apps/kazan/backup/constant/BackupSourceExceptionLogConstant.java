@@ -19,4 +19,8 @@ public final class BackupSourceExceptionLogConstant {
     // A source delete refused because live compliance evidence still cites one of its runs.
     public static final String SOURCE_HAS_EVIDENCE = "Backup source delete refused, evidence refers to its runs: "
             + "sourceId={}, organizationId={}";
+
+    // A check stored for a source removed while Azure was read; nothing is stored for it.
+    public static final String SOURCE_NO_LONGER_FOLLOWED = "Backup source check not stored, the source is gone: "
+            + "sourceId={}";
 }

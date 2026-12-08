@@ -151,7 +151,7 @@ public class PlaybookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
-                    + "organization (KAZ_NOT_031)"),
+                    + "organization (KAZ_NOT_032)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> getPlaybook(
@@ -243,9 +243,9 @@ public class PlaybookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
-                    + "organization (KAZ_NOT_031)"),
+                    + "organization (KAZ_NOT_032)"),
             @ApiResponse(responseCode = "409", description = "The playbook changed since the client read it "
-                    + "(KAZ_STA_036, error values carry the stored version)"),
+                    + "(KAZ_STA_037, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
                     + "a blank title or no steps"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -296,9 +296,9 @@ public class PlaybookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
-                    + "organization (KAZ_NOT_031)"),
+                    + "organization (KAZ_NOT_032)"),
             @ApiResponse(responseCode = "409", description = "Open drill tickets or vulnerabilities use the "
-                    + "playbook (KAZ_STA_037, error values ticketKeys and vulnerabilityKeys name them)"),
+                    + "playbook (KAZ_STA_038, error values ticketKeys and vulnerabilityKeys name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deletePlaybook(

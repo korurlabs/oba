@@ -34,4 +34,12 @@ public final class AzureConnectionExceptionLogConstant {
             "Azure resource id refused, a segment is not allowed: connectionId={}";
     public static final String RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER =
             "Azure resource is not a PostgreSQL flexible server: connectionId={}, provider={}, resourceType={}";
+    public static final String RESOURCE_NOT_BACKUP_VAULT =
+            "Azure resource is not a backup vault: connectionId={}, provider={}, resourceType={}";
+    public static final String RESOURCE_NOT_BACKUP_INSTANCE =
+            "Azure resource id of a stored backup instance is not a backup instance: connectionId={}";
+    public static final String RESOURCE_NOT_STORAGE_ACCOUNT =
+            "Azure named a protected resource that is not a storage account: connectionId={}";
+    public static final String RESOURCE_NOT_BACKUP_POLICY =
+            "Azure named a backup policy whose id is not a policy of a backup vault: connectionId={}";
 }

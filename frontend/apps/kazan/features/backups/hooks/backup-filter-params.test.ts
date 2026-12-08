@@ -17,12 +17,12 @@ describe("toBackupRunListParams", () => {
     expect(toBackupRunListParams(loadBackupRunFilterParams({}))).toEqual({
       page: 1,
       amount: 25,
-      sortBy: "completedAt",
+      sortBy: "startedAt",
       sortDirection: "desc",
     });
   });
 
-  test("carries the chosen sort, source and kind", () => {
+  test("carries the chosen sort, source and starter", () => {
     expect(
       toBackupRunListParams(
         loadBackupRunFilterParams({
@@ -31,7 +31,7 @@ describe("toBackupRunListParams", () => {
           sortBy: "externalName",
           sortDirection: "asc",
           sourceId: "s-1",
-          kind: "FULL",
+          startedBy: "MANUAL",
         })
       )
     ).toEqual({
@@ -40,13 +40,13 @@ describe("toBackupRunListParams", () => {
       sortBy: "externalName",
       sortDirection: "asc",
       sourceId: "s-1",
-      kind: "FULL",
+      startedBy: "MANUAL",
     });
   });
 
-  test("drops a kind outside the enum and an empty source", () => {
-    const params = toBackupRunListParams(loadBackupRunFilterParams({ kind: "WEEKLY" }));
-    expect(params.kind).toBeUndefined();
+  test("drops a starter outside the enum and an empty source", () => {
+    const params = toBackupRunListParams(loadBackupRunFilterParams({ startedBy: "FULL" }));
+    expect(params.startedBy).toBeUndefined();
     expect(params.sourceId).toBeUndefined();
   });
 
@@ -69,7 +69,7 @@ describe("toBackupSourceListParams", () => {
     expect(
       toBackupSourceListParams(
         loadBackupSourceFilterParams({
-          sortBy: "kind",
+          sortBy: "startedBy",
           sourcesSortBy: "lastBackupAt",
           sourcesSortDirection: "desc",
         })

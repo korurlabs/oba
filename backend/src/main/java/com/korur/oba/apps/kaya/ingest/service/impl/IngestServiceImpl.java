@@ -262,16 +262,17 @@ public class IngestServiceImpl implements IngestService {
     private long applyToSession(MachinePrincipal principal, IngestBatchRequest request, Repository repository,
             UUID conflictUserId, List<Map<String, Object>> events) {
         Session session;
+        // A batch without events has nothing to start a session with, so it only adds to a session Kaya already has.
         if (events.isEmpty()) {
             Optional<Session> existing = sessionIngestService.findSessionForUpdate(principal.organizationId(),
                     principal.userId(), request.sessionId());
+            // A session Kaya has not recorded yet gets no row from a usage-only batch, and no event is acknowledged.
             if (existing.isEmpty()) {
-                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.NO_SESSION_FOR_USAGE_ONLY,
-                        request.sessionId(), principal.organizationId());
                 return 0L;
             }
             session = existing.get();
         } else {
+            // A batch with events opens its session, or continues it when Kaya already has it.
             session = sessionIngestService.openSession(principal.organizationId(), repository.getId(), principal.userId(),
                     principal.machineId(), request.sessionId(), startOf(request, events));
         }
@@ -281,6 +282,12 @@ public class IngestServiceImpl implements IngestService {
                 conflictUserId);
         // After the batch's handoffs are stored, so a planning handoff of this batch links the specs it names.
         planIngestService.storePlans(session, request.plans());
+        // Close the plans an ended session left undecided, after the plans are stored, so a plan written in the batch
+        // that ends the session is closed too. A session that still runs may still wait for a verdict, so its plans
+        // stay open.
+        if (session.isEnded()) {
+            planIngestService.closeUndecidedPlans(session);
+        }
         return acknowledgedSeq;
     }
 

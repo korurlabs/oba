@@ -55,4 +55,8 @@ public final class ComplianceEvidenceExceptionLogConstant {
     // Logged when a write names another version than the stored one, so the newer change is kept.
     public static final String VERSION_OUTDATED = "Refused a change of evidence item {} in organization {}: version {} "
             + "sent, {} stored";
+
+    // Logged when evidence names a backup run that did not complete, so it proves no backup.
+    public static final String EVIDENCE_BACKUP_RUN_NOT_COMPLETED = "Evidence backup run not completed: runId={}, "
+            + "status={}, organizationId={}";
 }

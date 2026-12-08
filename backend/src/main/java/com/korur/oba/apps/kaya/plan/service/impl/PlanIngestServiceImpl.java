@@ -102,6 +102,32 @@ public class PlanIngestServiceImpl implements PlanIngestService {
         link(session, feature, specPathsIn(content));
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closeUndecidedPlans(Session session) {
+        // Record which ended session's plans are being closed.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLANS_OF_ENDED_SESSION_CLOSING,
+                session.getId());
+        // Lock the session's plans nobody has decided, so a decision given in Kaya at the same moment lands first
+        // and keeps its plan out of this list.
+        List<Plan> undecidedPlans = planRepository.findWrittenLastBySessionInStateForUpdate(session.getId(),
+                PlanReviewState.OPEN, PlanKind.AGENT);
+        // No session waits for their verdict any more, so they leave the plans that wait for review.
+        closePlans(undecidedPlans);
+        // Record how many plans were closed, to explain a plan that left the review list.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLANS_OF_ENDED_SESSION_CLOSED,
+                undecidedPlans.size(), session.getId());
+    }
+
+    /** Sets each plan {@link PlanReviewState#CLOSED}; its versions, feedback and change time stay as they are. */
+    private void closePlans(List<Plan> undecidedPlans) {
+        // Close every plan the ended session left undecided.
+        for (Plan plan : undecidedPlans) {
+            plan.setReviewState(PlanReviewState.CLOSED);
+            planRepository.save(plan);
+        }
+    }
+
     /**
      * Stores a spec and gives it the pack its plans directory names. A new version matches the
      * pack again, so a spec follows the packs the repository uses when it changes.

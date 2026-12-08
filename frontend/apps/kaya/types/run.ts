@@ -10,6 +10,7 @@
 /**
  * The `hook_event_name` values the recorder is registered for. A failed tool
  * call fires `PostToolUseFailure` instead of `PostToolUse`, so both end a call.
+ * `PermissionDenied` fires when auto mode refuses a tool call.
  */
 export type HookEventName =
   | "SessionStart"
@@ -18,6 +19,7 @@ export type HookEventName =
   | "PreToolUse"
   | "PostToolUse"
   | "PostToolUseFailure"
+  | "PermissionDenied"
   | "SubagentStart"
   | "SubagentStop"
   | "Stop"
@@ -68,7 +70,7 @@ export type RunEvent = {
   file_path?: string;
   /** Stop and SubagentStop: first 2000 characters of the last assistant message. */
   last_assistant_message?: string;
-  /** SessionEnd: why the session ended. */
+  /** SessionEnd: why the session ended. PermissionDenied: why the call was refused. */
   reason?: string;
   /** SessionStart, Stop and SessionEnd: the branch checked out in `cwd`. */
   branch?: string;

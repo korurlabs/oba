@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -19,6 +20,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
 @Repository
 public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificationExecutor<Plan> {
@@ -74,4 +76,46 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
             """)
     List<Plan> findWithPendingFeedback(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
             @Param("excludedKind") PlanKind excludedKind);
+
+    /**
+     * The plans of a user whose latest version came from the given session: the plans that session waits on for a
+     * verdict. Plans of the excluded kind are left out: an {@link PlanKind#AGENT} plan is decided in Kaya only, never
+     * from the session of its run. The order comes from
+     * {@link com.korur.oba.apps.kaya.plan.dto.request.PlanSessionPlansQueryRequest}, the plan changed last first.
+     *
+     * @param organizationId  the organization of the session
+     * @param userId          the user of the session
+     * @param latestSessionId the session's row id
+     * @param excludedKind    the kind to leave out
+     * @param sort            the order of the plans
+     * @return the plans, in the given order
+     */
+    @Query("""
+            SELECT p FROM Plan p
+            WHERE p.organizationId = :organizationId AND p.userId = :userId AND p.latestSessionId = :latestSessionId
+              AND p.kind <> :excludedKind
+            """)
+    List<Plan> findWrittenLastBySession(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
+            @Param("latestSessionId") UUID latestSessionId, @Param("excludedKind") PlanKind excludedKind, Sort sort);
+
+    /**
+     * Loads the plans in the given review state whose latest version came from the given session, leaving out
+     * the excluded kind, each with a row lock held until the transaction ends. A decision given at the same
+     * moment holds the same lock; PostgreSQL reads the review state again once that decision commits, so a
+     * plan it just decided is not returned. The plans are locked in id order, as the acknowledgement of
+     * delivered feedback locks them.
+     *
+     * @param latestSessionId the session's row id
+     * @param reviewState     the review state the plans must still have
+     * @param excludedKind    the kind to leave out
+     * @return the locked plans, in id order
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p FROM Plan p
+            WHERE p.latestSessionId = :latestSessionId AND p.reviewState = :reviewState AND p.kind <> :excludedKind
+            ORDER BY p.id
+            """)
+    List<Plan> findWrittenLastBySessionInStateForUpdate(@Param("latestSessionId") UUID latestSessionId,
+            @Param("reviewState") PlanReviewState reviewState, @Param("excludedKind") PlanKind excludedKind);
 }

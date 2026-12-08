@@ -45,15 +45,19 @@ beforeEach(() => {
 describe("backup API", () => {
   test("each call goes to its path", async () => {
     await api.listBackupSources({ sortBy: "name", sortDirection: "asc" });
+    await api.getBackupSource("s-1");
     await api.createBackupSource({ connectionId: "c1", resourceId: "/subscriptions/x" });
+    await api.createBackupVault({ connectionId: "c1", resourceId: "/subscriptions/v" });
     await api.syncBackupSource("s-1");
     await api.deleteBackupSource("s-1");
-    await api.listBackupRuns({ page: 1, amount: 25, sortBy: "completedAt", sortDirection: "desc" });
+    await api.listBackupRuns({ page: 1, amount: 25, sortBy: "startedAt", sortDirection: "desc" });
     await api.listAzureConnections();
 
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ["GET", "/kazan/backup-sources"],
+      ["GET", "/kazan/backup-sources/s-1"],
       ["POST", "/kazan/backup-sources"],
+      ["POST", "/kazan/backup-vaults"],
       ["POST", "/kazan/backup-sources/s-1/sync"],
       ["DELETE", "/kazan/backup-sources/s-1"],
       ["GET", "/kazan/backup-runs"],
@@ -61,12 +65,15 @@ describe("backup API", () => {
     ]);
   });
 
-  test("create sends the body as given, sync sends none", async () => {
+  test("create and vault create send the body as given, sync sends none", async () => {
     const body = { connectionId: "c1", resourceId: "/subscriptions/x", name: "Prod" };
+    const vaultBody = { connectionId: "c1", resourceId: "/subscriptions/v" };
     await api.createBackupSource(body);
+    await api.createBackupVault(vaultBody);
     await api.syncBackupSource("s-1");
     expect(calls[0]?.body).toEqual(body);
-    expect(calls[1]?.body).toBeUndefined();
+    expect(calls[1]?.body).toEqual(vaultBody);
+    expect(calls[2]?.body).toBeUndefined();
   });
 
   test("list filters leave out empty values and the sort is sent", async () => {
@@ -79,10 +86,11 @@ describe("backup API", () => {
     await api.listBackupRuns({
       page: 2,
       amount: 10,
-      sortBy: "kind",
+      sortBy: "startedBy",
       sortDirection: "asc",
       sourceId: "s-1",
-      kind: undefined,
+      startedBy: undefined,
+      status: "COMPLETED",
     });
     expect(calls[0]?.config?.params).toEqual({
       sortBy: "lastBackupAt",
@@ -92,9 +100,10 @@ describe("backup API", () => {
     expect(calls[1]?.config?.params).toEqual({
       page: 2,
       amount: 10,
-      sortBy: "kind",
+      sortBy: "startedBy",
       sortDirection: "asc",
       sourceId: "s-1",
+      status: "COMPLETED",
     });
   });
 });

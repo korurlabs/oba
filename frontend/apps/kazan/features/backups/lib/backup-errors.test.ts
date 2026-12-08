@@ -21,6 +21,13 @@ describe("backupErrorKey", () => {
     expect(backupErrorKey(refused("ORG_SEC_003", 403))).toBe("notAllowed");
   });
 
+  test("maps the vault refusals and the evidence refusal to their keys", () => {
+    expect(backupErrorKey(refused("AZR_VAL_004", 422))).toBe("notBackupVault");
+    expect(backupErrorKey(refused("AZR_NOT_004", 404))).toBe("vaultNotFound");
+    expect(backupErrorKey(refused("KAZ_NOT_031", 404))).toBe("vaultNoLongerFollowed");
+    expect(backupErrorKey(refused("KAZ_STA_036"))).toBe("runNotCompleted");
+  });
+
   test("is null for an unknown code, a missing code and an error that is not an ApiError", () => {
     expect(backupErrorKey(refused("APP_SEC_001"))).toBeNull();
     expect(backupErrorKey(refused(undefined))).toBeNull();
@@ -39,6 +46,7 @@ describe("backupErrorKey", () => {
 describe("backupErrorKeyOfCode", () => {
   test("reads a source's last error code", () => {
     expect(backupErrorKeyOfCode("AZR_UPS_006")).toBe("azureRefused");
+    expect(backupErrorKeyOfCode("AZR_NOT_005")).toBe("instanceNotFound");
     expect(backupErrorKeyOfCode("SOMETHING_ELSE")).toBeNull();
     expect(backupErrorKeyOfCode(null)).toBeNull();
   });

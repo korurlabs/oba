@@ -134,7 +134,7 @@ func queuedEventOf(line []byte) (queuedEvent, bool) {
 // line that is no event is quarantined first, because Kaya acknowledges only up to the first
 // missing seq and would never get past it.
 func (s *run) pendingEvents(dir string, after int64, limit int, repaired bool) ([]queuedEvent, error) {
-	file, err := os.Open(filepath.Join(dir, capture.EventsFile)) // #nosec G304 -- fixed name in the session's queue directory
+	file, size, err := openEvents(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		// rule-10-no-op -- reason: a session directory without events.jsonl (being created by the hook, or pruned) has no events to send.
 		return nil, nil
@@ -143,7 +143,7 @@ func (s *run) pendingEvents(dir string, after int64, limit int, repaired bool) (
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	reader := bufio.NewReader(file)
+	reader := bufio.NewReader(io.LimitReader(file, size))
 	var events []queuedEvent
 	for {
 		line, err := reader.ReadBytes('\n')
@@ -175,6 +175,28 @@ func (s *run) pendingEvents(dir string, after int64, limit int, repaired bool) (
 			return events, nil
 		}
 	}
+}
+
+// openEvents opens events.jsonl and reads its size under the session's lock. The hook appends an
+// event and writes the plan and handoff snapshots it shows under that lock, so every event within
+// that size has its snapshots on disk and leaves in the same batch as they do; an event appended
+// later waits for the next round. Without the lock a plan could go out only with a later event.
+func openEvents(dir string) (*os.File, int64, error) {
+	unlock, err := capture.LockSession(dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer unlock()
+	file, err := os.Open(filepath.Join(dir, capture.EventsFile)) // #nosec G304 -- fixed name in the session's queue directory
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, 0, fmt.Errorf("read %s: %w", file.Name(), err)
+	}
+	return file, info.Size(), nil
 }
 
 // quarantineInvalidLines moves every complete line of events.jsonl that is no event to

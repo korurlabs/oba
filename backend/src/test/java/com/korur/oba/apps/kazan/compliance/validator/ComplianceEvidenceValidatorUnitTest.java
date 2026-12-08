@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -33,6 +34,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -160,7 +162,7 @@ class ComplianceEvidenceValidatorUnitTest {
      * @return the backup run with the shared source ID
      */
     private BackupRun aBackupRunOf(UUID backupSourceId) {
-        return BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+        return BackupRun.builder().id(sourceId).sourceId(backupSourceId).status(BackupRunStatus.COMPLETED).build();
     }
 
     /**
@@ -680,6 +682,36 @@ class ComplianceEvidenceValidatorUnitTest {
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
             verify(backupRunQueryService, never()).lockLiveSource(any(), any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that a run that did not complete is refused with KAZ_STA_036.
+         *
+         * Bigger picture:
+         * A failed or running backup proves no backup control, so evidence may cite only a completed run.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-08
+         * @updated 2026-12-08
+         */
+        @ParameterizedTest
+        @EnumSource(value = BackupRunStatus.class, names = {"FAILED", "IN_PROGRESS"})
+        @DisplayName("A run that is failed or still in progress is refused with the not completed conflict")
+        void runNotCompleted_isRefusedWithConflict(BackupRunStatus status) {
+            // Arrange: the run is live but did not complete.
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun storedRun = aBackupRunOf(backupSourceId);
+            storedRun.setStatus(status);
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(storedRun));
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
+
+            // Act and Assert: the citation is refused with the conflict code and the status in its values.
+            assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.STA_BACKUP_RUN_NOT_COMPLETED));
         }
     }
 

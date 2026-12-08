@@ -182,7 +182,7 @@ describe("KazanMenu", () => {
     expect(sidebar).not.toHaveProperty("navigation");
   });
 
-  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Compliance Score and Chats to their pages", () => {
+  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Score and Chats to their pages", () => {
     const html = markup();
     expect(html).toContain('href="/home"');
     expect(html).toContain(`<span>${sidebar.home}</span>`);
@@ -224,8 +224,9 @@ describe("KazanMenu", () => {
   });
 
   describe("the Compliance group", () => {
-    test("holds Compliance Score, Requirements and Controls, in the audit chain's order", () => {
+    test("holds Score, Requirements and Controls, in the audit chain's order", () => {
       const html = markup();
+      expect(sidebar.complianceScore).toBe("Score");
       const entries = [
         new RegExp(`<span>${sidebar.compliance}</span>`),
         new RegExp(`href="/compliance"[^>]*><span>${sidebar.complianceScore}</span>`),

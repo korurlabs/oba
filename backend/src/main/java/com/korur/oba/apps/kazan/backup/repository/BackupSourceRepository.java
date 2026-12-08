@@ -35,7 +35,7 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Repository
 public interface BackupSourceRepository
@@ -113,4 +113,81 @@ public interface BackupSourceRepository
      */
     @Query("SELECT s.id FROM BackupSource s ORDER BY s.id")
     List<UUID> findAllIds();
+
+    /**
+     * Purpose:
+     * Lists the resource ids of the organization's live sources.
+     *
+     * Bigger picture:
+     * Vault discovery adds no source for a storage account the organization already follows, for
+     * instance through a second vault; the caller compares the ids case ignored, as Azure does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @return the resource ids as entered
+     */
+    @Query("SELECT s.resourceId FROM BackupSource s WHERE s.organizationId = :organizationId")
+    List<String> findResourceIdsByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists the backup instance ids that ever had a source in the organization, deleted sources
+     * included.
+     *
+     * Bigger picture:
+     * The hourly discovery never brings back a source an admin removed, so it skips every instance
+     * that ever had one. A native query, because the soft-delete restriction would hide the deleted
+     * sources from JPQL.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @return the backup instance ids as Azure reports them
+     */
+    @Query(value = """
+            SELECT s.backup_instance_id
+            FROM kazan.backup_sources s
+            WHERE s.organization_id = :organizationId AND s.backup_instance_id IS NOT NULL
+            """, nativeQuery = true)
+    List<String> findBackupInstanceIdsEverFollowedByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists the names of the organization's live sources.
+     *
+     * Bigger picture:
+     * A source found by vault discovery is named after its storage account, or after the account
+     * and the vault when that name is taken, so names stay unique without a query per instance.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @return the names
+     */
+    @Query("SELECT s.name FROM BackupSource s WHERE s.organizationId = :organizationId")
+    List<String> findNamesByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Counts the live sources a vault backs up.
+     *
+     * Bigger picture:
+     * A vault is followed only while it has a live source, so deleting a source deletes its vault
+     * when this count reaches zero.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param vaultId ID of the vault
+     * @return the number of live sources of the vault
+     */
+    long countByVaultId(UUID vaultId);
 }

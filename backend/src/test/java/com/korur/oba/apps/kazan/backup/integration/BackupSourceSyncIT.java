@@ -91,7 +91,7 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         MvcResult result = create("  " + resourceId(subscriptionId, "prod-db") + " ", null, 201);
 
         assertThat(read(result, "$.data.name")).isEqualTo("prod-db");
-        assertThat(read(result, "$.data.serverName")).isEqualTo("prod-db");
+        assertThat(read(result, "$.data.resourceName")).isEqualTo("prod-db");
         assertThat(read(result, "$.data.resourceGroup")).isEqualTo("prod");
         assertThat(read(result, "$.data.subscriptionId")).isEqualTo(subscriptionId.toString());
         assertThat(read(result, "$.data.resourceId")).isEqualTo(resourceId(subscriptionId, "prod-db"));
@@ -109,18 +109,20 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
                 .andExpect(status().isOk()).andReturn();
         assertThat(read(runs, "$.data.length()")).isEqualTo("2");
         assertThat(read(runs, "$.data[0].externalName")).isEqualTo("b_new");
-        assertThat(read(runs, "$.data[0].kind")).isEqualTo("FULL");
-        assertThat(read(runs, "$.data[1].kind")).isEqualTo("ON_DEMAND");
+        assertThat(read(runs, "$.data[0].startedBy")).isEqualTo("SCHEDULED");
+        assertThat(read(runs, "$.data[0].status")).isEqualTo("COMPLETED");
+        assertThat(read(runs, "$.data[1].startedBy")).isEqualTo("MANUAL");
     }
 
     @Test
-    void create_onlyOldBackups_answersStale() throws Exception {
+    void create_onlyOldBackups_answersNeedsAttentionBecauseTheLastBackupIsTooOld() throws Exception {
         azureAnswers(new AzurePostgresServerPayload(7, false, null),
                 List.of(new AzurePostgresBackupPayload("b1", "Full", now.minus(Duration.ofHours(27)))));
 
         MvcResult result = create(resourceId(subscriptionId, "old-db"), "Old", 201);
 
-        assertThat(read(result, "$.data.status")).isEqualTo("STALE");
+        assertThat(read(result, "$.data.status")).isEqualTo("NEEDS_ATTENTION");
+        assertThat(read(result, "$.data.statusReason")).isEqualTo("LAST_BACKUP_TOO_OLD");
         assertThat(read(result, "$.data.name")).isEqualTo("Old");
     }
 
@@ -237,47 +239,55 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
     void listSources_filtersBySearchStatusConnectionAndSystem_orderedByName() throws Exception {
         UUID beta = insertSource(organizationId, connectionId, "Beta");
         insertSource(organizationId, connectionId, "Alpha");
-        jdbcTemplate.update("UPDATE kazan.backup_sources SET status = 'STALE' WHERE id = ?", beta);
+        jdbcTemplate.update("UPDATE kazan.backup_sources SET status = 'NEEDS_ATTENTION' WHERE id = ?", beta);
 
         MvcResult all = mockMvc.perform(in(tenant, get(SOURCES_PATH), admin, null))
                 .andExpect(status().isOk()).andReturn();
         MvcResult searched = mockMvc.perform(in(tenant, get(SOURCES_PATH).param("search", "ALP"), admin, null))
                 .andExpect(status().isOk()).andReturn();
-        MvcResult stale = mockMvc.perform(in(tenant, get(SOURCES_PATH).param("status", "STALE")
+        MvcResult needsAttention = mockMvc.perform(in(tenant, get(SOURCES_PATH).param("status", "NEEDS_ATTENTION")
                         .param("connectionId", connectionId.toString())
                         .param("system", "AZURE_POSTGRESQL_FLEXIBLE"), admin, null))
                 .andExpect(status().isOk()).andReturn();
 
         assertThat(read(all, "$.data[*].name")).isEqualTo("[\"Alpha\",\"Beta\"]");
-        assertThat(read(all, "$.data[0].connectionName")).isEqualTo("Production");
         assertThat(read(searched, "$.data[*].name")).isEqualTo("[\"Alpha\"]");
-        assertThat(read(stale, "$.data[*].name")).isEqualTo("[\"Beta\"]");
+        assertThat(read(needsAttention, "$.data[*].name")).isEqualTo("[\"Beta\"]");
         mockMvc.perform(in(tenant, get(SOURCES_PATH).param("status", "BROKEN"), admin, null))
                 .andExpect(status().isUnprocessableEntity());
     }
 
     @Test
-    void listRuns_pagesNewestFirst_andFiltersByKindAndCompletion() throws Exception {
+    void listRuns_pagesNewestFirst_andFiltersByStarterStatusAndStartWindow() throws Exception {
         UUID sourceId = insertSource(organizationId, connectionId, "Runs");
         insertRun(organizationId, sourceId, "r1", now.minus(Duration.ofDays(3)));
         insertRun(organizationId, sourceId, "r2", now.minus(Duration.ofDays(2)));
         insertRun(organizationId, sourceId, "r3", now.minus(Duration.ofDays(1)));
-        jdbcTemplate.update("UPDATE kazan.backup_runs SET kind = 'ON_DEMAND' WHERE source_id = ? "
+        jdbcTemplate.update("UPDATE kazan.backup_runs SET started_by = 'MANUAL' WHERE source_id = ? "
                 + "AND external_name = 'r2'", sourceId);
+        jdbcTemplate.update("UPDATE kazan.backup_runs SET status = 'FAILED' WHERE source_id = ? "
+                + "AND external_name = 'r1'", sourceId);
 
         MvcResult firstPage = mockMvc.perform(in(tenant, get(RUNS_PATH).param("amount", "2"), admin, null))
                 .andExpect(status().isOk()).andReturn();
         MvcResult window = mockMvc.perform(in(tenant, get(RUNS_PATH)
-                        .param("completedFrom", now.minus(Duration.ofDays(3)).toString())
-                        .param("completedTo", now.minus(Duration.ofDays(1)).toString()), admin, null))
+                        .param("startedFrom", now.minus(Duration.ofDays(3)).toString())
+                        .param("startedTo", now.minus(Duration.ofDays(1)).toString()), admin, null))
                 .andExpect(status().isOk()).andReturn();
-        MvcResult onDemand = mockMvc.perform(in(tenant, get(RUNS_PATH).param("kind", "ON_DEMAND"), admin, null))
+        MvcResult manual = mockMvc.perform(in(tenant, get(RUNS_PATH).param("startedBy", "MANUAL"), admin, null))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult failed = mockMvc.perform(in(tenant, get(RUNS_PATH).param("status", "FAILED"), admin, null))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult oldestFirst = mockMvc.perform(in(tenant, get(RUNS_PATH).param("sortBy", "startedAt")
+                        .param("sortDirection", "asc"), admin, null))
                 .andExpect(status().isOk()).andReturn();
 
         assertThat(read(firstPage, "$.data[*].externalName")).isEqualTo("[\"r3\",\"r2\"]");
         assertThat(read(firstPage, "$.pagination.totalElements")).isEqualTo("3");
         assertThat(read(window, "$.data[*].externalName")).isEqualTo("[\"r2\",\"r1\"]");
-        assertThat(read(onDemand, "$.data[*].externalName")).isEqualTo("[\"r2\"]");
+        assertThat(read(manual, "$.data[*].externalName")).isEqualTo("[\"r2\"]");
+        assertThat(read(failed, "$.data[*].externalName")).isEqualTo("[\"r1\"]");
+        assertThat(read(oldestFirst, "$.data[*].externalName")).isEqualTo("[\"r1\",\"r2\",\"r3\"]");
         mockMvc.perform(in(tenant, get(RUNS_PATH).param("amount", "51"), admin, null))
                 .andExpect(status().isUnprocessableEntity());
     }

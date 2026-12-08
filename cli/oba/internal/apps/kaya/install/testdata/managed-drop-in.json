@@ -52,6 +52,17 @@
         ]
       },
       {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/dev/my tools/oba' kaya hook plan-gate",
+            "timeout": 960,
+            "statusMessage": "Waiting for the plan review in Kaya"
+          }
+        ]
+      },
+      {
         "matcher": "Agent|Skill|ExitPlanMode",
         "hooks": [
           {
@@ -94,7 +105,17 @@
         ]
       },
       {
-        "matcher": "Agent|Skill|Bash|Edit|Write|MultiEdit",
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/dev/my tools/oba' kaya hook plan-gate",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Skill|Bash|Edit|Write|MultiEdit|ExitPlanMode",
         "hooks": [
           {
             "type": "command",
@@ -150,6 +171,17 @@
       }
     ],
     "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
       {
         "hooks": [
           {

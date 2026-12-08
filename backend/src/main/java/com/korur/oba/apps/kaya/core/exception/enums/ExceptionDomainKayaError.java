@@ -100,6 +100,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     PLN_DELIVERY_QUERY_INVALID("KAY_PLN_004", "Give either session ids, or a remote URL and a branch.", ExceptionCategory.API),
     PLN_AGENT_PLAN_DECIDED("KAY_PLN_005", "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.", ExceptionCategory.STA),
     PLN_AGENT_DECISION_FINAL("KAY_PLN_006", "A decision on an agent plan queued a run, so it cannot be withdrawn.", ExceptionCategory.STA),
+    PLN_NOT_OPEN("KAY_PLN_007", "This plan was sent back for changes or closed, so it is no longer waiting for approval from its session.", ExceptionCategory.STA),
 
     // ── Lessons (KAY_LSN): the review of lessons ─────────────────────────────
     // KAY_LSN_003 stays unused: agent workflows already read it as "the proposal limit is reached".

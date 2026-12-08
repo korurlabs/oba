@@ -37,14 +37,16 @@ public final class SessionActivityConstant {
     public static final String EVENT_PRE_TOOL_USE = "PreToolUse";
     public static final String EVENT_POST_TOOL_USE = "PostToolUse";
     public static final String EVENT_POST_TOOL_USE_FAILURE = "PostToolUseFailure";
+    // Auto mode refused a tool call: the event names the tool and the reason, and starts or ends no subagent.
+    public static final String EVENT_PERMISSION_DENIED = "PermissionDenied";
     public static final String EVENT_SUBAGENT_START = "SubagentStart";
     public static final String EVENT_SUBAGENT_STOP = "SubagentStop";
     public static final String EVENT_STOP = "Stop";
     public static final String EVENT_SESSION_END = "SessionEnd";
     public static final Set<String> HOOK_EVENTS = Set.of(
             EVENT_SESSION_START, EVENT_USER_PROMPT_SUBMIT, EVENT_USER_PROMPT_EXPANSION, EVENT_PRE_TOOL_USE,
-            EVENT_POST_TOOL_USE, EVENT_POST_TOOL_USE_FAILURE, EVENT_SUBAGENT_START, EVENT_SUBAGENT_STOP,
-            EVENT_STOP, EVENT_SESSION_END);
+            EVENT_POST_TOOL_USE, EVENT_POST_TOOL_USE_FAILURE, EVENT_PERMISSION_DENIED, EVENT_SUBAGENT_START,
+            EVENT_SUBAGENT_STOP, EVENT_STOP, EVENT_SESSION_END);
 
     // Tools.
     public static final Set<String> AGENT_TOOLS = Set.of("Agent", "Task");

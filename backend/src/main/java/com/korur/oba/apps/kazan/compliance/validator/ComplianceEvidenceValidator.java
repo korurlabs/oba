@@ -19,7 +19,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.constant.BackupRunConstant;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceExceptionLogConstant;
@@ -311,16 +313,19 @@ public class ComplianceEvidenceValidator {
      * run's source row, which the delete locks before its evidence check, and then reads
      * the run again: a delete that finished while this waited leaves the source or the
      * run deleted, and the request is refused as if the run were missing. Must run
-     * inside the read-write transaction of the evidence write.
+     * inside the read-write transaction of the evidence write. Only a completed run is
+     * accepted, because a run in progress or failed proves no backup.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param organizationId organization of the request
      * @param runId          ID of the run
      * @return the run, read after its source was locked
      * @throws ValidationException if the organization has no live run with the ID, or its source is deleted
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_BACKUP_RUN_NOT_COMPLETED} if the run is
+     *         in progress or failed
      */
     public BackupRun ensureBackupRun(UUID organizationId, UUID runId) {
         Optional<BackupRun> run = backupRunQueryService.findRun(organizationId, runId);
@@ -336,6 +341,16 @@ public class ComplianceEvidenceValidator {
         // A source deleted while this request waited for its lock is refused like a missing run.
         if (!sourceLive || liveRun.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.BACKUP_RUN, runId, organizationId);
+        }
+        // A run in progress or failed proves no backup, so only a completed run is cited.
+        if (liveRun.get().getStatus() != BackupRunStatus.COMPLETED) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceEvidenceExceptionLogConstant.EVIDENCE_BACKUP_RUN_NOT_COMPLETED, runId,
+                    liveRun.get().getStatus(), organizationId);
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceEvidenceConstant.FIELD_SOURCE_ID, runId.toString());
+            errorValues.put(BackupRunConstant.FIELD_STATUS, liveRun.get().getStatus().name());
+            throw new ConflictException(ExceptionDomainKazanError.STA_BACKUP_RUN_NOT_COMPLETED, errorValues);
         }
         return liveRun.get();
     }

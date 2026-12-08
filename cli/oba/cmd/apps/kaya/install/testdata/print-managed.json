@@ -100,7 +100,7 @@
         ]
       },
       {
-        "matcher": "Agent|Skill|Bash|Edit|Write|MultiEdit",
+        "matcher": "Agent|Skill|Bash|Edit|Write|MultiEdit|ExitPlanMode",
         "hooks": [
           {
             "type": "command",
@@ -162,6 +162,17 @@
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 1; }; exec /usr/local/bin/oba kaya hook record",
             "timeout": 25
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "timeout": 5
           }
         ]
       }

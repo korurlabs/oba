@@ -1030,9 +1030,9 @@
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
     "disasterDrills": "Disaster Drills",
-    "backupRuns": "Backup Runs",
+    "backupRuns": "Backups",
     "compliance": "Compliance",
-    "complianceScore": "Compliance Score",
+    "complianceScore": "Score",
     "complianceScoreHint": "Overview: compliance score and framework readiness",
     "complianceAssets": "Assets",
     "complianceAssetsHint": "What we protect",
@@ -1548,84 +1548,215 @@
     "emptyDescription": "Disaster drills you plan and run will appear here."
   },
   "backupRuns": {
-    "title": "Backup Runs",
-    "description": "The backups of your Azure PostgreSQL servers: whether they are recent, and each backup Azure took.",
+    "title": "Backups",
+    "description": "Every backup Azure keeps for your databases and file storage: is it recent, did it succeed, and what is covered.",
     "noAccess": {
       "title": "No access to backups",
       "description": "Guests of {organization} cannot see its backups. Ask an owner or admin for a member role."
     },
+    "notKnown": "Not known yet",
+    "on": "On",
+    "off": "Off",
+    "yes": "Yes",
+    "no": "No",
     "statuses": {
-      "PENDING": "Pending",
+      "PENDING": "Not checked yet",
       "HEALTHY": "Healthy",
-      "STALE": "Stale",
-      "FAILING": "Failing"
+      "NEEDS_ATTENTION": "Needs attention",
+      "NO_BACKUPS": "No backups yet",
+      "FAILING": "Check failed"
     },
-    "kinds": {
-      "FULL": "Full",
-      "ON_DEMAND": "On demand",
-      "OTHER": "Other"
+    "reasons": {
+      "NOT_CHECKED": "Kazan has not checked Azure yet",
+      "RECENT_BACKUP": "Backed up in the last 26 hours",
+      "NO_BACKUPS": "No backup has finished yet",
+      "LAST_RUN_FAILED": "The last copy failed",
+      "LAST_BACKUP_TOO_OLD": "Last successful backup is older than 26 hours",
+      "PROTECTION_OFF": "A protection layer is off",
+      "CONTAINER_NOT_COVERED": "A container is not in the vault copy",
+      "CHECK_FAILED": "Kazan could not check Azure"
+    },
+    "types": {
+      "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL database",
+      "AZURE_STORAGE_BLOB": "File storage"
+    },
+    "runStatuses": {
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed",
+      "FAILED": "Failed"
+    },
+    "startedBy": {
+      "SCHEDULED": "Daily schedule",
+      "MANUAL": "Started by hand"
+    },
+    "runErrors": {
+      "unknown": "Azure reports that this copy failed. Look up the code below in Azure."
     },
     "sources": {
       "title": "Sources",
       "columns": {
         "name": "Name",
         "status": "Status",
-        "lastBackup": "Last backup",
-        "earliestRestore": "Earliest restore point",
-        "retention": "Retention",
-        "geoRedundant": "Geo-redundant",
-        "lastSynced": "Last synced",
+        "lastBackup": "Last successful backup",
+        "protection": "Protection",
+        "lastChecked": "Checked with Azure",
         "actions": "Actions"
       },
+      "typeWithContainers": "{type} · {count, plural, one {# container} other {# containers}}",
+      "protection": {
+        "postgres": "Daily · kept {days, plural, one {# day} other {# days}}",
+        "storageBlob": "{period, select, P1D {Daily copy} P1W {Weekly copy} P7D {Weekly copy} other {Scheduled copy}} · kept {days, plural, one {# day} other {# days}}"
+      },
       "never": "Never",
-      "retentionDays": "{count, plural, one {# day} other {# days}}",
-      "yes": "Yes",
-      "no": "No",
-      "sync": "Sync now",
-      "delete": "Delete",
-      "deleteTitle": "Delete backup source?",
+      "sync": "Check Azure now",
+      "delete": "Remove",
+      "deleteTitle": "Remove backup source?",
       "deleteConfirm": "\"{name}\" and the backup runs recorded for it will be removed from Kazan. The backups in Azure stay untouched.",
       "emptyTitle": "No backup sources yet",
-      "emptyAdmin": "Add an Azure PostgreSQL server to see whether its backups are recent.",
-      "emptyMember": "An owner or admin of your organization can add the servers whose backups Kazan tracks."
+      "emptyAdmin": "Add a PostgreSQL server or a backup vault to see whether its backups are recent.",
+      "emptyMember": "An owner or admin of your organization can add the servers and backup vaults whose backups Kazan follows."
     },
     "runs": {
-      "title": "Runs",
+      "title": "Recent runs",
       "columns": {
-        "completedAt": "Completed",
-        "source": "Source",
-        "kind": "Kind",
-        "name": "Backup name"
+        "started": "Started",
+        "source": "What was backed up",
+        "copiedTo": "Copied to",
+        "startedBy": "Started by",
+        "status": "Status",
+        "finished": "Finished",
+        "duration": "Duration",
+        "azureJob": "Azure job"
+      },
+      "copiedTo": {
+        "vault": "Backup vault",
+        "azureStorage": "Azure backup storage",
+        "azureStorageDetail": "Managed by Azure for the server"
+      },
+      "duration": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{hours} h {minutes} min"
       },
       "unknownSource": "Removed source",
       "emptyTitle": "No backup runs yet",
-      "emptyDescription": "Backups appear here after a source is synced.",
+      "emptyDescription": "Runs appear here after Kazan checked a source with Azure.",
       "emptyFiltered": "No backup runs match these filters",
+      "emptySource": "Azure has reported no run of this source yet.",
       "clearFilters": "Clear filters",
       "filterSource": "Filter by source",
-      "filterKind": "Filter by kind",
+      "filterStartedBy": "Filter by who started it",
       "allSources": "All sources",
-      "allKinds": "All kinds"
+      "allStartedBy": "Schedule and by hand"
+    },
+    "detail": {
+      "breadcrumb": "Backups",
+      "back": "Back to Backups",
+      "location": "{subscription} / {resourceGroup}",
+      "lastBackup": "last successful backup {time}",
+      "noBackupYet": "no successful backup yet",
+      "checked": "checked with Azure {time}",
+      "notChecked": "not checked with Azure yet",
+      "remove": "Remove",
+      "notFoundTitle": "Backup source not found",
+      "notFoundDescription": "It was removed, or it belongs to another organization."
+    },
+    "protection": {
+      "title": "Protection",
+      "storageBlob": {
+        "intro": "Two layers keep these files safe. Each one covers a different kind of problem.",
+        "offsite": {
+          "title": "1. Off-site copy",
+          "description": "Protects against losing the whole storage account: deleted, broken or attacked."
+        },
+        "vaultCopy": {
+          "title": "Daily copy to the backup vault",
+          "description": "A full copy of {count, plural, one {its # container} other {all # containers}} is stored in {vault}, separate from the storage account.",
+          "descriptionNoCount": "A full copy of the containers is stored in {vault}, separate from the storage account.",
+          "schedule": "Made {period, select, P1D {every day} P1W {every week} P7D {every week} other {on a schedule}} at {time} UTC; each copy is kept {days, plural, one {# day} other {# days}}.",
+          "scheduleUnknown": "Kazan has not read the vault's schedule yet."
+        },
+        "builtIn": {
+          "title": "2. Built-in recovery",
+          "description": "Protects against mistakes, such as a file deleted or overwritten by accident. It lives inside the storage account, so it does not help if the account itself is lost."
+        },
+        "pointInTime": {
+          "title": "Point-in-time restore",
+          "description": "Roll the containers back to how they were at any moment in the last {days, plural, one {# day} other {# days}}.",
+          "descriptionOff": "Would roll the containers back to how they were at an earlier moment."
+        },
+        "versioning": {
+          "title": "File versions",
+          "description": "Every change keeps the previous version, so an overwritten file can be brought back."
+        },
+        "recycleBin": {
+          "title": "Recycle bin",
+          "both": "Deleted files can be recovered for {fileDays, plural, one {# day} other {# days}}, deleted containers for {containerDays, plural, one {# day} other {# days}}.",
+          "filesOnly": "Deleted files can be recovered for {fileDays, plural, one {# day} other {# days}}. Deleted containers are not kept.",
+          "containersOnly": "Deleted containers can be recovered for {containerDays, plural, one {# day} other {# days}}. Deleted files are not kept.",
+          "off": "Would keep deleted files and containers for a while, so they can be recovered."
+        }
+      },
+      "postgres": {
+        "intro": "Azure backs up the server by itself and keeps the backups in storage it manages for the server.",
+        "pointInTime": {
+          "title": "Point-in-time restore",
+          "description": "Roll the server back to any moment in the last {days, plural, one {# day} other {# days}}.",
+          "descriptionUnknown": "Roll the server back to an earlier moment, within the window Azure keeps."
+        },
+        "geoRedundancy": {
+          "title": "Copy in a second region",
+          "description": "Azure keeps a copy of the backups in a paired region, so the server can be restored if its own region is lost."
+        }
+      }
+    },
+    "containers": {
+      "title": "Containers",
+      "columns": {
+        "name": "Container",
+        "inVaultCopy": "In the vault copy"
+      },
+      "note": "A container that is not in the vault copy shows \"No\" and makes the source Needs attention.",
+      "empty": "Azure listed no containers at the last check."
+    },
+    "explainer": {
+      "storageBlob": "Each run is one copy of {count, plural, one {the # container} other {the # containers}} in <b>{source}</b> into the backup vault <b>{vault}</b>.",
+      "schedule": "Azure starts it {period, select, P1D {every day} P1W {every week} P7D {every week} other {on a schedule}} at {time} UTC and keeps each copy {days, plural, one {# day} other {# days}}.",
+      "restoreVault": "Restoring files from a copy is done in the Azure portal, from the vault.",
+      "postgres": "Each run is one backup Azure took of <b>{source}</b>. Azure reports only when a backup finished, so Started equals Finished and the duration is not known. Restoring is done in the Azure portal, from the server.",
+      "startedBy": "\"Started by\" says whether the daily schedule ran it or a person started it by hand in Azure."
     },
     "add": {
       "open": "Add source",
       "title": "Add backup source",
-      "description": "Track the backups of an Azure Database for PostgreSQL flexible server.",
+      "description": "Follow the backups of a PostgreSQL server, or of every storage account a backup vault protects.",
+      "target": "What do you want to follow?",
+      "targets": {
+        "POSTGRES": "PostgreSQL server",
+        "VAULT": "Backup vault (file storage)"
+      },
+      "targetHints": {
+        "POSTGRES": "One Azure Database for PostgreSQL flexible server.",
+        "VAULT": "Every storage account the vault backs up becomes a source. Ones added to the vault later appear at the hourly check."
+      },
       "connection": "Azure connection",
       "resourceId": "Resource ID",
       "resourceIdHint": "In the Azure portal, open the server and copy the Resource ID from its Properties page, or from \"JSON View\" on its Overview page.",
+      "vaultResourceIdHint": "In the Azure portal, open the backup vault and copy the Resource ID from its Properties page, or from \"JSON View\" on its Overview page.",
       "name": "Display name",
       "nameHint": "Optional. Without one, the server's name is used.",
       "submit": "Add source",
+      "submitVault": "Add vault",
       "submitting": "Adding…",
       "noConnection": "There is no connected Azure connection yet. An owner or admin sets one up in Ulak first.",
       "openAzureConnections": "Open Azure connections",
-      "subscriptionNotListed": "\"{connection}\" did not list this subscription at its last check. Kazan may not be able to read the server."
+      "subscriptionNotListed": "\"{connection}\" did not list this subscription at its last check. Kazan may not be able to read the resource."
     },
     "errors": {
       "connectionRequired": "Choose an Azure connection.",
-      "resourceIdRequired": "Enter the server's resource ID.",
+      "resourceIdRequired": "Enter the resource ID.",
       "resourceIdFormat": "This is not the resource ID of a PostgreSQL flexible server. It looks like /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "vaultResourceIdFormat": "This is not the resource ID of a backup vault. It looks like /subscriptions/…/resourceGroups/…/providers/Microsoft.DataProtection/backupVaults/….",
       "nameTooLong": "The name is too long.",
       "notAllowed": "Only an owner or admin of the organization can change backup sources.",
       "connectionNotFound": "This Azure connection no longer exists.",
@@ -1636,18 +1767,25 @@
       "azureRateLimited": "Azure is limiting requests. Wait a minute and try again.",
       "duplicate": "Your organization already tracks the backups of this server.",
       "invalidResourceId": "Enter the resource ID of an Azure Database for PostgreSQL flexible server.",
+      "notBackupVault": "This resource is not an Azure Backup vault. Enter the resource ID of a backup vault.",
       "sourceNotFound": "This backup source no longer exists.",
-      "subscriptionNotListed": "The Azure connection cannot read the subscription of this server. Give its identity the Reader role there and verify the connection in Ulak.",
+      "subscriptionNotListed": "The Azure connection cannot read the subscription of this resource. Give its identity the Reader role there and verify the connection in Ulak.",
       "nameDuplicate": "Another backup source already has this name.",
-      "serverNotFound": "Azure has no such PostgreSQL server, or the connection cannot see it."
+      "serverNotFound": "Azure has no such PostgreSQL server, or the connection cannot see it.",
+      "vaultNotFound": "Azure has no such backup vault, or the connection cannot see it.",
+      "instanceNotFound": "The backup vault no longer backs up this storage account.",
+      "vaultNoLongerFollowed": "The vault's last source was removed while it was being added. Add the vault again.",
+      "runNotCompleted": "Only a completed backup run can be cited as evidence."
     },
     "toast": {
       "created": "\"{name}\" added",
-      "synced": "\"{name}\" synced: {status}",
-      "syncError": "Could not sync the backup source",
-      "deleted": "Backup source deleted",
-      "deleteError": "Could not delete the backup source",
-      "saveError": "Could not add the backup source"
+      "synced": "\"{name}\" checked with Azure: {status}",
+      "syncError": "Could not check Azure",
+      "deleted": "Backup source removed",
+      "deleteError": "Could not remove the backup source",
+      "saveError": "Could not add the backup source",
+      "vaultAdded": "{count, plural, one {# source} other {# sources}} added from {vault}",
+      "vaultAddedNone": "Following {vault}. It backs up no new storage account now; new ones appear at the next hourly check."
     }
   },
   "compliance": {
