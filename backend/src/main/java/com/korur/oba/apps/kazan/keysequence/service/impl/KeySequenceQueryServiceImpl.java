@@ -1,0 +1,78 @@
+package com.korur.oba.apps.kazan.keysequence.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import static com.korur.oba.apps.kazan.keysequence.constant.service.KeySequenceServiceLogConstant.*;
+
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Purpose:
+ * Implements {@link KeySequenceQueryService}: reads the prefix in force for new keys of a kind in an organization.
+ *
+ * Bigger picture:
+ * Runs within a read-only transaction, or joins the caller's. The prefix is read as a scalar, so no entity enters the
+ * persistence context, and an organization without a row for a kind reads as the default of {@link KeySequenceKind},
+ * the one place the defaults live.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class KeySequenceQueryServiceImpl implements KeySequenceQueryService {
+
+    // Tags every log line of this service with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(KeySequenceQueryServiceImpl.class);
+
+    // Reads the saved prefix of an organization and kind.
+    private final KeySequenceRepository keySequenceRepository;
+
+    // Records each read, so a surprising prefix can be traced to its request.
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Returns the prefix in force for new keys of a kind in the organization.
+     *
+     * Bigger picture:
+     * A create reads it after it took the number, inside the same transaction, so a prefix change that committed first
+     * is used. The settings screens read it to show the prefixes before any were saved.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param kind           the kind whose prefix is read
+     * @return the saved prefix, or the kind's default prefix when the organization saved none
+     */
+    @Override
+    public String getPrefix(UUID organizationId, KeySequenceKind kind) {
+        // Record which organization's prefix of which kind is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_READING, organizationId, kind);
+        // The saved prefix, or the kind's default when the organization never saved one.
+        String prefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind)
+                .orElse(kind.getDefaultPrefix());
+        // Record the prefix the next key of the kind will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_READ, organizationId, kind, prefix);
+        return prefix;
+    }
+}

@@ -1,0 +1,122 @@
+package com.korur.oba.apps.kazan.keysequence.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import static com.korur.oba.apps.kazan.keysequence.constant.service.KeySequenceServiceLogConstant.*;
+
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Purpose:
+ * Implements {@link KeySequenceService}: hands out key numbers and saves key prefixes, one sequence per organization
+ * and kind.
+ *
+ * Bigger picture:
+ * Each counter is raised only by its atomic upsert ({@link KeySequenceRepository#incrementAndGetCounter}), and the
+ * entity maps the counter read-only, so a prefix save never writes back a counter it read before a concurrent create.
+ * A prefix is saved by the atomic upsert of {@link KeySequenceRepository#upsertPrefix}, so a first prefix save and a
+ * first create of a kind cannot both insert its row. The organization ADMIN role for a prefix change is checked by the
+ * settings endpoints before these methods run.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-08
+ * @updated 2026-12-08
+ */
+@Service
+@RequiredArgsConstructor
+public class KeySequenceServiceImpl implements KeySequenceService {
+
+    // Prefix that tags every log line of this service.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(KeySequenceServiceImpl.class);
+
+    // Raises the counters and saves the prefixes with atomic statements.
+    private final KeySequenceRepository keySequenceRepository;
+
+    // Logs each issued number and each prefix change.
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Hands out the next number of a kind in the organization, from 1, through the atomic counter upsert, which
+     * creates the row with the kind's default prefix when the organization has none.
+     *
+     * Bigger picture:
+     * Runs only inside the create's transaction ({@link Propagation#MANDATORY}).
+     * {@link KeySequenceRepository#incrementAndGetCounter} holds the row lock of the organization and kind until the
+     * transaction ends, so concurrent creates of one kind get distinct numbers, creates of other kinds do not wait, and
+     * a failed create rolls its number back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param kind           the kind of item being created
+     * @return the new number
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextNumber(UUID organizationId, KeySequenceKind kind) {
+        // Record which organization's counter of which kind a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, NUMBER_ISSUING, organizationId, kind);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create of the kind wait for this one.
+        int number = keySequenceRepository.incrementAndGetCounter(organizationId, kind.name(), kind.getDefaultPrefix());
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, NUMBER_ISSUED, organizationId, kind, number);
+        return number;
+    }
+
+    /**
+     * Purpose:
+     * Saves the prefix of new keys of a kind in the organization through the atomic prefix upsert, and logs the change
+     * from the old prefix.
+     *
+     * Bigger picture:
+     * Runs only inside the settings update's transaction ({@link Propagation#MANDATORY}), so an update that fails on a
+     * later prefix saves none of them. The upsert creates the row with counter 0 when the organization has none for
+     * the kind, and otherwise leaves the counter as it is. The old prefix is read before the write only for the log
+     * line, which is the trace of who changed which prefix.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param user           the admin who saves the prefix, recorded in the log
+     * @param organizationId the organization of the request
+     * @param kind           the kind whose prefix changes
+     * @param prefix         the new prefix, already validated by the request
+     * @return the saved prefix
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String setPrefix(User user, UUID organizationId, KeySequenceKind kind, String prefix) {
+        // Record who changes which prefix and where.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_CHANGING, user.getId(), organizationId, kind);
+        // The prefix in force before the change, the kind's default when the organization never saved one.
+        String oldPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind)
+                .orElse(kind.getDefaultPrefix());
+        // Save the new prefix in one atomic upsert; the counter goes on, so existing keys stay unique.
+        String savedPrefix = keySequenceRepository.upsertPrefix(organizationId, kind.name(), prefix);
+        // Record the change with the user, the trace of who changed the keys of new items.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_CHANGED, user.getId(), organizationId, kind,
+                oldPrefix, savedPrefix);
+        return savedPrefix;
+    }
+}
