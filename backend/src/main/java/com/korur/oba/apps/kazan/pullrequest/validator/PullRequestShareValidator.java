@@ -30,6 +30,7 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -40,6 +41,12 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -77,6 +84,7 @@ public class PullRequestShareValidator {
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
     private final AppAccessQueryService appAccessQueryService;
+    private final UserQueryService userQueryService;
     private final ChatChannelQueryService chatChannelQueryService;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
@@ -203,32 +211,51 @@ public class PullRequestShareValidator {
     }
 
     /**
-     * Keeps the candidates who may review the author's share by the rules of
-     * {@link #ensureReviewersEligible}, with the same two queries: not the
-     * author, and an ACTIVE owner, admin or member of the organization with an
-     * ACTIVE account who may open Kazan there. A share chosen by the server,
+     * Finds the possible reviewers who may review the author's share by the
+     * rules of {@link #ensureReviewersEligible}, with the same two queries: not
+     * the author, and an ACTIVE owner, admin or member of the organization with
+     * an ACTIVE account who may open Kazan there. A share chosen by the server,
      * such as the one {@link com.korur.oba.apps.kazan.pullrequest.listener.AgentPullRequestShareListener}
      * makes for an agent's pull request, names only these, because one
      * ineligible reviewer refuses the whole share.
      *
-     * @param organizationId the share's organization
-     * @param author         the share's author
-     * @param candidateIds   the users who might review, in any order
-     * @return the eligible candidates, each once, in the order of candidateIds
+     * @param organizationId    the share's organization
+     * @param author            the share's author
+     * @param possibleReviewers the users who might review, in any order
+     * @return the eligible reviewers, each once, in the order of possibleReviewers
      */
-    public Set<UUID> findEligibleReviewerIds(UUID organizationId, User author, Collection<UUID> candidateIds) {
-        Set<UUID> candidates = new LinkedHashSet<>(candidateIds);
-        candidates.remove(author.getId());
-        if (candidates.isEmpty()) {
-            return Set.of();
-        }
-        candidates.retainAll(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                PullRequestShareConstant.REVIEWER_ROLES));
-        if (candidates.isEmpty()) {
-            return Set.of();
-        }
-        candidates.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, candidates));
-        return candidates;
+    public Set<UUID> findEligibleReviewers(UUID organizationId, User author, Collection<UUID> possibleReviewers) {
+        // The author never reviews their own share, and each possible reviewer counts once, in the order given.
+        Set<UUID> reviewersOtherThanTheAuthor = selectReviewersOtherThanTheAuthor(author, possibleReviewers);
+        // Only an ACTIVE owner, admin or member with an ACTIVE account may review; guests take no part.
+        Set<UUID> reviewersWhoAreActiveMembers = findActiveMembersAmong(organizationId, reviewersOtherThanTheAuthor);
+        // Of those, only a user who may open Kazan in the organization may review a share there.
+        return findUsersWithKazanAccessAmong(organizationId, reviewersWhoAreActiveMembers);
+    }
+
+    /**
+     * Ensures an agent may share a pull request in the organization in its own
+     * name, and returns the agent. The server makes such a share, so no request
+     * passes {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}
+     * for it; this makes the checks that interceptor makes of a person's share,
+     * in its order and with the role the share endpoint requires: the agent
+     * still belongs to the organization, its account is ACTIVE, its membership
+     * is ACTIVE, the organization is ACTIVE, its role is at least MEMBER, and it
+     * may open Kazan there.
+     *
+     * @param organizationId the organization of the share
+     * @param agentUserId    the agent's user ID
+     * @return the agent
+     * @throws ForbiddenException GEN_SEC_002 naming the agent when one of the checks fails
+     */
+    public User ensureAgentMayShare(UUID organizationId, UUID agentUserId) {
+        // The share is made in the agent's name, so the agent must still belong to the organization.
+        User agent = userQueryService.findAgent(organizationId, agentUserId)
+                .orElseThrow(() -> buildAgentRefusal(organizationId, agentUserId,
+                        PullRequestShareExceptionLogConstant.REASON_AGENT_GONE));
+        // The agent passes every check a person's share passes before it reaches the share endpoint, in that order.
+        ensureAgentPassesTheAccessChecks(organizationId, agent);
+        return agent;
     }
 
     /**
@@ -417,5 +444,89 @@ public class PullRequestShareValidator {
         return new ValidationException(
                 ExceptionDomainKazanError.VAL_PULL_REQUEST_SHARE_INVALID,
                 Map.of(PullRequestShareConstant.FIELD_USER_ID, reviewerId));
+    }
+
+    /**
+     * The possible reviewers without the author, each once, in the order given.
+     */
+    private static Set<UUID> selectReviewersOtherThanTheAuthor(User author, Collection<UUID> possibleReviewers) {
+        Set<UUID> reviewersOtherThanTheAuthor = new LinkedHashSet<>(possibleReviewers);
+        reviewersOtherThanTheAuthor.remove(author.getId());
+        return reviewersOtherThanTheAuthor;
+    }
+
+    /**
+     * The users among those given who are ACTIVE owners, admins or members of
+     * the organization with an ACTIVE account, in the order given.
+     */
+    private Set<UUID> findActiveMembersAmong(UUID organizationId, Set<UUID> users) {
+        // Without anyone to look up, the organization's members are not read.
+        if (users.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> activeMembers = new LinkedHashSet<>(users);
+        activeMembers.retainAll(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                PullRequestShareConstant.REVIEWER_ROLES));
+        return activeMembers;
+    }
+
+    /**
+     * The users among those given who may open Kazan in the organization, in
+     * the order given.
+     */
+    private Set<UUID> findUsersWithKazanAccessAmong(UUID organizationId, Set<UUID> users) {
+        // Without anyone to look up, nobody's Kazan access is read.
+        if (users.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> usersWithKazanAccess = new LinkedHashSet<>(users);
+        usersWithKazanAccess.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                users));
+        return usersWithKazanAccess;
+    }
+
+    /**
+     * Ensures the agent passes the access checks of a person's share, in the
+     * order the interceptor makes them.
+     */
+    private void ensureAgentPassesTheAccessChecks(UUID organizationId, User agent) {
+        // A disabled agent account acts in no organization.
+        if (agent.getStatus() != UserStatus.ACTIVE) {
+            throw buildAgentRefusal(organizationId, agent.getId(),
+                    PullRequestShareExceptionLogConstant.REASON_USER_NOT_ACTIVE);
+        }
+        OrganizationMember membership = organizationMemberQueryService.findMember(organizationId, agent.getId())
+                .orElse(null);
+        // An agent removed from the organization, or whose membership is disabled, has lost its access there.
+        if (membership == null || membership.getStatus() != OrganizationMemberStatus.ACTIVE) {
+            throw buildAgentRefusal(organizationId, agent.getId(),
+                    PullRequestShareExceptionLogConstant.REASON_MEMBERSHIP_NOT_ACTIVE);
+        }
+        // Nobody acts in a disabled organization.
+        if (membership.getOrganization().getStatus() != OrganizationStatus.ACTIVE) {
+            throw buildAgentRefusal(organizationId, agent.getId(),
+                    PullRequestShareExceptionLogConstant.REASON_ORGANIZATION_NOT_ACTIVE);
+        }
+        // The share endpoint asks a person for at least the MEMBER role, so the agent is asked the same.
+        if (!membership.getRole().isAtLeast(OrganizationMemberRole.MEMBER)) {
+            throw buildAgentRefusal(organizationId, agent.getId(),
+                    PullRequestShareExceptionLogConstant.REASON_ROLE_TOO_LOW);
+        }
+        // A share is a Kazan card, so the agent must be allowed to open Kazan in the organization.
+        if (!appAccessQueryService.hasAppAccess(membership, App.KAZAN)) {
+            throw buildAgentRefusal(organizationId, agent.getId(),
+                    PullRequestShareExceptionLogConstant.REASON_NO_KAZAN_ACCESS);
+        }
+    }
+
+    /**
+     * Logs why the agent may not share and builds the refusal, which names the
+     * agent.
+     */
+    private ForbiddenException buildAgentRefusal(UUID organizationId, UUID agentUserId, String reason) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PullRequestShareExceptionLogConstant.AGENT_MAY_NOT_SHARE,
+                agentUserId, organizationId, reason);
+        return new ForbiddenException(ExceptionSecurityError.FORBIDDEN,
+                Map.of(PullRequestShareConstant.FIELD_USER_ID, agentUserId));
     }
 }

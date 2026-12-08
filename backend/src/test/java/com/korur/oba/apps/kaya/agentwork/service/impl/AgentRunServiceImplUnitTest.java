@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -1315,6 +1316,7 @@ class AgentRunServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finishing an agent run")
     class Finish {
 
         private static final String PLAN_REPOSITORY = "korurlabs/sandbox";
@@ -1371,8 +1373,7 @@ class AgentRunServiceImplUnitTest {
          * the ticket row, then stores the link and ends the run SUCCEEDED. The link holds the organization, the ticket,
          * the plan, the run, the repository as the GitHub installation spells it (korurlabs/Sandbox, not the URL's
          * korurlabs/sandbox), the number, GitHub's URL, the head branch and commit, the author and the state OPEN. The
-         * finish answers with the stored run, requests a fire for the agent and announces the link with the
-         * repository's GitHub ID and the plan's file scope, so the ticket app shares the pull request.
+         * finish answers with the stored run and requests a fire for the agent.
          */
         @Test
         void finish_buildRunWithPullRequestOfItsBranch_linksThePullRequestAsGithubSpellsTheRepository() {
@@ -1409,6 +1410,25 @@ class AgentRunServiceImplUnitTest {
             assertThat(linked.getAuthorLogin()).isEqualTo(AUTHOR_LOGIN);
             assertThat(linked.getState()).isEqualTo(AgentPullRequestState.OPEN);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        @DisplayName("A linked pull request is announced with GitHub's ID of the repository and the plan's file scope, "
+                + "so the ticket app shares it for review in the agent's name")
+        void buildRunWithPullRequestOfItsBranch_announcesTheLinkForSharing() {
+            // Arrange
+            // A RUNNING BUILD run reports an open pull request of its own branch, which GitHub knows.
+            AgentRun run = runningBuild();
+            githubHasThePullRequestFrom(BRANCH);
+            // The run ends SUCCEEDED once the link is stored, and is read back for the answer.
+            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+
+            // Act: the run finishes with the pull request's URL.
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
+
+            // Assert: the link is announced with the repository as GitHub spells it, its GitHub ID and the file scope.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestLinkedEvent(organizationId, agentId,
                     ticketId, GITHUB_REPOSITORY, 2L, NUMBER, List.of(FILE_SCOPE)));
         }

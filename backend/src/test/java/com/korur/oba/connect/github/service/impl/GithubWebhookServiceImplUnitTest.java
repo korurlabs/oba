@@ -2,6 +2,7 @@ package com.korur.oba.connect.github.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -94,8 +95,7 @@ class GithubWebhookServiceImplUnitTest {
         /**
          * An opened pull_request delivery is answered as published, and the event it publishes carries the
          * delivery context, the number, the head commit, the head and base branches and the author, is not
-         * merged, has no head before a push, since only a synchronize delivery reports one, and carries the
-         * default branch of the base repository.
+         * merged, and has no head before a push, since only a synchronize delivery reports one.
          */
         @Test
         void pullRequestOpened_publishesPullRequestEvent() {
@@ -131,25 +131,38 @@ class GithubWebhookServiceImplUnitTest {
             GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
             assertThat(event.context().action()).isEqualTo("closed");
             assertThat(event.merged()).isTrue();
-            assertThat(event.baseRef()).isEqualTo("main");
-            assertThat(event.defaultBranch()).isEqualTo("main");
         }
 
-        /**
-         * A delivery whose base branch names no repository publishes no default branch, so the merge is not
-         * taken for one into the default branch.
-         */
         @Test
+        @DisplayName("A merged pull request's delivery publishes the default branch of its base repository, which "
+                + "decides whether the merge closes the agent's ticket")
+        void pullRequestMerged_publishesTheDefaultBranchOfItsBaseRepository() {
+            // Arrange: a closed delivery of a pull request merged into a repository whose default branch is main.
+            String body = GithubWebhookMocks.pullRequest("closed", "2026-11-29T10:00:00Z");
+
+            // Act: the delivery is received.
+            receive("pull_request", body);
+
+            // Assert: the published delivery names main as the default branch.
+            GithubPullRequestEvent publishedPullRequest = (GithubPullRequestEvent) publishedEvent();
+            assertThat(publishedPullRequest.defaultBranch()).isEqualTo("main");
+        }
+
+        @Test
+        @DisplayName("A delivery whose base branch names no repository publishes no default branch, so the merge is "
+                + "not taken for one into the default branch")
         void pullRequestBaseWithoutRepository_publishesNoDefaultBranch() {
+            // Arrange: a merged pull request's delivery whose base branch names no repository.
             String body = GithubWebhookMocks.pullRequest("closed", "2026-11-29T10:00:00Z").replace(
                     "\"repo\":{\"id\":42,\"full_name\":\"" + GithubWebhookMocks.FULL_NAME
                             + "\",\"private\":true,\"default_branch\":\"main\"}", "\"repo\":null");
 
+            // Act: the delivery is received.
             receive("pull_request", body);
 
-            GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
-            assertThat(event.merged()).isTrue();
-            assertThat(event.defaultBranch()).isNull();
+            // Assert: the published delivery names no default branch.
+            GithubPullRequestEvent publishedPullRequest = (GithubPullRequestEvent) publishedEvent();
+            assertThat(publishedPullRequest.defaultBranch()).isNull();
         }
 
         @Test

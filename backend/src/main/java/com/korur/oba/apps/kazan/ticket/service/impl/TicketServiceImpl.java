@@ -519,20 +519,24 @@ public class TicketServiceImpl implements TicketService {
         }
         Ticket ticket = found.get();
         TicketStatus previousStatus = ticket.getStatus();
+        // The run's stage stands for one ticket status; only a merged pull request asks for DONE.
         TicketStatus targetStatus = AgentTicketStageMapper.toStatus(targetStage);
-        // An incident closes only with its RCA and lessons learned, as a person's close does. The move is not
-        // refused with an exception, because it runs inside the transaction that records the merge; the
-        // incident stays open, outside any sprint it would be pulled into, for a person to write both.
-        if (targetStatus == TicketStatus.DONE && ticket.getType() == TicketType.INCIDENT
-                && !ticketValidator.hasIncidentReview(ticket)) {
+        // An incident closes only with its RCA and lessons learned, as a person's close does. The skip is logged, not
+        // thrown: the caller records the merge in this transaction, and a throw would roll that record back.
+        if (isIncidentClosedWithoutReview(ticket, targetStatus)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
                     TicketServiceLogConstant.TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING, ticketId, agentUserId);
             return false;
         }
-        if (targetStatus == TicketStatus.DONE && ticket.getSprint() == null && ticket.getParentTicket() == null
-                && !moveIntoActiveSprint(ticket, agentUserId)) {
+        // A backlog ticket may only be TODO, so a top-level backlog ticket the run finishes first joins a sprint.
+        boolean leftInTheBacklog = moveIntoActiveSprintWhenFinishedFromBacklog(ticket, targetStatus);
+        // A board without an ACTIVE sprint keeps the ticket in the backlog, and the log asks a person to close it.
+        if (leftInTheBacklog) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
+                    ticketId, ticket.getBoard().getId(), agentUserId);
             return false;
         }
+        // Give the ticket the status of the run's stage.
         ticket.setStatus(targetStatus);
         // A top-level backlog ticket stays TODO, whatever the run does.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
@@ -546,27 +550,57 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Moves a top-level backlog ticket, without its sub-tickets, into the ACTIVE sprint of its board, through
-     * {@link TicketHelper#moveTickets} as a person's move into a sprint does. A backlog ticket may only be TODO,
-     * so a merged pull request's ticket is done only once it sits in the sprint the team counts finished work
-     * in. A board that holds two ACTIVE sprints gives the one that started first, the one its home page shows.
-     * A board without one keeps the ticket where it is, and the log tells a person to close it by hand.
-     *
-     * @return true when the ticket moved into a sprint; false when its board has no ACTIVE sprint
+     * Whether the run would close an incident whose RCA or lessons learned is still blank, a close
+     * {@link TicketValidator#ensureIncidentCanBeClosed} refuses to a person too.
      */
-    private boolean moveIntoActiveSprint(Ticket ticket, UUID agentUserId) {
-        UUID boardId = ticket.getBoard().getId();
-        Optional<Sprint> sprint = sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId)).stream()
-                .min(SPRINT_BY_START);
-        if (sprint.isEmpty()) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
-                    ticket.getId(), boardId, agentUserId);
+    private boolean isIncidentClosedWithoutReview(Ticket ticket, TicketStatus targetStatus) {
+        // Only a move to DONE closes a ticket, and only an incident needs its review to close; any other move goes on.
+        if (targetStatus != TicketStatus.DONE || ticket.getType() != TicketType.INCIDENT) {
             return false;
+        }
+        return !ticketValidator.isIncidentReviewWritten(ticket);
+    }
+
+    /**
+     * Moves a top-level backlog ticket the run finishes, without its sub-tickets, into the ACTIVE sprint of its
+     * board through {@link TicketHelper#moveTickets}, as a person's move into a sprint does. A backlog ticket may
+     * only be TODO, so it is done only once it sits in the sprint the team counts finished work in. No sprint is
+     * created for a board that runs none.
+     *
+     * @return true when the ticket stays in the backlog because its board runs no ACTIVE sprint
+     */
+    private boolean moveIntoActiveSprintWhenFinishedFromBacklog(Ticket ticket, TicketStatus targetStatus) {
+        // A sprint ticket or a sub-ticket is done where it is, and any other move needs no sprint.
+        if (targetStatus != TicketStatus.DONE || ticket.getSprint() != null || ticket.getParentTicket() != null) {
+            return false;
+        }
+        UUID boardId = ticket.getBoard().getId();
+        List<Sprint> activeSprints = sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId));
+        Sprint startedFirst = selectSprintThatStartedFirst(activeSprints);
+        // Without an ACTIVE sprint the ticket stays in the backlog.
+        if (startedFirst == null) {
+            return true;
         }
         // The sprint was found through the board's own links, so it needs no new link to the board.
         ticketHelper.moveTickets(List.of(ticket), SubTicketMoveMode.NONE, null,
-                TicketRelocationAction.MOVE_TO_SPRINT, null, sprint.get(), null, boardId);
-        return true;
+                TicketRelocationAction.MOVE_TO_SPRINT, null, startedFirst, null, boardId);
+        return false;
+    }
+
+    /**
+     * The ACTIVE sprint that started first, undated ones last, the one the board's home page shows; null when the
+     * board runs none.
+     */
+    private Sprint selectSprintThatStartedFirst(List<Sprint> activeSprints) {
+        Sprint startedFirst = null;
+        // Look at every ACTIVE sprint of the board.
+        for (Sprint sprint : activeSprints) {
+            // Keep a sprint that started before the one kept so far; on a tie the one listed first stays.
+            if (startedFirst == null || SPRINT_BY_START.compare(sprint, startedFirst) < 0) {
+                startedFirst = sprint;
+            }
+        }
+        return startedFirst;
     }
 
     /**

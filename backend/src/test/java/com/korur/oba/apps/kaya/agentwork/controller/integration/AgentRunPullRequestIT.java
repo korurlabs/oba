@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -33,7 +35,6 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -158,80 +159,136 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         verify(githubApprovalsClient, never()).createApprovalCheckRun(anyString(), anyString(), anyString());
     }
 
-    /**
-     * A BUILD run's linked pull request is shared in the organization's pull requests channel in the agent's name,
-     * after the finish commits and on another thread: the share has status IN_REVIEW, the ticket's key as its only
-     * note and no related ticket, since every member who may open Kazan reads the channel, and the agent writes no
-     * failure comment on the ticket. The agent is no member of the ticket's board, and the share needs none.
-     */
-    @Test
-    void finishRun_buildRunReportsItsPullRequest_sharesItInThePullRequestsChannelAsTheAgent() throws Exception {
+    /** A public channel of the organization with the pull requests purpose, where pull requests are shared. */
+    private void aPullRequestsChannel() throws Exception {
         mockMvc.perform(in(tenant, post("/kazan/chat/channels"), ownerJwt(tenant), "{\"name\":\"pull-requests"
                         + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"PULL_REQUESTS\"}"))
                 .andExpect(status().is2xxSuccessful());
-        stubPullRequest(APPROVAL_REPOSITORY);
-
-        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
-                        "{\"pullRequestUrl\":\"" + url + "\"}"))
-                .andExpect(status().isOk());
-
-        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(1L, count(
-                "SELECT count(*) FROM kazan.pull_request_shares WHERE organization_id = ?::uuid AND number = ?",
-                tenant.id(), number)));
-        Map<String, Object> share = jdbcTemplate.queryForMap("SELECT s.author_id::text AS author_id, "
-                + "s.status::text AS status, s.note, (SELECT count(*) FROM kazan.pull_request_share_tickets t "
-                + "WHERE t.share_id = s.id) AS related_tickets FROM kazan.pull_request_shares s "
-                + "WHERE s.organization_id = ?::uuid AND s.number = ?", tenant.id(), number);
-        assertEquals(agentId, share.get("author_id"));
-        assertEquals("IN_REVIEW", share.get("status"));
-        assertEquals(jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid", String.class,
-                build.ticketId()), share.get("note"));
-        assertEquals(0L, share.get("related_tickets"));
-        assertEquals(0L, agentCommentsContaining(build.ticketId(), agentId, "could not be shared"));
     }
 
-    /**
-     * The merge of the agent's pull request closes the work: a ticket that sits in the backlog by then is moved,
-     * alone, into the board's ACTIVE sprint and set DONE there, and the pull request's share in the pull requests
-     * channel goes from IN_REVIEW to MERGED with its note kept, after the merge commits and on another thread.
-     */
-    @Test
-    void applyClose_mergedAgentPullRequest_movesTheBacklogTicketDoneIntoTheActiveSprintAndMarksTheShareMerged()
-            throws Exception {
-        mockMvc.perform(in(tenant, post("/kazan/chat/channels"), ownerJwt(tenant), "{\"name\":\"pull-requests"
-                        + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"PULL_REQUESTS\"}"))
-                .andExpect(status().is2xxSuccessful());
-        stubPullRequest(APPROVAL_REPOSITORY);
-        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
-                        "{\"pullRequestUrl\":\"" + url + "\"}"))
-                .andExpect(status().isOk());
-        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("IN_REVIEW",
-                shareStatus()));
-        // A person put the ticket back in the backlog while the pull request waited, and the sprint has started.
-        jdbcTemplate.update("UPDATE kazan.tickets SET sprint_id = NULL, status = 'TODO', backlog_id = "
-                + "(SELECT id FROM kazan.backlogs WHERE board_id = ?::uuid) WHERE id = ?::uuid", boardId,
-                build.ticketId());
-        jdbcTemplate.update("UPDATE kazan.sprints SET status = 'ACTIVE'::kazan_sprint_status_enum, "
-                + "start_date = now() WHERE id = ?::uuid", sprintId);
+    @Nested
+    @DisplayName("Finishing a BUILD run with its pull request")
+    class FinishRun {
 
-        assertTrue(agentPullRequestService.applyClose(tenant.organization().getId(), UUID.randomUUID().toString(),
-                APPROVAL_REPOSITORY, number, true, "main", "main"));
+        @Test
+        @DisplayName("A linked pull request is shared in the organization's pull requests channel in the agent's "
+                + "name, IN_REVIEW, with the ticket's key as its only note and no related ticket, though the agent "
+                + "is no member of the ticket's board")
+        void buildRunReportsItsPullRequest_sharesItInThePullRequestsChannelAsTheAgent() throws Exception {
+            // Arrange
+            // The organization has a pull requests channel, and GitHub knows the run's pull request.
+            aPullRequestsChannel();
+            stubPullRequest(APPROVAL_REPOSITORY);
 
-        Map<String, Object> ticket = jdbcTemplate.queryForMap("SELECT status::text AS status, sprint_id::text AS "
-                + "sprint_id, backlog_id FROM kazan.tickets WHERE id = ?::uuid", build.ticketId());
-        assertEquals("DONE", ticket.get("status"));
-        assertEquals(sprintId, ticket.get("sprint_id"));
-        assertNull(ticket.get("backlog_id"));
-        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("MERGED", shareStatus()));
-        assertEquals(jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid", String.class,
-                build.ticketId()), jdbcTemplate.queryForObject("SELECT note FROM kazan.pull_request_shares "
-                + "WHERE organization_id = ?::uuid AND number = ?", String.class, tenant.id(), number));
+            // Act: the agent finishes the run with its pull request's URL.
+            mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
+                            "{\"pullRequestUrl\":\"" + url + "\"}"))
+                    .andExpect(status().isOk());
+
+            // Assert
+            // The pull request is shared once, after the finish commits and on another thread.
+            Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(1L, count(
+                    "SELECT count(*) FROM kazan.pull_request_shares WHERE organization_id = ?::uuid AND number = ?",
+                    tenant.id(), number)));
+            // The share is the agent's, IN_REVIEW, notes the ticket's key and relates no ticket, since every
+            // member who may open Kazan reads the channel.
+            Map<String, Object> share = jdbcTemplate.queryForMap("SELECT s.author_id::text AS author_id, "
+                    + "s.status::text AS status, s.note, (SELECT count(*) FROM kazan.pull_request_share_tickets t "
+                    + "WHERE t.share_id = s.id) AS related_tickets FROM kazan.pull_request_shares s "
+                    + "WHERE s.organization_id = ?::uuid AND s.number = ?", tenant.id(), number);
+            assertEquals(agentId, share.get("author_id"));
+            assertEquals("IN_REVIEW", share.get("status"));
+            assertEquals(jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                    build.ticketId()), share.get("note"));
+            assertEquals(0L, share.get("related_tickets"));
+            // The share did not fail, so the agent wrote no failure comment on the ticket.
+            assertEquals(0L, agentCommentsContaining(build.ticketId(), agentId, "could not be shared"));
+        }
     }
 
-    private String shareStatus() {
-        List<String> statuses = jdbcTemplate.queryForList("SELECT status::text FROM kazan.pull_request_shares "
-                + "WHERE organization_id = ?::uuid AND number = ?", String.class, tenant.id(), number);
-        return statuses.isEmpty() ? null : statuses.getFirst();
+    @Nested
+    @DisplayName("Applying the merge of an agent's pull request")
+    class ApplyClose {
+
+        @Test
+        @DisplayName("A ticket that sits in the backlog when its agent's pull request merges is moved, alone, into "
+                + "the board's ACTIVE sprint and set DONE there")
+        void mergedWhileTheTicketSitsInTheBacklog_movesItDoneIntoTheActiveSprint() throws Exception {
+            // Arrange
+            // The agent's pull request is linked and shared for review.
+            anAgentPullRequestSharedForReview();
+            // A person put the ticket back in the backlog while the pull request waited, and the sprint has started.
+            theTicketBackInTheBacklogWhileTheSprintStarted();
+
+            // Act: GitHub reports the pull request merged into the default branch.
+            agentPullRequestService.applyClose(tenant.organization().getId(), UUID.randomUUID().toString(),
+                    APPROVAL_REPOSITORY, number, true, "main", "main");
+
+            // Assert: the ticket is DONE in the ACTIVE sprint and left the backlog.
+            Map<String, Object> ticket = jdbcTemplate.queryForMap("SELECT status::text AS status, sprint_id::text AS "
+                    + "sprint_id, backlog_id FROM kazan.tickets WHERE id = ?::uuid", build.ticketId());
+            assertEquals("DONE", ticket.get("status"));
+            assertEquals(sprintId, ticket.get("sprint_id"));
+            assertNull(ticket.get("backlog_id"));
+        }
+
+        @Test
+        @DisplayName("The merge of an agent's pull request moves its share from IN_REVIEW to MERGED with its note "
+                + "kept, after the merge commits and on another thread")
+        void merged_marksTheShareMergedWithItsNoteKept() throws Exception {
+            // Arrange
+            // The agent's pull request is linked and shared for review.
+            anAgentPullRequestSharedForReview();
+            // A person put the ticket back in the backlog while the pull request waited, and the sprint has started.
+            theTicketBackInTheBacklogWhileTheSprintStarted();
+
+            // Act: GitHub reports the pull request merged into the default branch.
+            agentPullRequestService.applyClose(tenant.organization().getId(), UUID.randomUUID().toString(),
+                    APPROVAL_REPOSITORY, number, true, "main", "main");
+
+            // Assert
+            // The share turns MERGED.
+            Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("MERGED",
+                    shareStatus()));
+            // Its note is still the ticket's key.
+            assertEquals(jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                    build.ticketId()), jdbcTemplate.queryForObject("SELECT note FROM kazan.pull_request_shares "
+                    + "WHERE organization_id = ?::uuid AND number = ?", String.class, tenant.id(), number));
+        }
+
+        /**
+         * The organization has a pull requests channel, the BUILD run finished with its pull request, and the
+         * share of that pull request is IN_REVIEW.
+         */
+        private void anAgentPullRequestSharedForReview() throws Exception {
+            aPullRequestsChannel();
+            stubPullRequest(APPROVAL_REPOSITORY);
+            mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
+                            "{\"pullRequestUrl\":\"" + url + "\"}"))
+                    .andExpect(status().isOk());
+            Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("IN_REVIEW",
+                    shareStatus()));
+        }
+
+        /** The ticket is back in the board's backlog in TODO, and the board's sprint is ACTIVE. */
+        private void theTicketBackInTheBacklogWhileTheSprintStarted() {
+            jdbcTemplate.update("UPDATE kazan.tickets SET sprint_id = NULL, status = 'TODO', backlog_id = "
+                    + "(SELECT id FROM kazan.backlogs WHERE board_id = ?::uuid) WHERE id = ?::uuid", boardId,
+                    build.ticketId());
+            jdbcTemplate.update("UPDATE kazan.sprints SET status = 'ACTIVE'::kazan_sprint_status_enum, "
+                    + "start_date = now() WHERE id = ?::uuid", sprintId);
+        }
+
+        /** The status of the pull request's share, or null while it has none. */
+        private String shareStatus() {
+            List<String> statuses = jdbcTemplate.queryForList("SELECT status::text FROM kazan.pull_request_shares "
+                    + "WHERE organization_id = ?::uuid AND number = ?", String.class, tenant.id(), number);
+            // No share yet while the share listener still runs.
+            if (statuses.isEmpty()) {
+                return null;
+            }
+            return statuses.getFirst();
+        }
     }
 
     /**

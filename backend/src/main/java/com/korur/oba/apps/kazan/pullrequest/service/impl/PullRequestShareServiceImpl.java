@@ -176,18 +176,33 @@ public class PullRequestShareServiceImpl implements PullRequestShareService {
     @Override
     @Transactional
     public void markMerged(UUID organizationId, String repositoryFullName, int number) {
-        List<PullRequestShare> shares = pullRequestShareRepository
+        // Record which merged pull request asks for its shares to be marked, so the change can be traced to it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                PullRequestShareServiceLogConstant.PULL_REQUEST_SHARES_MARKING_MERGED, repositoryFullName, number);
+        // Read the live shares of the pull request that still wait; a share already MERGED is left alone.
+        List<PullRequestShare> waitingShares = pullRequestShareRepository
                 .findAllByOrganizationIdAndRepositoryFullNameIgnoreCaseAndNumberAndStatusNot(organizationId,
                         repositoryFullName, number, PullRequestShareStatus.MERGED);
-        for (PullRequestShare share : shares) {
+        // Mark each of them MERGED and tell its card's readers to refetch it.
+        markEachShareMerged(waitingShares);
+        // Record how many shares were marked, to explain a card that still asks for a review.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                PullRequestShareServiceLogConstant.PULL_REQUEST_SHARES_MARKED_MERGED, repositoryFullName, number,
+                waitingShares.size());
+    }
+
+    /**
+     * Sets each share MERGED and tells the readers of its card to refetch it, without marking the share edited,
+     * since no author edited it.
+     */
+    private void markEachShareMerged(List<PullRequestShare> waitingShares) {
+        // Mark every waiting share of the pull request.
+        for (PullRequestShare share : waitingShares) {
             share.setStatus(PullRequestShareStatus.MERGED);
             // The touch flushes the status first, so a reader who refetches on its signal reads MERGED.
             chatMessageService.touchPullRequestShareMessage(share, pullRequestShareMapperHelper.getReviewerIds(share),
                     false);
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                PullRequestShareServiceLogConstant.PULL_REQUEST_SHARES_MARKED_MERGED, repositoryFullName, number,
-                shares.size());
     }
 
     /**

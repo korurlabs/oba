@@ -2,9 +2,12 @@ package com.korur.oba.apps.kazan.pullrequest.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -156,21 +159,6 @@ class PullRequestShareMapperHelperUnitTest {
     }
 
     @Test
-    void toResponse_authorIsAnAgent_answersTheAuthorsKind() {
-        // Arrange
-        User agent = PullRequestMocks.user("Build", "Agent");
-        agent.setKind(UserKind.AGENT);
-
-        // Act
-        PullRequestShareResponse byAgent = helper.toResponse(PullRequestMocks.share(agent, organizationId), null);
-        PullRequestShareResponse byPerson = helper.toResponse(PullRequestMocks.share(author, organizationId), null);
-
-        // Assert
-        assertThat(byAgent.authorKind()).isEqualTo(UserKind.AGENT);
-        assertThat(byPerson.authorKind()).isEqualTo(UserKind.HUMAN);
-    }
-
-    @Test
     void toResponse_ticketOnBoardOfNoMembership_leavesKeyAsPlainTextWithNoLink() {
         // Arrange
         PullRequestShare share = PullRequestMocks.share(author, organizationId);
@@ -228,6 +216,27 @@ class PullRequestShareMapperHelperUnitTest {
                 organizationId,
                 keptReviewer.getId()).ticketKey()).isNull();
         verify(ticketQueryService, never()).getAccessibleTicketsByKeys(any(), eq(organizationId), any());
+    }
+
+    @Nested
+    @DisplayName("Answering a share")
+    class ToResponse {
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(UserKind.class)
+        @DisplayName("A share answers whether its author is a person or an agent")
+        void authorOfEachKind_theShareAnswersTheAuthorsKind(UserKind kind) {
+            // Arrange: the share's author is of the given kind.
+            User shareAuthor = PullRequestMocks.user("Build", "Agent");
+            shareAuthor.setKind(kind);
+
+            // Act: the share is answered.
+            PullRequestShareResponse response = helper.toResponse(PullRequestMocks.share(shareAuthor, organizationId),
+                    null);
+
+            // Assert: the answer names the author's kind.
+            assertThat(response.authorKind()).isEqualTo(kind);
+        }
     }
 
     @Nested

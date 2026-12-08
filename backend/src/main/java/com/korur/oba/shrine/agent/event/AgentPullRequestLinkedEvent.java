@@ -39,6 +39,11 @@ public record AgentPullRequestLinkedEvent(UUID organizationId,
                                           List<String> fileScope) {
 
     public AgentPullRequestLinkedEvent {
-        fileScope = fileScope == null ? List.of() : List.copyOf(fileScope);
+        // A plan without a file scope gives an empty one, and the published scope cannot change under the listener.
+        if (fileScope == null) {
+            fileScope = List.of();
+        } else {
+            fileScope = List.copyOf(fileScope);
+        }
     }
 }

@@ -321,7 +321,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         // repositories of the GitHub App installation are chosen by an organization Owner on GitHub, so a plan
         // must also name one of those, and it keeps the name as the installation spells it, the name its pull
         // requests carry.
-        String repositoryFullName = installedRepository(run, repository.remoteUrl()
+        String repositoryFullName = findInstalledRepository(run, repository.remoteUrl()
                 .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1)).fullName();
         agentRunValidator.ensureFileScope(run, request.fileScope());
         // A person's cancel, a session's fail or finish and a ticket change end a run only while they hold
@@ -658,7 +658,7 @@ public class AgentRunServiceImpl implements AgentRunService {
      * {@link #linkPullRequest} stores the link once the ticket row is locked.
      */
     private PullRequestOnGithub readPullRequest(AgentRun run, PullRequestCoordinates coordinates) {
-        GithubRepositoryPayload installed = installedRepository(run, coordinates.repository());
+        GithubRepositoryPayload installed = findInstalledRepository(run, coordinates.repository());
         String repository = installed.fullName();
         GithubPullRequestPayload pullRequest = agentRunValidator.ensurePullRequestFound(
                 githubClient.getPullRequest(repository, coordinates.number()), run, repository, coordinates.number());
@@ -679,11 +679,26 @@ public class AgentRunServiceImpl implements AgentRunService {
      *         the organization has no GitHub connection, or AGW_GITHUB_REPOSITORY_NOT_FOUND when the installation
      *         does not list the repository
      */
-    private GithubRepositoryPayload installedRepository(AgentRun run, String repository) {
+    private GithubRepositoryPayload findInstalledRepository(AgentRun run, String repository) {
         agentRunValidator.ensureGithubConfigured(githubClient.isEnabledFor(run.getOrganizationId()), run);
-        return agentRunValidator.ensureRepositoryInstalled(githubClient.listRepositories().stream()
-                .filter((GithubRepositoryPayload installed) -> installed.fullName().equalsIgnoreCase(repository))
-                .findFirst(), run, repository);
+        GithubRepositoryPayload installed = selectRepositoryNamed(githubClient.listRepositories(), repository);
+        return agentRunValidator.ensureRepositoryInstalled(Optional.ofNullable(installed), run, repository);
+    }
+
+    /**
+     * The first of the installation's repositories whose "owner/name" is the given name in any case; null when
+     * the installation lists none of that name.
+     */
+    private GithubRepositoryPayload selectRepositoryNamed(List<GithubRepositoryPayload> installedRepositories,
+                                                          String repository) {
+        // Look at the installation's repositories in GitHub's order.
+        for (GithubRepositoryPayload installed : installedRepositories) {
+            // GitHub names are case-insensitive, so the first repository of that name in any case is the one meant.
+            if (installed.fullName().equalsIgnoreCase(repository)) {
+                return installed;
+            }
+        }
+        return null;
     }
 
     /**
@@ -731,6 +746,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PULL_REQUEST_LINKED,
                 run.getId(), ticket.id(), repository, coordinates.number());
+        // Ask the ticket app to share the pull request for review in the agent's name once the finish commits.
         applicationEventPublisher.publishEvent(new AgentPullRequestLinkedEvent(organizationId,
                 run.getAgentUserId(), ticket.id(), repository, found.githubRepositoryId(), coordinates.number(),
                 List.of(coordinates.plan().getFileScope())));

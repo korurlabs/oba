@@ -201,8 +201,7 @@ public class TicketValidator {
      * @throws ValidationException if the incident moves to DONE with a blank RCA or lessons learned
      */
     public void ensureIncidentCanBeClosed(Ticket ticket, TicketStatus previousStatus) {
-        if (ticket.getStatus() != TicketStatus.DONE || previousStatus == TicketStatus.DONE
-                || hasIncidentReview(ticket)) {
+        if (ticket.getStatus() != TicketStatus.DONE || previousStatus == TicketStatus.DONE) {
             return;
         }
 
@@ -225,13 +224,14 @@ public class TicketValidator {
     /**
      * Whether an incident documents its cause: both its root cause analysis and its lessons learned hold
      * text. {@link #ensureIncidentCanBeClosed} refuses a person's close without them; a move that must not
-     * throw, such as the one a merged agent pull request asks for, checks this instead and leaves the
+     * throw, such as the one a merged agent pull request asks for, asks this instead and leaves the
      * incident open.
      *
      * @param ticket the incident
      * @return true when neither text is blank
      */
-    public boolean hasIncidentReview(Ticket ticket) {
+    public boolean isIncidentReviewWritten(Ticket ticket) {
+        // The review is written only when both its root cause analysis and its lessons learned hold text.
         return !isBlank(ticket.getRca()) && !isBlank(ticket.getLessonsLearned());
     }
 

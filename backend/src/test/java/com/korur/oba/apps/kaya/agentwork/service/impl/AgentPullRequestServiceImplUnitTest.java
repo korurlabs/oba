@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // 2. Third-party
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +43,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepo
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -135,7 +137,8 @@ class AgentPullRequestServiceImplUnitTest {
     void setUp() {
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
                 agentRunRepository, agentRunService, new AgentPullRequestProperties(), agentRunTicketReporter,
-                agentTicketReader, githubClient, githubApprovalsClient, new AgentConfigPathMatcher(), applicationEventPublisher,
+                agentTicketReader, new AgentRunValidator(agentRunRepository, loggingService), githubClient,
+                githubApprovalsClient, new AgentConfigPathMatcher(), applicationEventPublisher,
                 new TransactionTemplate(transactionManager),
                 Clock.fixed(AT, ZoneOffset.UTC), loggingService, entityManager);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
@@ -652,134 +655,225 @@ class AgentPullRequestServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Applying the end of an agent's pull request")
     class ApplyClose {
 
-        /**
-         * A merge into the default branch moves the ticket to DONE in the agent's name, from TODO, IN_PROGRESS or
-         * IN_REVIEW, while the agent is still assigned, comments the merge, and asks Kazan to mark the pull
-         * request's shares MERGED; no run is cancelled.
-         */
         @Test
-        void merged_movesTheTicketToDoneCommentsAndMarksTheShares() {
-            stubDelivery();
+        @DisplayName("A merge into the default branch moves the ticket to DONE in the agent's name, from TODO, "
+                + "IN_PROGRESS or IN_REVIEW, while the agent is assigned")
+        void mergedIntoTheDefaultBranch_movesTheTicketToDone() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            // The agent is still assigned to the ticket.
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE));
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
-            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
+            // Assert: the ticket moves to DONE in the agent's name.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_DONE_ON_MERGE, AgentTicketStage.DONE);
-            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
-                    String.format(AgentPullRequestConstant.COMMENT_MERGED, 7));
+        }
+
+        @Test
+        @DisplayName("A merge into the default branch asks the ticket app to mark the pull request's shares MERGED")
+        void mergedIntoTheDefaultBranch_marksTheSharesMerged() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            // The agent is still assigned to the ticket.
+            when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
+
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: the shares of this pull request are marked MERGED.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
                     REPOSITORY, 7));
+        }
+
+        @Test
+        @DisplayName("A merge is recorded on the pull request and reported on the ticket in the agent's name")
+        void merged_isRecordedAndCommentedOnTheTicket() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            // The agent is still assigned to the ticket.
+            when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
+
+            // Act: the pull request merges into the default branch.
+            boolean endedNow = service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: the pull request ended now as MERGED, and the ticket carries the merge comment.
+            assertTrue(endedNow);
+            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_MERGED, 7));
+        }
+
+        @Test
+        @DisplayName("A merge cancels no run of the ticket; only a close without a merge does")
+        void merged_cancelsNoRun() {
+            // Arrange: GitHub delivers the end of the agent's pull request for the first time.
+            aFirstDeliveryForTheAgentsPullRequest();
+
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: no queued or running run of the ticket is cancelled.
             verify(agentRunService, never()).cancelOpenRuns(any(UUID.class), any(UUID.class), anyString());
         }
 
-        /**
-         * A merge whose opening run is gone moves and comments nothing, since both are in the agent's name, but
-         * still marks the shares MERGED, which belong to the people who shared the pull request too.
-         */
         @Test
-        void merged_runGone_marksTheSharesWithoutTouchingTheTicket() {
-            stubDelivery();
+        @DisplayName("A merge whose opening run is gone leaves the ticket alone, since moves and comments are in the "
+                + "agent's name, but still marks the shares MERGED")
+        void mergedWithTheOpeningRunGone_marksTheSharesWithoutTouchingTheTicket() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time.
+            aFirstDeliveryForTheAgentsPullRequest();
+            // The run that opened the pull request is gone, so no agent is known to act in.
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.empty());
 
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE));
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
+            // Assert: the ticket is neither moved nor commented and no assignment is read, but the shares are marked.
             verifyNoInteractions(agentRunTicketReporter, agentTicketReader);
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
                     REPOSITORY, 7));
         }
 
-        /**
-         * A merge into another branch than the default one, such as the branch of another pull request, is
-         * recorded as merged and commented, but the ticket keeps its status and the shares stay as they are:
-         * only the default branch is behind the repository's review rules. The skip is logged, not thrown, so
-         * the merge record commits.
-         */
         @Test
-        void mergedIntoAnotherBranch_recordsAndCommentsButLeavesTheTicketAndTheShares() {
-            stubDelivery();
+        @DisplayName("A merge into another branch than the default one, such as the branch of another pull request, "
+                + "leaves the ticket's status and the shares as they are")
+        void mergedIntoAnotherBranch_leavesTheTicketAndTheShares() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base",
-                    BASE));
+            // Act: the pull request merges into a stacked branch, while the default branch is another one.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
 
+            // Assert: the ticket is not moved, its assignment is not even read, and no share is marked MERGED.
+            verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
+                    any(), any(AgentTicketStage.class));
+            verifyNoInteractions(agentTicketReader);
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
+        }
+
+        @Test
+        @DisplayName("A merge into another branch than the default one is still recorded on the pull request and "
+                + "reported on the ticket in the agent's name")
+        void mergedIntoAnotherBranch_isStillRecordedAndCommented() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the pull request merges into a stacked branch, while the default branch is another one.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, "feat/stacked-base", BASE);
+
+            // Assert: the pull request is recorded MERGED, and the ticket carries the merge comment.
             assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_MERGED, 7));
+        }
+
+        @Test
+        @DisplayName("A delivery that names no default branch cannot prove the merge reached it, so the ticket and "
+                + "the shares are left as they are")
+        void mergedWithoutAKnownDefaultBranch_leavesTheTicketAndTheShares() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: the pull request merges, and the delivery leaves the repository's default branch out.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, null);
+
+            // Assert: the ticket is not moved and no share is marked MERGED.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
                     any(), any(AgentTicketStage.class));
             verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
-            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
-                    eq(AgentPullRequestServiceLogConstant.MERGED_OUTSIDE_DEFAULT_BRANCH), eq(pullRequest.getId()),
-                    eq(7), eq("feat/stacked-base"), eq(BASE), eq(TICKET_ID));
-            verifyNoInteractions(agentTicketReader);
         }
 
-        /**
-         * A delivery that does not name the default branch cannot prove the merge reached it, so the ticket and
-         * the shares are left as they are.
-         */
         @Test
-        void mergedWithoutKnownDefaultBranch_leavesTheTicketAndTheShares() {
-            stubDelivery();
+        @DisplayName("A person who unassigned the agent and took the ticket over keeps the status they set when the "
+                + "pull request merges")
+        void mergedAfterTheAgentWasUnassigned_leavesTheTicketsStatus() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
-
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, null));
-
-            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
-            verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
-                    any(), any(AgentTicketStage.class));
-            verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
-            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
-                    eq(AgentPullRequestServiceLogConstant.MERGED_OUTSIDE_DEFAULT_BRANCH), eq(pullRequest.getId()),
-                    eq(7), eq(BASE), eq(null), eq(TICKET_ID));
-        }
-
-        /**
-         * A person who unassigned the agent and took the ticket over keeps the status they set: the merge does
-         * not move the ticket to DONE. The shares are still marked MERGED, because the pull request did merge,
-         * and the merge comment is still written.
-         */
-        @Test
-        void mergedAfterTheAgentWasUnassigned_marksTheSharesButLeavesTheTicket() {
-            stubDelivery();
-            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            // A person unassigned the agent from the ticket.
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(false);
 
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE));
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
 
-            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
+            // Assert: the ticket is not moved.
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
                     any(), any(AgentTicketStage.class));
-            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
-                    String.format(AgentPullRequestConstant.COMMENT_MERGED, 7));
-            verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
-                    REPOSITORY, 7));
-            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
-                    eq(AgentPullRequestServiceLogConstant.TICKET_NOT_DONE_AGENT_UNASSIGNED), eq(pullRequest.getId()),
-                    eq(7), eq(TICKET_ID), eq(AGENT_USER_ID));
         }
 
-        /**
-         * A close without a merge moves the ticket back to TODO and marks no share MERGED.
-         */
         @Test
-        void closedWithoutMerge_movesTheTicketToTodoAndMarksNoShare() {
-            stubDelivery();
+        @DisplayName("The shares of a merged pull request are marked MERGED also after the agent was unassigned, "
+                + "since they are a person's as much as the agent's")
+        void mergedAfterTheAgentWasUnassigned_stillMarksTheSharesMerged() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            // A person unassigned the agent from the ticket.
+            when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(false);
+
+            // Act: the pull request merges into the default branch.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, true, BASE, BASE);
+
+            // Assert: the shares of this pull request are marked MERGED.
+            verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
+                    REPOSITORY, 7));
+        }
+
+        @Test
+        @DisplayName("A close without a merge moves the ticket back to TODO in the agent's name")
+        void closedWithoutAMerge_movesTheTicketBackToTodo() {
+            // Arrange
+            // GitHub delivers the end of the agent's pull request for the first time, and its opening run is there.
+            aFirstDeliveryForTheAgentsPullRequest();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
-            assertTrue(service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE));
+            // Act: the pull request closes without a merge.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
 
+            // Assert: the ticket goes back from IN_PROGRESS or IN_REVIEW to TODO.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+        }
+
+        @Test
+        @DisplayName("A close without a merge marks no share MERGED")
+        void closedWithoutAMerge_marksNoShare() {
+            // Arrange: GitHub delivers the end of the agent's pull request for the first time.
+            aFirstDeliveryForTheAgentsPullRequest();
+
+            // Act: the pull request closes without a merge.
+            service.applyClose(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, false, BASE, BASE);
+
+            // Assert: no share is marked MERGED.
             verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
         }
 
-        private void stubDelivery() {
+        /**
+         * The delivery names the agent's open pull request, which the end step finds and locks, and GitHub sends
+         * it for the first time.
+         */
+        private void aFirstDeliveryForTheAgentsPullRequest() {
             when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
                     .thenReturn(Optional.of(pullRequest.getId()));
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
@@ -907,43 +1001,57 @@ class AgentPullRequestServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reconciling an agent's pull request with what GitHub shows")
     class Reconcile {
 
-        /**
-         * A merge whose webhook never arrived is ended by the sweep as the webhook would have ended it: merged
-         * into the default branch GitHub names, the ticket goes to DONE and the shares are marked MERGED.
-         */
         @Test
-        void mergedOnGithubIntoTheDefaultBranch_movesTheTicketToDoneAndMarksTheShares() {
-            stubEndedOnGithub(BASE);
+        @DisplayName("A merge into the default branch that only the sweep finds on GitHub moves the ticket to DONE, "
+                + "as the webhook would have")
+        void mergedOnGithubIntoTheDefaultBranch_movesTheTicketToDone() {
+            // Arrange
+            // GitHub shows the pull request merged into BASE, which is the repository's default branch.
+            aPullRequestMergedOnGithubWhoseDefaultBranchIs(BASE);
+            // The agent is still assigned to the ticket.
             when(agentTicketReader.isAgentAssigned(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
+            // Act: the sweep reconciles the pull request.
             service.reconcile(pullRequest.getId());
 
-            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
+            // Assert: the ticket moves to DONE in the agent's name.
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
                     AgentPullRequestConstant.STATUSES_DONE_ON_MERGE, AgentTicketStage.DONE);
+        }
+
+        @Test
+        @DisplayName("A merge into the default branch that only the sweep finds on GitHub marks the pull request's "
+                + "shares MERGED")
+        void mergedOnGithubIntoTheDefaultBranch_marksTheSharesMerged() {
+            // Arrange: GitHub shows the pull request merged into BASE, which is the repository's default branch.
+            aPullRequestMergedOnGithubWhoseDefaultBranchIs(BASE);
+
+            // Act: the sweep reconciles the pull request.
+            service.reconcile(pullRequest.getId());
+
+            // Assert: the shares of this pull request are marked MERGED.
             verify(applicationEventPublisher).publishEvent(new AgentPullRequestMergedEvent(ORGANIZATION_ID,
                     REPOSITORY, 7));
         }
 
-        /**
-         * The sweep reads the base branch and the default branch from GitHub too, so a merge into another branch
-         * it finds is recorded without closing the ticket or marking the shares.
-         */
         @Test
+        @DisplayName("A merge into another branch that the sweep finds on GitHub is recorded, but leaves the ticket "
+                + "and the shares as they are")
         void mergedOnGithubIntoAnotherBranch_recordsTheMergeOnly() {
-            stubEndedOnGithub("develop");
+            // Arrange: GitHub shows the pull request merged into BASE, and the repository's default branch is another.
+            aPullRequestMergedOnGithubWhoseDefaultBranchIs("develop");
 
+            // Act: the sweep reconciles the pull request.
             service.reconcile(pullRequest.getId());
 
+            // Assert: the pull request is recorded MERGED, the ticket is not moved and no share is marked MERGED.
             assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
             verify(agentRunTicketReporter, never()).move(any(UUID.class), any(UUID.class), any(UUID.class),
                     any(), any(AgentTicketStage.class));
             verify(applicationEventPublisher, never()).publishEvent(any(AgentPullRequestMergedEvent.class));
-            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
-                    eq(AgentPullRequestServiceLogConstant.MERGED_OUTSIDE_DEFAULT_BRANCH), eq(pullRequest.getId()),
-                    eq(7), eq(BASE), eq("develop"), eq(TICKET_ID));
         }
 
         /**
@@ -1543,7 +1651,7 @@ class AgentPullRequestServiceImplUnitTest {
          * GitHub reports the pull request merged into the base branch BASE, in a repository whose default branch
          * is the given one, and the end step finds the row open with the opening run present.
          */
-        private void stubEndedOnGithub(String defaultBranch) {
+        private void aPullRequestMergedOnGithubWhoseDefaultBranchIs(String defaultBranch) {
             when(agentPullRequestRepository.findById(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,

@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -169,25 +170,47 @@ class TicketValidatorUnitTest {
     }
 
     @Nested
-    class HasIncidentReview {
+    @DisplayName("Asking whether an incident's review is written")
+    class IsIncidentReviewWritten {
 
         @Test
-        void bothTextsSet_isTrue() {
-            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, "cause", "lessons")))
-                    .isTrue();
+        @DisplayName("An incident with both its RCA and its lessons learned has its review written")
+        void bothTextsWritten_isTrue() {
+            // Arrange: an incident with both texts.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, "cause", "lessons");
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident);
+
+            // Assert: the review is written.
+            assertThat(reviewWritten).isTrue();
         }
 
         @Test
-        void nullRca_isFalse() {
-            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, null, "lessons")))
-                    .isFalse();
+        @DisplayName("An incident without its RCA has no written review")
+        void rcaMissing_isFalse() {
+            // Arrange: an incident with lessons learned but no RCA.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, null, "lessons");
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident);
+
+            // Assert: the review is not written.
+            assertThat(reviewWritten).isFalse();
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"", " ", "\n\t"})
-        void blankLessons_isFalse(String blank) {
-            assertThat(ticketValidator.hasIncidentReview(incident(TicketStatus.IN_REVIEW, "cause", blank)))
-                    .isFalse();
+        @DisplayName("An incident whose lessons learned is empty or only whitespace has no written review")
+        void lessonsLearnedBlank_isFalse(String blank) {
+            // Arrange: an incident with an RCA and blank lessons learned.
+            Ticket incident = incident(TicketStatus.IN_REVIEW, "cause", blank);
+
+            // Act: ask whether its review is written.
+            boolean reviewWritten = ticketValidator.isIncidentReviewWritten(incident);
+
+            // Assert: the review is not written.
+            assertThat(reviewWritten).isFalse();
         }
     }
 }

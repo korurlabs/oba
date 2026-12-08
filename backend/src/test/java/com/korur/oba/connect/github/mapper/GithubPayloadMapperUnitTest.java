@@ -1,6 +1,7 @@
 package com.korur.oba.connect.github.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -137,9 +138,8 @@ class GithubPayloadMapperUnitTest {
 
         /**
          * The detail of a draft pull request maps to DRAFT with its branches, head commit, head repository,
-         * the link built from the repository name, GitHub's mergeable answer, which the sweep reads to find
-         * merge conflicts, and the default branch of its base repository, the only branch a merge into closes
-         * the agent's ticket.
+         * the link built from the repository name, and GitHub's mergeable answer, which the sweep reads to
+         * find merge conflicts.
          */
         @Test
         void detailPullRequest_carriesTheBranchesAndTheBuiltLink() {
@@ -157,27 +157,37 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.headRepository()).isEqualTo(FULL_NAME);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
             assertThat(result.mergeable()).isFalse();
-            assertThat(result.defaultBranch()).isEqualTo("main");
         }
 
-        /**
-         * A base branch without its repository, which GitHub's schema does not allow but a payload could still
-         * carry, maps to no default branch rather than failing.
-         */
         @Test
+        @DisplayName("The detail of a pull request carries the default branch of its base repository, the only branch "
+                + "a merge into closes the agent's ticket")
+        void detailPullRequest_carriesTheDefaultBranchOfItsBaseRepository() {
+            // Arrange: a pull request whose base repository's default branch is main.
+            GithubApiPullRequest pullRequest = apiPullRequest("closed", false, MERGED_AT);
+
+            // Act: map its detail.
+            GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);
+
+            // Assert: the detail names main as the default branch.
+            assertThat(pullRequestDetail.defaultBranch()).isEqualTo("main");
+        }
+
+        @Test
+        @DisplayName("A base branch without its repository, which GitHub's schema does not allow but a payload could "
+                + "still carry, maps to no default branch rather than failing")
         void baseWithoutRepository_hasNoDefaultBranch() {
-            // Arrange
+            // Arrange: a merged pull request whose base branch names no repository.
             GithubApiPullRequest full = apiPullRequest("closed", false, MERGED_AT);
             GithubApiPullRequest pullRequest = new GithubApiPullRequest(full.number(), full.title(), full.state(),
                     full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.head(),
                     new GithubApiBranchRef("main", "base-sha", null), full.mergeable());
 
-            // Act
-            GithubPullRequestPayload result = mapper.toPullRequestPayload(pullRequest, FULL_NAME);
+            // Act: map its detail.
+            GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);
 
-            // Assert
-            assertThat(result.state()).isEqualTo(GithubPullRequestState.MERGED);
-            assertThat(result.defaultBranch()).isNull();
+            // Assert: the detail names no default branch.
+            assertThat(pullRequestDetail.defaultBranch()).isNull();
         }
     }
 

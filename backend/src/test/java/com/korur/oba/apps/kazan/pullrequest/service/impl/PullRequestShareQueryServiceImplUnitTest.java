@@ -82,6 +82,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 
@@ -108,6 +109,8 @@ class PullRequestShareQueryServiceImplUnitTest {
     private GithubClient githubClient;
     @Mock
     private TicketQueryService ticketQueryService;
+    @Mock
+    private UserQueryService userQueryService;
 
     private PullRequestShareQueryServiceImpl service;
 
@@ -120,7 +123,7 @@ class PullRequestShareQueryServiceImplUnitTest {
         PullRequestShareMapperImpl mapper = new PullRequestShareMapperImpl();
         PullRequestShareValidator validator = new PullRequestShareValidator(pullRequestShareRepository,
                 pullRequestShareReviewerRepository, organizationMemberQueryService, appAccessValidator, appAccessQueryService,
-                chatChannelQueryService, githubClient, new LoggingService());
+                userQueryService, chatChannelQueryService, githubClient, new LoggingService());
         PullRequestShareMapperHelper helper = new PullRequestShareMapperHelper(mapper, ticketQueryService,
                 new PullRequestShareSummaryRenderer(), chatChannelQueryService, validator);
         service = new PullRequestShareQueryServiceImpl(pullRequestShareRepository, validator, mapper, helper,

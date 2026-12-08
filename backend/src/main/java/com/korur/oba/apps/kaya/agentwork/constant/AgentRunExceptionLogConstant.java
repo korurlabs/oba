@@ -1,7 +1,8 @@
 package com.korur.oba.apps.kaya.agentwork.constant;
 
 /**
- * Log messages written just before an agent run request is refused.
+ * Log messages written just before an agent run request is refused, and when the merge of an agent's pull
+ * request is kept from moving its ticket to DONE.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentRunExceptionLogConstant {
@@ -60,6 +61,12 @@ public final class AgentRunExceptionLogConstant {
             "Agent run finish refused, the pull request is not open: runId={}, repository={}, number={}, state={}";
     public static final String PULL_REQUEST_NOT_FOUND =
             "Agent run finish refused, GitHub has no such pull request: runId={}, repository={}, number={}";
+    public static final String MERGED_OUTSIDE_DEFAULT_BRANCH =
+            "Agent pull request merged outside the default branch, the ticket is not moved to DONE and the shares "
+                    + "stay as they are: pullRequestId={}, number={}, baseRef={}, defaultBranch={}, ticketId={}";
+    public static final String TICKET_NOT_DONE_AGENT_UNASSIGNED =
+            "Agent pull request merged after the agent was unassigned, the ticket keeps its status: "
+                    + "pullRequestId={}, number={}, ticketId={}, agentUserId={}";
     public static final String GITHUB_NOT_CONFIGURED =
             "Agent run finish refused, GitHub is not connected for the organization: runId={}, organizationId={}";
     public static final String GITHUB_REPOSITORY_NOT_FOUND =

@@ -6,6 +6,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -83,18 +85,24 @@ class AgentRunGithubListenerUnitTest {
                 "main", OTHER_SHA, HEAD_SHA);
     }
 
-    /**
-     * A closed delivery of a merged pull request applies the end of the pull request with the merge flag set,
-     * the base branch and the repository's default branch, which decide whether the merge closes the ticket.
-     */
-    @Test
-    void onPullRequest_closed_appliesTheEndWithTheMergeFlag() {
-        GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
+    @Nested
+    @DisplayName("Handling a pull request delivery")
+    class OnPullRequest {
 
-        listener.onPullRequest(pullRequest(context, null, true));
+        @Test
+        @DisplayName("A closed delivery of a merged pull request applies its end with the merge flag, the base branch "
+                + "and the repository's default branch, which decide whether the merge closes the ticket")
+        void closedAfterAMerge_appliesTheEndWithTheMergeFlagAndBothBranches() {
+            // Arrange: a closed delivery of a merged pull request into main, in a repository whose default is trunk.
+            GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
 
-        verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true, "main",
-                "trunk");
+            // Act: the listener handles the delivery.
+            listener.onPullRequest(pullRequest(context, null, true));
+
+            // Assert: the end is applied with the merge flag, the base branch and the default branch.
+            verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true,
+                    "main", "trunk");
+        }
     }
 
     /**

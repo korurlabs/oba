@@ -110,11 +110,16 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
 
     private GithubPullRequestEvent pullRequestEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {
         GithubApiPullRequest pullRequest = requirePullRequest(delivery, GithubConstant.EVENT_PULL_REQUEST, context);
+        String defaultBranch = null;
+        // A base that names its repository names the default branch too; without one, no merge counts as a merge
+        // into the default branch.
+        if (pullRequest.base().repo() != null) {
+            defaultBranch = pullRequest.base().repo().defaultBranch();
+        }
         return new GithubPullRequestEvent(context, pullRequest.number(), pullRequest.head().sha(),
                 pullRequest.head().ref(), pullRequest.base().ref(),
                 pullRequest.user() == null ? null : pullRequest.user().login(), pullRequest.mergedAt() != null,
-                delivery.before(),
-                pullRequest.base().repo() == null ? null : pullRequest.base().repo().defaultBranch());
+                delivery.before(), defaultBranch);
     }
 
     private GithubPullRequestReviewEvent reviewEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {

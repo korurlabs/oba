@@ -43,42 +43,76 @@ public class AgentPullRequestReviewerSelector {
     /**
      * Chooses the reviewers.
      *
-     * @param ticketReviewerIds  the ticket's reviewers, in the order they were added
+     * @param ticketReviewers    the ticket's reviewers, in the order they were added
      * @param labelNames         the names of the ticket's labels
      * @param fileScope          the paths the approved plan expected to change
      * @param membersBySpecialty the board's members of each of the three review specialties, in the order they
      *                           joined; a specialty without members may be absent
-     * @param eligibleIds        the users who may review the share, from
-     *                           {@link com.korur.oba.apps.kazan.pullrequest.validator.PullRequestShareValidator#findEligibleReviewerIds}
+     * @param eligibleUsers      the users who may review the share, from
+     *                           {@link com.korur.oba.apps.kazan.pullrequest.validator.PullRequestShareValidator#findEligibleReviewers}
      * @return the reviewer IDs, each once, at most the share's reviewer limit; empty when nobody fits
      */
-    public List<UUID> select(List<UUID> ticketReviewerIds, Collection<String> labelNames, List<String> fileScope,
-                             Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty, Set<UUID> eligibleIds) {
-        Set<UUID> chosen = eligible(ticketReviewerIds, eligibleIds);
-        if (chosen.isEmpty()) {
-            Set<BoardMemberSpecialtyType> specialties = specialtiesOfLabels(labelNames);
-            if (specialties.isEmpty()) {
-                specialties = specialtiesOfFiles(fileScope);
-            }
-            chosen = membersOf(specialties, membersBySpecialty, eligibleIds);
-        }
-        if (chosen.isEmpty()) {
-            chosen = membersOf(PullRequestShareConstant.AGENT_REVIEW_SPECIALTIES, membersBySpecialty, eligibleIds);
-        }
-        return chosen.stream().limit(PullRequestShareConstant.MAX_REVIEWERS).toList();
+    public List<UUID> select(List<UUID> ticketReviewers, Collection<String> labelNames, List<String> fileScope,
+                             Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty, Set<UUID> eligibleUsers) {
+        // The ticket's own reviewers come first, then the board's members of the kinds of work the ticket names,
+        // then every board member of a review specialty; only users who may review the share count.
+        Set<UUID> chosenReviewers = selectReviewersByPreference(ticketReviewers, labelNames, fileScope,
+                membersBySpecialty, eligibleUsers);
+        // A share names at most the reviewer limit, so the first ones in that order are asked.
+        return selectFirstReviewersUpToTheLimit(chosenReviewers);
     }
 
     /**
-     * The review specialties the labels name, matched on the whole name in any case.
-     *
-     * @param labelNames the names of the ticket's labels
-     * @return the specialties; empty when no label names a kind of work
+     * The reviewers by the rules of the class comment: the first rule that leaves at least one user who may
+     * review decides.
      */
-    public Set<BoardMemberSpecialtyType> specialtiesOfLabels(Collection<String> labelNames) {
+    private static Set<UUID> selectReviewersByPreference(List<UUID> ticketReviewers, Collection<String> labelNames,
+                                                         List<String> fileScope,
+                                                         Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty,
+                                                         Set<UUID> eligibleUsers) {
+        Set<UUID> ticketReviewersWhoMayReview = selectEligibleUsers(ticketReviewers, eligibleUsers);
+        // The ticket says who should look first, so its reviewers decide when one of them may review.
+        if (!ticketReviewersWhoMayReview.isEmpty()) {
+            return ticketReviewersWhoMayReview;
+        }
+        Set<BoardMemberSpecialtyType> specialtiesTheTicketCallsFor = selectSpecialtiesTheTicketCallsFor(labelNames,
+                fileScope);
+        Set<UUID> specialistsWhoMayReview = selectEligibleMembersInTheSpecialties(specialtiesTheTicketCallsFor,
+                membersBySpecialty, eligibleUsers);
+        // Otherwise the board's members of those kinds of work decide, when one of them may review.
+        if (!specialistsWhoMayReview.isEmpty()) {
+            return specialistsWhoMayReview;
+        }
+        // As a last resort, every board member of a review specialty who may review.
+        return selectEligibleMembersInTheSpecialties(PullRequestShareConstant.AGENT_REVIEW_SPECIALTIES,
+                membersBySpecialty, eligibleUsers);
+    }
+
+    /**
+     * The kinds of work the ticket's labels name or, without such a label, the kinds of the files the plan
+     * expected to change.
+     */
+    private static Set<BoardMemberSpecialtyType> selectSpecialtiesTheTicketCallsFor(Collection<String> labelNames,
+                                                                                    List<String> fileScope) {
+        Set<BoardMemberSpecialtyType> specialtiesTheLabelsName = selectSpecialtiesTheLabelsName(labelNames);
+        // A label names the kind of work for sure, so it outweighs the files, which only point at it.
+        if (!specialtiesTheLabelsName.isEmpty()) {
+            return specialtiesTheLabelsName;
+        }
+        return selectSpecialtiesForTheFiles(fileScope);
+    }
+
+    /**
+     * The review specialties the labels name, matched on the whole name in any case; empty when no label names a
+     * kind of work.
+     */
+    private static Set<BoardMemberSpecialtyType> selectSpecialtiesTheLabelsName(Collection<String> labelNames) {
         Set<BoardMemberSpecialtyType> specialties = EnumSet.noneOf(BoardMemberSpecialtyType.class);
+        // Look at every label of the ticket.
         for (String name : labelNames) {
             BoardMemberSpecialtyType specialty = PullRequestShareConstant.AGENT_REVIEW_SPECIALTIES_BY_LABEL
                     .get(name.strip().toLowerCase(Locale.ROOT));
+            // Note the kind of work a label names; any other label, such as "bug", says nothing about it.
             if (specialty != null) {
                 specialties.add(specialty);
             }
@@ -87,17 +121,16 @@ public class AgentPullRequestReviewerSelector {
     }
 
     /**
-     * The review specialties of the files a plan expected to change; see the class comment for the rule of
-     * each path. A blank path counts for nothing.
-     *
-     * @param fileScope the paths, files or directories
-     * @return the specialties; empty only when there is no path
+     * The review specialties of the files a plan expected to change; see the class comment for the rule of each
+     * path. Empty only when there is no path.
      */
-    public Set<BoardMemberSpecialtyType> specialtiesOfFiles(List<String> fileScope) {
+    private static Set<BoardMemberSpecialtyType> selectSpecialtiesForTheFiles(List<String> fileScope) {
         Set<BoardMemberSpecialtyType> specialties = EnumSet.noneOf(BoardMemberSpecialtyType.class);
+        // Look at every path of the plan.
         for (String path : fileScope) {
+            // A blank path names no file, so it counts for nothing.
             if (!path.isBlank()) {
-                specialties.add(specialtyOfPath(path.strip()));
+                specialties.add(selectSpecialtyForThePath(path.strip()));
             }
         }
         return specialties;
@@ -107,44 +140,83 @@ public class AgentPullRequestReviewerSelector {
      * The specialty of one path. Infrastructure is checked first, so a Dockerfile in a client app is still
      * infrastructure work.
      */
-    private static BoardMemberSpecialtyType specialtyOfPath(String path) {
+    private static BoardMemberSpecialtyType selectSpecialtyForThePath(String path) {
         // A negative limit keeps trailing empty segments, so even a path of "/" has a last segment.
         List<String> segments = List.of(path.split(PullRequestShareConstant.PATH_SEPARATOR, -1));
         String name = segments.getLast();
-        if (segments.stream().anyMatch(PullRequestShareConstant.INFRA_PATH_SEGMENTS::contains)
+        // Pipelines, cluster manifests, infrastructure code and container builds are infrastructure work.
+        if (isMarkedByASegment(segments, PullRequestShareConstant.INFRA_PATH_SEGMENTS)
                 || name.endsWith(PullRequestShareConstant.INFRA_FILE_SUFFIX)
                 || name.equals(PullRequestShareConstant.INFRA_FILE_NAME)) {
             return BoardMemberSpecialtyType.DEVOPS_ENGINEER;
         }
-        if (segments.stream().anyMatch(PullRequestShareConstant.FRONTEND_PATH_SEGMENTS::contains)) {
+        // Web and mobile apps are client-side work.
+        if (isMarkedByASegment(segments, PullRequestShareConstant.FRONTEND_PATH_SEGMENTS)) {
             return BoardMemberSpecialtyType.FRONTEND_DEVELOPER;
         }
         return BoardMemberSpecialtyType.BACKEND_DEVELOPER;
     }
 
     /**
-     * The eligible members of the specialties, in the fixed order of the review specialties and each
-     * specialty's own order.
+     * Whether a segment of the path is one of the segments that mark a kind of work.
      */
-    private static Set<UUID> membersOf(Collection<BoardMemberSpecialtyType> specialties,
-                                       Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty,
-                                       Set<UUID> eligibleIds) {
-        List<UUID> members = new ArrayList<>();
-        for (BoardMemberSpecialtyType specialty : PullRequestShareConstant.AGENT_REVIEW_SPECIALTIES) {
-            if (specialties.contains(specialty)) {
-                members.addAll(membersBySpecialty.getOrDefault(specialty, List.of()));
+    private static boolean isMarkedByASegment(List<String> segments, Set<String> markingSegments) {
+        // Look at every segment of the path.
+        for (String segment : segments) {
+            // A marking segment anywhere in the path decides the kind of work.
+            if (markingSegments.contains(segment)) {
+                return true;
             }
         }
-        return eligible(members, eligibleIds);
+        return false;
     }
 
-    private static Set<UUID> eligible(List<UUID> userIds, Set<UUID> eligibleIds) {
-        Set<UUID> kept = new LinkedHashSet<>();
-        for (UUID userId : userIds) {
-            if (eligibleIds.contains(userId)) {
-                kept.add(userId);
+    /**
+     * The members of the specialties who may review, in the fixed order of the review specialties and each
+     * specialty's own order.
+     */
+    private static Set<UUID> selectEligibleMembersInTheSpecialties(Collection<BoardMemberSpecialtyType> specialties,
+                                                                   Map<BoardMemberSpecialtyType, List<UUID>> membersBySpecialty,
+                                                                   Set<UUID> eligibleUsers) {
+        List<UUID> specialists = new ArrayList<>();
+        // Walk the review specialties in their fixed order, so the same board always gives the same order.
+        for (BoardMemberSpecialtyType specialty : PullRequestShareConstant.AGENT_REVIEW_SPECIALTIES) {
+            // Add the members of a specialty the work calls for; the other specialties stay out.
+            if (specialties.contains(specialty)) {
+                specialists.addAll(membersBySpecialty.getOrDefault(specialty, List.of()));
             }
         }
-        return kept;
+        return selectEligibleUsers(specialists, eligibleUsers);
+    }
+
+    /**
+     * The users who may review the share, each once, in the order given.
+     */
+    private static Set<UUID> selectEligibleUsers(List<UUID> users, Set<UUID> eligibleUsers) {
+        Set<UUID> usersWhoMayReview = new LinkedHashSet<>();
+        // Look at every user in order.
+        for (UUID user : users) {
+            // Take a user who may review the share; one who may not would refuse the whole share.
+            if (eligibleUsers.contains(user)) {
+                usersWhoMayReview.add(user);
+            }
+        }
+        return usersWhoMayReview;
+    }
+
+    /**
+     * The first reviewers, in order, up to the share's reviewer limit.
+     */
+    private static List<UUID> selectFirstReviewersUpToTheLimit(Set<UUID> chosenReviewers) {
+        List<UUID> firstReviewers = new ArrayList<>();
+        // Take the reviewers in order of preference and stop at the limit.
+        for (UUID reviewer : chosenReviewers) {
+            // The share is full at the limit, so the later reviewers are left out.
+            if (firstReviewers.size() == PullRequestShareConstant.MAX_REVIEWERS) {
+                break;
+            }
+            firstReviewers.add(reviewer);
+        }
+        return firstReviewers;
     }
 }
