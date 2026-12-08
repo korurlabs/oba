@@ -26,6 +26,8 @@ import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.helper.AgentHelper;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kazan.comment.constant.service.CommentServiceLogConstant.*;
@@ -42,6 +44,7 @@ public class CommentServiceImpl implements CommentService {
     private final CommentValidator commentValidator;
     private final TicketValidator ticketValidator;
     private final BoardAccessService boardAccessService;
+    private final AgentHelper agentHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -51,21 +54,30 @@ public class CommentServiceImpl implements CommentService {
             UUID boardId,
             UUID ticketId,
             CommentCreateRequest request) {
-        // Validate board membership (contribute permission).
+        // Record who comments on which ticket, so a comment that went missing can be traced to its request.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, COMMENT_CREATING, boardId, ticketId);
+
+        // Only a board member who may contribute writes on the board's tickets.
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
 
-        // Validate ticket exists.
+        // The comment belongs to a ticket of this board, so that ticket must exist there.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
 
-        // Map request to entity and set relations.
+        // Take the text the user wrote, on this ticket and in the user's name.
         Comment comment = commentMapper.toEntity(request);
         comment.setTicket(ticket);
         comment.setAuthor(user);
 
+        // Store the comment so the ticket shows it.
         comment = commentRepository.save(comment);
 
+        // An agent's comment reaches nobody by itself, so its owner gets it in a direct message after the commit.
+        notifyTheOwnerWhenAnAgentWrote(organizationId, ticket.getId(), user, comment.getContent());
+
+        // Record the stored comment.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, COMMENT_CREATED, comment.getId());
 
+        // Show the user the comment as it was stored.
         return commentMapper.toDetailResponse(comment);
     }
 
@@ -123,5 +135,17 @@ public class CommentServiceImpl implements CommentService {
         commentRepository.delete(comment);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, COMMENT_DELETED, commentId);
+    }
+
+    /**
+     * Tells the owner of the agent that wrote the comment through {@link AgentHelper#notifyOwnerAboutTicket},
+     * because the owner answers for the agent's work and the comment alone reaches nobody. A person's comment,
+     * which the people who follow the ticket read there, tells nobody, and its author is never looked up.
+     */
+    private void notifyTheOwnerWhenAnAgentWrote(UUID organizationId, UUID ticketId, User author, String text) {
+        // Only an agent's comment is passed on; a person's author is not looked up as an agent.
+        if (AgentValidator.isAgent(author)) {
+            agentHelper.notifyOwnerAboutTicket(organizationId, author.getId(), ticketId, text);
+        }
     }
 }

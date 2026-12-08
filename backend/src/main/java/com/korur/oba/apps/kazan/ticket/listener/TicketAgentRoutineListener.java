@@ -53,9 +53,19 @@ public class TicketAgentRoutineListener {
      */
     @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
-        for (UUID userId : event.addedAgentUserIds()) {
+        // Tell agent work about each agent the change assigned, so it decides whether that agent starts on the ticket.
+        publishTheAssignmentOfEachAgent(event);
+    }
+
+    /**
+     * Publishes one assignment per added agent, with the kind and id of whoever made the change, so agent work
+     * knows whom to tell when no run starts. Added people are not in the list and get no event.
+     */
+    private void publishTheAssignmentOfEachAgent(TicketAssigneesAddedEvent event) {
+        // Publish the agents in the order the change named them, so their work starts in that order.
+        for (UUID agentUserId : event.addedAgentUserIds()) {
             applicationEventPublisher.publishEvent(new AgentTicketAssignedEvent(event.organizationId(),
-                    event.ticketId(), userId, event.actorKind()));
+                    event.ticketId(), agentUserId, event.actorKind(), event.actorId()));
         }
     }
 

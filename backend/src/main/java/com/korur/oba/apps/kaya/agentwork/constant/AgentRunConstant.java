@@ -389,6 +389,33 @@ public final class AgentRunConstant {
     public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
             + "longer assigned or cannot be started.";
 
+    // ── Direct messages from the agent to the person who made an assignment ────
+
+    /**
+     * An assignment of an agent that started no plan run, sent to the person who made it, followed by one
+     * of the NO_PLAN_RUN_REASON_* texts, so the assignment does not fail in silence.
+     */
+    public static final String NOTICE_NO_PLAN_RUN_STARTED = "No plan run started for your assignment: %s";
+
+    /**
+     * The agent is not one that may start: it has no routine, or its owner no longer qualifies.
+     */
+    public static final String NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE = "the agent cannot be started. It needs a "
+            + "routine and an ACTIVE owner who is a person and an ACTIVE member of the organization.";
+
+    /**
+     * The ticket is in another stage than TODO, with the absolute link of the ticket's agent runs in Kaya.
+     */
+    public static final String NO_PLAN_RUN_REASON_TICKET_NOT_TODO = "the ticket is not in TODO. Move it to TODO, "
+            + "then press Start on [the ticket's agent runs in Kaya](%s).";
+
+    /**
+     * The ticket already has an approved plan, which is built and not planned again, with the absolute link of
+     * the ticket's agent runs in Kaya.
+     */
+    public static final String NO_PLAN_RUN_REASON_PLAN_APPROVED = "the ticket already has an approved plan, which "
+            + "is built and not planned again. See [the ticket's agent runs in Kaya](%s).";
+
     /**
      * How the ticket comment of a decision that queued no run names the decision.
      */

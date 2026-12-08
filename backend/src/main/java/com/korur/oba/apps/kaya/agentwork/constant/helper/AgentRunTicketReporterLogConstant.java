@@ -15,4 +15,16 @@ public final class AgentRunTicketReporterLogConstant {
             "Agent comment not written, the ticket is gone: ticketId={}, agentUserId={}";
     public static final String COMMENT_SKIPPED_AGENT_GONE =
             "Agent comment not written, the agent is gone from the organization: ticketId={}, agentUserId={}";
+    public static final String NOTIFYING_OWNER =
+            "Telling the agent's owner about a ticket: ticketId={}, agentUserId={}";
+    public static final String OWNER_NOTIFIED =
+            "Agent's owner told about a ticket: ticketId={}, agentUserId={}, recipients={}";
+    public static final String NOTIFYING_DECIDERS =
+            "Telling the deciders of the agent's plan about a ticket: ticketId={}, agentUserId={}";
+    public static final String DECIDERS_NOTIFIED =
+            "Deciders of the agent's plan told about a ticket: ticketId={}, agentUserId={}, recipients={}";
+    public static final String REPORTING_RUN_END =
+            "Reporting the end of an agent's run on its ticket: ticketId={}, agentUserId={}";
+    public static final String RUN_END_REPORTED =
+            "End of an agent's run reported: ticketId={}, agentUserId={}, agentSignedTheComment={}";
 }

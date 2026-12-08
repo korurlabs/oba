@@ -46,17 +46,24 @@ public interface AgentRunService {
      * - the ticket has no QUEUED or RUNNING run, else 409;
      * - the ticket created fewer PLAN runs in the last 24 hours than it may, else 429.
      *
+     * A skip for an agent that cannot be started, a ticket not in TODO or an approved plan sends the person
+     * who made the assignment a direct message in the agent's name with the reason, so the assignment does
+     * not fail in silence, except for an API agent, which an assignment never starts, so its assigner expects
+     * no run.
+     *
      * @param organizationId the organization of the ticket's board
      * @param ticketId       the ticket
      * @param agentUserId    the assigned user
      * @param actorKind      the kind of the user who made the assignment
+     * @param actorId        the user who made the assignment, told when it starts no plan run
      * @return the QUEUED run, or empty when the assignment starts nothing
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_OPEN when the
      *         ticket has an open run, also when another one was queued in parallel
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the
      *         ticket used its PLAN runs of the day
      */
-    Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind);
+    Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind,
+                                   UUID actorId);
 
     /**
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next

@@ -43,9 +43,11 @@ class AgentTicketListenerUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
+    private final UUID actorId = UUID.randomUUID();
 
     /**
-     * An assignment made by a person passes the assigned user and the HUMAN actor kind to the enqueue of the PLAN run.
+     * An assignment made by a person passes the assigned user, the HUMAN actor kind and the person who made the
+     * assignment to the enqueue of the PLAN run.
      */
     @Test
     void onAgentTicketAssigned_passesTheAssigneeAndTheActorKindToEnqueue() {
@@ -53,7 +55,7 @@ class AgentTicketListenerUnitTest {
 
         listener.onAgentTicketAssigned(assigned(agentId, UserKind.HUMAN));
 
-        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
+        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, actorId);
     }
 
     /**
@@ -66,7 +68,7 @@ class AgentTicketListenerUnitTest {
 
         listener.onAgentTicketAssigned(assigned(agentId, UserKind.AGENT));
 
-        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT);
+        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT, actorId);
     }
 
     // A refused run must refuse the ticket change, so the refusal reaches the ticket service unchanged.
@@ -79,7 +81,7 @@ class AgentTicketListenerUnitTest {
         UUID agentId = UUID.randomUUID();
         ConflictException refusal = new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
-        when(agentRunService.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).thenThrow(refusal);
+        when(agentRunService.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, actorId)).thenThrow(refusal);
 
         assertThatThrownBy(() -> listener.onAgentTicketAssigned(assigned(agentId, UserKind.HUMAN)))
                 .isSameAs(refusal);
@@ -143,6 +145,6 @@ class AgentTicketListenerUnitTest {
     }
 
     private AgentTicketAssignedEvent assigned(UUID assigneeUserId, UserKind actorKind) {
-        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind);
+        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind, actorId);
     }
 }

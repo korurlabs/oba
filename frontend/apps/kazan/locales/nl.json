@@ -202,7 +202,12 @@
     },
     "tabs": {
       "details": "Details",
-      "attachments": "Bijlagen"
+      "attachments": "Bijlagen",
+      "comments": "Reacties"
+    },
+    "comments": {
+      "empty": "Nog geen reacties.",
+      "loadError": "De reacties konden niet worden geladen."
     },
     "status": {
       "TODO": "Te Doen",

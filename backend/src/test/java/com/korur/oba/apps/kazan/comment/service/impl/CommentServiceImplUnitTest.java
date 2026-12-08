@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.comment.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,7 +41,9 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @ExtendWith(MockitoExtension.class)
 class CommentServiceImplUnitTest {
@@ -61,6 +64,9 @@ class CommentServiceImplUnitTest {
 
     @Mock
     private BoardAccessService boardAccessService;
+
+    @Mock
+    private AgentHelper agentHelper;
 
     @Mock
     private LoggingService loggingService;
@@ -203,6 +209,69 @@ class CommentServiceImplUnitTest {
             assertThat(saved.getValue().getTicket()).isSameAs(ticket);
             assertThat(saved.getValue().getContent()).isEqualTo("The PLAN run failed.");
             verifyNoInteractions(boardAccessService, ticketValidator, commentValidator);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling the agent's owner about a comment the agent wrote")
+    class CreateCommentNotice {
+
+        private static final String COMMENT_TEXT = "Plan v2 is ready";
+
+        private final UUID boardId = UUID.randomUUID();
+        private final UUID ticketId = UUID.randomUUID();
+
+        /**
+         * A comment an agent writes is passed, with the ticket and the stored text, to
+         * AgentHelper.notifyOwnerAboutTicket, which tells the agent's owner in a direct message.
+         */
+        @Test
+        @DisplayName("A comment an agent writes is sent on to the agent's owner")
+        void agentComment_tellsItsOwner() {
+            // Arrange
+            // An agent comments on a ticket of the board, and the comment is stored.
+            User agent = User.builder().kind(UserKind.AGENT).build();
+            agent.setId(UUID.randomUUID());
+            aCommentStoredOnTheTicket();
+
+            // Act: the agent writes its comment.
+            commentServiceImpl.createComment(agent, organizationId, boardId, ticketId,
+                    new CommentCreateRequest(COMMENT_TEXT));
+
+            // Assert: the agent's owner is told about the ticket with the comment's text.
+            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agent.getId(), ticketId, COMMENT_TEXT);
+        }
+
+        /**
+         * A comment a person writes never reaches AgentHelper, so the person is never looked up as an agent and no
+         * notice event is published.
+         */
+        @Test
+        @DisplayName("A comment a person writes tells nobody, and the person is not looked up as an agent")
+        void personComment_tellsNobodyAndReadsNoAgent() {
+            // Arrange
+            // A person comments on a ticket of the board, and the comment is stored.
+            User person = User.builder().kind(UserKind.HUMAN).build();
+            person.setId(UUID.randomUUID());
+            aCommentStoredOnTheTicket();
+
+            // Act: the person writes the comment.
+            commentServiceImpl.createComment(person, organizationId, boardId, ticketId,
+                    new CommentCreateRequest(COMMENT_TEXT));
+
+            // Assert: nobody is looked up or told.
+            verifyNoInteractions(agentHelper);
+        }
+
+        /** The board's ticket exists, and the comment written on it is stored as it came in. */
+        private void aCommentStoredOnTheTicket() {
+            Ticket ticket = Ticket.builder().key("B-1").title("Fix bug").build();
+            ticket.setId(ticketId);
+            Comment comment = Comment.builder().content(COMMENT_TEXT).build();
+            comment.setId(UUID.randomUUID());
+            when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
+            when(commentMapper.toEntity(any(CommentCreateRequest.class))).thenReturn(comment);
+            when(commentRepository.save(comment)).thenReturn(comment);
         }
     }
 }

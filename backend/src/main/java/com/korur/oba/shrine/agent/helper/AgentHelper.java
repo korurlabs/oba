@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.agent.helper;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
@@ -15,22 +16,30 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.shrine.access.dto.response.AppGrantResponse;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.AppGrantTargetType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.constant.helper.AgentHelperLogConstant;
+import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Reads and describes what belongs to an agent for the agent services: its USER grants, the values an
- * audit entry records and whether a write failed on the agent name index.
+ * audit entry records and whether a write failed on the agent name index. It also asks for a direct message
+ * from an agent about a ticket on which people must act, to the agent's owner or to the people a caller names.
  *
  * Audit values carry ids, enum values and the token prefix, never the agent name, a token or a secret.
  */
@@ -38,9 +47,14 @@ import com.korur.oba.shrine.identity.entity.User;
 @RequiredArgsConstructor
 public class AgentHelper {
 
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentHelper.class);
+
     private final AppAccessQueryService appAccessQueryService;
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
+    private final UserQueryService userQueryService;
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final LoggingService loggingService;
 
     /**
      * Tells whether a failed write hit the unique index of agent names in an organization. A parallel
@@ -132,5 +146,88 @@ public class AgentHelper {
             Map<String, Object> oldValues, Map<String, Object> newValues) {
         auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(), action,
                 AgentConstant.AUDIT_ENTITY_TYPE, agentId, oldValues, newValues));
+    }
+
+    /**
+     * Tells the agent's owner about a ticket in a direct message from the agent, because the owner answers for
+     * the agent's work and so is the person who must act on it. The agent is read through
+     * {@link UserQueryService#findAgent}, so only an agent of this organization counts. The message is asked for
+     * with an {@link AgentTicketNoticeRequestedEvent}, which the ticket app sends once the caller's transaction
+     * commits, so a change that rolls back tells nobody. A deleted ticket, an agent that left the organization or
+     * an agent without an owner tells nobody.
+     *
+     * @param organizationId the organization of the agent and the ticket
+     * @param agentUserId    the agent, the sender of the message
+     * @param ticketId       the ticket the message is about, nullable once it was deleted
+     * @param text           what the owner must know, with the link to act on
+     * @return the owner who is told, or an empty set when nobody is
+     */
+    public Set<UUID> notifyOwnerAboutTicket(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
+        // The owner answers for the agent's work, so the owner is the one person who must act.
+        Set<UUID> ownerToTell = findOwnerToTell(organizationId, agentUserId, ticketId);
+        // Ask the ticket app to send the message after the commit; with nobody to tell, nothing is asked.
+        requestTicketNotice(organizationId, agentUserId, ticketId, text, ownerToTell);
+        return ownerToTell;
+    }
+
+    /**
+     * Asks for each recipient to get a direct message from the agent about a ticket, with an
+     * {@link AgentTicketNoticeRequestedEvent}. The ticket app sends the messages once the caller's transaction
+     * commits, so a change that rolls back tells nobody. This is the one place that asks for an agent's
+     * message: {@link #notifyOwnerAboutTicket} uses it for the owner, and other callers name the people who
+     * must act, such as those who decide a plan. With nobody to tell, nothing is asked.
+     *
+     * @param organizationId the organization of the agent and the ticket
+     * @param agentUserId    the agent, the sender of the messages
+     * @param ticketId       the ticket the messages are about, nullable once it was deleted
+     * @param text           what the recipients must know, with the link to act on
+     * @param recipients     the people to tell, empty when nobody is
+     */
+    public void requestTicketNotice(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
+                                    Set<UUID> recipients) {
+        // Record which agent asks for a message about which ticket, so a message that never arrived can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTING,
+                ticketId, agentUserId);
+        // Ask the ticket app to send each recipient the message after the commit; nobody to tell needs no message.
+        publishNoticeToTheRecipients(organizationId, agentUserId, ticketId, text, recipients);
+        // Record who is told, so a message asked for nobody shows as an empty list.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTED,
+                ticketId, agentUserId, recipients);
+    }
+
+    /**
+     * The owner of an agent of the organization, as the one person to tell; nobody for a deleted ticket, an
+     * agent that left the organization or an agent without an owner.
+     */
+    private Set<UUID> findOwnerToTell(UUID organizationId, UUID agentUserId, UUID ticketId) {
+        // A deleted ticket has no key to name, so nobody is told about it and the agent is not read.
+        if (ticketId == null) {
+            return Set.of();
+        }
+        User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
+        // An agent that is not, or no longer, one of this organization's has no owner here to tell.
+        if (agent == null) {
+            return Set.of();
+        }
+        UUID ownerUserId = agent.getAgentDetail().getOwnerUserId();
+        // An agent whose owner was removed has nobody to tell.
+        if (ownerUserId == null) {
+            return Set.of();
+        }
+        return Set.of(ownerUserId);
+    }
+
+    /**
+     * Publishes the {@link AgentTicketNoticeRequestedEvent} for the recipients, only when there is somebody to
+     * tell.
+     */
+    private void publishNoticeToTheRecipients(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
+                                              Set<UUID> recipients) {
+        // Nobody to tell needs no message, so no event is published.
+        if (recipients.isEmpty()) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new AgentTicketNoticeRequestedEvent(organizationId, ticketId,
+                agentUserId, text, recipients));
     }
 }

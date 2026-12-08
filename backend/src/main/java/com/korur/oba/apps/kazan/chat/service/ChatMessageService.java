@@ -36,7 +36,8 @@ public interface ChatMessageService {
      * Posts a message to a channel or to one of its threads, with its files,
      * in one transaction: a failed upload saves nothing. It is the only way a
      * message is created, the chat entries of daily updates and pull request
-     * shares included.
+     * shares included; only {@link #postServerMessage} shares its path, for a
+     * message the server sends in a user's name.
      *
      * Mentioned users must be able to read the channel and referenced tickets
      * must be on the sender's boards. A here mention reaches the channel's
@@ -65,6 +66,29 @@ public interface ChatMessageService {
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException
      *         GEN_API_004 when the sender sends faster than the send rate
      */
+    ChatMessageResponse postMessage(User user, UUID organizationId, ChatMessageCreateRequest request,
+                                    List<MultipartFile> files);
+
+    /**
+     * Posts a message the server sends in a user's name, without files. It is stored and pushed exactly as
+     * {@link #postMessage} stores and pushes it, with every check of a send: channel access, length, mentions,
+     * ticket references and a repeated client nonce. Only the send rate is left out, because the server, not the
+     * user's client, decides who gets the message:
+     * {@link com.korur.oba.apps.kazan.ticket.listener.AgentTicketNoticeListener} sends one notice per person who
+     * must act on an agent's ticket, and the send rate would refuse every notice past its limit.
+     * What makes the server send stays bounded where it starts; an agent's own comments, for example, by the
+     * request budget of the agent's token.
+     *
+     * The caller checks the sender's organization role and app access first, as the HTTP interceptor does for
+     * a person's send.
+     *
+     * @param sender         the user the message is sent in the name of
+     * @param organizationId the organization of the message
+     * @param request        channel, text and client nonce; the other fields as for {@link #postMessage}
+     * @return the message as the sender sees it, with the client nonce echoed
+     */
+    ChatMessageResponse postServerMessage(User sender, UUID organizationId, ChatMessageCreateRequest request);
+
     /**
      * Forwards a message to other conversations: each gets a new message of
      * the caller, marked forwarded, with the text and copies of the files. It
@@ -81,9 +105,6 @@ public interface ChatMessageService {
      */
     List<ChatMessageResponse> forwardMessage(User user, UUID organizationId, UUID messageId,
                                              ChatMessageForwardRequest request);
-
-    ChatMessageResponse postMessage(User user, UUID organizationId, ChatMessageCreateRequest request,
-                                    List<MultipartFile> files);
 
     /**
      * Replaces the text of the user's own message. Mentions and ticket

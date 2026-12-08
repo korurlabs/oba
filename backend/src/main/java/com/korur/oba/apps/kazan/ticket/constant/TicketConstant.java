@@ -154,6 +154,25 @@ public final class TicketConstant {
     public static final String KEYS_FILTER_SIZE_MESSAGE = "Keys filter must hold at most 100 keys";
 
     /**
+     * Separates the ticket's key from the notice in a direct message an agent sends about its ticket, as in
+     * "KZN-7: Plan v2 is waiting for approval". Chat shows the key as a link for a reader who may open the ticket.
+     */
+    public static final String AGENT_NOTICE_KEY_SEPARATOR = ": ";
+
+    /**
+     * Ends every direct message an agent sends about its ticket. Nobody watches that conversation, so the reader
+     * is told to act on the ticket or the link instead. It does not say that replies go nowhere: the agent is a
+     * member of the conversation, so whoever holds the agent's token can read them.
+     */
+    public static final String AGENT_NOTICE_CLOSING =
+            "\n\nNobody watches this conversation, so act on the ticket or the link instead.";
+
+    /**
+     * Ends a notice that was cut to fit one chat message.
+     */
+    public static final String AGENT_NOTICE_ELLIPSIS = "\u2026";
+
+    /**
      * The wildcard of a LIKE pattern, put around the escaped search text.
      */
     public static final String LIKE_WILDCARD = "%";

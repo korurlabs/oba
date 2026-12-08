@@ -26,12 +26,12 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 export const TICKET_PAGE_TAB_PARAM = "t_tab";
 
 /**
- * The tabs the page ships. There is deliberately no "activity" tab: kazan
- * has no comments or activity feature (only an unused
- * `ticketCommentResponseSchema` type — no endpoint, no hook, no UI), so a
- * third tab would be a permanently empty placeholder.
+ * The tabs the page ships. "comments" is read-only: comments are written by
+ * agents and the CLI, and the web shows them so a person sees when an agent
+ * needs them. It exists only for a saved ticket; the create page has no
+ * comments to show.
  */
-export const TICKET_PAGE_TABS = ["details", "attachments"] as const;
+export const TICKET_PAGE_TABS = ["details", "attachments", "comments"] as const;
 
 export type TicketPageTab = (typeof TICKET_PAGE_TABS)[number];
 

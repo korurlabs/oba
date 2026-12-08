@@ -12,6 +12,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_MESSAGE_CREATED = "Chat message created: {}. Organization: {}, thread: {}, mentions: {}, ticket refs: {}, files: {}";
     public static final String CHAT_MESSAGE_SEND_REPEATED = "Chat message send repeated: {} answered for client nonce {}, deleted: {}";
     public static final String CHAT_MESSAGE_SEND_RACE_LOST = "Chat message send lost the race for client nonce {} of author {}; answering with the stored message";
+    public static final String CHAT_MESSAGE_POSTING = "Chat message posting by user {} to channel {}, client nonce {}";
+    public static final String CHAT_MESSAGE_POSTED = "Chat message posted: {} by user {}";
+    public static final String CHAT_SERVER_MESSAGE_POSTING ="Chat server message posting in the name of user {} to channel {}, outside the send rate, client nonce {}";
+    public static final String CHAT_SERVER_MESSAGE_POSTED = "Chat server message posted: {} in the name of user {}";
     public static final String CHAT_MESSAGE_EDITED = "Chat message edited: {}. Mentions: {}, ticket refs: {}";
     public static final String CHAT_MESSAGE_DELETED = "Chat message deleted: {}";
     public static final String CHAT_MESSAGE_PINNED = "Chat message pinned: {} by {}";

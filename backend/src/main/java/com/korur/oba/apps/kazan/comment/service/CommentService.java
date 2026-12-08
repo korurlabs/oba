@@ -22,7 +22,11 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface CommentService {
 
     /**
-     * Creates a new comment on a ticket.
+     * Creates a new comment on a ticket. A comment an agent writes reaches nobody by itself, so the agent's owner
+     * is also told in a direct message from the agent, sent after the commit by
+     * {@link com.korur.oba.apps.kazan.ticket.listener.AgentTicketNoticeListener}. A person's comment, and an agent
+     * without an owner, tell nobody. {@link #createAgentComment}, which the server uses for what it reports about
+     * an agent's run, tells nobody: the run itself decides who must be told.
      *
      * @param user           the authenticated user creating the comment
      * @param organizationId the organization of the request, already checked by the interceptor
