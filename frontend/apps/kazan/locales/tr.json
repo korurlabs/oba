@@ -1030,6 +1030,7 @@
     "incidents": "Olaylar",
     "vulnerabilities": "Zafiyetler",
     "disasterDrills": "Afet Tatbikatları",
+    "playbooks": "Playbook'lar",
     "backupRuns": "Yedekleme Çalıştırmaları",
     "compliance": "Uyum",
     "complianceScore": "Uyum Puanı",
@@ -1546,6 +1547,98 @@
     "description": "Bir kesintiden sonra işinizin kurtarılabildiğini kanıtlayan planlı tatbikatlar; senaryoları, tarihleri ve sonuçlarıyla.",
     "emptyTitle": "Henüz afet tatbikatı yok",
     "emptyDescription": "Planladığınız ve yaptığınız afet tatbikatları burada görünecek."
+  },
+  "playbooks": {
+    "title": "Playbook'lar",
+    "description": "Afet tatbikatlarınızın kanıtladığı adım adım prosedürler, her biri kendi anahtarıyla.",
+    "emptyTitle": "Henüz playbook yok",
+    "emptyDescription": "Bir sistemi kurtaran adımlarla bir playbook yazın, tatbikatlar onu çalıştırabilsin.",
+    "emptyDescriptionReader": "Playbook'ları organizasyonun sahibi veya yöneticisi yazar.",
+    "emptyFiltered": "Bu aramaya uyan playbook yok",
+    "add": "Yeni playbook",
+    "addDescription": "Anahtar kaydettiğinizde verilir ve hiç değişmez.",
+    "editTitle": "{key} düzenle",
+    "editDescription": "Başlığı, açıklamayı veya adımları değiştirin. Adımlar gösterilen sırayla kaydedilir.",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{key} silinsin mi?",
+    "deleteConfirm": "{key} \"{title}\" tüm listelerden kalkar. Anahtarı başka bir playbook'a verilmez.",
+    "backToList": "Tüm playbook'lar",
+    "editorUnknown": "Bilinmiyor",
+    "stepCount": "{count, plural, one {# adım} other {# adım}}",
+    "stepLimit": "{count} / {max}",
+    "stepNumber": "Adım {number}",
+    "addStep": "Adım ekle",
+    "stepsFull": "Bir playbook'ta en fazla {max} adım olur",
+    "moveStepUp": "Adım {number} yukarı taşı",
+    "moveStepDown": "Adım {number} aşağı taşı",
+    "removeStep": "Adım {number} kaldır",
+    "columns": {
+      "key": "Anahtar",
+      "title": "Başlık",
+      "steps": "Adımlar",
+      "updatedAt": "Güncellendi"
+    },
+    "fields": {
+      "title": "Başlık",
+      "description": "Açıklama",
+      "descriptionHint": "Amaç, kapsam ve ön koşullar, Markdown ile.",
+      "steps": "Adımlar",
+      "stepTitle": "Adım başlığı",
+      "instructions": "Talimatlar",
+      "command": "Komut",
+      "commandHint": "İsteğe bağlı. Ajanın bu adım için çalıştırdığı kabuk komutu.",
+      "expectedOutcome": "Beklenen sonuç"
+    },
+    "detail": {
+      "updatedAt": "Güncellendi",
+      "updatedBy": "Güncelleyen",
+      "noDescription": "Açıklama yok."
+    },
+    "filter": {
+      "search": "Anahtar veya başlık ara",
+      "clearKey": "Yalnızca {key} değil, tüm playbook'ları göster",
+      "clear": "Aramayı temizle"
+    },
+    "inUse": {
+      "description": "{key} hâlâ kullanılıyor. Önce bu açık tatbikat biletlerini ve zafiyetleri başka bir playbook'a yönlendirin, sonra silin.",
+      "tickets": "Açık tatbikat biletleri",
+      "vulnerabilities": "Zafiyetler"
+    },
+    "notFound": {
+      "title": "Playbook bulunamadı",
+      "description": "Bu playbook silindi veya başka bir organizasyona ait."
+    },
+    "toast": {
+      "created": "{key} oluşturuldu",
+      "updated": "Playbook güncellendi",
+      "deleted": "Playbook silindi",
+      "saveError": "Playbook kaydedilemedi",
+      "deleteError": "Playbook silinemedi"
+    },
+    "errors": {
+      "notFound": "Bu playbook artık yok.",
+      "versionOutdated": "Bu playbook'u bu arada başka biri değiştirdi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
+      "inUse": "Açık tatbikat biletleri veya zafiyetler bu playbook'u kullanıyor. Önce onları başka bir playbook'a yönlendirin.",
+      "notAllowed": "Bu organizasyondaki rolünüz buna izin vermiyor.",
+      "invalid": "Bir alan geçerli değil. Değerleri kontrol edip tekrar deneyin.",
+      "titleRequired": "Bir başlık girin.",
+      "titleTooLong": "Başlık en fazla 255 karakter olabilir.",
+      "descriptionTooLong": "Açıklama en fazla 20000 karakter olabilir.",
+      "stepsRequired": "En az bir adım ekleyin.",
+      "stepsTooMany": "Bir playbook'ta en fazla 50 adım olur.",
+      "stepTitleRequired": "Bir adım başlığı girin.",
+      "stepTitleTooLong": "Adım başlığı en fazla 255 karakter olabilir.",
+      "instructionsRequired": "Talimatları girin.",
+      "instructionsTooLong": "Talimatlar en fazla 5000 karakter olabilir.",
+      "commandTooLong": "Komut en fazla 5000 karakter olabilir.",
+      "expectedOutcomeRequired": "Beklenen sonucu girin.",
+      "expectedOutcomeTooLong": "Beklenen sonuç en fazla 1000 karakter olabilir."
+    },
+    "noAccess": {
+      "title": "Playbook'lar organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler playbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+    }
   },
   "backupRuns": {
     "title": "Yedekleme Çalıştırmaları",

@@ -1030,6 +1030,7 @@
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
     "disasterDrills": "Disaster Drills",
+    "playbooks": "Playbooks",
     "backupRuns": "Backup Runs",
     "compliance": "Compliance",
     "complianceScore": "Compliance Score",
@@ -1546,6 +1547,98 @@
     "description": "The planned exercises that prove your work can be recovered after an outage, with their scenario, date and outcome.",
     "emptyTitle": "No disaster drills yet",
     "emptyDescription": "Disaster drills you plan and run will appear here."
+  },
+  "playbooks": {
+    "title": "Playbooks",
+    "description": "The step-by-step procedures your disaster drills prove, each under its own key.",
+    "emptyTitle": "No playbooks yet",
+    "emptyDescription": "Write a playbook with the steps that recover a system, and drills can run it.",
+    "emptyDescriptionReader": "An owner or admin of the organization writes the playbooks.",
+    "emptyFiltered": "No playbook matches this search",
+    "add": "New playbook",
+    "addDescription": "The key is given when you save, and it never changes.",
+    "editTitle": "Edit {key}",
+    "editDescription": "Change the title, the description or the steps. Every step is saved in the order shown.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another playbook.",
+    "backToList": "All playbooks",
+    "editorUnknown": "Unknown",
+    "stepCount": "{count, plural, one {# step} other {# steps}}",
+    "stepLimit": "{count} of {max}",
+    "stepNumber": "Step {number}",
+    "addStep": "Add step",
+    "stepsFull": "A playbook holds at most {max} steps",
+    "moveStepUp": "Move step {number} up",
+    "moveStepDown": "Move step {number} down",
+    "removeStep": "Remove step {number}",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "steps": "Steps",
+      "updatedAt": "Updated"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "descriptionHint": "Purpose, scope and preconditions, in Markdown.",
+      "steps": "Steps",
+      "stepTitle": "Step title",
+      "instructions": "Instructions",
+      "command": "Command",
+      "commandHint": "Optional. The shell command the agent runs for this step.",
+      "expectedOutcome": "Expected outcome"
+    },
+    "detail": {
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "noDescription": "No description."
+    },
+    "filter": {
+      "search": "Search key or title",
+      "clearKey": "Show every playbook, not only {key}",
+      "clear": "Clear search"
+    },
+    "inUse": {
+      "description": "{key} is still in use. Point these open drill tickets and vulnerabilities at another playbook first, then delete it.",
+      "tickets": "Open drill tickets",
+      "vulnerabilities": "Vulnerabilities"
+    },
+    "notFound": {
+      "title": "Playbook not found",
+      "description": "This playbook was deleted, or it belongs to another organization."
+    },
+    "toast": {
+      "created": "{key} created",
+      "updated": "Playbook updated",
+      "deleted": "Playbook deleted",
+      "saveError": "The playbook could not be saved",
+      "deleteError": "The playbook could not be deleted"
+    },
+    "errors": {
+      "notFound": "This playbook no longer exists.",
+      "versionOutdated": "Someone else changed this playbook meanwhile. It has been reloaded; apply your change again.",
+      "inUse": "Open drill tickets or vulnerabilities use this playbook. Point them at another playbook first.",
+      "notAllowed": "Your role in this organization does not allow this.",
+      "invalid": "A field is not valid. Check the values and try again.",
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title can have at most 255 characters.",
+      "descriptionTooLong": "The description can have at most 20000 characters.",
+      "stepsRequired": "Add at least one step.",
+      "stepsTooMany": "A playbook holds at most 50 steps.",
+      "stepTitleRequired": "Enter a step title.",
+      "stepTitleTooLong": "The step title can have at most 255 characters.",
+      "instructionsRequired": "Enter the instructions.",
+      "instructionsTooLong": "The instructions can have at most 5000 characters.",
+      "commandTooLong": "The command can have at most 5000 characters.",
+      "expectedOutcomeRequired": "Enter the expected outcome.",
+      "expectedOutcomeTooLong": "The expected outcome can have at most 1000 characters."
+    },
+    "noAccess": {
+      "title": "Playbooks are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its playbooks. An owner or admin of the organization can make you a member in Ulak."
+    }
   },
   "backupRuns": {
     "title": "Backup Runs",
