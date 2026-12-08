@@ -1,11 +1,11 @@
 package com.korur.oba.apps.kazan.compliance.service;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
 
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,7 +20,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
  *
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for the inventory
- * list, and by {@link ComplianceAssetService} to answer a write with
+ * list and the single read, and by {@link ComplianceAssetService} to answer a write with
  * the {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse} an edit screen needs.
  * Reads only; the implementation runs in a read-only transaction.
  *
@@ -33,22 +33,21 @@ public interface ComplianceAssetQueryService {
 
     /**
      * Purpose:
-     * Lists the assets of the organization with their derived criticality, risks and controls. Not paged:
-     * an inventory holds tens of assets.
+     * Lists one page of the organization's assets with their derived criticality, risks and controls.
      *
      * Bigger picture:
-     * Feeds the asset inventory screen; criticality is derived from confidentiality, integrity and
-     * availability, never stored.
+     * Feeds the asset inventory screen, which a discovery sync can fill with hundreds of assets, so it is
+     * paged; criticality is derived from confidentiality, integrity and availability, never stored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId the organization of the request
-     * @param query the optional search, key, category and status filters and the sort
-     * @return the matching assets
+     * @param query the page, the optional search, key, category and status filters and the sort
+     * @return the page of matching assets, with the total that matched
      */
-    List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
+    Page<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
 
     /**
      * Purpose:
@@ -68,4 +67,26 @@ public interface ComplianceAssetQueryService {
      * @return the detail response
      */
     ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset);
+
+    /**
+     * Purpose:
+     * Reads one asset of the organization with its criticality, risks, controls and
+     * version.
+     *
+     * Bigger picture:
+     * Feeds the edit screen of an asset, which sends the version of the
+     * {@link ComplianceAssetDetailResponse} back with its update. An asset of another
+     * organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param assetId        the asset
+     * @return the asset's detail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no asset with the ID
+     */
+    ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId);
 }

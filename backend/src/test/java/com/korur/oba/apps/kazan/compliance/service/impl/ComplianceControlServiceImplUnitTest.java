@@ -20,9 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,23 +38,27 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -89,6 +95,14 @@ class ComplianceControlServiceImplUnitTest {
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
+    // Backs the real helper's asset lookups; the asset replacement itself is stubbed below.
+    @Mock
+    private ComplianceAssetValidator assetValidator;
+
+    // A spy on the real helper: requirement links run the production rules, asset links are stubbed so
+    // these tests check when the update replaces them, not how it matches assets.
+    private ComplianceControlMapperHelper controlMapperHelper;
+
     // Only list reads sort; the detail answer of a write never touches it.
     @Mock
     private SortResolver sortResolver;
@@ -101,16 +115,19 @@ class ComplianceControlServiceImplUnitTest {
         // The real mapper, validator and query service run over the mocked repository, so mapping rules, error codes and the
         // detail answer are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
-        ComplianceControlMapperHelper mapperHelper = new ComplianceControlMapperHelper(frameworkValidator);
+        controlMapperHelper = spy(new ComplianceControlMapperHelper(frameworkValidator, assetValidator,
+                new ComplianceLinkSetReplacer()));
         ComplianceControlMapper mapper = Mappers.getMapper(ComplianceControlMapper.class);
         ComplianceControlQueryServiceImpl queryService = new ComplianceControlQueryServiceImpl(controlRepository, mapper,
                 validator, sortResolver, loggingService);
-        service = new ComplianceControlServiceImpl(controlRepository, mapper, mapperHelper, validator, queryService,
+        service = new ComplianceControlServiceImpl(controlRepository, mapper, validator, controlMapperHelper, queryService,
                 complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
         lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
+        lenient().doReturn(new ComplianceLinkReplacementInternal<ComplianceAsset>(List.of(), 0, 0))
+                .when(controlMapperHelper).replaceAssets(any(), any(), any());
     }
 
     private static ComplianceControlCreateRequest request(String name, int weight, ComplianceControlCategory category,
@@ -276,6 +293,32 @@ class ComplianceControlServiceImplUnitTest {
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
 
+        /**
+         * Purpose:
+         * Checks that the asset list of the update body is handed to the mapper helper for the stored control, so
+         * the links become exactly that list.
+         *
+         * Bigger picture:
+         * The asset links of a control are edited together with its other fields, in one versioned update.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void assetList_isReplacedThroughTheMapperHelper() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED);
+            givenStored(control);
+            List<UUID> assetIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+
+            service.updateControl(user, organizationId, controlId,
+                    new ComplianceControlUpdateRequest("n", "d", "e", 5, null, null, null, List.of(), assetIds, 0L));
+
+            verify(controlMapperHelper).replaceAssets(organizationId, control, assetIds);
+            verify(controlRepository).saveAndFlush(control);
+        }
+
         @Test
         void statusOnlyEditThroughTheBody_doesNotRecalculate() {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
@@ -378,6 +421,7 @@ class ComplianceControlServiceImplUnitTest {
 
             verify(controlRepository, never()).saveAndFlush(any());
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
+            verify(controlMapperHelper, never()).replaceAssets(any(), any(), any());
         }
 
         /**

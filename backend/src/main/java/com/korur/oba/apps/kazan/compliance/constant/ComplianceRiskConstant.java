@@ -105,14 +105,17 @@ public final class ComplianceRiskConstant {
     // Error Values
     // -------------------------------------------------------------------------
 
-    // Names the vulnerability list of a link replace that holds a foreign or deleted vulnerability.
+    // Names the risk ID of an error raised for a missing or foreign risk.
+    public static final String FIELD_RISK_ID = "riskId";
+
+    // Key of the stored version in the error values of a write based on an older version.
+    public static final String FIELD_VERSION = "version";
+
+    // Names the requirement list of a risk update that holds an ID that is no requirement.
+    public static final String FIELD_REQUIREMENT_IDS = "requirementIds";
+
+    // Names the vulnerability list of a risk update that holds a foreign or deleted vulnerability.
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
-
-    // Names the approval state that does not match the approval date and approvers.
-    public static final String FIELD_APPROVAL_VALUE = "approval";
-
-    // Names the acceptance treatment that lacks its justification.
-    public static final String FIELD_TREATMENT_VALUE = "treatment";
 
     // The name of sortBy that sorts by number, since the text of a key puts KRSK-100 before KRSK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;

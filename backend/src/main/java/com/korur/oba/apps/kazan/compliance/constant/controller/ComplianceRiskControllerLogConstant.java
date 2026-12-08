@@ -38,6 +38,12 @@ public final class ComplianceRiskControllerLogConstant {
     // Logged when a risk list request completes.
     public static final String RISK_LIST_COMPLETED = "List risks request completed";
 
+    // Logged when a request to read one risk arrives.
+    public static final String RISK_GET_REQUEST = "Received request to get risk";
+
+    // Logged when a request to read one risk completes.
+    public static final String RISK_GET_COMPLETED = "Get risk request completed";
+
     // Logged when a risk create request arrives.
     public static final String RISK_CREATE_REQUEST = "Received request to create risk";
 

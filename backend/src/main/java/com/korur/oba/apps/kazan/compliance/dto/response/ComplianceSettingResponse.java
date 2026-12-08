@@ -11,23 +11,38 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Purpose:
- * Returns the compliance settings of an organization.
+ * Carries the key prefixes in force for new compliance items of an organization.
  *
  * Bigger picture:
- * The clients show the prefix beside the control keys and in the settings form. An
- * organization that has saved none answers the default prefix.
+ * Answered by the settings read and write. An organization that has saved none answers the default prefixes, so the
+ * client never has to know them.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
  * @updated 2026-12-06
  * @param controlKeyPrefix the key prefix of new controls
+ * @param riskKeyPrefix the key prefix of new risks
+ * @param assetKeyPrefix the key prefix of new assets
+ * @param evidenceKeyPrefix the key prefix of new evidence
  */
 @Schema(description = "Compliance settings response")
 public record ComplianceSettingResponse(
 
         // Prefix of the keys of controls created from now on.
         @Schema(description = "Key prefix of new controls", example = "KCTL")
-        String controlKeyPrefix
+        String controlKeyPrefix,
+
+        // Prefix of the keys of risks created from now on.
+        @Schema(description = "Key prefix of new risks", example = "KRSK")
+        String riskKeyPrefix,
+
+        // Prefix of the keys of assets created from now on.
+        @Schema(description = "Key prefix of new assets", example = "KAST")
+        String assetKeyPrefix,
+
+        // Prefix of the keys of evidence created from now on.
+        @Schema(description = "Key prefix of new evidence", example = "KEVD")
+        String evidenceKeyPrefix
 ) {
 }

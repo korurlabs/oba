@@ -168,8 +168,8 @@ public interface ComplianceRiskRepository
             WHERE r.organizationId = :organizationId AND r.id IN :riskIds
             ORDER BY f.key ASC, q.code ASC
             """)
-    List<ComplianceRiskRequirementLinkProjection> findRequirementLinksByRiskIds(@Param("organizationId") UUID organizationId,
-                                                                      @Param("riskIds") Collection<UUID> riskIds);
+    List<ComplianceRiskRequirementLinkProjection> findRequirementLinksByRiskIds(
+            @Param("organizationId") UUID organizationId, @Param("riskIds") Collection<UUID> riskIds);
 
     /**
      * Purpose:
@@ -189,9 +189,9 @@ public interface ComplianceRiskRepository
      * @return one entry per link
      */
     @Query("""
-            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, v.id AS vulnerabilityId,
-                v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
-                v.status AS status
+            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, r.score AS riskScore,
+                v.id AS vulnerabilityId, v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle,
+                v.impactScore AS impactScore, v.status AS status
             FROM ComplianceRisk r
             JOIN r.vulnerabilities v
             WHERE r.organizationId = :organizationId AND v.organizationId = :organizationId AND r.id IN :riskIds
@@ -218,9 +218,9 @@ public interface ComplianceRiskRepository
      * @return one entry per link
      */
     @Query("""
-            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, v.id AS vulnerabilityId,
-                v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle, v.impactScore AS impactScore,
-                v.status AS status
+            SELECT r.id AS riskId, r.key AS riskKey, r.title AS riskTitle, r.score AS riskScore,
+                v.id AS vulnerabilityId, v.key AS vulnerabilityKey, v.title AS vulnerabilityTitle,
+                v.impactScore AS impactScore, v.status AS status
             FROM ComplianceRisk r
             JOIN r.vulnerabilities v
             WHERE r.organizationId = :organizationId AND v.organizationId = :organizationId

@@ -72,10 +72,10 @@ class StorageEntityTypeUnitTest {
 
     /**
      * Purpose:
-     * Checks that every entity type except evidence names the access rules that guard its attachments.
+     * Checks that every entity type names the access rules that guard its attachments.
      *
      * Bigger picture:
-     * A type without access rules has its uploads refused, so only a type that is meant to refuse them may lack one.
+     * A type without access rules has its uploads refused, so a current type without one would lose its files.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -83,21 +83,19 @@ class StorageEntityTypeUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void findResourceAccessType_everyTypeButEvidence_isPresent() {
+    void findResourceAccessType_everyType_isPresent() {
         for (StorageEntityType type : StorageEntityType.values()) {
-            if (type != StorageEntityType.EVIDENCE) {
-                assertTrue(type.findResourceAccessType().isPresent(), type.name());
-            }
+            assertTrue(type.findResourceAccessType().isPresent(), type.name());
         }
     }
 
     /**
      * Purpose:
-     * Checks that evidence names no access rules yet.
+     * Checks that evidence names the evidence access rules.
      *
      * Bigger picture:
-     * Evidence files must stay unreachable until rules exist that tie them to their organization, and the missing
-     * rules are what refuses their uploads.
+     * Those rules tie evidence files to their organization, keep guests of Kazan out and let only admins change
+     * them, as for the evidence item itself.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -105,7 +103,7 @@ class StorageEntityTypeUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void findResourceAccessType_evidence_isEmptySoItsUploadsAreRefused() {
-        assertFalse(StorageEntityType.EVIDENCE.findResourceAccessType().isPresent());
+    void findResourceAccessType_evidence_isTheEvidenceRule() {
+        assertEquals(ResourceAccessType.EVIDENCE, StorageEntityType.EVIDENCE.findResourceAccessType().get());
     }
 }

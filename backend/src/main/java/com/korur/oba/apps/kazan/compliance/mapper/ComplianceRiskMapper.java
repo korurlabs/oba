@@ -23,6 +23,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -189,8 +190,8 @@ public interface ComplianceRiskMapper {
      * assets, requirements and vulnerabilities, and its version.
      *
      * Bigger picture:
-     * Shapes the single risk that POST /kazan/compliance/risks and
-     * PUT /kazan/compliance/risks/{riskId} return. It copies the same sources as
+     * Shapes the single risk that GET and PUT /kazan/compliance/risks/{riskId} and
+     * POST /kazan/compliance/risks return. It copies the same sources as
      * {@link #toListResponse}, so a row and a detail always show the same values. The
      * caller reads the IDs from the risk's own link sets, not from the display links, so a
      * link to a vulnerability that was deleted since still travels back with an unchanged
@@ -339,4 +340,29 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "status", source = "link.status")
     ComplianceRiskVulnerabilityResponse toVulnerabilityResponse(ComplianceRiskVulnerabilityLinkProjection link,
                                                                 VulnerabilitySeverity severity);
+
+    /**
+     * Purpose:
+     * Maps the risk side of a vulnerability link and the level its caller derived to the
+     * summary the vulnerability response lists.
+     *
+     * Bigger picture:
+     * The vulnerability detail shows its risks from the link projection, so no risk
+     * entity is loaded per link. The level is passed in because the caller already
+     * computed it from the risk score with the level calculator.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param link  the vulnerability link with the risk's key, title and score
+     * @param level the level of the risk score
+     * @return the risk summary
+     */
+    @Mapping(target = "id", source = "link.riskId")
+    @Mapping(target = "key", source = "link.riskKey")
+    @Mapping(target = "title", source = "link.riskTitle")
+    @Mapping(target = "level", source = "level")
+    ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                    ComplianceRiskLevel level);
 }

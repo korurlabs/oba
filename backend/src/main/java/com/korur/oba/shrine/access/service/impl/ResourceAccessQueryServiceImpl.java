@@ -16,6 +16,8 @@ import java.util.function.Supplier;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
@@ -62,6 +64,10 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
     private final MailQueryService mailQueryService;
     private final RelationQueryService relationQueryService;
     private final CampaignContentQueryService campaignContentQueryService;
+
+    // Loads an evidence item for its organization when an attachment names it.
+    private final ComplianceEvidenceQueryService evidenceQueryService;
+
     private final ResourceAccessValidator resourceAccessValidator;
 
     /**
@@ -123,6 +129,13 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
                 // Every member who may open Otak sees and edits every campaign content of the organization, so
                 // the organization, role and app checks below are the whole rule.
                 yield new LoadedResource(content.getOrganizationId(), () -> { });
+            }
+            case EVIDENCE -> {
+                ComplianceEvidence evidence = evidenceQueryService.getEntityById(resourceId);
+
+                // Every member who may open Kazan reads every evidence item of the organization, and the
+                // type's write role keeps changes to admins, so the checks below are the whole rule.
+                yield new LoadedResource(evidence.getOrganizationId(), () -> { });
             }
         };
 

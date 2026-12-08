@@ -26,7 +26,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * Feeds the evidence register. Key and number are handed out on create and never
  * sent; the collector is the caller. Exactly one source: the ID that matches the type
  * is set and the others are null; a FILE item sends none and gets its files through
- * the shrine attachments API. An edit goes through {@link ComplianceEvidenceUpdateRequest}.
+ * the shrine attachments API. A new item starts at version 0, so no version is sent;
+ * an edit goes through {@link ComplianceEvidenceUpdateRequest}.
  *
  * @docType STANDARD
  * @author Merthan Tukus

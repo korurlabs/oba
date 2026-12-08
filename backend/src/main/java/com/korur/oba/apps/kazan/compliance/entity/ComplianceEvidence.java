@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -60,6 +61,10 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * query service before it is stored. The foreign keys stay in the database: a user id
  * is cleared when its user is deleted, and a source that evidence names cannot be
  * deleted.
+ * The version is Hibernate's optimistic lock. Every client write names the version
+ * it read, from {@link #getVersion()}, and the write is refused with 409 when the
+ * stored version differs, so two admins who edit the same evidence item or its
+ * control links cannot overwrite each other unseen.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -105,6 +110,11 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     @Column(name = "valid_until", nullable = true)
     private LocalDate validUntil;
 
+    // Optimistic locking counter, bumped by every write of the evidence and of its control links, so a client that
+    // edits an older version is refused instead of overwriting a newer change.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
     // Pull request share of the same organization, only for PULL_REQUEST, as a plain id. The column keeps its name
     // pull_request_id; its composite foreign key with the organization refuses a share of another organization.
     @Column(name = "pull_request_id", nullable = true)

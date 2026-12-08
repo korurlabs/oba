@@ -49,8 +49,9 @@ public final class ComplianceSettingConstant {
     // Counter of all four key kinds for an organization without a settings row, so its first key gets number 1.
     public static final int DEFAULT_KEY_COUNTER = 0;
 
-    // 2 to 10 upper-case letters and digits, starting with a letter; no hyphen, so a key splits at its one hyphen.
-    public static final String CONTROL_KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
+    // Shape of every key prefix (controls, risks, assets, evidence), the same as the column checks: 2 to 10
+    // upper-case letters and digits, starting with a letter, without a hyphen so a key splits at its one hyphen.
+    public static final String KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
 
     // Shown when a settings request has no control key prefix.
     public static final String CONTROL_KEY_PREFIX_REQUIRED_MESSAGE = "Control key prefix is required";

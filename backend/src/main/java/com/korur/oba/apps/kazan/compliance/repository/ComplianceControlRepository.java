@@ -163,6 +163,24 @@ public interface ComplianceControlRepository
 
     /**
      * Purpose:
+     * Finds the organization's controls among these IDs, by control number.
+     *
+     * Bigger picture:
+     * Lets a replace of evidence links tell which IDs are no control of the
+     * organization, so evidence never proves a foreign or deleted control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId ID of the organization of the request
+     * @param ids            IDs of the controls
+     * @return the controls found, by number
+     */
+    List<ComplianceControl> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
      * Reads the control links of these assets with the control's fields, in one query,
      * ordered by control number.
      *

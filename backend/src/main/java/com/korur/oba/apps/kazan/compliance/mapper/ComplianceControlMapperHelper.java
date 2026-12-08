@@ -8,21 +8,24 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 
 /**
  * Purpose:
- * Resolves the requirement IDs of a control update to requirements and applies them
- * to the control's requirement set as its full new set.
+ * Resolves the requirement and asset IDs of a control update to entities and applies
+ * them to the control's requirement and asset sets, each as its full new set.
  *
  * Bigger picture:
  * {@link ComplianceControlMapper#updateEntity} maps only the plain fields a client
@@ -32,13 +35,15 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidato
  * which resolves the IDs with {@link #resolveRequirements} before it changes anything,
  * then runs the mapper, makes one {@link #replaceRequirements} call and saves. The IDs
  * are the control's links over every framework, so links of any framework are added
- * and removed alike. The managed set is changed in place, never replaced, so
- * Hibernate writes only the join rows that differ.
+ * and removed alike. The asset list is one {@link #replaceAssets} call, which resolves
+ * the IDs through {@link ComplianceAssetValidator#ensureAssetsExist}. The managed sets
+ * are changed in place, never replaced, so Hibernate writes only the join rows that
+ * differ.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Component
 @RequiredArgsConstructor
@@ -46,6 +51,12 @@ public class ComplianceControlMapperHelper {
 
     // Loads the requested requirements and refuses IDs that name no requirement.
     private final ComplianceFrameworkValidator frameworkValidator;
+
+    // Resolves asset IDs to assets of the organization and refuses foreign ones.
+    private final ComplianceAssetValidator assetValidator;
+
+    // Makes a link set hold exactly the wanted entities and counts the links added and removed.
+    private final ComplianceLinkSetReplacer linkSetReplacer;
 
     /**
      * Purpose:
@@ -81,8 +92,8 @@ public class ComplianceControlMapperHelper {
      * Bigger picture:
      * The one call {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl#updateControl}
      * makes for the links. It first removes the links that are not wanted
-     * ({@link #removeUnwantedRequirements}) and then adds the wanted ones the control
-     * lacks ({@link #addMissingRequirements}), so the control ends up with exactly the
+     * through {@link ComplianceLinkSetReplacer#replace} and then adds the wanted ones the control
+     * lacks, so the control ends up with exactly the
      * wanted requirements, whatever their framework. An empty list unlinks all. Links
      * that stay are not touched, so their join rows are not rewritten.
      *
@@ -92,82 +103,50 @@ public class ComplianceControlMapperHelper {
      * @updated 2026-12-06
      * @param control the control whose managed requirement set is changed in place
      * @param requirements the wanted requirements, from {@link #resolveRequirements}
+     * @return the linked requirements and how many links were added and removed, as a
+     *         {@link ComplianceLinkReplacementInternal}
      */
-    public void replaceRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
-        // 1. Remove the links that are not wanted
-        removeUnwantedRequirements(control, requirements);
-
-        // 2. Add the wanted links the control does not have yet
-        addMissingRequirements(control, requirements);
+    public ComplianceLinkReplacementInternal<ComplianceRequirement> replaceRequirements(
+            ComplianceControl control, List<ComplianceRequirement> requirements) {
+        // Make the control's requirements exactly the wanted ones;
+        // a kept link stays untouched, so its join row is not rewritten.
+        return linkSetReplacer.replace(control.getRequirements(), requirements, ComplianceRequirement::getId);
     }
 
     /**
      * Purpose:
-     * Removes the control's links to requirements that are not wanted.
+     * Replaces the assets a control protects with the requested ones.
      *
      * Bigger picture:
-     * First half of {@link #replaceRequirements}. The wanted links stay as they are,
-     * so their join rows are not rewritten.
+     * The asset call {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl#updateControl}
+     * makes for the asset list of a control edit. The IDs are resolved by
+     * {@link ComplianceAssetValidator#ensureAssetsExist}, which collapses duplicates and
+     * refuses the whole replace naming the IDs that are no asset of the organization, so
+     * a control never protects another organization's asset. Then the unwanted links are
+     * removed and the missing ones added through {@link ComplianceLinkSetReplacer#replace}.
+     * The linked assets come back in number order.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param control the control whose managed requirement set is changed in place
-     * @param requirements the wanted requirements
+     * @param organizationId the organization of the request, which every asset must belong to
+     * @param control the control whose managed asset set is changed in place
+     * @param assetIds the requested asset IDs, possibly with duplicates
+     * @return the linked assets and how many links were added and removed, as a
+     *         {@link ComplianceLinkReplacementInternal}
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no asset of
+     *         the organization
      */
-    private void removeUnwantedRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
-        // 1. Collect the wanted IDs
-        Set<UUID> wanted = requirementsTheAdminTicked(requirements);
-
-        // 2. Walk the current links and drop the unwanted ones
-        // Goal: after a save the control serves exactly the requirements the admin ticked, in every framework.
-        // We walk every requirement the control is linked to now, with an iterator so we can remove while walking.
-        Iterator<ComplianceRequirement> current = control.getRequirements().iterator();
-        while (current.hasNext()) {
-            ComplianceRequirement linked = current.next();
-            // A link the admin no longer ticked must go, so the requirement stops counting this control.
-            if (!wanted.contains(linked.getId())) {
-                // Remove it from the managed set; Hibernate deletes its join row on flush.
-                current.remove();
-            }
-        }
-    }
-
-    /**
-     * Purpose:
-     * Adds the wanted requirements the control is not linked to yet.
-     *
-     * Bigger picture:
-     * Second half of {@link #replaceRequirements}, run after
-     * {@link #removeUnwantedRequirements}, so the control then holds exactly the
-     * wanted requirements. A requirement already linked is matched by ID and not
-     * added again.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param control the control whose managed requirement set is changed in place
-     * @param requirements the wanted requirements
-     */
-    private void addMissingRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
-        // 1. Collect the IDs the control is linked to now
-        Set<UUID> linked = new HashSet<>();
-        // Goal: never link the same requirement twice. We note the ID of every requirement the control serves now.
-        for (ComplianceRequirement requirement : control.getRequirements()) {
-            linked.add(requirement.getId());
-        }
-
-        // 2. Add each wanted requirement that is not linked yet
-        // Goal: the control serves every requirement the admin ticked. We walk the wanted requirements.
-        for (ComplianceRequirement requirement : requirements) {
-            // Only a requirement without a link yet is added; a kept link stays as it is, so its join row is not rewritten.
-            if (!linked.contains(requirement.getId())) {
-                control.getRequirements().add(requirement);
-                linked.add(requirement.getId());
-            }
-        }
+    public ComplianceLinkReplacementInternal<ComplianceAsset> replaceAssets(UUID organizationId,
+                                                                            ComplianceControl control,
+                                                                            List<UUID> assetIds) {
+        // Resolve the requested assets in the organization;
+        // duplicates collapse and an unknown ID refuses the whole replace.
+        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, assetIds);
+        // Make the control's assets exactly the wanted ones;
+        // a kept link stays untouched, so its join row is not rewritten.
+        return linkSetReplacer.replace(control.getAssets(), assets, ComplianceAsset::getId);
     }
 
     /**

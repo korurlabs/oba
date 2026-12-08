@@ -20,8 +20,8 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
@@ -32,9 +32,9 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Pins what the asset mapper stores and builds: stripped required texts, blank optional texts as none, the fields only
- * the service may set left unset, the criticality the caller passes placed in the response, the linked risks and
- * controls, and the editor fields when no editor is known.
+ * Pins what the asset mapper stores and builds: texts copied as sent, the fields only the service may set left unset,
+ * the criticality the caller passes placed in the response, the linked risks and controls, and the editor fields when
+ * no editor is known.
  *
  * Bigger picture:
  * The asset register shows these responses to members and auditors, so a padded name, an empty string where none was
@@ -77,7 +77,7 @@ class ComplianceAssetMapperUnitTest {
      * Builds an active software asset create request with a padded owner role and the given texts.
      *
      * Bigger picture:
-     * Tests vary only the name, location and description, the texts whose stripping and clearing they check.
+     * Tests vary only the name, location and description, the texts whose copying they check.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -251,7 +251,7 @@ class ComplianceAssetMapperUnitTest {
                     .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                     .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                     .updatedById(editor.getId()).version(4).build();
-            ComplianceAssetRiskResponse criticalRisk = assetMapper.toAssetRisk(aRiskAssetLink(riskId, asset.getId()),
+            ComplianceRiskSummaryResponse criticalRisk = assetMapper.toRiskSummary(aRiskAssetLink(riskId, asset.getId()),
                     ComplianceRiskLevel.CRITICAL);
 
             // Act: the detail of the asset is built.
@@ -300,7 +300,7 @@ class ComplianceAssetMapperUnitTest {
 
     @Nested
     @DisplayName("Describing a risk that threatens an asset")
-    class ToAssetRisk {
+    class ToRiskSummary {
 
         @Test
         @DisplayName("The risk is shown with the level derived from its score, which the mapper only places")
@@ -310,7 +310,7 @@ class ComplianceAssetMapperUnitTest {
             ComplianceRiskAssetLinkProjection riskLink = aRiskAssetLink(riskId, UUID.randomUUID());
 
             // Act: the risk is described with a medium level.
-            ComplianceAssetRiskResponse threateningRisk = assetMapper.toAssetRisk(riskLink, ComplianceRiskLevel.MEDIUM);
+            ComplianceRiskSummaryResponse threateningRisk = assetMapper.toRiskSummary(riskLink, ComplianceRiskLevel.MEDIUM);
 
             // Assert: the risk and the given level are shown.
             assertThat(threateningRisk.id()).isEqualTo(riskId);

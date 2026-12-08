@@ -94,7 +94,8 @@ public class ComplianceEvidenceController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, who sees a cited ticket's key and title only when they can see its board
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param query the optional filters and the sort
      * @return the evidence, wrapped in the standard response
@@ -116,12 +117,14 @@ public class ComplianceEvidenceController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceEvidenceListResponse>>> listEvidence(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceEvidenceQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_REQUEST);
 
-        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(organizationId, query);
+        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(user, organizationId,
+                query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_COMPLETED);
@@ -131,11 +134,60 @@ public class ComplianceEvidenceController {
 
     /**
      * Purpose:
+     * Reads one evidence item with its version and the IDs of the controls it proves.
+     *
+     * Bigger picture:
+     * The edit screen of an evidence item loads this first, because the list rows carry
+     * neither the version nor the control IDs, and the update must send both back. Members
+     * and above may read it, like the list. The work is done by
+     * {@link ComplianceEvidenceQueryService#getEvidence}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param user the reader, who sees a cited ticket's key and title only when they can see its board
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param evidenceId the evidence item to read
+     * @return the evidence item as a {@link ComplianceEvidenceDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{evidenceId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get evidence", description = "One evidence item with its version and controlIds, the "
+            + "full sorted set an update sends back unless it edits the links")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Evidence not found, deleted or of another "
+                    + "organization (KAZ_NOT_028)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> getEvidence(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID evidenceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_REQUEST);
+
+        ComplianceEvidenceDetailResponse response = evidenceQueryService.getEvidence(user, organizationId,
+                evidenceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceEvidenceControllerLogConstant.EVIDENCE_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceEvidenceControllerResponseConstant.RESPONSE_EVIDENCE_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
      * Creates evidence with the next number and key, collected by the caller.
      *
      * Bigger picture:
      * The source must match the type and belong to the organization, so evidence never points at another
-     * tenant's data.
+     * tenant's data; a ticket must also be on a board the caller can see, as in Kazan.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -158,7 +210,8 @@ public class ComplianceEvidenceController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), a source that does "
-                    + "not match the type or is not of the organization (KAZ_VAL_074), or valid until before "
+                    + "not match the type or is not of the organization, or a ticket on a board the caller is no "
+                    + "member of (KAZ_VAL_074), or valid until before "
                     + "collected at (KAZ_VAL_075)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -184,7 +237,8 @@ public class ComplianceEvidenceController {
      * Bigger picture:
      * Number, key and collector never change, so audit records that cite the item stay valid. One item may
      * prove several controls; the control list travels in the same body as a full replace, described on
-     * {@link ComplianceEvidenceUpdateRequest}, so the client sends what it shows. The work is done by
+     * {@link ComplianceEvidenceUpdateRequest}, so the client sends what it shows. An edit based on another
+     * version than the stored one is refused with 409 and the stored version. The work is done by
      * {@link ComplianceEvidenceService#updateEvidence}.
      *
      * @docType STANDARD
@@ -194,7 +248,7 @@ public class ComplianceEvidenceController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence to change
-     * @param request the fields of the evidence and the IDs of the controls it proves
+     * @param request the fields of the evidence, the IDs of the controls it proves and the version they are based on
      * @return the updated evidence, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}")
@@ -210,6 +264,8 @@ public class ComplianceEvidenceController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
                     + "(KAZ_NOT_028)"),
+            @ApiResponse(responseCode = "409", description = "The evidence changed since the client read it "
+                    + "(KAZ_STA_034, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
                     + "control list; KAZ_VAL_074 or KAZ_VAL_075 as on create; a control of no or another "
                     + "organization (KAZ_VAL_076)"),
@@ -234,10 +290,12 @@ public class ComplianceEvidenceController {
 
     /**
      * Purpose:
-     * Deletes evidence.
+     * Soft deletes evidence.
      *
      * Bigger picture:
-     * The number is never reused, so a key cited in an audit never points at other evidence.
+     * The evidence is only marked deleted; its control links and its files stay in the
+     * database, and the attachment endpoints refuse its files. The number is never reused,
+     * so a key cited in an audit never points at other evidence.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -250,8 +308,9 @@ public class ComplianceEvidenceController {
      */
     @DeleteMapping("/{evidenceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Delete evidence", description = "Removes evidence, its control links and its "
-            + "attachments; the number is never reused; organization admins only")
+    @Operation(summary = "Delete evidence", description = "Soft deletes evidence: it is no longer returned or counted, "
+            + "its control links and attachments stay stored, and the attachment endpoints refuse its files; the "
+            + "number and key are never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

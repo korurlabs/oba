@@ -13,11 +13,13 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 
 /**
  * Purpose:
- * Returns a risk as a linked asset shows it, with the level of its score.
+ * Returns a risk as a linked asset or vulnerability shows it, with the level of its
+ * score.
  *
  * Bigger picture:
- * Keeps the asset detail light: enough to see how exposed the asset is and to open
- * the risk, without the whole risk.
+ * Keeps the asset and vulnerability details light: enough to see how exposed the
+ * asset or how serious the vulnerability is and to open the risk, without the whole
+ * risk.
  *
  *
  * @docType STANDARD
@@ -30,7 +32,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
  * @param level the level of the risk score
  */
 @Schema(description = "Linked risk")
-public record ComplianceAssetRiskResponse(
+public record ComplianceRiskSummaryResponse(
 
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
         UUID id,

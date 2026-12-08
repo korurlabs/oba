@@ -21,11 +21,13 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceCon
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -97,11 +99,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     // Copies the client's fields onto a new or changed control.
     private final ComplianceControlMapper controlMapper;
 
-    // Resolves the requirement IDs of an update and replaces the control's requirement links with them.
-    private final ComplianceControlMapperHelper controlMapperHelper;
-
     // Loads the organization's control and checks its name and the client's version.
     private final ComplianceControlValidator controlValidator;
+
+    // Resolves the requirement and asset IDs of an update and replaces the control's link sets with them.
+    private final ComplianceControlMapperHelper controlMapperHelper;
 
     // Builds the detail every write answers with, so a write and a read return the same shape.
     private final ComplianceControlQueryService controlQueryService;
@@ -189,7 +191,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     }
 
     /**
-     * Replaces the fields and the requirement links of a control against the version the client read.
+     * Replaces the fields and the requirement and asset links of a control against the version the client read.
      *
      * Step 1 - Lock the score, load the control, check version and name, resolve the requirements:
      * The scoring lock orders this edit after any concurrent control write. The
@@ -208,8 +210,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity},
      * the requirement links are set to the full requested set by one
      * {@link ComplianceControlMapperHelper#replaceRequirements} call, over every
-     * framework, and the control is saved at once through {@link #saveControl}, which
-     * bumps the version. Requirement links do not take part in the score.
+     * framework, and one {@link ComplianceControlMapperHelper#replaceAssets} call makes
+     * the protected assets exactly the requested set; every asset ID must name an asset
+     * of the organization, or the whole edit is refused naming the foreign IDs. The
+     * control is saved at once through {@link #saveControl}, which bumps the version.
+     * Requirement and asset links do not take part in the score.
      *
      * Step 4 - Recalculate when needed and answer:
      * Only a change of weight, category or outcome recalculates the score; {@link #pickTheTrendEvent}
@@ -222,15 +227,16 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param user           the admin who edits, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
-     * @param request        the new fields, the full set of requirement IDs and the version they are based on
+     * @param request        the new fields, the full sets of requirement and asset IDs and the version they are
+     *                       based on
      * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
-     *         requirement IDs
+     *         link IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws ConflictException if the control changed since the client read it, or another control
      *         has the name
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a requirement ID
-     *         names no requirement
+     *         names no requirement, or an asset ID no asset of the organization
      */
     @Override
     @Transactional
@@ -266,7 +272,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         // Store the status worked out above.
         control.setStatus(statusAfterTheEdit);
         // Link the control to exactly the requested requirements, over every framework.
-        controlMapperHelper.replaceRequirements(control, requirementsTheControlServes);
+        ComplianceLinkReplacementInternal<ComplianceRequirement> requirementLinks =
+                controlMapperHelper.replaceRequirements(control, requirementsTheControlServes);
+        // Make the protected assets exactly the requested set; a foreign asset ID refuses the whole edit.
+        ComplianceLinkReplacementInternal<ComplianceAsset> assetLinks = controlMapperHelper.replaceAssets(organizationId,
+                control, request.assetIds());
         // Save at once, which bumps the version; a lost name race is answered as a taken name.
         ComplianceControl savedControl = saveControl(control, organizationId);
         // The score follows the controls, so it is recalculated only when one of its inputs changed.
@@ -274,8 +284,10 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
                 weightOrCategoryChanged, outcomeChanged);
         // Answer with the same detail a read of the control returns.
         ComplianceControlDetailResponse updatedControl = controlQueryService.toDetailResponse(savedControl);
-        // Record the edit with the score event it caused, or none.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, scoreEvent);
+        // Record the edit with the score event it caused, or none, and the counts of its link replaces.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, scoreEvent,
+                requirementLinks.linked().size(), requirementLinks.added(), requirementLinks.removed(),
+                assetLinks.linked().size(), assetLinks.added(), assetLinks.removed());
         return updatedControl;
     }
 
@@ -421,6 +433,10 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param user           the admin who deletes, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
+     * @param request        the new fields, the full sets of requirement and asset IDs and the version they are
+     *                       based on
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         link IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      */

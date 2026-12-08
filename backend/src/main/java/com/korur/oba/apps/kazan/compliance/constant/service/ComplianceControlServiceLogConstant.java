@@ -42,8 +42,11 @@ public final class ComplianceControlServiceLogConstant {
     // Logged when an admin starts to edit a control, before any check.
     public static final String CONTROL_UPDATING = "Updating control: userId={}, id={}, organizationId={}, version={}";
 
-    // Logged after a control is edited, with the score event the edit caused.
-    public static final String CONTROL_UPDATED = "Control updated: id={}, organizationId={}, scoreEvent={}";
+    // Logged after a control is edited, with the score event the edit caused and the counts of its requirement and
+    // asset replaces.
+    public static final String CONTROL_UPDATED = "Control updated: id={}, organizationId={}, scoreEvent={}, "
+            + "requirements={}, requirementsAdded={}, requirementsRemoved={}, assets={}, assetsAdded={}, "
+            + "assetsRemoved={}";
 
     // Logged when an admin starts to record a control's outcome, before any check.
     public static final String CONTROL_OUTCOME_SETTING = "Setting control outcome: userId={}, id={}, organizationId={}, "

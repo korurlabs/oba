@@ -25,8 +25,11 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * A row carries no control ID list: an edit screen reads the evidence's
  * {@link ComplianceEvidenceDetailResponse} first and sends its IDs back with the update.
  * The files of a FILE item are read through the shrine attachments API with entity
- * type EVIDENCE and the evidence ID. The collector and the last editor are sent as flat
- * fields, all null once that user is deleted, so a deleted user never breaks the read.
+ * type EVIDENCE and the evidence ID. The source, the collector and the last editor are
+ * sent as flat fields, so the register shows the source without a second request. The
+ * fields of a source other than the type's are null, and a user's fields are null once
+ * that user is deleted, so a deleted user never breaks the read. A row carries no
+ * version either: the edit screen takes it from the detail.
  *
  *
  * @docType STANDARD
@@ -40,8 +43,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param description what the evidence proves, in Markdown, or null
  * @param type where the evidence comes from
  * @param pullRequestId the pull request share, set only for {@link ComplianceEvidenceType#PULL_REQUEST}
- * @param ticketId the ticket, set only for TICKET
+ * @param pullRequestTitle the title of the pull request, set only for PULL_REQUEST
+ * @param pullRequestNumber the number of the pull request in its repository, set only for PULL_REQUEST
+ * @param pullRequestRepository the repository of the pull request as owner/name, set only for PULL_REQUEST
+ * @param ticketId the ticket, set only for {@link ComplianceEvidenceType#TICKET}
+ * @param ticketKey the key of the ticket, set only for TICKET
+ * @param ticketTitle the title of the ticket, set only for TICKET
  * @param backupRunId the backup run, set only for {@link ComplianceEvidenceType#BACKUP_RUN}
+ * @param backupRunName the name of the backup run at its provider, set only for BACKUP_RUN
+ * @param backupRunCompletedAt when the backup run completed, set only for BACKUP_RUN
  * @param collectedAt the date the evidence was collected
  * @param collectedById the ID of the collector, or null
  * @param collectedByFirstName the first name of the collector, or null
@@ -78,24 +88,58 @@ public record ComplianceEvidenceListResponse(
                 example = "Pull request that ships the audit logs to a store outside the cluster.")
         String description,
 
-        // Where the evidence comes from; it decides which one source ID below is set.
+        // Where the evidence comes from.
         @Schema(description = "Where the evidence comes from", example = "PULL_REQUEST")
         ComplianceEvidenceType type,
 
-        // The pull request share, set only for a PULL_REQUEST item.
+        // The pull request share, set only for PULL_REQUEST.
         @Schema(description = "Pull request share; set only for PULL_REQUEST", nullable = true,
                 example = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID pullRequestId,
 
-        // The ticket, set only for a TICKET item.
+        // The title of the pull request, set only for PULL_REQUEST.
+        @Schema(description = "Title of the pull request; set only for PULL_REQUEST", nullable = true,
+                example = "Collect security and audit logs outside the cluster")
+        String pullRequestTitle,
+
+        // The number of the pull request in its repository, set only for PULL_REQUEST.
+        @Schema(description = "Number of the pull request in its repository; set only for PULL_REQUEST",
+                nullable = true, example = "207")
+        Integer pullRequestNumber,
+
+        // The repository of the pull request as owner/name, set only for PULL_REQUEST.
+        @Schema(description = "Repository of the pull request, owner/name; set only for PULL_REQUEST",
+                nullable = true, example = "acme/infrastructure")
+        String pullRequestRepository,
+
+        // The ticket, set only for TICKET.
         @Schema(description = "Ticket; set only for TICKET", nullable = true,
                 example = "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f")
         UUID ticketId,
 
-        // The backup run, set only for a BACKUP_RUN item.
+        // The key of the ticket, set only for TICKET.
+        @Schema(description = "Key of the ticket; set only for TICKET", nullable = true, example = "OPS-42")
+        String ticketKey,
+
+        // The title of the ticket, set only for TICKET.
+        @Schema(description = "Title of the ticket; set only for TICKET", nullable = true,
+                example = "Quarterly restore test")
+        String ticketTitle,
+
+        // The backup run, set only for BACKUP_RUN.
         @Schema(description = "Backup run; set only for BACKUP_RUN", nullable = true,
                 example = "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a")
         UUID backupRunId,
+
+        // The name of the backup run at its provider, set only for BACKUP_RUN.
+        @Schema(description = "Name of the backup run at its provider; set only for BACKUP_RUN", nullable = true,
+                example = "vm-prod-01-2026-12-05")
+        String backupRunName,
+
+        // When the backup run completed, set only for BACKUP_RUN.
+        @Schema(description = "Completion time of the backup run (UTC); set only for BACKUP_RUN", nullable = true,
+                example = "2026-12-05T02:00:00Z")
+        Instant backupRunCompletedAt,
 
         // The date the evidence was collected.
         @Schema(description = "Date the evidence was collected", example = "2026-12-05")

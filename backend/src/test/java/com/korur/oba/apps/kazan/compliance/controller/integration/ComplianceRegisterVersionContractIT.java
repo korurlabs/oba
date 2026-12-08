@@ -50,6 +50,9 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
     // Base path of the risk register endpoints.
     private static final String RISKS = "/kazan/compliance/risks";
 
+    // Base path of the evidence register endpoints.
+    private static final String EVIDENCE = "/kazan/compliance/evidence";
+
     // Base path of the compliance endpoints; the register name and the ID follow it.
     private static final String COMPLIANCE = "/kazan/compliance/";
 
@@ -258,6 +261,30 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
     }
 
     @Nested
+    @DisplayName("Editing an evidence item")
+    class UpdateEvidence {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", ",\"version\":null"})
+        @DisplayName("An evidence edit that does not name the version it read is refused with 422 naming the version, so it cannot re-point the item at another proof unseen")
+        void editWithoutVersion_isRefusedNamingTheVersion(String versionField) throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+
+            // Act: the admin sends an otherwise valid evidence edit without a version, or with a null one.
+            ResultActions edit = mockMvc.perform(in(tenant, put(EVIDENCE + "/" + UUID.randomUUID()),
+                    jwtOf(tenant.admin().getUser()),
+                    "{\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\",\"controlIds\":[]"
+                            + versionField + "}"));
+
+            // Assert: the edit is refused with 422 GEN_VAL_001 naming the version.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+    }
+
+    @Nested
     @DisplayName("Creating a risk")
     class CreateRisk {
 
@@ -350,7 +377,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
 
         @ParameterizedTest
         @ValueSource(strings = {"risks/{id}/assets", "risks/{id}/requirements", "risks/{id}/vulnerabilities",
-                "evidence/{id}/controls", "controls/{id}/assets"})
+                "evidence/{id}/controls", "controls/{id}/assets", "controls/{id}/requirements"})
         @DisplayName("Links travel in the edit bodies, so a client still calling a former link endpoint gets 404 instead of believing a link changed")
         void formerLinkEndpoint_answersNotFound(String linkPath) throws Exception {
             // Arrange: a new organization.

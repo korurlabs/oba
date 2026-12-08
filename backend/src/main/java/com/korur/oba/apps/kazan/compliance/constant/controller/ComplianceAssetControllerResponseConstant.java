@@ -35,6 +35,9 @@ public final class ComplianceAssetControllerResponseConstant {
     // Returned with the asset list.
     public static final String RESPONSE_ASSET_LIST_RETRIEVED = "Assets retrieved successfully";
 
+    // Returned with one asset read by its ID.
+    public static final String RESPONSE_ASSET_RETRIEVED = "Asset retrieved successfully";
+
     // Returned after an asset is created.
     public static final String RESPONSE_ASSET_CREATED = "Asset created successfully";
 

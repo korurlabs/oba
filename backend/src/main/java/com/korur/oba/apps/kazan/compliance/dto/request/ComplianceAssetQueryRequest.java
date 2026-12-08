@@ -19,27 +19,28 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.dojo.constant.CommonConstant;
-import com.korur.oba.dojo.dto.QuerySortRequest;
+import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
  * Purpose:
  * Holds the query parameters for listing the assets of an organization.
  *
  * Bigger picture:
- * Not paged: an inventory holds tens of assets. Sorting goes through
- * {@link QuerySortRequest}: sortBy takes key (sorted by number), name, category, status
- * or updatedAt; any other value, or none, sorts by number. The criticality is derived,
- * not stored, so it does not sort in the database.
+ * Paged through {@link QueryRequest}: page starts at 1 and amount is 1 to 50, 25 when
+ * absent, because a discovered inventory can hold hundreds of assets. sortBy takes key
+ * (sorted by number), name, category, status or updatedAt; any other value, or none,
+ * sorts by number. The criticality is derived, not stored, so it does not sort in the
+ * database.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Getter
 @Setter
 @NoArgsConstructor
-public class ComplianceAssetQueryRequest extends QuerySortRequest {
+public class ComplianceAssetQueryRequest extends QueryRequest {
 
     // The only fields a client may sort by under their own name; key is offered too and sorts by number.
     private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceAssetConstant.FIELD_NAME,
@@ -70,7 +71,7 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
      * Names the entity whose fields the sort refers to.
      *
      * Bigger picture:
-     * Lets {@link QuerySortRequest} check sort properties against {@link ComplianceAsset}.
+     * Lets {@link QueryRequest} check sort properties against {@link ComplianceAsset}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -108,7 +109,7 @@ public class ComplianceAssetQueryRequest extends QuerySortRequest {
      *
      * Bigger picture:
      * key sorts by number, since the text of a key puts KAST-100 before KAST-99. Any
-     * other value returns null, which makes {@link QuerySortRequest} fall back to the
+     * other value returns null, which makes {@link QueryRequest} fall back to the
      * default sort.
      *
      * @docType STANDARD

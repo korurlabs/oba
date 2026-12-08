@@ -1,0 +1,58 @@
+package com.korur.oba.apps.kazan.compliance.constant;
+
+/**
+ * Purpose:
+ * Holds the log messages the evidence validator writes before it refuses an evidence lookup, its source, its
+ * validity or its controls.
+ *
+ * Bigger picture:
+ * Each refusal is logged with the IDs it concerns, so a 404 or 422 on the evidence register can be traced to the
+ * request. Final with a private constructor, since it only holds constants.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+public final class ComplianceEvidenceExceptionLogConstant {
+
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    private ComplianceEvidenceExceptionLogConstant() {
+    }
+
+    // Logged when the organization has no evidence item with the requested ID.
+    public static final String EVIDENCE_NOT_FOUND = "Evidence not found: evidenceId={}, organizationId={}";
+
+    // Logged when no organization has the evidence item an attachment access check reads.
+    public static final String EVIDENCE_NOT_FOUND_BY_ID = "Evidence not found: evidenceId={}";
+
+    // Logged when the source IDs of a request do not match its evidence type.
+    public static final String EVIDENCE_SOURCE_MISMATCH = "Evidence source does not match the type: type={}, "
+            + "pullRequestId={}, ticketId={}, backupRunId={}";
+
+    // Logged when the named source is not a live source of the organization.
+    public static final String EVIDENCE_SOURCE_NOT_FOUND = "Evidence source not found: type={}, sourceId={}, "
+            + "organizationId={}";
+
+    // Logged when the validity end lies before the collection date.
+    public static final String EVIDENCE_VALIDITY_INVALID = "Evidence valid until before collected at: collectedAt={}, "
+            + "validUntil={}";
+
+    // Logged when some linked control IDs are no control of the organization.
+    public static final String EVIDENCE_CONTROLS_NOT_FOUND = "Controls not found: controlIds={}, organizationId={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of evidence item {} in organization {}: version {} "
+            + "sent, {} stored";
+}

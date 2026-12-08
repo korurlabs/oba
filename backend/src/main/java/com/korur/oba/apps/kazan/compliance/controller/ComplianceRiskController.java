@@ -131,6 +131,53 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
+     * Reads one risk with its version and the IDs of its assets, requirements and
+     * vulnerabilities.
+     *
+     * Bigger picture:
+     * The edit screen of a risk loads this first, because the list rows carry neither the
+     * version nor the link IDs, and the update must send all of them back. Members and
+     * above may read it, like the list. The work is done by
+     * {@link ComplianceRiskQueryService#getRisk}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to read
+     * @return the risk as a {@link ComplianceRiskDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{riskId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get risk", description = "One risk with its version and assetIds, requirementIds "
+            + "and vulnerabilityIds, the full sorted sets an update sends back unless it edits the links")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), "
+                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Risk not found, deleted or of another "
+                    + "organization (KAZ_NOT_026)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> getRisk(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID riskId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceRiskControllerLogConstant.RISK_GET_REQUEST);
+
+        ComplianceRiskDetailResponse response = riskQueryService.getRisk(organizationId, riskId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceRiskControllerLogConstant.RISK_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceRiskControllerResponseConstant.RESPONSE_RISK_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
      * Creates a risk with the next number and key, linked to its assets.
      *
      * Bigger picture:
@@ -233,10 +280,12 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Deletes a risk.
+     * Soft deletes a risk.
      *
      * Bigger picture:
-     * The number is never reused, so a key cited in an audit never points at another risk.
+     * The risk is only marked deleted and its links stay in the database unread, so the
+     * register's history stays complete. The number is never reused, so a key cited in an
+     * audit never points at another risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -249,8 +298,9 @@ public class ComplianceRiskController {
      */
     @DeleteMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Delete risk", description = "Removes a risk and its links; the number is never reused; "
-            + "organization admins only")
+    @Operation(summary = "Delete risk", description = "Soft deletes a risk: it is no longer returned or counted, "
+            + "and its links to assets, requirements and vulnerabilities stay stored but are no longer read; the "
+            + "number and key are never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

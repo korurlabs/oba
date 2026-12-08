@@ -64,7 +64,9 @@ public interface ComplianceEvidenceService {
      * Bigger picture:
      * Number, key and collector identify the item in audit records, so an edit keeps them. The control list
      * comes in the same {@link ComplianceEvidenceUpdateRequest} as the fields, so one write keeps the
-     * client's view and the stored links equal.
+     * client's view and the stored links equal. The version the
+     * client read must be the stored one, so an edit from an older screen is refused with 409 instead of
+     * overwriting a newer change.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -73,8 +75,10 @@ public interface ComplianceEvidenceService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param evidenceId the evidence
-     * @param request the new fields and the IDs of the controls the evidence proves
+     * @param request the new fields, the IDs of the controls the evidence proves and the version they are based on
      * @return the updated evidence
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since the
+     *         client read it
      */
     ComplianceEvidenceDetailResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
                                               ComplianceEvidenceUpdateRequest request);

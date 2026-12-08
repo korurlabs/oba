@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
@@ -415,5 +416,32 @@ class ComplianceRiskMapperUnitTest {
             assertThat(riskDetail.requirementIds()).containsExactly(secondId);
             assertThat(riskDetail.vulnerabilityIds()).isNotNull().isEmpty();
         }
+    }
+
+    /**
+     * Purpose:
+     * Checks that a vulnerability link row becomes a risk summary with the risk ID, key, title and the level the caller
+     * passes.
+     *
+     * Bigger picture:
+     * A vulnerability shows the risks it is linked to; the level comes from the level calculator, never from the row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toSummaryResponse_vulnerabilityLink_carriesTheRiskAndItsLevel() {
+        UUID riskId = UUID.randomUUID();
+        ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
+        when(link.getRiskId()).thenReturn(riskId);
+        when(link.getRiskKey()).thenReturn("KRSK-07");
+        when(link.getRiskTitle()).thenReturn("Data leak");
+
+        ComplianceRiskSummaryResponse summary = riskMapper.toSummaryResponse(link, ComplianceRiskLevel.HIGH);
+
+        assertThat(summary).isEqualTo(new ComplianceRiskSummaryResponse(riskId, "KRSK-07", "Data leak",
+                ComplianceRiskLevel.HIGH));
     }
 }

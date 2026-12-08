@@ -24,7 +24,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * vulnerabilities, and the version.
  *
  * Bigger picture:
- * Returned by POST /kazan/compliance/risks and PUT /kazan/compliance/risks/{riskId},
+ * Returned by GET and PUT /kazan/compliance/risks/{riskId} and POST /kazan/compliance/risks,
  * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper#toDetailResponse}.
  * The three ID lists are exactly the full sets the update replaces
  * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest}),

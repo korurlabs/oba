@@ -12,14 +12,14 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingRespons
 
 /**
  * Purpose:
- * Read service of an organization's compliance settings.
+ * Reads the compliance settings of an organization: the key prefixes of new controls, risks, assets and evidence. An
+ * organization without a settings row reads as the default prefixes, so nobody has to save settings before creating
+ * an item.
  *
  * Bigger picture:
- * The settings hold the key prefix of new controls (KCTL by default). An organization
- * without a settings row reads as the default control key prefix, so nobody has to
- * save settings before creating a control. Writes go through
- * {@link ComplianceSettingService}; the implementation is
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
+ * Called by the settings controller and by the create services of controls, risks, assets and evidence, which build
+ * each new key from the prefix in force. Reads only. Writes go through {@link ComplianceSettingService}; the
+ * implementation is {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -33,7 +33,8 @@ public interface ComplianceSettingQueryService {
      * Returns the compliance settings of the organization.
      *
      * Bigger picture:
-     * Feeds the compliance settings screen and the CLI settings command.
+     * Feeds the compliance settings screen and the CLI settings command, which show the prefixes before any were
+     * saved.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -49,8 +50,8 @@ public interface ComplianceSettingQueryService {
      * Returns the key prefix in force for new controls of the organization.
      *
      * Bigger picture:
-     * Read by {@link ComplianceControlService#createControl} to build the key of a new
-     * control, such as KCTL-23.
+     * Read by {@link ComplianceControlService#createControl}, which joins the prefix and the next number into the
+     * key of a new control, such as KCTL-23.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -60,4 +61,52 @@ public interface ComplianceSettingQueryService {
      * @return the prefix, the default one when the organization has no settings row
      */
     String getControlKeyPrefix(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new risks of the organization.
+     *
+     * Bigger picture:
+     * Read by the risk create, which joins the prefix and the next number into the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getRiskKeyPrefix(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new assets of the organization.
+     *
+     * Bigger picture:
+     * Read by the asset create, which joins the prefix and the next number into the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getAssetKeyPrefix(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new evidence of the organization.
+     *
+     * Bigger picture:
+     * Read by the evidence create, which joins the prefix and the next number into the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getEvidenceKeyPrefix(UUID organizationId);
 }

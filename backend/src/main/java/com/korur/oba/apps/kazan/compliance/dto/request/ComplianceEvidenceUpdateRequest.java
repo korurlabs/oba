@@ -32,7 +32,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * that stay are kept, new ones are added and missing ones are removed, and an empty
  * list unlinks every control. The list is required, since a missing one would be
  * ambiguous (GEN_VAL_001); every ID must be a control of the organization
- * (KAZ_VAL_076) and duplicate IDs collapse.
+ * (KAZ_VAL_076) and duplicate IDs collapse. The version is the one the client read
+ * from the evidence response: when the evidence changed since, the edit is refused with
+ * 409 and the stored version instead of overwriting the newer change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -48,6 +50,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param validUntil the last date the evidence is valid, not before collectedAt; optional
  * @param controlIds the IDs of the controls of the organization the evidence proves; a full replace,
  *        empty unlinks all
+ * @param version the evidence version the edit is based on
  */
 @Schema(description = "Evidence update request")
 public record ComplianceEvidenceUpdateRequest(
@@ -105,6 +108,11 @@ public record ComplianceEvidenceUpdateRequest(
         @NotNull(message = ComplianceEvidenceConstant.CONTROL_IDS_REQUIRED_MESSAGE)
         @Size(max = ComplianceEvidenceConstant.CONTROL_IDS_MAX_SIZE,
                 message = ComplianceEvidenceConstant.CONTROL_IDS_SIZE_MESSAGE)
-        List<@NotNull(message = ComplianceEvidenceConstant.CONTROL_ID_REQUIRED_MESSAGE) UUID> controlIds
+        List<@NotNull(message = ComplianceEvidenceConstant.CONTROL_ID_REQUIRED_MESSAGE) UUID> controlIds,
+
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
+        @Schema(description = "The evidence version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "3")
+        long version
 ) {
 }

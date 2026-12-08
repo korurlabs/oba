@@ -3,6 +3,7 @@ package com.korur.oba.apps.kazan.compliance.helper;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -77,6 +78,25 @@ class ComplianceAssetCriticalityCalculatorUnitTest {
 
             // Assert: the asset is ranked at the median of its levels.
             assertThat(criticality).isEqualTo(expectedCriticality);
+        }
+
+        @Test
+        @DisplayName("An asset with any of its three levels unset shows no criticality, whichever level it is")
+        void anUnsetLevel_leavesTheAssetUnranked() {
+            // Arrange: each call leaves one other level unset.
+
+            // Act: the register ranks the asset with confidentiality, integrity or availability unset.
+            ComplianceAssetLevel withoutConfidentiality = calculator.criticalityOf(null, ComplianceAssetLevel.HIGH,
+                    ComplianceAssetLevel.HIGH);
+            ComplianceAssetLevel withoutIntegrity = calculator.criticalityOf(ComplianceAssetLevel.HIGH, null,
+                    ComplianceAssetLevel.HIGH);
+            ComplianceAssetLevel withoutAvailability = calculator.criticalityOf(ComplianceAssetLevel.HIGH,
+                    ComplianceAssetLevel.HIGH, null);
+
+            // Assert: without all three levels there is no median, so no criticality is guessed.
+            assertThat(withoutConfidentiality).isNull();
+            assertThat(withoutIntegrity).isNull();
+            assertThat(withoutAvailability).isNull();
         }
     }
 }

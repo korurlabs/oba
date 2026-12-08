@@ -18,9 +18,9 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -155,7 +155,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy,
                                                ComplianceAssetLevel criticality,
-                                               List<ComplianceAssetRiskResponse> risks,
+                                               List<ComplianceRiskSummaryResponse> risks,
                                                List<ComplianceControlLinkProjection> controls);
 
     /**
@@ -164,11 +164,12 @@ public interface ComplianceAssetMapper {
      * the fields of its list row and its version.
      *
      * Bigger picture:
-     * Shapes the single asset that POST /kazan/compliance/assets and
-     * PUT /kazan/compliance/assets/{assetId} return. It copies the same sources as
+     * Shapes the single asset that GET and PUT /kazan/compliance/assets/{assetId} and
+     * POST /kazan/compliance/assets return. It copies the same sources as
      * {@link #toListResponse}, so a row and a detail always show the same values. The
      * version is the one a client sends back with its next write, so a write against an
-     * asset that changed since is refused instead of overwriting it.
+     * asset that changed since is refused instead of overwriting it. An asset update
+     * carries no link list, so the detail adds no ID list.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -205,7 +206,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
     ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy,
                                                    ComplianceAssetLevel criticality,
-                                                   List<ComplianceAssetRiskResponse> risks,
+                                                   List<ComplianceRiskSummaryResponse> risks,
                                                    List<ComplianceControlLinkProjection> controls);
 
     /**
@@ -228,7 +229,7 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "key", source = "link.riskKey")
     @Mapping(target = "title", source = "link.riskTitle")
     @Mapping(target = "level", source = "level")
-    ComplianceAssetRiskResponse toAssetRisk(ComplianceRiskAssetLinkProjection link, ComplianceRiskLevel level);
+    ComplianceRiskSummaryResponse toRiskSummary(ComplianceRiskAssetLinkProjection link, ComplianceRiskLevel level);
 
     /**
      * Purpose:

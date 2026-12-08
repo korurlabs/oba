@@ -35,6 +35,9 @@ public final class ComplianceEvidenceControllerResponseConstant {
     // Returned with the evidence list.
     public static final String RESPONSE_EVIDENCE_LIST_RETRIEVED = "Evidence retrieved successfully";
 
+    // Returned with one evidence item read by its ID.
+    public static final String RESPONSE_EVIDENCE_RETRIEVED = "Evidence retrieved successfully";
+
     // Returned after an evidence item is created.
     public static final String RESPONSE_EVIDENCE_CREATED = "Evidence created successfully";
 

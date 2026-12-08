@@ -67,6 +67,26 @@ public final class ComplianceEvidenceConstant {
     // Many-to-many association of the evidence, for the control filter.
     public static final String FIELD_CONTROLS = "controls";
 
+    // -------------------------------------------------------------------------
+    // Error Values
+    // -------------------------------------------------------------------------
+
+    // Names the evidence ID of an error raised for a missing or foreign evidence item.
+    public static final String FIELD_EVIDENCE_ID = "evidenceId";
+
+    // Key of the stored version in the error values of a write based on an older version.
+    public static final String FIELD_VERSION = "version";
+
+    // Names the control list of a link replace that holds a foreign or deleted control.
+    public static final String FIELD_CONTROL_IDS = "controlIds";
+
+    // Names the source ID that does not exist in the organization or does not fit the evidence type.
+    public static final String FIELD_SOURCE_ID = "sourceId";
+
+    // -------------------------------------------------------------------------
+    // Search
+    // -------------------------------------------------------------------------
+
     // Wildcard that makes the search match anywhere in the text.
     public static final String LIKE_WILDCARD = "%";
 

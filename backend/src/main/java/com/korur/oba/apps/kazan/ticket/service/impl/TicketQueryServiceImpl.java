@@ -216,6 +216,15 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     @Override
+    public List<Ticket> findEntitiesByIds(Collection<UUID> ticketIds) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (ticketIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return ticketRepository.findAllById(ticketIds);
+    }
+
+    @Override
     public Ticket getEntityById(UUID ticketId) {
         return ticketRepository.findById(ticketId)
                 .orElseThrow(() -> {

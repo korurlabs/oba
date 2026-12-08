@@ -98,8 +98,9 @@ public record ComplianceAssetListResponse(
         @Schema(description = "Availability level", example = "HIGH")
         ComplianceAssetLevel availability,
 
-        // The level derived from the three levels.
-        @Schema(description = "Criticality, the median of the three levels; derived, never stored", example = "HIGH")
+        // The level derived from the three levels, or null while one of them is unset.
+        @Schema(description = "Criticality, the median of the three levels; derived, never stored; null "
+                + "while a level is", nullable = true, example = "HIGH")
         ComplianceAssetLevel criticality,
 
         // The description in Markdown, or null.
@@ -120,7 +121,7 @@ public record ComplianceAssetListResponse(
         @Schema(description = "Risks that are scenarios on the asset, by risk number",
                 example = "[{\"id\": \"4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a\", \"key\": \"KRSK-07\", \"title\": \"No "
                         + "single source of truth for critical infrastructure\", \"level\": \"CRITICAL\"}]")
-        List<ComplianceAssetRiskResponse> risks,
+        List<ComplianceRiskSummaryResponse> risks,
 
         // The controls that protect the asset.
         @Schema(description = "Controls that protect the asset, by control number",

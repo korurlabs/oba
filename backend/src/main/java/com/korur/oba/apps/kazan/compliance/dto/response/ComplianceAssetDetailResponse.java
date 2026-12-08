@@ -21,7 +21,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * ({@link ComplianceAssetListResponse}) and the version.
  *
  * Bigger picture:
- * Returned by POST /kazan/compliance/assets and PUT /kazan/compliance/assets/{assetId},
+ * Returned by GET and PUT /kazan/compliance/assets/{assetId} and POST /kazan/compliance/assets,
  * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper#toDetailResponse}.
  * An edit screen sends the version back with its update
  * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest}),
@@ -122,7 +122,7 @@ public record ComplianceAssetDetailResponse(
         @Schema(description = "Risks that are scenarios on the asset, by risk number",
                 example = "[{\"id\": \"4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a\", \"key\": \"KRSK-07\", \"title\": \"No "
                         + "single source of truth for critical infrastructure\", \"level\": \"CRITICAL\"}]")
-        List<ComplianceAssetRiskResponse> risks,
+        List<ComplianceRiskSummaryResponse> risks,
 
         // The controls that protect the asset.
         @Schema(description = "Controls that protect the asset, by control number",

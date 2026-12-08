@@ -24,17 +24,27 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
-import com.korur.oba.dojo.entity.BaseEntity;
+import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
- * Entity representing a database whose backups an organization follows in Kazan: a PostgreSQL
- * flexible server in the organization's Azure, read through one of its Azure connections.
+ * Purpose:
+ * A database whose backups an organization follows in Kazan: a PostgreSQL flexible
+ * server in the organization's Azure, read through one of its Azure connections.
  *
- * The resource id is kept as entered (trimmed) and unique per organization case ignored, and its
- * subscription, resource group and server name are kept split out. Retention, geo-redundancy and
- * the earliest restore point are copied from Azure by a sync and stay null until the first one
- * succeeds; the latest backup is the newest completed run Oba has stored. A failed sync keeps them
- * and records only the error code.
+ * Bigger picture:
+ * The resource id is kept as entered (trimmed) and unique among the organization's
+ * live sources case ignored, and its subscription, resource group and server name are
+ * kept split out. Retention, geo-redundancy and the earliest restore point are copied
+ * from Azure by a sync and stay null until the first one succeeds; the latest backup
+ * is the newest completed run Oba has stored. A failed sync keeps them and records
+ * only the error code. A source is soft deleted with its {@link BackupRun} rows, so
+ * deleted evidence that cited a run keeps a valid reference; every read leaves deleted
+ * sources out, and a deleted source frees its name and resource.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "backup_sources", schema = "kazan")
@@ -43,7 +53,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class BackupSource extends BaseEntity {
+public class BackupSource extends SoftDeleteBaseEntity {
 
     // -------------Atts-----------//
 
@@ -54,7 +64,8 @@ public class BackupSource extends BaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    // The Azure connection the source is read through; a connection in use cannot be deleted.
+    // The Azure connection the source is read through; a live source keeps its connection from being deleted,
+    // a connection delete clears it on deleted sources.
     @Column(name = "connection_id", nullable = false, updatable = false)
     private UUID connectionId;
 

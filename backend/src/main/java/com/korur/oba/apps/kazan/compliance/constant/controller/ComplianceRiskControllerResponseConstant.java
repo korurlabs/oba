@@ -35,6 +35,9 @@ public final class ComplianceRiskControllerResponseConstant {
     // Returned with the risk list.
     public static final String RESPONSE_RISK_LIST_RETRIEVED = "Risks retrieved successfully";
 
+    // Returned with one risk read by its ID.
+    public static final String RESPONSE_RISK_RETRIEVED = "Risk retrieved successfully";
+
     // Returned after a risk is created.
     public static final String RESPONSE_RISK_CREATED = "Risk created successfully";
 

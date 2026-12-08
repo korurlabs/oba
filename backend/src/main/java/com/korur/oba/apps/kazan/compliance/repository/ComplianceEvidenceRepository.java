@@ -88,4 +88,31 @@ public interface ComplianceEvidenceRepository
             """)
     List<ComplianceControlLinkProjection> findControlLinksByEvidenceIds(@Param("organizationId") UUID organizationId,
                                                               @Param("evidenceIds") Collection<UUID> evidenceIds);
+
+    /**
+     * Purpose:
+     * Checks whether live evidence of the organization refers to a run of the backup source.
+     *
+     * Bigger picture:
+     * Backs the check the backup domain asks before it deletes a source and its runs. Evidence keeps the run as a plain
+     * id, so the runs of the source are found by a subquery on the run table instead of a relation. Evidence and runs
+     * are soft deleted, and a query leaves deleted rows of both out, so only live evidence on a live run blocks the
+     * delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId ID of the organization of the request
+     * @param sourceId ID of the backup source
+     * @return true when at least one evidence item refers to one of its runs
+     */
+    @Query("""
+            SELECT COUNT(e) > 0
+            FROM ComplianceEvidence e
+            WHERE e.organizationId = :organizationId
+              AND e.backupRunId IN (SELECT r.id FROM BackupRun r WHERE r.sourceId = :sourceId)
+            """)
+    boolean existsByOrganizationIdAndBackupRunSourceId(@Param("organizationId") UUID organizationId,
+                                                       @Param("sourceId") UUID sourceId);
 }

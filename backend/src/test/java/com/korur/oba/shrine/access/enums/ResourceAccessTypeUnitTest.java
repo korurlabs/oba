@@ -11,20 +11,56 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourceAccessTypeUnitTest {
 
+    /**
+     * Purpose:
+     * Checks that a read needs the app's minimum role for every type except evidence, which names its own read role.
+     *
+     * Bigger picture:
+     * Most attachments are readable by whoever may open the app; evidence is the one type that keeps Kazan guests
+     * out, so it is pinned separately.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
-    void minimumRole_read_isTheMinimumRoleOfTheApp() {
+    void minimumRole_read_isTheMinimumRoleOfTheAppButForEvidence() {
         for (ResourceAccessType type : ResourceAccessType.values()) {
-            assertEquals(type.getApp().getMinimumRole(), type.minimumRole(ResourceAccessAction.READ),
-                    "READ of " + type);
+            if (type != ResourceAccessType.EVIDENCE) {
+                assertEquals(type.getApp().getMinimumRole(), type.minimumRole(ResourceAccessAction.READ),
+                        "READ of " + type);
+            }
         }
+    }
+
+    /**
+     * Purpose:
+     * Checks that evidence files are read by members and written or deleted by admins only.
+     *
+     * Bigger picture:
+     * The file rules match the evidence item itself, which members read and only admins create or edit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void minimumRole_evidence_keepsGuestsOutAndLetsOnlyAdminsWrite() {
+        assertEquals(OrganizationMemberRole.MEMBER, ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.READ));
+        assertEquals(OrganizationMemberRole.ADMIN, ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.WRITE));
+        assertEquals(OrganizationMemberRole.ADMIN,
+                ResourceAccessType.EVIDENCE.minimumRole(ResourceAccessAction.DELETE));
     }
 
     @Test
     void minimumRole_writeAndDelete_isTheWriteRole() {
         for (ResourceAccessType type : ResourceAccessType.values()) {
-            OrganizationMemberRole writeRole = type == ResourceAccessType.MAIL
-                    ? OrganizationMemberRole.ADMIN
-                    : OrganizationMemberRole.MEMBER;
+            OrganizationMemberRole writeRole = OrganizationMemberRole.MEMBER;
+            if (type == ResourceAccessType.MAIL || type == ResourceAccessType.EVIDENCE) {
+                writeRole = OrganizationMemberRole.ADMIN;
+            }
             assertEquals(writeRole, type.minimumRole(ResourceAccessAction.WRITE), "WRITE of " + type);
             assertEquals(type.minimumRole(ResourceAccessAction.WRITE), type.minimumRole(ResourceAccessAction.DELETE),
                     "DELETE of " + type);
@@ -59,5 +95,6 @@ class ResourceAccessTypeUnitTest {
         assertEquals(App.OTAK, ResourceAccessType.MAIL.getApp());
         assertEquals(App.OTAK, ResourceAccessType.RELATION.getApp());
         assertEquals(App.OTAK, ResourceAccessType.CAMPAIGN_CONTENT.getApp());
+        assertEquals(App.KAZAN, ResourceAccessType.EVIDENCE.getApp());
     }
 }

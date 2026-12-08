@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,9 +23,13 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceLinkReplacementInternal;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkSetReplacer;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -42,7 +47,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceControlMapperHelperUnitTest {
@@ -64,7 +69,15 @@ class ComplianceControlMapperHelperUnitTest {
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
-    // The helper under test, over the mocked validator.
+    // Loads the requested assets and refuses foreign IDs.
+    @Mock
+    private ComplianceAssetValidator assetValidator;
+
+    // The helper under test, over the mocked validators.
+    // The real link set rule, so a replace changes the sets the tests read back.
+    @Spy
+    private ComplianceLinkSetReplacer linkSetReplacer = new ComplianceLinkSetReplacer();
+
     @InjectMocks
     private ComplianceControlMapperHelper helper;
 
@@ -204,6 +217,61 @@ class ComplianceControlMapperHelperUnitTest {
             // Assert: the originally linked instances stay, nothing is linked twice, and the added one is in.
             assertThat(control.getRequirements()).hasSize(4);
             assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, added, otherFramework);
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing the assets a control protects with the full requested set")
+    class ReplaceAssets {
+
+        @Test
+        @DisplayName("An unwanted asset is dropped, a wanted one is kept as linked, a new one is added, and both counts are reported")
+        void keptDroppedAndNewAssets_swapsTheAssetsAndCountsBoth() {
+            // Arrange
+            // The control protects an asset that is no longer wanted and one that stays.
+            ComplianceAsset droppedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            ComplianceAsset keptAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            control.getAssets().add(droppedAsset);
+            control.getAssets().add(keptAsset);
+            // The check reloads the kept asset as a separate instance with the same ID, and knows the new asset.
+            ComplianceAsset keptCopy = ComplianceAsset.builder().id(keptAsset.getId()).build();
+            ComplianceAsset addedAsset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(keptAsset.getId(), addedAsset.getId())))
+                    .thenReturn(List.of(keptCopy, addedAsset));
+
+            // Act: the client asks for the kept asset and the new one.
+            ComplianceLinkReplacementInternal<ComplianceAsset> assetChange = helper.replaceAssets(organizationId,
+                    control, List.of(keptAsset.getId(), addedAsset.getId()));
+
+            // Assert
+            // The answer lists the requested assets in request order.
+            assertThat(assetChange.linked()).containsExactly(keptCopy, addedAsset);
+            // One asset was added and one removed.
+            assertThat(assetChange.added()).isEqualTo(1);
+            assertThat(assetChange.removed()).isEqualTo(1);
+            // The kept link stays the originally linked instance, so its join row is not rewritten.
+            assertThat(control.getAssets()).containsExactlyInAnyOrder(keptAsset, addedAsset);
+        }
+
+        @Test
+        @DisplayName("A list with another organization's asset is refused with the check's error and changes no link")
+        void foreignAsset_isRefusedAndChangesNoLink() {
+            // Arrange
+            // The control protects one asset.
+            ComplianceAsset linked = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+            control.getAssets().add(linked);
+            // The check refuses the requested asset as foreign.
+            UUID foreign = UUID.randomUUID();
+            when(assetValidator.ensureAssetsExist(organizationId, List.of(foreign)))
+                    .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
+                            Map.of()));
+
+            // Act and Assert: the save fails with the check's error.
+            assertThatThrownBy(() -> helper.replaceAssets(organizationId, control, List.of(foreign)))
+                    .isInstanceOf(ValidationException.class);
+
+            // Assert: the control still protects the asset it had.
+            assertThat(control.getAssets()).containsExactly(linked);
         }
     }
 
