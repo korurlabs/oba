@@ -135,14 +135,14 @@ type PolicyImportData struct {
 // policyKey is the Kazan key of policy number n, as the API forms it.
 func policyKey(prefix string, n int) string { return fmt.Sprintf("%s-%02d", prefix, n) }
 
-// ValidatePolicyImport makes the plan. Each page becomes the policy with the key of its number: it
-// is unchanged when a policy with that key has its title (trimmed, case ignored), and refuses the
-// run when that policy has another title. A page whose key no policy has is unchanged when a policy
-// has its title, which a run whose keys did not line up left; otherwise it is created. The API hands
-// out the next number, so a create expects the number after the highest stored one and the plan
-// notes when that is not the Kalkan number. A page without an English title and body, a title that
-// is only the key, two pages of one number and two pages of one title refuse the run, with every
-// problem listed.
+// ValidatePolicyImport makes the plan. A page is unchanged when a policy has its title (trimmed, case
+// ignored), whatever that policy's key: a run whose keys did not line up with the Kalkan numbers
+// leaves policies under other keys, and a rerun must find them rather than refuse or create them
+// again. Otherwise the page is created, unless a policy that no page claims by its title holds the
+// key of the page's number: that is a key clash, which refuses the run. The API hands out the next
+// number, so a create expects the number after the highest stored one and the plan notes when that
+// is not the Kalkan number. A page without an English title and body, a title that is only the key,
+// two pages of one number and two pages of one title refuse the run, with every problem listed.
 func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 	plan := PolicyImportPlan{DeleteKalkan: d.DeleteKalkan, Items: []PolicyImportItem{}, References: []PolicyReference{}}
 	byKey := map[string]client.CompliancePolicy{}
@@ -173,6 +173,12 @@ func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 		return PolicyImportPlan{}, policyPageProblems(problems)
 	}
 	sort.SliceStable(pages, func(i, j int) bool { return numbers[pages[i].ID] < numbers[pages[j].ID] })
+	claimed := map[string]bool{}
+	for _, pg := range pages {
+		if existing, ok := matchPolicyByTitle(byKey, byTitle, policyKey(d.Prefix, numbers[pg.ID]), kalkanPolicyTitle(pg.Title)); ok {
+			claimed[existing.ID] = true
+		}
+	}
 
 	seenNumber := map[int]string{}
 	seenTitle := map[string]string{}
@@ -188,7 +194,7 @@ func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 			continue
 		}
 		seenNumber[n] = pg.Path
-		title := strings.TrimSpace(kalkanPolicyTitlePrefix.ReplaceAllString(pg.Title, ""))
+		title := kalkanPolicyTitle(pg.Title)
 		if title == "" {
 			problems = append(problems, fmt.Sprintf("%s has no title after its key: %q", guardrail.OneLine(pg.Path),
 				guardrail.OneLine(pg.Title)))
@@ -206,17 +212,17 @@ func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 			PagePath:   pg.Path, PlannedKey: key, SubPages: append([]string{}, pg.SubPages...),
 			pageID: pg.ID, body: pg.Body,
 		}
-		if existing, ok := byKey[strings.ToUpper(key)]; ok {
-			if nameKey(existing.Title) != nameKey(title) {
-				problems = append(problems, fmt.Sprintf("%s is %s, but %s exists with the title %q; rename one of them "+
-					"so that the titles match, or delete the policy", guardrail.OneLine(pg.Path), guardrail.OneLine(key),
-					guardrail.OneLine(existing.Key), guardrail.OneLine(existing.Title)))
-				continue
-			}
+		if existing, ok := matchPolicyByTitle(byKey, byTitle, key, title); ok {
 			it.Action, it.ID, it.Key = ActionUnchanged, existing.ID, existing.Key
-		} else if existing, ok := byTitle[nameKey(title)]; ok {
-			it.Action, it.ID, it.Key, it.PlannedKey = ActionUnchanged, existing.ID, existing.Key, existing.Key
-			it.KeyNote = fmt.Sprintf("found by its title as %s, not %s", guardrail.OneLine(existing.Key), key)
+			if !strings.EqualFold(existing.Key, key) {
+				it.PlannedKey = existing.Key
+				it.KeyNote = fmt.Sprintf("found by its title as %s, not %s", guardrail.OneLine(existing.Key), key)
+			}
+		} else if existing, ok := byKey[strings.ToUpper(key)]; ok && !claimed[existing.ID] {
+			problems = append(problems, fmt.Sprintf("%s is %s, but %s exists with the title %q; rename one of them "+
+				"so that the titles match, or delete the policy", guardrail.OneLine(pg.Path), guardrail.OneLine(key),
+				guardrail.OneLine(existing.Key), guardrail.OneLine(existing.Title)))
+			continue
 		} else {
 			it.Action = ActionCreate
 			if next != n {
@@ -232,6 +238,21 @@ func ValidatePolicyImport(d PolicyImportData) (PolicyImportPlan, error) {
 	}
 	plan.References = policyReferences(d.Others, plan.Items)
 	return plan, nil
+}
+
+// kalkanPolicyTitle is a Kalkan policy title without the key it starts with.
+func kalkanPolicyTitle(title string) string {
+	return strings.TrimSpace(kalkanPolicyTitlePrefix.ReplaceAllString(title, ""))
+}
+
+// matchPolicyByTitle is the stored policy that has the title of a page: the one under the key of the
+// page's number when it has that title, else the first one with that title.
+func matchPolicyByTitle(byKey, byTitle map[string]client.CompliancePolicy, key, title string) (client.CompliancePolicy, bool) {
+	if existing, ok := byKey[strings.ToUpper(key)]; ok && nameKey(existing.Title) == nameKey(title) {
+		return existing, true
+	}
+	existing, ok := byTitle[nameKey(title)]
+	return existing, ok
 }
 
 // kalkanPolicyNumber is the number of a policy page slug, such as 9 of POL-09, or false when the

@@ -214,6 +214,76 @@ func TestValidatePolicyImportRerunAfterAGapFindsByTitle(t *testing.T) {
 	}
 }
 
+// A rerun after three pages with a gap imported as KPOL-01..03 finds POL-04 by its title, although
+// its own key KPOL-04 is free and the key of POL-03 (KPOL-03) holds the POL-04 policy.
+func TestValidatePolicyImportRerunAfterAThreePageGapCreatesNothing(t *testing.T) {
+	pages := append(gapPages(), KalkanPolicyPage{ID: "p4", Path: "policies/POL-04", Slug: "POL-04",
+		Title: "POL-04 Supplier policy", Body: "U", HasEnglish: true})
+	plan, err := ValidatePolicyImport(PolicyImportData{Pages: pages, Prefix: "KPOL", Policies: []client.CompliancePolicy{
+		{ID: "k1", Key: "KPOL-01", Number: 1, Title: "Security policy"},
+		{ID: "k2", Key: "KPOL-02", Number: 2, Title: "Backup policy"},
+		{ID: "k3", Key: "KPOL-03", Number: 3, Title: "Supplier policy"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Writes() != 0 || plan.Counts().Unchanged != 3 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	want := []struct{ id, key, note string }{
+		{"k1", "KPOL-01", ""},
+		{"k2", "KPOL-02", "found by its title as KPOL-02, not KPOL-03"},
+		{"k3", "KPOL-03", "found by its title as KPOL-03, not KPOL-04"},
+	}
+	for i, w := range want {
+		it := plan.Items[i]
+		if it.ID != w.id || it.Key != w.key || it.PlannedKey != w.key || it.KeyNote != w.note {
+			t.Errorf("item %d = %+v, want %+v", i, it, w)
+		}
+	}
+}
+
+// A run that stopped because POL-01 was created as KPOL-02 (a deleted policy had taken KPOL-01)
+// resumes: POL-01 is found by its title, and KPOL-02, the key of POL-02, is no clash because POL-01
+// claims that policy. Once the rest is created, a further run creates nothing.
+func TestValidatePolicyImportRerunAfterAStopOnAnotherKey(t *testing.T) {
+	pages := []KalkanPolicyPage{
+		{ID: "p1", Path: "policies/POL-01", Slug: "POL-01", Title: "POL-01 Security policy", Body: "S", HasEnglish: true},
+		{ID: "p2", Path: "policies/POL-02", Slug: "POL-02", Title: "POL-02 Access policy", Body: "A", HasEnglish: true},
+		{ID: "p3", Path: "policies/POL-03", Slug: "POL-03", Title: "POL-03 Backup policy", Body: "B", HasEnglish: true},
+	}
+	stored := []client.CompliancePolicy{{ID: "k2", Key: "KPOL-02", Number: 2, Title: "Security policy"}}
+	plan, err := ValidatePolicyImport(PolicyImportData{Pages: pages, Prefix: "KPOL", Policies: stored})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Counts().Unchanged != 1 || plan.Writes() != 2 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if it := plan.Items[0]; it.Action != ActionUnchanged || it.ID != "k2" ||
+		it.KeyNote != "found by its title as KPOL-02, not KPOL-01" {
+		t.Errorf("first = %+v", it)
+	}
+	if it := plan.Items[1]; it.Action != ActionCreate || it.PlannedKey != "KPOL-03" ||
+		it.KeyNote != "the key will be KPOL-03, not KPOL-02: the API hands out the next number" {
+		t.Errorf("second = %+v", it)
+	}
+	if it := plan.Items[2]; it.Action != ActionCreate || it.PlannedKey != "KPOL-04" {
+		t.Errorf("third = %+v", it)
+	}
+
+	stored = append(stored,
+		client.CompliancePolicy{ID: "k3", Key: "KPOL-03", Number: 3, Title: "Access policy"},
+		client.CompliancePolicy{ID: "k4", Key: "KPOL-04", Number: 4, Title: "Backup policy"})
+	again, err := ValidatePolicyImport(PolicyImportData{Pages: pages, Prefix: "KPOL", Policies: stored})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Writes() != 0 || again.Counts().Unchanged != 3 {
+		t.Errorf("rerun = %+v", again)
+	}
+}
+
 func TestValidatePolicyImportCountsPastTheHighestNumber(t *testing.T) {
 	plan, err := ValidatePolicyImport(PolicyImportData{Pages: gapPages()[1:], Prefix: "POLICY", Policies: []client.CompliancePolicy{
 		{ID: "k4", Key: "POLICY-04", Number: 4, Title: "Hand-made policy"},
