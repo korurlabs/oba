@@ -279,8 +279,8 @@ func newPolicyImportCmd() *cobra.Command {
 		Use:   "import",
 		Short: "Create policies from the Kalkan policy pages",
 		Long: "Reads every Kalkan page directly below " + compliance.KalkanPoliciesPath + " whose slug is a POL key, " +
-			"such as POL-09, with its English title and text, and creates the policy KPOL-09 (with the policy key " +
-			"prefix of the settings): the title without its POL key, the owner CISO and the English text as " +
+			"such as POL-09, with its English title and text, and creates the policy KPOL-09 (with the organization's " +
+			"policy key prefix, which 'oba ulak settings' sets): the title without its POL key, the owner CISO and the English text as " +
 			"the body, with no controls. Policies are created like any other. A page without an English title and text refuses the whole run, before any write, " +
 			"also in a dry run.\n\n" +
 			"A page whose key a policy with the same title (trimmed, case ignored) has is unchanged, so a second run " +
