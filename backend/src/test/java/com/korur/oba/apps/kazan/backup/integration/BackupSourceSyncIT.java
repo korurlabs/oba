@@ -71,6 +71,10 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
     }
 
     private MvcResult create(String resourceId, String name, int expectedStatus) throws Exception {
+        // Only a PostgreSQL server id belongs in the inventory; the other ids prove how a bad id is refused.
+        if (resourceId.contains("/flexibleServers/")) {
+            insertPostgresServerAsset(organizationId, resourceId);
+        }
         return mockMvc.perform(in(tenant, post(SOURCES_PATH), admin, sourceBody(connectionId, resourceId, name)))
                 .andExpect(status().is(expectedStatus)).andReturn();
     }
@@ -94,7 +98,8 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         assertThat(read(result, "$.data.resourceName")).isEqualTo("prod-db");
         assertThat(read(result, "$.data.resourceGroup")).isEqualTo("prod");
         assertThat(read(result, "$.data.subscriptionId")).isEqualTo(subscriptionId.toString());
-        assertThat(read(result, "$.data.resourceId")).isEqualTo(resourceId(subscriptionId, "prod-db"));
+        // The source reads the asset's id, which the inventory keeps lower-cased.
+        assertThat(read(result, "$.data.resourceId")).isEqualTo(resourceId(subscriptionId, "prod-db").toLowerCase());
         assertThat(read(result, "$.data.connectionName")).isEqualTo("Production");
         assertThat(read(result, "$.data.status")).isEqualTo("HEALTHY");
         assertThat(read(result, "$.data.retentionDays")).isEqualTo("7");
@@ -188,17 +193,24 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
 
     @Test
     void create_resourceIdOfAnotherKind_answers422() throws Exception {
-        MvcResult result = create("/subscriptions/" + subscriptionId
-                + "/resourceGroups/prod/providers/Microsoft.Sql/servers/db", null, 422);
+        // An ACTIVE asset of the organization, but a storage account, not a PostgreSQL server.
+        String storageAccount = "/subscriptions/" + subscriptionId
+                + "/resourceGroups/prod/providers/Microsoft.Storage/storageAccounts/stdata";
+        insertStorageAccountAsset(organizationId, storageAccount);
 
-        assertThat(result.getResponse().getContentAsString()).contains("AZR_VAL_003");
+        MvcResult result = create(storageAccount, null, 422);
+
+        assertThat(result.getResponse().getContentAsString()).contains("KAZ_VAL_089");
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE organization_id = ?", organizationId))
+                .isZero();
     }
 
     @Test
     void create_malformedResourceId_answers422() throws Exception {
         MvcResult result = create("not-a-resource-id", null, 422);
 
-        assertThat(result.getResponse().getContentAsString()).contains("AZR_VAL_002");
+        // No asset of the inventory has such an id, so the asset check refuses it first.
+        assertThat(result.getResponse().getContentAsString()).contains("KAZ_VAL_089");
     }
 
     @Test
