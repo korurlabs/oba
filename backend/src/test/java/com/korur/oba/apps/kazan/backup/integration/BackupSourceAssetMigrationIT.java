@@ -25,18 +25,18 @@ import com.korur.oba.support.ObaIntegrationTest;
 import com.korur.oba.support.ScratchDatabases;
 
 /**
- * Proves V1_2_190 (backup sources point to compliance assets) on a scratch database: the schema is migrated to
- * 1.2.187, sources and discovered assets as they existed are seeded, and the migration is applied. It checks the
+ * Proves V1_2_192 (backup sources point to compliance assets) on a scratch database: the schema is migrated to
+ * 1.2.189, sources and discovered assets as they existed are seeded, and the migration is applied. It checks the
  * backfill (case, system and type match, organization, deleted rows, duplicates), the either-or check, the
  * composite foreign key with its delete rules, and the unique live source per asset.
  *
- * The schema at 1.2.187 is built once for the class and every test migrates its own copy on the server of the
+ * The schema at 1.2.189 is built once for the class and every test migrates its own copy on the server of the
  * application's database (see ScratchDatabases), so the database the application runs on is never touched.
  */
 class BackupSourceAssetMigrationIT extends ObaIntegrationTest {
 
-    private static final String BEFORE = "1.2.187";
-    private static final String AFTER = "1.2.190";
+    private static final String BEFORE = "1.2.189";
+    private static final String AFTER = "1.2.192";
     private static final String POSTGRESQL = "AZURE_POSTGRESQL_FLEXIBLE";
     private static final String STORAGE = "AZURE_STORAGE_BLOB";
 
@@ -79,7 +79,7 @@ class BackupSourceAssetMigrationIT extends ObaIntegrationTest {
         databases.migrate(scratchName, AFTER);
     }
 
-    // ---- seeding helpers (the schema as of 1.2.187) ----
+    // ---- seeding helpers (the schema as of 1.2.189) ----
 
     private UUID insertOrganization() {
         UUID id = UUID.randomUUID();

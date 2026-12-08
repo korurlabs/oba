@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Link Backup Sources To Assets
--- V1_2_190__Kazan_Link_Backup_Sources_To_Assets.sql
+-- V1_2_192__Kazan_Link_Backup_Sources_To_Assets.sql
 --
 -- A backup source points to the compliance asset (a discovered PostgreSQL server or storage
 -- account) it protects, so the asset is the only source of truth for the Azure resource id and
@@ -80,7 +80,7 @@ DECLARE
     unmatched BIGINT;
 BEGIN
     SELECT count(*) INTO unmatched FROM kazan.backup_sources WHERE deleted = FALSE AND asset_id IS NULL;
-    RAISE NOTICE 'V1_2_190: % live backup sources have no matching compliance asset', unmatched;
+    RAISE NOTICE 'V1_2_192: % live backup sources have no matching compliance asset', unmatched;
 END
 $$;
 
