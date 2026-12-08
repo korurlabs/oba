@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import type { Control } from "../schemas";
+import type { ControlListResponse } from "../schemas";
 import { resolveDropStatus } from "./control-kanban";
 import { toControlTableRows } from "./control-table";
 
 function makeControl(
   id: string,
-  status: Control["status"],
-  category: Control["category"]
-): Control {
+  status: ControlListResponse["status"],
+  category: ControlListResponse["category"]
+): ControlListResponse {
   const number = Number(id.slice(1));
   return {
     id,
@@ -21,7 +21,7 @@ function makeControl(
     outcome: "TODO",
     status,
     updatedAt: new Date("2026-11-25T08:30:00Z"),
-  } as unknown as Control;
+  } as unknown as ControlListResponse;
 }
 
 describe("resolveDropStatus", () => {

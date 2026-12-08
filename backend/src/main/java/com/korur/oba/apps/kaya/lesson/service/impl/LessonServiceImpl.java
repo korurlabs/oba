@@ -95,10 +95,7 @@ public class LessonServiceImpl implements LessonService {
         if (wait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LESSON_CREATE_RATE_LIMITED,
                     user.getId(), LessonConstant.USER_LESSONS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.USER_LESSONS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_LESSONS_PER_MINUTE),
-                    wait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, wait.get());
         }
     }
 
@@ -229,17 +226,13 @@ public class LessonServiceImpl implements LessonService {
         if (tokenWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_PROPOSAL_RATE_LIMITED,
                     principal.machineId(), principal.tokenId(), LessonConstant.DELIVERY_PROPOSALS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_PROPOSALS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_TOKEN_LESSONS_PER_MINUTE), tokenWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, tokenWait.get());
         }
         Optional<Duration> userWait = lessonDeliveryRateLimiter.tryChargeUserLesson(principal.userId());
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_PROPOSAL_USER_RATE_LIMITED,
                     principal.machineId(), principal.userId(), LessonConstant.USER_LESSONS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.USER_LESSONS_PER_MINUTE,
-                            LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_LESSONS_PER_MINUTE), userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
         }
     }
 

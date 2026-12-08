@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * Queuing a PLAN run inside a person's ticket change, on the real database. At most one run of a ticket
@@ -144,7 +145,7 @@ class AgentRunEnqueueIT extends AbstractAgentRunIT {
 
         assertEquals(429, result.getResponse().getStatus(), result.getResponse().getContentAsString());
         assertEquals("GEN_API_004", read(result, "$.error.code"));
-        assertEquals("3", read(result, "$.error.errorValues.planRunsPerDay"));
+        jsonPath("$.error.errorValues").doesNotExist().match(result);
         String retryAfter = result.getResponse().getHeader(HttpHeaders.RETRY_AFTER);
         assertNotNull(retryAfter, "a refusal that lifts with time names the wait");
         long seconds = Long.parseLong(retryAfter);

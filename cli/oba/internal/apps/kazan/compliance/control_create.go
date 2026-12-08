@@ -21,39 +21,39 @@ type CreateInput struct {
 }
 
 // request builds the API body and refuses a missing or out-of-range value, before any call.
-func (in CreateInput) request() (client.ComplianceControlRequest, error) {
+func (in CreateInput) request() (client.ComplianceControlCreateRequest, error) {
 	if strings.TrimSpace(in.Name) == "" {
-		return client.ComplianceControlRequest{}, errors.New("--name is required")
+		return client.ComplianceControlCreateRequest{}, errors.New("--name is required")
 	}
 	if strings.TrimSpace(in.Expected) == "" {
-		return client.ComplianceControlRequest{}, errors.New("--expected is required")
+		return client.ComplianceControlCreateRequest{}, errors.New("--expected is required")
 	}
 	if in.Weight == nil {
-		return client.ComplianceControlRequest{}, errors.New("--weight is required")
+		return client.ComplianceControlCreateRequest{}, errors.New("--weight is required")
 	}
-	req := client.ComplianceControlRequest{
+	req := client.ComplianceControlCreateRequest{
 		Name: in.Name, Expected: in.Expected, Weight: *in.Weight,
 		Description: optionalText(in.Description),
 	}
 	if err := checkFields(req); err != nil {
-		return client.ComplianceControlRequest{}, err
+		return client.ComplianceControlCreateRequest{}, err
 	}
 	category, err := optionalCategory(in.Category)
 	if err != nil {
-		return client.ComplianceControlRequest{}, err
+		return client.ComplianceControlCreateRequest{}, err
 	}
 	req.Category = category
 	if strings.TrimSpace(in.Outcome) != "" {
 		outcome, err := ParseOutcome(in.Outcome)
 		if err != nil {
-			return client.ComplianceControlRequest{}, err
+			return client.ComplianceControlCreateRequest{}, err
 		}
 		req.Outcome = &outcome
 	}
 	if strings.TrimSpace(in.Status) != "" {
 		status, err := ParseStatus(in.Status)
 		if err != nil {
-			return client.ComplianceControlRequest{}, err
+			return client.ComplianceControlCreateRequest{}, err
 		}
 		req.Status = &status
 	}
@@ -67,16 +67,16 @@ func (in CreateInput) Check() error {
 }
 
 // CreateControl creates a control in the organization and returns it.
-func CreateControl(c *client.Client, in CreateInput) (client.ComplianceControl, error) {
+func CreateControl(c *client.Client, in CreateInput) (client.ComplianceControlDetail, error) {
 	req, err := in.request()
 	if err != nil {
-		return client.ComplianceControl{}, err
+		return client.ComplianceControlDetail{}, err
 	}
 	return c.CreateComplianceControl(req)
 }
 
 // checkFields refuses a body whose text or number fields break the API's limits.
-func checkFields(req client.ComplianceControlRequest) error {
+func checkFields(req client.ComplianceControlCreateRequest) error {
 	if err := checkRequiredText("--name", req.Name, maxNameLength); err != nil {
 		return err
 	}

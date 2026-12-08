@@ -87,13 +87,11 @@ public class LessonController {
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a paging or filter value is invalid"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 1200 lesson reads of the user "
-                    + "in a minute, in all their organizations and with the CLI together (errorValues.limit 1200, "
-                    + "errorValues.policy user-reads-per-minute), more than 3000 of the organization, with the CLI "
-                    + "together (errorValues.limit 3000, errorValues.policy organization-reads-per-minute), or "
-                    + "lesson reads already running on this instance, 2 of the user in all their organizations together "
-                    + "(errorValues.limit 2, errorValues.policy user-reads-at-once) or 3 of the organization "
-                    + "(errorValues.limit 3, errorValues.policy organization-reads-at-once); Retry-After gives the "
-                    + "seconds until the budget's window ends, or 1 for reads that run at once"),
+                    + "in a minute, in all their organizations and with the CLI together, more than 3000 of the "
+                    + "organization, with the CLI together, or lesson reads already running on this instance, 2 of the "
+                    + "user in all their organizations together or 3 of the organization; the body carries no "
+                    + "errorValues, and Retry-After gives the seconds until the budget's window ends, or 1 for reads "
+                    + "that run at once"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),
             @ApiResponse(responseCode = "503", description = "GEN_UPS_004: the read ran past its time limit of 5 "
                     + "seconds, with Retry-After 5; GEN_UPS_005: this instance already runs 4 lesson reads, with "
@@ -127,13 +125,11 @@ public class LessonController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 1200 lesson reads of the user "
-                    + "in a minute, in all their organizations and with the CLI together (errorValues.limit 1200, "
-                    + "errorValues.policy user-reads-per-minute), more than 3000 of the organization, with the CLI "
-                    + "together (errorValues.limit 3000, errorValues.policy organization-reads-per-minute), or "
-                    + "lesson reads already running on this instance, 2 of the user in all their organizations together "
-                    + "(errorValues.limit 2, errorValues.policy user-reads-at-once) or 3 of the organization "
-                    + "(errorValues.limit 3, errorValues.policy organization-reads-at-once); Retry-After gives the "
-                    + "seconds until the budget's window ends, or 1 for reads that run at once"),
+                    + "in a minute, in all their organizations and with the CLI together, more than 3000 of the "
+                    + "organization, with the CLI together, or lesson reads already running on this instance, 2 of the "
+                    + "user in all their organizations together or 3 of the organization; the body carries no "
+                    + "errorValues, and Retry-After gives the seconds until the budget's window ends, or 1 for reads "
+                    + "that run at once"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),
             @ApiResponse(responseCode = "503", description = "GEN_UPS_004: the read ran past its time limit of 5 "
                     + "seconds, with Retry-After 5; GEN_UPS_005: this instance already runs 4 lesson reads, with "
@@ -198,8 +194,8 @@ public class LessonController {
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_VAL_002: the repository is "
                     + "archived"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons added by the user in a "
-                    + "minute, in all their organizations and with the CLI together (errorValues.limit 60, "
-                    + "errorValues.policy user-lessons-per-minute); Retry-After gives the seconds until the window ends"),
+                    + "minute, in all their organizations and with the CLI together; the body carries no errorValues, "
+                    + "and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonDetailResponse>> createLesson(

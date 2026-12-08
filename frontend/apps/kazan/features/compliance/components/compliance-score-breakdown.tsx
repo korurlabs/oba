@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { clampPercentage, levelFromPercentage, SCORE_LEVEL_FILL_CLASSES } from "../lib/score-level";
-import { CONTROL_CATEGORIES, type ControlCategory, type ComplianceScore } from "../schemas";
+import { CONTROL_CATEGORIES, type ControlCategory, type ComplianceScoreResponse } from "../schemas";
 import { ComplianceScoreLevelChip } from "./compliance-score-level-chip";
 
 /** The control list narrowed to one category, which a breakdown row opens. */
@@ -13,7 +13,7 @@ export function categoryControlsHref(category: ControlCategory): string {
 }
 
 interface ComplianceScoreBreakdownProps {
-  breakdown: ComplianceScore["breakdownByCategory"];
+  breakdown: ComplianceScoreResponse["breakdownByCategory"];
 }
 
 /**

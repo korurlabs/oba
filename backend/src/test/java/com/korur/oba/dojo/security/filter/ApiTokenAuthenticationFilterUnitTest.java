@@ -281,7 +281,7 @@ class ApiTokenAuthenticationFilterUnitTest {
     }
 
     @Test
-    void doFilter_agentTokenOverItsKindsBudget_answers429WithTheLimitAndTheWaitAfterMarkingTheUse() throws Exception {
+    void doFilter_agentTokenOverItsKindsBudget_answers429WithTheWaitOnlyAfterMarkingTheUse() throws Exception {
         ApiToken token = token(ApiTokenKind.AGENT);
         when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
         for (int sent = 1; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
@@ -297,7 +297,8 @@ class ApiTokenAuthenticationFilterUnitTest {
         assertEquals(429, response.getStatus());
         assertEquals("TST_API_002", errorCode());
         JsonNode body = objectMapper.readTree(response.getContentAsString());
-        assertEquals(TestTokenKinds.AGENT_REQUESTS_PER_MINUTE, body.path("error").path("errorValues").path("limit").asInt());
+        // The budget is not in the body; the wait is named only in Retry-After.
+        assertTrue(body.path("error").path("errorValues").isNull());
         // The clock stands still, so the whole window is left.
         assertEquals(Long.toString(ApiTokenConstant.RATE_WINDOW_SECONDS), response.getHeader(HttpHeaders.RETRY_AFTER));
         assertNull(chain.getRequest());

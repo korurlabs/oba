@@ -32,7 +32,7 @@ func newControlOutcomeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Control %s: outcome %s, status %s\n", compliance.Label(ch), ch.Outcome, ch.Status)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Control %s: outcome %s, status %s\n", compliance.Label(ch.Key, ch.Name, ch.ID), ch.Outcome, ch.Status)
 			return nil
 		},
 	}

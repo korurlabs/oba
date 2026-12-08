@@ -1,10 +1,12 @@
 import {
   ControlOutcome,
   ControlStatus,
-  type Control,
+  type ControlDetailResponse,
+  type ControlListResponse,
   type ControlFormInput,
+  type ControlCreateRequest,
   type ControlFormValues,
-  type ControlRequest,
+  type ControlUpdateRequest,
 } from "../schemas";
 
 /** Weight a new control starts with; the admin sets the real one in the dialog. */
@@ -31,7 +33,7 @@ export function deriveControlStatus(outcome: ControlOutcome): ControlStatus {
 }
 
 /** Form values of the create dialog, or of the edit dialog for `control`. */
-export function controlFormDefaults(control?: Control): ControlFormInput {
+export function controlFormDefaults(control?: ControlListResponse): ControlFormInput {
   if (!control) {
     return {
       name: "",
@@ -59,7 +61,7 @@ export function controlFormDefaults(control?: Control): ControlFormInput {
  * as null, which clears it; outcome and status are always sent, so the
  * server stores what the dialog shows.
  */
-export function controlFormToRequest(values: ControlFormValues): ControlRequest {
+export function controlFormToRequest(values: ControlFormValues): ControlCreateRequest {
   return {
     name: values.name,
     description: values.description === "" ? null : values.description,
@@ -68,5 +70,23 @@ export function controlFormToRequest(values: ControlFormValues): ControlRequest 
     category: values.category,
     outcome: values.outcome,
     status: values.status,
+  };
+}
+
+/**
+ * The edit request of validated form values and the control detail the form
+ * was filled from. The detail's version makes the server refuse the save
+ * when someone changed the control since. Its requirement links go back
+ * unchanged, because the server replaces the control's links with exactly
+ * the set it receives and the form does not edit them.
+ */
+export function controlFormToUpdateRequest(
+  values: ControlFormValues,
+  base: Pick<ControlDetailResponse, "version" | "requirementIds">
+): ControlUpdateRequest {
+  return {
+    ...controlFormToRequest(values),
+    requirementIds: [...base.requirementIds],
+    version: base.version,
   };
 }

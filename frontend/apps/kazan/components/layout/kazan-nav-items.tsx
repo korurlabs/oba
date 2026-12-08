@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   DatabaseBackup,
-  Gauge,
   GitPullRequest,
   House,
   LifeBuoy,
@@ -22,6 +21,7 @@ import { isComplianceClosed } from "@/features/compliance/lib/compliance-access"
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
 import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
+import { ComplianceNavItem } from "./sidebar-compliance-nav";
 import { SidebarItem } from "./sidebar-item";
 
 /** One row of Kazan's navigation, rendered inside a `SidebarMenu`. */
@@ -39,7 +39,7 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Vulnerabilities, Backup Runs and Compliance Score rows are left out for a
+ * Vulnerabilities, Backup Runs and Compliance rows are left out for a
  * guest of the organization, whom the API refuses all three; each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
@@ -94,7 +94,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   if (!complianceClosed) {
     operations.push({
       id: "compliance",
-      node: <SidebarItem href="/compliance" label={t("compliance")} icon={Gauge} />,
+      node: <ComplianceNavItem />,
     });
   }
 

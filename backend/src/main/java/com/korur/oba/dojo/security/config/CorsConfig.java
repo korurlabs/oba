@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -72,9 +73,10 @@ public class CorsConfig {
                 "Content-Length", "Content-Disposition", "Accept", "X-Organization-ID",
                 SecurityConstant.HEADER_LAST_EVENT_ID));
 
-        // 🔹 Expose headers & allow credentials
+        // Allow credentials, and expose the headers a browser on another origin must read: the
+        // download's file name, and on a 429 the seconds to wait before retrying
         config.setAllowCredentials(true);
-        config.setExposedHeaders(List.of("Content-Disposition"));
+        config.setExposedHeaders(List.of(HttpHeaders.CONTENT_DISPOSITION, HttpHeaders.RETRY_AFTER));
 
         // 🔹 Apply to all endpoints
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

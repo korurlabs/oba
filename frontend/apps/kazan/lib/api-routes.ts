@@ -98,6 +98,10 @@ export const API_ROUTES = {
     controlDetail: (controlId: string) => `/kazan/compliance/controls/${controlId}`,
     controlOutcome: (controlId: string) => `/kazan/compliance/controls/${controlId}/outcome`,
     controlStatus: (controlId: string) => `/kazan/compliance/controls/${controlId}/status`,
+    frameworks: "/kazan/compliance/frameworks",
+    requirements: "/kazan/compliance/requirements",
+    requirementApplicability: (requirementId: string) =>
+      `/kazan/compliance/requirements/${requirementId}/applicability`,
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",

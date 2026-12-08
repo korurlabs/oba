@@ -67,7 +67,8 @@ import com.korur.oba.dojo.util.ResponseUtil;
  * - its use is recorded, before the body is checked, so a refused upload still shows the token as used;
  * - a token over its kind's request budget ({@link ApiTokenKindHandler#rateLimit}) answers 429 with the
  *   kind's error, on every path, refused ones included, since each costs the lookups above, and with
- *   Retry-After, the seconds until its window ends, so a client waits that long instead of guessing;
+ *   Retry-After, the seconds until its window ends, so a client waits that long instead of guessing, and
+ *   with no error values, so the body does not reveal the budget;
  * - a path its kind is refused on ({@link ApiTokenKindHandler#refusedPaths}) answers 403 with the kind's
  *   refusal, whatever the token's role and app grants allow;
  * - the body is read up to the kind's limit even without a Content-Length, so a chunked request cannot
@@ -165,8 +166,9 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
                     handler.kind(), principal.tokenId(), principal.userId(), request.getMethod(), path,
                     rateLimit.get().requestsPerMinute());
             response.setHeader(HttpHeaders.RETRY_AFTER, ResponseUtil.retryAfterSeconds(rateLimitWait.get()));
-            writeError(request, response, HttpStatus.TOO_MANY_REQUESTS, rateLimit.get().rateLimitedError(),
-                    Map.of(ApiTokenConstant.FIELD_LIMIT, rateLimit.get().requestsPerMinute()));
+            // The budget stays in the log line above: a 429 names only its wait, in Retry-After, so the
+            // body does not tell a steered sender how the limit is set.
+            writeError(request, response, HttpStatus.TOO_MANY_REQUESTS, rateLimit.get().rateLimitedError(), null);
             return;
         }
         Optional<ApiTokenRefusedPaths> refusal = apiTokenKindRegistry.findRefusal(handler.kind(), path);
