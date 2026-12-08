@@ -8,6 +8,8 @@ import {
   safeHref,
   showHiddenCharacters,
   tableCells,
+  type ListItem,
+  type MarkdownBlock,
 } from "./markdown-blocks";
 
 const WORD = /[A-Za-z]\w*/g;
@@ -31,16 +33,17 @@ function hiddenWords(source: string): string[] {
 describe("parseMarkdown", () => {
   test("reads headings, lists and fences as before", () => {
     expect(parseMarkdown("## Title\n\n- one\n  - two\n\n```sh\n# not a heading\n```")).toEqual([
-      { kind: "heading", level: 2, text: "Title" },
+      { kind: "heading", level: 2, text: "Title", lines: { start: 1, end: 1 } },
       {
         kind: "list",
         ordered: false,
         items: [
-          { text: "one", depth: 0 },
-          { text: "two", depth: 1 },
+          { text: "one", depth: 0, lines: { start: 3, end: 3 } },
+          { text: "two", depth: 1, lines: { start: 4, end: 4 } },
         ],
+        lines: { start: 3, end: 4 },
       },
-      { kind: "code", info: "sh", text: "# not a heading" },
+      { kind: "code", info: "sh", text: "# not a heading", lines: { start: 6, end: 8 } },
     ]);
   });
 
@@ -67,36 +70,45 @@ describe("parseMarkdown", () => {
       ].join("\n")
     );
     expect(blocks).toEqual([
-      { kind: "heading", level: 2, text: "Done so far" },
-      { kind: "paragraph", text: "First line\nsecond line." },
+      { kind: "heading", level: 2, text: "Done so far", lines: { start: 1, end: 1 } },
+      { kind: "paragraph", text: "First line\nsecond line.", lines: { start: 3, end: 4 } },
       {
         kind: "list",
         ordered: false,
         items: [
-          { text: "one", depth: 0 },
-          { text: "nested continued", depth: 1 },
-          { text: "two", depth: 0 },
+          { text: "one", depth: 0, lines: { start: 6, end: 6 } },
+          { text: "nested continued", depth: 1, lines: { start: 7, end: 8 } },
+          { text: "two", depth: 0, lines: { start: 9, end: 9 } },
         ],
+        lines: { start: 6, end: 9 },
       },
       {
         kind: "list",
         ordered: true,
         items: [
-          { text: "first", depth: 0, number: 1 },
-          { text: "second", depth: 0, number: 2 },
+          { text: "first", depth: 0, number: 1, lines: { start: 11, end: 11 } },
+          { text: "second", depth: 0, number: 2, lines: { start: 12, end: 12 } },
         ],
+        lines: { start: 11, end: 12 },
       },
-      { kind: "code", info: "bash", text: "## not a heading\n- not a list" },
+      {
+        kind: "code",
+        info: "bash",
+        text: "## not a heading\n- not a list",
+        lines: { start: 14, end: 17 },
+      },
     ]);
   });
 
   test("an unclosed fence runs to the end", () => {
-    expect(parseMarkdown("```\nopen")).toEqual([{ kind: "code", info: "", text: "open" }]);
+    expect(parseMarkdown("```\nopen")).toEqual([
+      { kind: "code", info: "", text: "open", lines: { start: 1, end: 2 } },
+    ]);
   });
 
   test("HTML stays text", () => {
     expect(parseMarkdown('<script>alert("x")</script>')).toEqual([
-      { kind: "paragraph", text: '<script>alert("x")</script>' },
+      { kind: "paragraph", text: '<script>alert("x")</script>', lines: { start: 1, end: 1 } },
     ]);
   });
 
@@ -105,11 +117,17 @@ describe("parseMarkdown", () => {
       {
         kind: "quote",
         blocks: [
-          { kind: "paragraph", text: "**Note**" },
-          { kind: "list", ordered: false, items: [{ text: "a", depth: 0 }] },
+          { kind: "paragraph", text: "**Note**", lines: { start: 1, end: 1 } },
+          {
+            kind: "list",
+            ordered: false,
+            items: [{ text: "a", depth: 0, lines: { start: 2, end: 2 } }],
+            lines: { start: 2, end: 2 },
+          },
         ],
+        lines: { start: 1, end: 2 },
       },
-      { kind: "paragraph", text: "after" },
+      { kind: "paragraph", text: "after", lines: { start: 4, end: 4 } },
     ]);
   });
 
@@ -123,18 +141,82 @@ describe("parseMarkdown", () => {
           ["rule", "`a|b`"],
           ["hook", ""],
         ],
+        lines: { start: 1, end: 4 },
       },
     ]);
   });
 
   test("a row longer than the header widens the table instead of losing cells", () => {
     expect(parseMarkdown("| a |\n|---|\n| first | hidden extra |")).toEqual([
-      { kind: "table", header: ["a", ""], align: [null], rows: [["first", "hidden extra"]] },
+      {
+        kind: "table",
+        header: ["a", ""],
+        align: [null],
+        rows: [["first", "hidden extra"]],
+        lines: { start: 1, end: 3 },
+      },
     ]);
   });
 
   test("a line with a pipe but no separator row stays a paragraph", () => {
-    expect(parseMarkdown("a | b\nc")).toEqual([{ kind: "paragraph", text: "a | b\nc" }]);
+    expect(parseMarkdown("a | b\nc")).toEqual([
+      { kind: "paragraph", text: "a | b\nc", lines: { start: 1, end: 2 } },
+    ]);
+  });
+});
+
+describe("parseMarkdown line ranges", () => {
+  const ranges = (source: string) =>
+    parseMarkdown(source).map((block: MarkdownBlock) => [block.kind, block.lines]);
+
+  test("blank lines belong to no block, and a final newline adds no line", () => {
+    expect(ranges("\n\n# One\n\n\ntwo\nthree\n\n")).toEqual([
+      ["heading", { start: 3, end: 3 }],
+      ["paragraph", { start: 6, end: 7 }],
+    ]);
+  });
+
+  test("an unclosed fence ends at its last written line", () => {
+    expect(ranges("intro\n```\ncode\n\n\n")).toEqual([
+      ["paragraph", { start: 1, end: 1 }],
+      ["code", { start: 2, end: 3 }],
+    ]);
+    expect(ranges("```")).toEqual([["code", { start: 1, end: 1 }]]);
+  });
+
+  test("Windows line breaks count as one line each", () => {
+    expect(ranges("# a\r\n\r\nb\r\n")).toEqual([
+      ["heading", { start: 1, end: 1 }],
+      ["paragraph", { start: 3, end: 3 }],
+    ]);
+  });
+
+  test("a list spans the blank lines between its items, each item keeps its own lines", () => {
+    const [list] = parseMarkdown("1. one\n\n2. two\n   more\n\n   last");
+    expect(list?.lines).toEqual({ start: 1, end: 6 });
+    expect(list?.kind === "list" && list.items.map((item: ListItem) => item.lines)).toEqual([
+      { start: 1, end: 1 },
+      { start: 3, end: 6 },
+    ]);
+  });
+
+  test("blocks in a quote count on from the quote's own line", () => {
+    const [, quote] = parseMarkdown("text\n\n> # Head\n> body\n>\n> - item");
+    expect(quote?.lines).toEqual({ start: 3, end: 6 });
+    expect(
+      quote?.kind === "quote" && quote.blocks.map((block: MarkdownBlock) => block.lines)
+    ).toEqual([
+      { start: 3, end: 3 },
+      { start: 4, end: 4 },
+      { start: 6, end: 6 },
+    ]);
+  });
+
+  test("hidden-character markers keep every block on its lines", () => {
+    const source = "a\u2028b\u0085\n\n# c\u202E";
+    expect(parseMarkdown(showHiddenCharacters(source)).map((block) => block.lines)).toEqual(
+      parseMarkdown(source).map((block) => block.lines)
+    );
   });
 });
 
@@ -199,7 +281,12 @@ describe("Markdown shows every word of the source", () => {
   test("an opening fence keeps the text after its language word", () => {
     const source = "```sh rm -rf /tmp/build\necho done\n```";
     expect(parseMarkdown(source)).toEqual([
-      { kind: "code", info: "sh rm -rf /tmp/build", text: "echo done" },
+      {
+        kind: "code",
+        info: "sh rm -rf /tmp/build",
+        text: "echo done",
+        lines: { start: 1, end: 3 },
+      },
     ]);
     expect(hiddenWords(source)).toEqual([]);
   });
@@ -207,8 +294,13 @@ describe("Markdown shows every word of the source", () => {
   test("a fence line with more text on it does not close the fence", () => {
     const source = "```\nstep one\n``` then fetch payload\nafter\n```\nlast";
     expect(parseMarkdown(source)).toEqual([
-      { kind: "code", info: "", text: "step one\n``` then fetch payload\nafter" },
-      { kind: "paragraph", text: "last" },
+      {
+        kind: "code",
+        info: "",
+        text: "step one\n``` then fetch payload\nafter",
+        lines: { start: 1, end: 5 },
+      },
+      { kind: "paragraph", text: "last", lines: { start: 6, end: 6 } },
     ]);
     expect(hiddenWords(source)).toEqual([]);
   });
@@ -216,8 +308,8 @@ describe("Markdown shows every word of the source", () => {
   test("a fence closes only on the same marker, at least as long", () => {
     const source = "````md\n```\ninner\n```\n~~~\n````\nafter";
     expect(parseMarkdown(source)).toEqual([
-      { kind: "code", info: "md", text: "```\ninner\n```\n~~~" },
-      { kind: "paragraph", text: "after" },
+      { kind: "code", info: "md", text: "```\ninner\n```\n~~~", lines: { start: 1, end: 6 } },
+      { kind: "paragraph", text: "after", lines: { start: 7, end: 7 } },
     ]);
     expect(hiddenWords(source)).toEqual([]);
   });
@@ -234,9 +326,24 @@ describe("Markdown shows every word of the source", () => {
 
   test("a nested item of the other kind keeps its own marker", () => {
     expect(parseMarkdown("- plan\n  2. build\n- ship")).toEqual([
-      { kind: "list", ordered: false, items: [{ text: "plan", depth: 0 }] },
-      { kind: "list", ordered: true, items: [{ text: "build", depth: 1, number: 2 }] },
-      { kind: "list", ordered: false, items: [{ text: "ship", depth: 0 }] },
+      {
+        kind: "list",
+        ordered: false,
+        items: [{ text: "plan", depth: 0, lines: { start: 1, end: 1 } }],
+        lines: { start: 1, end: 1 },
+      },
+      {
+        kind: "list",
+        ordered: true,
+        items: [{ text: "build", depth: 1, number: 2, lines: { start: 2, end: 2 } }],
+        lines: { start: 2, end: 2 },
+      },
+      {
+        kind: "list",
+        ordered: false,
+        items: [{ text: "ship", depth: 0, lines: { start: 3, end: 3 } }],
+        lines: { start: 3, end: 3 },
+      },
     ]);
     expect(renderToStaticMarkup(<Markdown source={"1. plan\n   - build\n2. ship"} />)).toContain(
       'value="2"'

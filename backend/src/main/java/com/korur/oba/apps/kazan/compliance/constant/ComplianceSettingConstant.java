@@ -1,37 +1,74 @@
 package com.korur.oba.apps.kazan.compliance.constant;
 
 /**
- * Defaults, rules and validation messages of the compliance settings of an
- * organization. The rules repeat the column defaults and check constraints of
- * kazan.compliance_settings.
- * Kept final with a private constructor to prevent instantiation or extension.
+ * Purpose:
+ * Holds the defaults, the prefix rules and the validation messages of an
+ * organization's compliance settings. They repeat the column defaults and the check
+ * constraints of kazan.compliance_settings, so the code and the table agree.
+ *
+ * Bigger picture:
+ * Read by {@link com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting}, the
+ * settings request and the settings services, which number controls, risks, assets
+ * and evidence under these prefixes. Final with a private constructor, since it only
+ * holds constants.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public final class ComplianceSettingConstant {
 
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     */
     private ComplianceSettingConstant() {
-        // Private constructor to prevent instantiation
     }
 
-    /**
-     * Control key prefix of an organization that has set none, the column default.
-     * An organization without a settings row also reads as this prefix.
-     */
+    // Control key prefix of an organization that has set none; an organization without a settings row reads it too.
     public static final String DEFAULT_CONTROL_KEY_PREFIX = "KCTL";
 
-    /**
-     * Control key counter of an organization without a settings row, the column
-     * default.
-     */
-    public static final int DEFAULT_CONTROL_KEY_COUNTER = 0;
+    // Risk key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_RISK_KEY_PREFIX = "KRSK";
 
-    /**
-     * Shape of a control key prefix, the same as the check constraint on the column:
-     * 2 to 10 upper-case letters and digits, starting with a letter. No hyphen, so a
-     * key splits at its one hyphen.
-     */
-    public static final String CONTROL_KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
+    // Asset key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_ASSET_KEY_PREFIX = "KAST";
 
+    // Evidence key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
+
+    // Counter of all four key kinds for an organization without a settings row, so its first key gets number 1.
+    public static final int DEFAULT_KEY_COUNTER = 0;
+
+    // Shape of every key prefix (controls, risks, assets, evidence), the same as the column checks: 2 to 10
+    // upper-case letters and digits, starting with a letter, without a hyphen so a key splits at its one hyphen.
+    public static final String KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
+
+    // Shown when a settings request has no control key prefix.
     public static final String CONTROL_KEY_PREFIX_REQUIRED_MESSAGE = "Control key prefix is required";
+
+    // Shown when a control key prefix does not match the prefix rule.
     public static final String CONTROL_KEY_PREFIX_PATTERN_MESSAGE = "Control key prefix must be 2 to 10 upper-case "
+            + "letters and digits, starting with a letter";
+
+    // Explains the column check on the risk key prefix.
+    public static final String RISK_KEY_PREFIX_PATTERN_MESSAGE = "Risk key prefix must be 2 to 10 upper-case "
+            + "letters and digits, starting with a letter";
+
+    // Explains the column check on the evidence key prefix.
+    public static final String EVIDENCE_KEY_PREFIX_PATTERN_MESSAGE = "Evidence key prefix must be 2 to 10 "
+            + "upper-case letters and digits, starting with a letter";
+
+    // Explains the column check on the asset key prefix.
+    public static final String ASSET_KEY_PREFIX_PATTERN_MESSAGE = "Asset key prefix must be 2 to 10 upper-case "
             + "letters and digits, starting with a letter";
 }

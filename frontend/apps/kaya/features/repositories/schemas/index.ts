@@ -1,11 +1,32 @@
 import { z } from "zod";
 
+import { releaseResponseSchema } from "@/features/releases/schemas";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 export const RepositoryStatusSchema = z.enum(["ACTIVE", "ARCHIVED"]);
 export type RepositoryStatus = z.infer<typeof RepositoryStatusSchema>;
 export const RepositoryStatus = RepositoryStatusSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
+/**
+ * `POST /repositories`: the client checks presence and length only; the
+ * server alone decides whether the remote has an accepted git form.
+ */
+export const repositoryCreateRequestSchema = z.object({
+  remoteUrl: z
+    .string()
+    .trim()
+    .min(1, "Enter the git remote.")
+    .max(500, "A remote has at most 500 characters."),
+  /** Empty leaves the name to the server, which takes the last part of the remote. */
+  name: z
+    .string()
+    .trim()
+    .max(100, "A name has at most 100 characters.")
+    .transform((name) => (name === "" ? undefined : name))
+    .optional(),
+});
+
 export const repositoryUpdateRequestSchema = z.object({
   name: z
     .string()
@@ -38,6 +59,14 @@ export const repositoryListResponseSchema = z.object({
   updatedAt: z.string().nullish(),
 });
 
+/** The connected repository and the first release Kaya built for it; never without a release. */
+export const repositoryCreateResponseSchema = z.object({
+  repository: repositoryListResponseSchema,
+  release: releaseResponseSchema,
+});
+
 // ── Inferred Types ──────────────────────────────────────────────────
+export type RepositoryCreateRequest = z.infer<typeof repositoryCreateRequestSchema>;
+export type RepositoryCreateResponse = z.infer<typeof repositoryCreateResponseSchema>;
 export type RepositoryUpdateRequest = z.infer<typeof repositoryUpdateRequestSchema>;
 export type RepositoryListResponse = z.infer<typeof repositoryListResponseSchema>;

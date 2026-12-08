@@ -181,7 +181,10 @@ describe("PlanDetail", () => {
     expect(html).toContain("Session plan");
     expect(html).toContain("Version 2 · Message");
     expect(html).toContain("features/plans/components/plan-detail.tsx");
-    expect(html).toContain("Not in this plan");
+    expect(html).toContain('aria-label="Verification"');
+    // The plan has no Risks section, so the outline leaves it out instead of marking it empty.
+    expect(html).not.toContain('aria-label="Risks"');
+    expect(html).not.toContain("Not in this plan");
     expect(html).toContain("Name the tests.");
   });
 
@@ -213,7 +216,7 @@ describe("PlanDetail", () => {
       const document = renderToStaticMarkup(
         <PlanDocument content={content} renderForm={() => null} />
       );
-      expect(document).toContain(`**Goal**: ${markers}`);
+      expect(document).toContain(`>Goal</strong>: ${markers}`);
     } finally {
       content = CONTENT;
     }

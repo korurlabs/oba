@@ -1,0 +1,62 @@
+package com.korur.oba.apps.kazan.compliance.constant;
+
+/**
+ * Purpose:
+ * Holds the log messages written before a risk lookup, its approval, its acceptance or its links is refused,
+ * and when a risk value cannot be handled.
+ *
+ * Bigger picture:
+ * Each refusal is logged with the values it concerns, so a 404 or 422 on the risk register can be traced to the
+ * request. A risk score outside 1 to 25 cannot come from the two 1 to 5 scales, so it means a programming error;
+ * the message says so, so the cause is clear from the log alone. Final with a private constructor, since it only
+ * holds constants.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
+ */
+public final class ComplianceRiskExceptionLogConstant {
+
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    private ComplianceRiskExceptionLogConstant() {
+    }
+
+    // Logged when the organization has no risk with the requested ID.
+    public static final String RISK_NOT_FOUND = "Risk not found: riskId={}, organizationId={}";
+
+    // Logged when the approval date and approvers do not match the approval state.
+    public static final String RISK_APPROVAL_INCONSISTENT = "Risk approval inconsistent: approval={}, approvedOn={}, "
+            + "approversGiven={}";
+
+    // Logged when a risk is accepted without a justification.
+    public static final String RISK_ACCEPTANCE_JUSTIFICATION_MISSING =
+            "Risk acceptance without justification: treatment={}";
+
+    // Logged when some linked vulnerability IDs are no live vulnerability of the organization.
+    public static final String RISK_VULNERABILITIES_NOT_FOUND = "Vulnerabilities not found: vulnerabilityIds={}, "
+            + "organizationId={}";
+
+    // Logged when some linked requirement IDs are no requirement of the catalogue.
+    public static final String RISK_REQUIREMENTS_NOT_FOUND = "Requirements not found: requirementIds={}, riskId={}, "
+            + "organizationId={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of risk {} in organization {}: version {} "
+            + "sent, {} stored";
+
+    // Logged when a risk score falls in no level, which likelihood times impact on 1 to 5 scales cannot produce.
+    public static final String COMPLIANCE_RISK_SCORE_OUT_OF_RANGE = "Risk score {} is outside 1 to 25: "
+            + "likelihood times impact on two 1 to 5 scales cannot produce it";
+}

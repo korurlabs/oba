@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.util.AntPathMatcher;
@@ -23,6 +24,7 @@ import com.jayway.jsonpath.Option;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -500,13 +503,32 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 "The matrix does not exercise every role level; pinned: " + pinned);
     }
 
+    /**
+     * Purpose:
+     * Pins the minimum role of every compliance handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * Compliance records are shown to auditors as the organization's own statement, so only admins may change them,
+     * and a new compliance handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
-    void complianceScoreControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
+    void complianceControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
             if (controller.equals("ComplianceScoreController") || controller.equals("ComplianceControlController")
-                    || controller.equals("ComplianceSettingController")) {
+                    || controller.equals("ComplianceSettingController")
+                    || controller.equals("ComplianceFrameworkController")
+                    || controller.equals("ComplianceRequirementController")
+                    || controller.equals("ComplianceAssetController")
+                    || controller.equals("ComplianceRiskController")
+                    || controller.equals("ComplianceEvidenceController")
+                    || controller.equals("ComplianceDiscoveryController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
@@ -515,14 +537,70 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceScoreController#getComplianceScore", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceScoreController#getComplianceScoreTrend", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceControlController#listControls", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceControlController#getControl", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceControlController#createControl", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#updateControl", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#setControlOutcome", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#setControlStatus", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceControlController#deleteControl", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#listAssets", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceAssetController#getAsset", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceAssetController#createAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#updateAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceAssetController#deleteAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDiscoveryController#reviewAssets", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDiscoveryController#listSources", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceDiscoveryController#syncNow", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#listRisks", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceRiskController#getRisk", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceRiskController#createRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#updateRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceRiskController#deleteRisk", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#listEvidence", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceEvidenceController#getEvidence", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceEvidenceController#createEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#updateEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceEvidenceController#deleteEvidence", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceFrameworkController#listFrameworks", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceRequirementController#listRequirements", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceRequirementController#setRequirementApplicability", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceSettingController#getComplianceSetting", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
-                "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
+                "The compliance handlers in the matrix differ from the expected roles: " + pinned);
+    }
+
+    /**
+     * Purpose:
+     * Checks that the framework and requirement controllers map only the two lists and the
+     * applicability write, and nothing else.
+     *
+     * Bigger picture:
+     * Frameworks and requirements are global seed data written only by migrations. A new
+     * create, update or delete endpoint on them would let one organization change what
+     * every organization sees, so any extra mapping fails here first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void complianceFrameworksAndRequirements_stayReadOnly() {
+        Set<String> mapped = new HashSet<>();
+        for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
+            String controller = entry.getValue().getBeanType().getSimpleName();
+            if (controller.equals("ComplianceFrameworkController") || controller.equals("ComplianceRequirementController")) {
+                for (RequestMethod method : entry.getKey().getMethodsCondition().getMethods()) {
+                    mapped.add(controller + " " + method + " " + entry.getKey().getPatternValues().iterator().next());
+                }
+            }
+        }
+
+        assertEquals(Set.of(
+                "ComplianceFrameworkController GET /kazan/compliance/frameworks",
+                "ComplianceRequirementController GET /kazan/compliance/requirements",
+                "ComplianceRequirementController PUT /kazan/compliance/requirements/{requirementId}/applicability"),
+                mapped, "Frameworks and requirements map more than their reads and the applicability write");
     }
 
     @Test

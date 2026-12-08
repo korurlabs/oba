@@ -92,6 +92,42 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
 
+    // A Statement of Applicability must justify every excluded requirement.
+    VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
+
+    // A control or a risk may link only requirements that exist, so an unknown requirement id is refused.
+    VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
+
+    // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
+    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
+
+    // Accepting a risk is a management decision that must be justified.
+    VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
+
+    // A risk may only point at live vulnerabilities of its own organization.
+    VAL_COMPLIANCE_RISK_VULNERABILITY_NOT_FOUND("KAZ_VAL_071", "Every vulnerability must be a live vulnerability of this organization.", ExceptionCategory.VAL),
+
+    // A link may only point at assets of its own organization.
+    VAL_COMPLIANCE_ASSET_NOT_FOUND("KAZ_VAL_072", "Every asset must be an asset of this organization.", ExceptionCategory.VAL),
+
+    // A retired asset keeps the reason it left the inventory; an active one has none.
+    VAL_COMPLIANCE_ASSET_RETIREMENT_INCONSISTENT("KAZ_VAL_073", "A retired asset needs a retirement reason; an active asset has none.", ExceptionCategory.VAL),
+
+    // Evidence must point at exactly the record of its type, so an auditor can follow it.
+    VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID("KAZ_VAL_074", "Evidence needs exactly the source of its type, of this organization; a file has none.", ExceptionCategory.VAL),
+
+    // Evidence cannot expire before it was collected.
+    VAL_COMPLIANCE_EVIDENCE_VALIDITY_INVALID("KAZ_VAL_075", "Valid until must not be before the collection date.", ExceptionCategory.VAL),
+
+    // A link may only point at controls of its own organization.
+    VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE("KAZ_VAL_077", "An asset in scope needs an owner role, confidentiality, integrity and availability.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID("KAZ_VAL_078", "Link the assets to a keyed, active asset that is not itself part of another asset and not one of the assets being linked.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED("KAZ_VAL_079", "Give a reason for ignoring the assets.", ExceptionCategory.VAL),
+
+    // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
+    VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -117,6 +153,22 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
     NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
 
+    // A requirement ID that matches no seeded requirement.
+    NOT_COMPLIANCE_REQUIREMENT_FOUND("KAZ_NOT_024", "Compliance requirement not found.", ExceptionCategory.NOT),
+
+    // A framework key that matches no seeded framework.
+    NOT_COMPLIANCE_FRAMEWORK_FOUND("KAZ_NOT_025", "Compliance framework not found.", ExceptionCategory.NOT),
+
+    // A risk ID that matches no live risk of the organization.
+    NOT_COMPLIANCE_RISK_FOUND("KAZ_NOT_026", "Compliance risk not found.", ExceptionCategory.NOT),
+
+    // An asset ID that matches no asset of the organization.
+    NOT_COMPLIANCE_ASSET_FOUND("KAZ_NOT_027", "Compliance asset not found.", ExceptionCategory.NOT),
+
+    // An evidence ID that matches no live evidence of the organization.
+    NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND("KAZ_NOT_029", "Every asset of a review must be a discovered asset of this organization.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),
@@ -141,6 +193,23 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
+
+    // Deleting an asset would leave its risks without the asset they were assessed on.
+    STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
+    // A write of a compliance control names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_031", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance asset names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_ASSET_VERSION_OUTDATED("KAZ_STA_032", "The asset was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance risk or its links names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+
+    // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
+    STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
+    STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

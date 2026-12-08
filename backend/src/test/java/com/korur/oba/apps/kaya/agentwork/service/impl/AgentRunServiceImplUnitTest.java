@@ -466,8 +466,8 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * With three plan runs of the ticket in the last 24 hours, a fourth is refused with a TooManyRequestsException
-         * of code GEN_API_004 that names the cap of 3 and a wait of 4 hours, the time until the oldest run, created 20
-         * hours ago, leaves the 24-hour window. No run is stored and no fire is requested.
+         * of code GEN_API_004 with a wait of 4 hours, the time until the oldest run, created 20 hours ago, leaves the
+         * 24-hour window, and no error values. No run is stored and no fire is requested.
          */
         @Test
         void fourthPlanRunOfTheDay_throws429WithTheWaitUntilTheOldestLeavesTheWindow() {
@@ -487,8 +487,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) -> {
                         assertThat(exception.getErrorCode()).isEqualTo("GEN_API_004");
                         assertThat(exception.getRetryAfter()).isEqualTo(Duration.ofHours(4));
-                        assertThat(exception.getErrorValues())
-                                .containsEntry(AgentRunConstant.FIELD_PLAN_RUNS_PER_DAY, 3);
+                        assertThat(exception.getErrorValues()).isNull();
                     });
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);

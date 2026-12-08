@@ -1,0 +1,25 @@
+package com.korur.oba.apps.kaya.release.dto.response;
+
+// 1. Framework-level
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+
+/**
+ * A repository just connected to the organization and its first release. The release is never
+ * null: a connect that would give the repository no release is refused and connects nothing.
+ */
+@Schema(description = "A connected repository and its first release")
+public record RepositoryCreateResponse(
+        @Schema(description = "The connected repository, ACTIVE")
+        RepositoryResponse repository,
+
+        @Schema(description = "The first release, composed of the organization's required packs")
+        ReleaseResponse release
+) {
+}

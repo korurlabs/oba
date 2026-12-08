@@ -9,15 +9,17 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryUpdateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 
 /**
- * Connects repositories on ingest and changes their name, ticket URL template and status.
+ * Connects repositories on ingest and on an OWNER's request, and changes their name, ticket URL template and status.
  *
  * Writes {@link Repository}; calls no other domain. Called by
  * {@link com.korur.oba.apps.kaya.repository.controller.RepositoryController},
+ * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackService},
  * {@link com.korur.oba.apps.kaya.ingest.service.IngestService} and
  * {@link com.korur.oba.apps.kaya.seed.service.SeedService}.
  */
@@ -36,6 +38,26 @@ public interface RepositoryService {
      */
     RepositoryResponse updateRepository(
             User actor, UUID organizationId, UUID repositoryId, RepositoryUpdateRequest request);
+
+    /**
+     * Connects a new repository to the organization by its git remote. Writes only the row, with
+     * the default status ACTIVE; the caller builds its first release in the same transaction, so a
+     * refused release connects nothing.
+     *
+     * The remote is normalised first, see
+     * {@link com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper#normalize}.
+     *
+     * @param actor          the signed-in user, OWNER of the organization
+     * @param organizationId the organization of the request
+     * @param request        the remote and the optional display name
+     * @return the connected repository
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
+     *         remoteUrl when Kaya does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_019 with
+     *         repositoryId and status when the organization already has a repository with this
+     *         remote, ACTIVE or ARCHIVED
+     */
+    RepositoryResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request);
 
     /**
      * Returns the ACTIVE repository of the organization with this git remote, connecting it when the

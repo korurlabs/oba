@@ -117,7 +117,7 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
         mockMvc.perform(writes[1]).andExpect(status().isOk());
         mockMvc.perform(writes[2]).andExpect(status().isOk());
 
-        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ?", sourceId)).isZero();
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND deleted", sourceId)).isEqualTo(1L);
     }
 
     @Test

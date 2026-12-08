@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
 // Pack is a pack of the organization, as the pack list gives it. ParentPackID is empty for a root
@@ -87,6 +90,40 @@ func RefusalViolations(err error) []Violation {
 		violations = append(violations, violation)
 	}
 	return violations
+}
+
+// Refusal is Kaya's refusal of a change with every violation it names. The code and message alone
+// say only that a composition breaks a rule; the violations name the paths and rules to fix.
+type Refusal struct {
+	Err        error
+	Violations []Violation
+}
+
+// Error is the refusal, then one indented line per violation, each cleaned of control characters.
+func (r *Refusal) Error() string {
+	var text strings.Builder
+	text.WriteString(r.Err.Error())
+	for _, violation := range r.Violations {
+		line := violation.Rule + ": " + violation.Message
+		if violation.Path != "" {
+			line = violation.Path + ": " + line
+		}
+		text.WriteString("\n  " + guardrail.OneLine(line))
+	}
+	return text.String()
+}
+
+func (r *Refusal) Unwrap() error {
+	return r.Err
+}
+
+// WithViolations is err as a Refusal when it carries violations, so the user sees each one, and
+// err unchanged otherwise.
+func WithViolations(err error) error {
+	if violations := RefusalViolations(err); len(violations) > 0 {
+		return &Refusal{Err: err, Violations: violations}
+	}
+	return err
 }
 
 // stringValue is value when it is a string, else empty: an error value of another shape only

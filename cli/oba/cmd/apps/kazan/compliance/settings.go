@@ -9,53 +9,69 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
+const settingsHelp = "Shows the compliance settings of the current organization: the prefix the API puts before " +
+	"the number of a new control, risk, asset and evidence key, such as KCTL in KCTL-07, KRSK in KRSK-07, KAST " +
+	"in KAST-03 and KEVD in KEVD-03 (the defaults). Every member may read the settings; 'settings set' changes them.\n\n" +
+	"  oba kazan compliance settings get\n" +
+	"  oba kazan compliance settings get --json"
+
+func runSettingsGet(cmd *cobra.Command, _ []string) error {
+	c, err := session.OrganizationClient()
+	if err != nil {
+		return err
+	}
+	settings, err := compliance.GetSettings(c)
+	if err != nil {
+		return err
+	}
+	compliance.PrintSettings(cmd.OutOrStdout(), settings)
+	return nil
+}
+
 func newSettingsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "settings",
-		Short: "Show the compliance settings of the organization: the prefix of new control keys",
-		Long: "Shows the compliance settings of the current organization: the prefix the API puts before the " +
-			"number of a new control's key, such as KCTL in KCTL-07. An organization that never set one has KCTL. " +
-			"Every member may read the settings; 'settings set' changes them.\n\n" +
-			"  oba kazan compliance settings\n" +
-			"  oba kazan compliance settings --json",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := session.OrganizationClient()
-			if err != nil {
-				return err
-			}
-			settings, err := compliance.GetSettings(c)
-			if err != nil {
-				return err
-			}
-			compliance.PrintSettings(cmd.OutOrStdout(), settings)
-			return nil
-		},
+		Short: "Show the compliance settings of the organization: the prefixes of new keys",
+		Long:  settingsHelp,
+		Args:  cobra.NoArgs,
+		RunE:  runSettingsGet,
 	}
-	cmd.AddCommand(newSettingsSetCmd())
+	cmd.AddCommand(&cobra.Command{
+		Use:   "get",
+		Short: "Show the prefixes of new control, risk, asset and evidence keys",
+		Long:  settingsHelp,
+		Args:  cobra.NoArgs,
+		RunE:  runSettingsGet,
+	}, newSettingsSetCmd())
 	return cmd
 }
 
 func newSettingsSetCmd() *cobra.Command {
-	var prefix string
+	var control, risk, asset, evidence string
 	cmd := &cobra.Command{
-		Use:   "set --prefix <P>",
-		Short: "Set the prefix of new control keys",
-		Long: "Sets the prefix of the keys of new controls. Existing controls keep their keys, and the number keeps " +
-			"counting across prefixes, so a number is never handed out twice. The prefix is 2 to 10 upper-case " +
-			"letters and digits, starting with a letter; it is checked before any call, as the API checks it, and " +
-			"sent as given. Only an owner or admin may change it.\n\n" +
-			"  oba kazan compliance settings set --prefix KCTL",
+		Use:   "set [--prefix P] [--risk-key-prefix P] [--asset-key-prefix P] [--evidence-key-prefix P]",
+		Short: "Set the prefixes of new control, risk, asset and evidence keys",
+		Long: "Sets the prefixes of the keys of new controls, risks, assets and evidence items; the prefixes not " +
+			"given keep their values. Existing items keep their keys, and each number keeps counting across " +
+			"prefixes, so a number is never handed out twice. A prefix is 2 to 10 upper-case letters and digits, " +
+			"starting with a letter; it is checked before any call, as the API checks it, and sent as given. Only " +
+			"an owner or admin may change them.\n\n" +
+			"  oba kazan compliance settings set --prefix KCTL\n" +
+			"  oba kazan compliance settings set --risk-key-prefix RSK --asset-key-prefix BM --evidence-key-prefix BW",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, err := compliance.ParsePrefix(prefix); err != nil {
+			in := compliance.SettingsInput{
+				Control: changed(cmd, "prefix", control), Risk: changed(cmd, "risk-key-prefix", risk),
+				Asset: changed(cmd, "asset-key-prefix", asset), Evidence: changed(cmd, "evidence-key-prefix", evidence),
+			}
+			if err := in.Check(); err != nil {
 				return err
 			}
 			c, err := session.OrganizationClient()
 			if err != nil {
 				return err
 			}
-			settings, err := compliance.SetPrefix(c, prefix)
+			settings, err := compliance.UpdateSettings(c, in)
 			if err != nil {
 				return err
 			}
@@ -64,6 +80,10 @@ func newSettingsSetCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&prefix, "prefix", "", "prefix of new control keys, such as KCTL (required)")
+	f := cmd.Flags()
+	f.StringVar(&control, "prefix", "", "prefix of new control keys, such as KCTL")
+	f.StringVar(&risk, "risk-key-prefix", "", "prefix of new risk keys, such as RSK")
+	f.StringVar(&asset, "asset-key-prefix", "", "prefix of new asset keys, such as BM")
+	f.StringVar(&evidence, "evidence-key-prefix", "", "prefix of new evidence keys, such as BW")
 	return cmd
 }

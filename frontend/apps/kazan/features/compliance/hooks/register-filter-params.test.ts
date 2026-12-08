@@ -1,0 +1,225 @@
+import { describe, expect, test } from "bun:test";
+import {
+  REGISTER_KEY_MAX_LENGTH,
+  REGISTER_SEARCH_MAX_LENGTH,
+  assetListParamsSchema,
+  evidenceListParamsSchema,
+} from "../schemas";
+import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
+import {
+  loadAssetFilterParams,
+  loadEvidenceFilterParams,
+  loadRiskFilterParams,
+  toAssetListParams,
+  toEvidenceListParams,
+  toRiskListParams,
+} from "./register-filter-params";
+
+const ASSET_ID = "3f2b8c1e-6d4a-4f7b-9c2e-1a5d8e9f0b7c";
+// A seeded id without an RFC 9562 version, which the server accepts.
+const SEEDED_ID = "b0000000-0000-0000-0000-000000000001";
+
+describe("toAssetListParams", () => {
+  test("an empty URL asks for the inventory by key", () => {
+    expect(toAssetListParams(loadAssetFilterParams(""))).toEqual({
+      page: 1,
+      amount: 25,
+      inventory: true,
+      sortBy: "key",
+      sortDirection: "asc",
+    });
+  });
+
+  test("sends the search trimmed and the filters as they are", () => {
+    expect(
+      toAssetListParams(
+        loadAssetFilterParams("?search=%20vault%20&category=INFORMATION&status=ACTIVE&sortBy=name")
+      )
+    ).toEqual({
+      page: 1,
+      amount: 25,
+      search: "vault",
+      inventory: true,
+      category: "INFORMATION",
+      status: "ACTIVE",
+      sortBy: "name",
+      sortDirection: "asc",
+    });
+  });
+
+  test("the inventory tab sends no review state, the finds tab no inventory filter", () => {
+    const inventory = toAssetListParams(
+      loadAssetFilterParams("?source=AZURE&discoveryStatus=IGNORED&resourceType=AZURE_KEY_VAULT")
+    );
+    expect(inventory).toMatchObject({
+      inventory: true,
+      source: "AZURE",
+      resourceType: "AZURE_KEY_VAULT",
+    });
+    expect(inventory).not.toContainKey("discoveryStatus");
+
+    const finds = toAssetListParams(
+      loadAssetFilterParams("?tab=new&source=GITHUB&category=SOFTWARE&status=ACTIVE")
+    );
+    expect(finds).toMatchObject({ source: "GITHUB", discoveryStatus: "NEW" });
+    expect(finds).not.toContainKeys(["inventory", "category", "status"]);
+  });
+
+  test("the finds tab shows new finds unless another review state is chosen", () => {
+    expect(
+      toAssetListParams(loadAssetFilterParams("?tab=new&discoveryStatus=LINKED"))
+    ).toMatchObject({ discoveryStatus: "LINKED" });
+    expect(
+      toAssetListParams(loadAssetFilterParams("?tab=new&source=AWS&discoveryStatus=OLD"))
+    ).toMatchObject({ discoveryStatus: "NEW" });
+    expect(
+      toAssetListParams(loadAssetFilterParams("?tab=new&source=AWS&resourceType=VM"))
+    ).not.toContainKeys(["source", "resourceType"]);
+  });
+
+  test("the finds tab sends the missing filter both ways; the inventory tab never", () => {
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new&missing=true"))).toMatchObject({
+      discoveryStatus: "NEW",
+      missing: true,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new&missing=false"))).toMatchObject({
+      missing: false,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?tab=new"))).not.toContainKey("missing");
+    expect(toAssetListParams(loadAssetFilterParams("?missing=true"))).not.toContainKey("missing");
+  });
+
+  test("an unknown filter or sort value falls back to the default", () => {
+    expect(
+      toAssetListParams(
+        loadAssetFilterParams("?category=CAR&status=gone&sortBy=weight&sortDirection=up&search=%20")
+      )
+    ).toEqual({ page: 1, amount: 25, inventory: true, sortBy: "key", sortDirection: "asc" });
+  });
+
+  test("sends the page and the page size, kept within what the server accepts", () => {
+    expect(toAssetListParams(loadAssetFilterParams("?page=3&amount=50"))).toMatchObject({
+      page: 3,
+      amount: 50,
+    });
+    expect(toAssetListParams(loadAssetFilterParams("?page=0&amount=500"))).toMatchObject({
+      page: 1,
+      amount: 50,
+    });
+  });
+
+  test("the prefetch key and the hook key agree", () => {
+    const fromServer = toAssetListParams(loadAssetFilterParams("?search=vault"));
+    const fromClient = toAssetListParams(
+      loadAssetFilterParams(`?search=vault&selected=${ASSET_ID}`)
+    );
+    expect(ASSET_KEYS.list(fromServer)).toEqual(ASSET_KEYS.list(fromClient));
+  });
+});
+
+describe("toRiskListParams", () => {
+  test("an empty URL asks for the highest score first", () => {
+    expect(toRiskListParams(loadRiskFilterParams(""))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+
+  test("sends the asset filter as assetId and keeps the heat map cell in the browser", () => {
+    const filters = loadRiskFilterParams(
+      `?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION&likelihood=3&impact=5`
+    );
+    expect(filters.likelihood).toBe(3);
+    expect(filters.impact).toBe(5);
+    expect(toRiskListParams(filters)).toEqual({
+      status: "OPEN",
+      treatment: "REDUCTION",
+      assetId: ASSET_ID,
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+    expect(RISK_KEYS.list(toRiskListParams(filters))).toEqual(
+      RISK_KEYS.list(
+        toRiskListParams(loadRiskFilterParams(`?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION`))
+      )
+    );
+  });
+});
+
+describe("risk approval filter", () => {
+  test("sends a known approval and drops an unknown one", () => {
+    expect(toRiskListParams(loadRiskFilterParams("?approval=APPROVED")).approval).toBe("APPROVED");
+    expect(toRiskListParams(loadRiskFilterParams("?approval=DRAFT")).approval).toBe("DRAFT");
+    expect(toRiskListParams(loadRiskFilterParams("?approval=SIGNED"))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+});
+
+describe("item ids in the URL", () => {
+  test("a selected item and an asset filter that are UUIDs are kept", () => {
+    expect(loadAssetFilterParams(`?selected=${ASSET_ID}`).selected).toBe(ASSET_ID);
+    const filters = loadRiskFilterParams(`?asset=${SEEDED_ID}&selected=${ASSET_ID}`);
+    expect(filters.asset).toBe(SEEDED_ID);
+    expect(filters.selected).toBe(ASSET_ID);
+    expect(toRiskListParams(filters).assetId).toBe(SEEDED_ID);
+  });
+
+  test("a value that is not a UUID is dropped, so the list still loads", () => {
+    expect(loadAssetFilterParams("?selected=KAST-07").selected).toBeNull();
+    const filters = loadRiskFilterParams("?asset=foo&selected=KRSK-03&status=OPEN");
+    expect(filters.asset).toBeNull();
+    expect(filters.selected).toBeNull();
+    expect(toRiskListParams(filters)).toEqual({
+      status: "OPEN",
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+});
+
+describe("toEvidenceListParams", () => {
+  test("an empty URL asks for the latest collected first", () => {
+    expect(toEvidenceListParams(loadEvidenceFilterParams(""))).toEqual({
+      sortBy: "collectedAt",
+      sortDirection: "desc",
+    });
+  });
+
+  test("sends the type filter and the sort", () => {
+    expect(
+      toEvidenceListParams(
+        loadEvidenceFilterParams("?type=PULL_REQUEST&sortBy=key&sortDirection=asc&search=deploy")
+      )
+    ).toEqual({ search: "deploy", type: "PULL_REQUEST", sortBy: "key", sortDirection: "asc" });
+  });
+
+  test("a search longer than the server allows is cut to its limit", () => {
+    const params = toEvidenceListParams(loadEvidenceFilterParams(`?search=${"a".repeat(300)}`));
+    expect(params.search).toHaveLength(REGISTER_SEARCH_MAX_LENGTH);
+    expect(evidenceListParamsSchema.safeParse(params).success).toBe(true);
+  });
+
+  test("the list query refuses a search or key over the server's limits", () => {
+    const base = { page: 1, amount: 25, sortBy: "key", sortDirection: "asc" } as const;
+    expect(
+      assetListParamsSchema.safeParse({
+        ...base,
+        search: "a".repeat(REGISTER_SEARCH_MAX_LENGTH + 1),
+      }).success
+    ).toBe(false);
+    expect(
+      assetListParamsSchema.safeParse({ ...base, key: "K".repeat(REGISTER_KEY_MAX_LENGTH + 1) })
+        .success
+    ).toBe(false);
+    expect(assetListParamsSchema.safeParse({ ...base, key: "KAST-03" }).success).toBe(true);
+  });
+
+  test("the asset list query refuses a page size over the server's maximum", () => {
+    const base = { page: 1, sortBy: "key", sortDirection: "asc" } as const;
+    expect(assetListParamsSchema.safeParse({ ...base, amount: 50 }).success).toBe(true);
+    expect(assetListParamsSchema.safeParse({ ...base, amount: 51 }).success).toBe(false);
+    expect(assetListParamsSchema.safeParse({ ...base, page: 0, amount: 25 }).success).toBe(false);
+  });
+});

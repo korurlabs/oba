@@ -22,6 +22,7 @@ public final class RepositoryConstant {
     public static final String FIELD_REPOSITORY_ID = "repositoryId";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
     public static final String FIELD_REMOTE_URL = "remoteUrl";
+    public static final String FIELD_STATUS = "status";
 
     // --- Repository ---
     public static final int NAME_MAX_LENGTH = 100;
@@ -34,6 +35,8 @@ public final class RepositoryConstant {
     public static final String TICKET_URL_TEMPLATE_PATTERN = "^$|^https://\\S*\\{key\\}\\S*$";
     public static final String NAME_BLANK_MESSAGE = "Name must not be blank";
     public static final String NAME_SIZE_MESSAGE = "Name must not exceed 100 characters";
+    public static final String REMOTE_URL_REQUIRED_MESSAGE = "Remote URL is required";
+    public static final String REMOTE_URL_SIZE_MESSAGE = "Remote URL must not exceed 500 characters";
     public static final String TICKET_URL_TEMPLATE_SIZE_MESSAGE = "Ticket URL template must not exceed 500 characters";
     public static final String TICKET_URL_TEMPLATE_FORMAT_MESSAGE =
             "Ticket URL template must be an https URL containing {key}, or empty to remove it";

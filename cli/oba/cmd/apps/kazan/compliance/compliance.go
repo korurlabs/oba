@@ -1,5 +1,7 @@
 // Package compliance builds the oba kazan compliance commands: read the compliance score of the
-// organization and its trend, and list, read, create, change and delete the controls behind it.
+// organization and its trend, list, read, create, change and delete the controls behind it, and
+// read the frameworks and the Statement of Applicability and import the control links to them, and
+// manage the asset inventory, the risk register and the evidence behind the controls.
 package compliance
 
 import (
@@ -27,12 +29,15 @@ func NewCmd() *cobra.Command {
 		Use:   "compliance",
 		Short: "Read the compliance score of the organization and manage its controls and settings",
 		Long: "Reads the compliance score of the current organization: the weighted result of its controls, " +
-			"with a level, one percentage per category and a daily trend. It belongs to the " +
+			"with a level, one percentage per category and a daily trend, and the organization's readiness " +
+			"against frameworks such as ISO/IEC 27001 with its Statement of Applicability. It belongs to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
-			"Every member may read the score, the controls and the settings; only an owner or admin may change " +
-			"the controls and the settings.",
+			"Every member may read the score, the controls, the settings and the requirements; only an owner or " +
+			"admin may change the controls, the settings, applicability, the links, the assets, the risks and the " +
+			"evidence.",
 	}
-	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd())
+	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd(),
+		newFrameworkCmd(), newRequirementCmd(), newMappingCmd(), newAssetCmd(), newRiskCmd(), newEvidenceCmd())
 	return cmd
 }
 
@@ -57,14 +62,6 @@ func confirm(cmd *cobra.Command, question string) (bool, error) {
 // changed returns the flag's value when the flag was given, else nil, so that an empty value
 // given on purpose is still sent.
 func changed(cmd *cobra.Command, name, value string) *string {
-	if !cmd.Flags().Changed(name) {
-		return nil
-	}
-	return &value
-}
-
-// changedInt returns the number flag's value when the flag was given, else nil.
-func changedInt(cmd *cobra.Command, name string, value int) *int {
 	if !cmd.Flags().Changed(name) {
 		return nil
 	}

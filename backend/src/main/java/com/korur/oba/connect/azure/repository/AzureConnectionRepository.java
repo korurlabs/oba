@@ -122,4 +122,26 @@ public interface AzureConnectionRepository extends JpaRepository<AzureConnection
      */
     @Query("SELECT c.id FROM AzureConnection c WHERE c.status IN :statuses ORDER BY c.id")
     List<UUID> findIdsByStatusIn(@Param("statuses") Collection<AzureConnectionStatus> statuses);
+
+    /**
+     * Lists the IDs of one organization's connections in the given status, in ID order.
+     *
+     * @param organizationId ID of the organization
+     * @param status         the status to match
+     * @return IDs of the matching connections
+     */
+    @Query("SELECT c.id FROM AzureConnection c WHERE c.organizationId = :organizationId AND c.status = :status "
+            + "ORDER BY c.id")
+    List<UUID> findIdsByOrganizationIdAndStatus(@Param("organizationId") UUID organizationId,
+                                                @Param("status") AzureConnectionStatus status);
+
+    /**
+     * Lists the organizations that have a connection in the given status, each once, in ID order.
+     *
+     * @param status the status to match
+     * @return IDs of the organizations
+     */
+    @Query("SELECT DISTINCT c.organizationId FROM AzureConnection c WHERE c.status = :status "
+            + "ORDER BY c.organizationId")
+    List<UUID> findOrganizationIdsByStatus(@Param("status") AzureConnectionStatus status);
 }

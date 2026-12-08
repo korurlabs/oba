@@ -1,103 +1,68 @@
 package compliance
 
 import (
+	"encoding/json"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
-	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 )
 
-// UpdateInput holds the content fields to change; a nil field keeps its value. An empty
-// Description or Category clears it. The outcome and the status have their own commands.
-type UpdateInput struct {
-	Name        *string
-	Expected    *string
-	Weight      *int
-	Description *string
-	Category    *string
-}
+const statusField = "status"
 
-// CheckUpdate refuses an update with no field (terminal.ErrNothingToUpdate), a blank name or
-// expected result, or a value out of range, before any call.
-func (in UpdateInput) CheckUpdate() error {
-	if in.Name == nil && in.Expected == nil && in.Weight == nil &&
-		in.Description == nil && in.Category == nil {
-		return terminal.ErrNothingToUpdate
-	}
-	if in.Name != nil {
-		if err := checkRequiredText("--name", *in.Name, maxNameLength); err != nil {
-			return err
-		}
-	}
-	if in.Expected != nil {
-		if err := checkRequiredText("--expected", *in.Expected, maxTextLength); err != nil {
-			return err
-		}
-	}
-	if in.Description != nil {
-		if err := checkLength("--description", *in.Description, maxTextLength); err != nil {
-			return err
-		}
-	}
-	if in.Weight != nil {
-		if err := checkRange("--weight", *in.Weight, minWeight, maxWeight); err != nil {
-			return err
-		}
-	}
-	if in.Category != nil {
-		if _, err := optionalCategory(*in.Category); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+var controlUpdate = recordUpdate{kind: "control", group: "control", linkFields: controlLinkFields}
 
-// UpdateControl changes only the given fields of the control arg names. The API replaces every
-// field, so UpdateControl sends the stored value of every field that was not given, the outcome
-// included, so that a content edit never resets a recorded outcome.
-func UpdateControl(c *client.Client, arg string, in UpdateInput) (client.ComplianceControl, error) {
-	if err := in.CheckUpdate(); err != nil {
-		return client.ComplianceControl{}, err
-	}
-	current, err := ResolveControl(c, arg)
+// UpdateControl changes only the given keys of the control arg names, against the version given:
+// it reads the control, lays the keys over its current values, null included, and sends every
+// request field with PUT, since the API replaces them all. assetKeys, when any, name the assets
+// the control protects; each is resolved through the exact key filter and their ids replace
+// assetIds. The status goes only when it is given and differs from the stored one, so an outcome
+// edited in a printed control still gets the status the API derives from it. The bool reports
+// whether a call was sent: when every given key already has its value, nothing is, and the read is
+// the command's result. A version older than the stored one is refused by the API, and the error
+// says the control changed since it was read. The request replaces the control's requirement and
+// asset links with the sets it carries, so unless they are given the ids of the control's detail
+// are sent back, and a field edit unlinks nothing.
+func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage,
+	assetKeys []string) (client.ComplianceControlDetail, bool, error) {
+	given, refs, err := controlUpdate.check(given, fields, len(assetKeys) > 0)
 	if err != nil {
-		return client.ComplianceControl{}, err
+		return client.ComplianceControlDetail{}, false, err
 	}
-	req, err := merge(current, in)
-	if err != nil {
-		return client.ComplianceControl{}, err
-	}
-	return c.UpdateComplianceControl(current.ID, req)
-}
-
-// merge is the PUT body: the stored values of current with the given fields of in, checked by
-// CheckUpdate, laid over them. It never sends a status, so the API keeps the stored one while
-// the outcome is unchanged.
-func merge(current client.ComplianceControl, in UpdateInput) (client.ComplianceControlRequest, error) {
-	req := client.ComplianceControlRequest{
-		Name:        current.Name,
-		Description: current.Description,
-		Expected:    current.Expected,
-		Weight:      current.Weight,
-		Category:    current.Category,
-		Outcome:     optionalText(current.Outcome),
-	}
-	if in.Name != nil {
-		req.Name = *in.Name
-	}
-	if in.Expected != nil {
-		req.Expected = *in.Expected
-	}
-	if in.Weight != nil {
-		req.Weight = *in.Weight
-	}
-	if in.Description != nil {
-		req.Description = optionalText(*in.Description)
-	}
-	if in.Category != nil {
-		category, err := optionalCategory(*in.Category)
+	if len(assetKeys) > 0 {
+		ids, err := assetIDsValue(c, assetKeys)
 		if err != nil {
-			return client.ComplianceControlRequest{}, err
+			return client.ComplianceControlDetail{}, false, err
 		}
-		req.Category = category
+		given[assetIDsField] = ids
 	}
-	return req, nil
+	current, err := ResolveControlDetail(c, arg)
+	if err != nil {
+		return client.ComplianceControlDetail{}, false, err
+	}
+	body, changed, err := controlUpdate.merge(current.Raw, current.ID, current.Key, given, refs, fields)
+	if err != nil {
+		return client.ComplianceControlDetail{}, false, err
+	}
+	if !changed {
+		return current, false, nil
+	}
+	dropUnchangedStatus(current.Raw, given, body)
+	updated, err := c.UpdateComplianceControl(current.ID, body)
+	if err != nil {
+		return client.ComplianceControlDetail{}, false, explainStale(err, current.Key)
+	}
+	return updated, true, nil
+}
+
+// dropUnchangedStatus leaves the status out of body unless it was given with another value than
+// the stored one, so the API keeps the status, or derives it from a changed outcome.
+func dropUnchangedStatus(raw json.RawMessage, given, body map[string]json.RawMessage) {
+	status, ok := given[statusField]
+	if ok {
+		var stored map[string]json.RawMessage
+		if json.Unmarshal(raw, &stored) == nil && !sameJSON(stored[statusField], status) {
+			return
+		}
+	}
+	delete(body, statusField)
 }

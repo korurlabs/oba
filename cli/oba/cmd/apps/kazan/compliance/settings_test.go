@@ -10,12 +10,33 @@ import (
 
 const settingsURL = "/kazan/compliance/settings"
 
-func TestSettingsShowsThePrefix(t *testing.T) {
+const allPrefixesJSON = `{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD"}}`
+
+const allPrefixesOut = "Control key prefix:  KCTL (KCTL-01, KCTL-02, ...)\n" +
+	"Risk key prefix:     KRSK (KRSK-01, KRSK-02, ...)\n" +
+	"Asset key prefix:    KAST (KAST-01, KAST-02, ...)\n" +
+	"Evidence key prefix: KEVD (KEVD-01, KEVD-02, ...)\n"
+
+func TestSettingsShowsThePrefixes(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"KCTL"}}`)
-	out, _, err := runCLI(t, "", "kazan", "compliance", "settings")
-	if err != nil || out != "Control key prefix: KCTL\nNew keys:           KCTL-01, KCTL-02, ...\n" {
-		t.Errorf("out %q err %v", out, err)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
+	for _, args := range [][]string{{"settings"}, {"settings", "get"}} {
+		out, _, err := runCLI(t, "", append([]string{"kazan", "compliance"}, args...)...)
+		if err != nil || out != allPrefixesOut {
+			t.Errorf("%v: out %q err %v", args, out, err)
+		}
+	}
+}
+
+func TestSettingsSetOnlyTheRiskPrefixKeepsTheControlPrefix(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
+	api.Respond("PUT "+settingsURL, http.StatusOK, allPrefixesJSON)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--risk-key-prefix", "RISK"); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request("PUT " + settingsURL).Body; body != `{"controlKeyPrefix":"KCTL","riskKeyPrefix":"RISK"}` {
+		t.Errorf("body = %s", body)
 	}
 }
 
@@ -30,9 +51,9 @@ func TestSettingsJSONIsTheAPIData(t *testing.T) {
 
 func TestSettingsSetSendsThePrefix(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"ISO27"}}`)
+	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"ISO27","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD"}}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--prefix", "ISO27")
-	if err != nil || out != "Updated the compliance settings.\nControl key prefix: ISO27\nNew keys:           ISO27-01, ISO27-02, ...\n" {
+	if err != nil || !strings.HasPrefix(out, "Updated the compliance settings.\nControl key prefix:  ISO27 (ISO27-01, ISO27-02, ...)\n") {
 		t.Errorf("out %q err %v", out, err)
 	}
 	if body := api.Request("PUT " + settingsURL).Body; body != `{"controlKeyPrefix":"ISO27"}` {
@@ -44,14 +65,21 @@ func TestSettingsSetSendsThePrefix(t *testing.T) {
 func TestSettingsSetRefusesABadPrefixBeforeAnyCall(t *testing.T) {
 	api := newAPI(t)
 	calls := len(api.Calls())
-	for _, prefix := range []string{"kctl", "K", "1KCTL", "KCTL-", "ABCDEFGHIJK", "KÇTL"} {
-		_, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--prefix", prefix)
-		if err == nil || !strings.Contains(err.Error(), "must be 2 to 10 upper-case letters and digits") {
-			t.Errorf("%q: err = %v", prefix, err)
+	for _, flag := range []string{"--prefix", "--risk-key-prefix", "--asset-key-prefix", "--evidence-key-prefix"} {
+		for _, prefix := range []string{"kctl", "K", "1KCTL", "KCTL-", "ABCDEFGHIJK", "KÇTL"} {
+			_, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", flag, prefix)
+			if err == nil || !strings.HasPrefix(err.Error(), flag+": ") ||
+				!strings.Contains(err.Error(), "must be 2 to 10 upper-case letters and digits") {
+				t.Errorf("%s %q: err = %v", flag, prefix, err)
+			}
+		}
+		if _, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", flag, " "); err == nil ||
+			!strings.Contains(err.Error(), flag+" cannot be empty") {
+			t.Errorf("%s empty: err = %v", flag, err)
 		}
 	}
 	if _, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set"); err == nil ||
-		err.Error() != "--prefix is required, such as KCTL" {
+		!strings.HasPrefix(err.Error(), "name at least one of --prefix") {
 		t.Errorf("err = %v", err)
 	}
 	if len(api.Calls()) != calls {

@@ -262,6 +262,18 @@ class AttachmentValidatorUnitTest {
                     attachmentValidator.ensureEntityTypeAccessible(StorageEntityType.KALKAN_PAGE));
         }
 
+        /**
+         * Purpose:
+         * Checks that every entity type passes the access check, evidence included.
+         *
+         * Bigger picture:
+         * Each attachable type must resolve to its access rules, or its uploads would be refused by mistake.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void everyType_hasAResourceAccessType() {
             // A type without access rules would be refused; no current type may be one.

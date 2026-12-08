@@ -1032,7 +1032,19 @@
     "disasterDrills": "Afet Tatbikatları",
     "backupRuns": "Yedekleme Çalıştırmaları",
     "chaosEngineering": "Kaos Mühendisliği",
-    "compliance": "Uyum Puanı",
+    "compliance": "Uyum",
+    "complianceScore": "Uyum Puanı",
+    "complianceScoreHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
+    "complianceAssets": "Varlıklar",
+    "complianceAssetsHint": "Neyi koruyoruz",
+    "complianceRisks": "Riskler",
+    "complianceRisksHint": "Neler ters gidebilir",
+    "complianceRequirements": "Gereksinimler",
+    "complianceRequirementsHint": "ISO'nun istedikleri ve hangilerinin uygulandığı (SoA)",
+    "complianceControls": "Kontroller",
+    "complianceControlsHint": "Bunun için ne yaptığımız",
+    "complianceEvidence": "Kanıtlar",
+    "complianceEvidenceHint": "İşe yaradığının kanıtı",
     "chats": "Sohbetler",
     "dailyUpdates": "Güncellemeler",
     "pullRequests": "Pull Requests",
@@ -1486,6 +1498,7 @@
       "search": "Anahtar veya başlık ara",
       "severity": "Önem derecesi",
       "status": "Durum",
+      "clearKey": "Yalnızca {key} değil, tüm zafiyetleri göster",
       "clear": "Filtreleri temizle"
     },
     "statuses": {
@@ -1644,7 +1657,7 @@
   },
   "compliance": {
     "title": "Uyum Puanı",
-    "description": "Sistemlerinizin ve uygulamalarınızın durumundan oluşan güvenlik duruşu puanınız.",
+    "description": "Genel bakış: uyum puanı ve çerçeve hazırlığı.",
     "emptyTitle": "Henüz uyum puanı yok",
     "emptyDescription": "Kontroller ekleyip sonuçlarını kaydettiğinizde uyum puanınız ve değişimi burada görünecek.",
     "loadError": "Uyum puanı yüklenemedi.",
@@ -1653,6 +1666,14 @@
       "description": "{organization} kuruluşunda misafirsiniz ve misafirler uyum puanını göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
     },
     "viewControls": "Tüm kontrolleri görüntüle",
+    "isoTile": {
+      "title": "ISO 27001",
+      "description": "ISO/IEC 27001:2022 belgelendirmesine hazırlık.",
+      "gaps": "{count} uygulanmadı",
+      "open": "Gereksinimleri aç",
+      "loadError": "ISO 27001 hazırlığı yüklenemedi.",
+      "missing": "ISO/IEC 27001:2022 bu sunucuda henüz kurulmadı."
+    },
     "gauge": {
       "title": "Güncel puan",
       "description": "Puana sayılan sonucu olan tüm kontroller üzerinden ağırlıklı olarak hesaplanır.",
@@ -1715,7 +1736,8 @@
     "controls": {
       "title": "Kontroller",
       "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
-      "back": "Uyum Puanı'na dön",
+      "subtitle": "Bunun için ne yaptığımız.",
+      "back": "Uyum Puanına dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
       "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
@@ -1741,7 +1763,8 @@
         "status": "Durum",
         "category": "Kategori",
         "search": "Kontrollerde ara",
-        "clear": "Filtreleri temizle"
+        "clear": "Filtreleri temizle",
+        "clearKey": "Yalnızca {key} değil, tüm kontrolleri göster"
       },
       "kanban": {
         "emptyColumn": "Kontrol yok"
@@ -1771,7 +1794,10 @@
       "duplicateName": "Bu organizasyonda bu adla bir kontrol zaten var.",
       "notFound": "Bu kontrol artık yok.",
       "notAllowed": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
-      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin."
+      "invalid": "Bazı alanlar geçersiz. Kontrol edip yeniden deneyin.",
+      "stale": "Bu kontrol başka biri tarafından değiştirildi. En son sürümü görmek için yeniden yükleyin.",
+      "assetNotFound": "Bağlı bir varlık artık yok.",
+      "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu."
     },
     "toast": {
       "created": "Kontrol eklendi",
@@ -1780,7 +1806,563 @@
       "statusUpdated": "Durum kaydedildi",
       "deleted": "Kontrol silindi",
       "saveError": "Kontrol kaydedilemedi.",
-      "deleteError": "Kontrol silinemedi."
+      "deleteError": "Kontrol silinemedi.",
+      "reload": "Yeniden yükle",
+      "reloadError": "Kontrol yeniden yüklenemedi."
+    },
+    "soa": {
+      "title": "Gereksinimler",
+      "description": "ISO'nun istedikleri ve hangilerinin uygulandığı: ISO/IEC 27001:2022 Uygulanabilirlik Bildirgesi (Statement of Applicability, SoA).",
+      "back": "Uyum Puanına dön",
+      "readOnly": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
+      "empty": "Henüz gereksinim yok",
+      "emptyDescription": "Çerçeve sunucuda kurulduğunda gereksinimler burada görünür.",
+      "emptyFiltered": "Bu filtrelere uyan gereksinim yok",
+      "emptyFilteredDescription": "Başka bir arama deneyin veya tüm gereksinimleri gösterin.",
+      "noControls": "Bağlı kontrol yok",
+      "decidedBy": "{name} tarafından belirlendi",
+      "inclusionReason": "Dahil etme gerekçesi",
+      "exclusionReason": "Gerekçe",
+      "details": {
+        "description": "Ne istiyor",
+        "guidance": "Uygulamada"
+      },
+      "editApplicability": "{code} uygulanabilirliğini değiştir",
+      "columns": {
+        "code": "Kod",
+        "title": "Gereksinim",
+        "theme": "Tema",
+        "applicable": "Uygulanabilir",
+        "controls": "Bağlı kontroller",
+        "status": "Durum",
+        "actions": "İşlemler"
+      },
+      "themes": {
+        "ORGANIZATIONAL": "Organizasyonel",
+        "PEOPLE": "İnsan",
+        "PHYSICAL": "Fiziksel",
+        "TECHNOLOGICAL": "Teknolojik"
+      },
+      "applicable": {
+        "yes": "Uygulanabilir",
+        "no": "Uygulanamaz"
+      },
+      "statuses": {
+        "IMPLEMENTED": "Uygulandı",
+        "PARTIALLY_IMPLEMENTED": "Kısmen uygulandı",
+        "NOT_IMPLEMENTED": "Uygulanmadı",
+        "NOT_APPLICABLE": "Uygulanamaz"
+      },
+      "filter": {
+        "search": "Kod veya başlık ara",
+        "applicableAll": "Tüm gereksinimler",
+        "clear": "Filtreleri temizle"
+      },
+      "readiness": {
+        "title": "{framework} hazırlığı",
+        "description": "Uygulanan gereksinimler tam, kısmen uygulananlar yarım sayılır; payda tüm uygulanabilir gereksinimlerdir.",
+        "ariaLabel": "Hazırlık yüzde {percentage}",
+        "noneApplicable": "Uygulanabilir gereksinim yok, bu yüzden hazırlık hesaplanamaz",
+        "applicable": "{total} gereksinimden {applicable} uygulanabilir",
+        "gaps": "{count} uygulanmadı",
+        "loadError": "Hazırlık yüklenemedi.",
+        "missingTitle": "Çerçeve mevcut değil",
+        "missingDescription": "ISO/IEC 27001:2022 bu sunucuda henüz kurulmadı."
+      },
+      "dialog": {
+        "title": "{code} uygulanabilirliği",
+        "titleEmpty": "Uygulanabilirlik",
+        "description": "Bu gereksinimin organizasyonunuza uygulanıp uygulanmadığına karar verin.",
+        "applicable": "Uygulanıyor mu?",
+        "justification": "Gerekçe",
+        "inclusionReason": "Dahil etme gerekçesi (isteğe bağlı)",
+        "justificationRequiredHint": "Zorunlu: bu gereksinimin size neden uygulanmadığı.",
+        "justificationOptionalHint": "ISO 27001, kontrollerin neden dahil edildiğinin gerekçelendirilmesini ister. Eklenecek bir şey yoksa boş bırakın."
+      },
+      "errors": {
+        "justificationRequired": "Bu gereksinimin neden uygulanmadığını yazın.",
+        "justificationTooLong": "En fazla 2000 karakter kullanın.",
+        "notFound": "Bu gereksinim artık mevcut değil.",
+        "notAllowed": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
+      },
+      "toast": {
+        "saved": "Uygulanabilirlik kaydedildi",
+        "saveError": "Uygulanabilirlik kaydedilemedi."
+      }
+    },
+    "register": {
+      "loadError": "Bu liste yüklenemedi.",
+      "pickerError": "Seçenekler yüklenemedi.",
+      "detailLoadError": "Bu kayıt yüklenemedi."
+    },
+    "assets": {
+      "title": "Varlıklar",
+      "subtitle": "Neyi koruyoruz.",
+      "back": "Uyum Puanına dön",
+      "empty": "Henüz varlık yok",
+      "emptyDescription": "Kuruluşun koruduğu bilgi, yazılım ve hizmetleri ekleyin.",
+      "emptyFiltered": "Bu filtrelere uyan varlık yok",
+      "readOnly": "Varlıkları yalnızca kuruluş yöneticileri değiştirebilir.",
+      "add": "Varlık ekle",
+      "edit": "Varlığı düzenle",
+      "editTitle": "{key} düzenle",
+      "deleteTitle": "{key} silinsin mi?",
+      "deleteConfirm": "{key} {name} silinir. Numarası bir daha verilmez.",
+      "retire": "Kullanımdan kaldır",
+      "dialogDescription": "Varlık, kuruluşun koruduğu bir şeydir. Kritikliği gizlilik, bütünlük ve erişilebilirlikten türetilir.",
+      "ciaLabel": "Gizlilik {confidentiality}, bütünlük {integrity}, erişilebilirlik {availability}",
+      "columns": {
+        "key": "Anahtar",
+        "name": "Varlık",
+        "category": "Kategori",
+        "owner": "Sahip",
+        "cia": "G · B · E",
+        "criticality": "Kritiklik",
+        "status": "Durum",
+        "actions": "İşlemler",
+        "source": "Kaynak",
+        "resourceType": "Tür",
+        "resourceName": "Kaynak adı",
+        "providerScope": "Grup veya organizasyon",
+        "region": "Bölge",
+        "firstSeen": "İlk görülme",
+        "lastSeen": "Son görülme",
+        "discoveryStatus": "İnceleme",
+        "partOf": "Parçası olduğu"
+      },
+      "filter": {
+        "search": "Varlık ara",
+        "categoryAll": "Tüm kategoriler",
+        "statusAll": "Tüm durumlar",
+        "clear": "Filtreleri temizle",
+        "sourceAll": "Tüm kaynaklar",
+        "resourceTypeAll": "Tüm türler",
+        "missingAll": "Görülen ve görülmeyen",
+        "missingOnly": "Artık görülmüyor",
+        "stillSeen": "Hâlâ görülüyor"
+      },
+      "fields": {
+        "name": "Ad",
+        "category": "Kategori",
+        "ownerRole": "Sahip",
+        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "location": "Konum",
+        "confidentiality": "Gizlilik",
+        "integrity": "Bütünlük",
+        "availability": "Erişilebilirlik",
+        "criticality": "Kritiklik",
+        "criticalityHint": "Üç düzeyin ortancası.",
+        "description": "Açıklama",
+        "status": "Durum",
+        "retirementReason": "Kullanımdan kaldırılma nedeni"
+      },
+      "detail": {
+        "risks": "Bu varlıktaki riskler",
+        "noRisks": "Bu varlıkta henüz risk yok.",
+        "provider": "Sağlayıcıdan",
+        "externalId": "Sağlayıcı kimliği",
+        "openIn": {
+          "AZURE": "Azure portalında aç",
+          "GITHUB": "GitHub'da aç"
+        },
+        "providerDetail": "Ayrıntı",
+        "tags": "Etiketler",
+        "parts": "Parçalar",
+        "noParts": "Bu varlığa bağlı bulgu yok.",
+        "moreParts": "{total} parçadan {shown} tanesi gösteriliyor.",
+        "unlink": "Bağlantıyı kaldır",
+        "unlinkTitle": "{name} bağlantısını kaldır"
+      },
+      "categories": {
+        "SOFTWARE": "Yazılım",
+        "THIRD_PARTY_SERVICE": "Üçüncü taraf hizmeti",
+        "INFORMATION": "Bilgi",
+        "INFRASTRUCTURE": "Altyapı",
+        "HARDWARE": "Donanım",
+        "PHYSICAL": "Fiziksel",
+        "ACCOUNT": "Hesap"
+      },
+      "cia": {
+        "LOW": "Düşük",
+        "MEDIUM": "Orta",
+        "HIGH": "Yüksek"
+      },
+      "ciaShort": {
+        "LOW": "D",
+        "MEDIUM": "O",
+        "HIGH": "Y"
+      },
+      "statuses": {
+        "ACTIVE": "Aktif",
+        "RETIRED": "Kullanımdan kaldırıldı"
+      },
+      "errors": {
+        "nameRequired": "Bir ad girin.",
+        "ownerRoleRequired": "Sahip rolünü girin.",
+        "retirementReasonRequired": "Varlığın neden kaldırıldığını yazın.",
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu varlık artık yok.",
+        "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
+        "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın.",
+        "stale": "Bu varlık başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
+      },
+      "toast": {
+        "created": "Varlık eklendi",
+        "updated": "Varlık kaydedildi",
+        "deleted": "Varlık silindi",
+        "saveError": "Varlık kaydedilemedi.",
+        "deleteError": "Varlık silinemedi."
+      },
+      "sources": {
+        "MANUAL": "Elle",
+        "AZURE": "Azure",
+        "GITHUB": "GitHub"
+      },
+      "discoveryStatuses": {
+        "NEW": "Yeni",
+        "IN_SCOPE": "Kapsamda",
+        "LINKED": "Bağlı",
+        "IGNORED": "Yok sayıldı"
+      },
+      "review": {
+        "selected": "{count, plural, one {# bulgu seçildi} other {# bulgu seçildi}}",
+        "selectHint": "İncelemek için bulguları seçin.",
+        "keepHint": "Her varlığın kendi değerini korumak için boş bırakın.",
+        "actions": {
+          "NEW": "Yeniye geri al",
+          "IN_SCOPE": "Kapsama al…",
+          "LINKED": "Bağla…",
+          "IGNORED": "Yok say…"
+        },
+        "titles": {
+          "NEW": "{count, plural, one {# bulgu} other {# bulgu}} yeniye geri alınsın mı?",
+          "IN_SCOPE": "{count, plural, one {# bulguyu} other {# bulguyu}} kapsama al",
+          "LINKED": "{count, plural, one {# bulguyu} other {# bulguyu}} bir varlığa bağla",
+          "IGNORED": "{count, plural, one {# bulguyu} other {# bulguyu}} yok say"
+        },
+        "descriptions": {
+          "NEW": "İnceleme geri alınır: bağlantı ve gerekçe silinir. Daha önce verilen anahtar korunur.",
+          "IN_SCOPE": "Her bulgu bir sonraki anahtarla envantere girer. Sahip rolü ile gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "LINKED": "Her bulgu anahtarlı, etkin bir varlığın parçası olur. Senkronize olmaya devam eder ama anahtar almaz ve risk taşımaz.",
+          "IGNORED": "Her bulgu ISMS kapsamı dışında kalır. Sonraki inceleyen bilsin diye gerekçeyi yazın."
+        },
+        "submit": {
+          "NEW": "Yeniye geri al",
+          "IN_SCOPE": "Kapsama al",
+          "LINKED": "Bağla",
+          "IGNORED": "Yok say"
+        },
+        "fields": {
+          "partOf": "Parçası olduğu varlık",
+          "reason": "Gerekçe",
+          "reasonHint": "Örneğin: geliştirme ortamı, ISMS kapsamı dışında."
+        },
+        "errors": {
+          "levelRequired": "Bir seviye seçin.",
+          "parentRequired": "Bu bulguların parçası olduğu varlığı seçin.",
+          "reasonRequired": "Bu bulguların neden yok sayıldığını yazın.",
+          "stale": "Seçilen bir bulgu başka biri tarafından değiştirildi. En son sürümler yüklendi; yeniden inceleyin.",
+          "hasRisks": "Seçilen bir varlığa bağlı riskler var. Önce onları başka bir varlığa taşıyın.",
+          "notDiscovered": "Seçilen bir varlık artık bu kuruluşun bir bulgusu değil. Liste yeniden yükleniyor.",
+          "parentNotFound": "Bağlanacak varlık artık yok. Liste yeniden yükleniyor.",
+          "incomplete": "Kapsamdaki bir varlık için sahip rolü, gizlilik, bütünlük ve erişilebilirlik gerekir.",
+          "parentInvalid": "Kendisi başka bir varlığın parçası olmayan, anahtarlı ve etkin bir varlığa bağlayın.",
+          "notAllowed": "Bulguları yalnızca kuruluş yöneticileri inceleyebilir.",
+          "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
+        },
+        "toast": {
+          "reviewed": "{count, plural, one {# bulgu incelendi} other {# bulgu incelendi}}",
+          "error": "Bulgular incelenemedi."
+        }
+      },
+      "discovery": {
+        "title": "Keşif kaynakları",
+        "lastRun": "Son senkronizasyon {date}",
+        "neverRun": "Henüz senkronize edilmedi",
+        "running": "Senkronize ediliyor",
+        "lastError": "Son senkronizasyon başarısız: {code}",
+        "lastErrorHint": "Bu kaynağın bağlantısını kontrol edip yeniden senkronize edin.",
+        "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}",
+        "missingCount": "{count, plural, one {# görülmedi} other {# görülmedi}}",
+        "loadError": "Senkronizasyon durumu yüklenemedi.",
+        "retry": "Yeniden dene",
+        "syncNow": "Şimdi senkronize et",
+        "syncing": "Senkronize ediliyor...",
+        "toast": {
+          "synced": "Senkronizasyon tamamlandı",
+          "syncedWithErrors": "Senkronizasyon tamamlandı, ancak bir kaynak başarısız oldu. Hatasına bakın.",
+          "syncError": "Senkronize edilemedi."
+        },
+        "errors": {
+          "running": "Her kaynağın senkronizasyonu zaten çalışıyor. Birkaç dakika sonra yeniden deneyin.",
+          "cooldown": "Her kaynak birkaç dakika önce senkronize edildi. Birkaç dakika sonra yeniden deneyin.",
+          "cooldownSeconds": "Her kaynak birkaç dakika önce senkronize edildi. {seconds, plural, one {# saniye} other {# saniye}} sonra yeniden deneyin.",
+          "cooldownMinutes": "Her kaynak birkaç dakika önce senkronize edildi. {minutes, plural, one {# dakika} other {# dakika}} sonra yeniden deneyin.",
+          "notAllowed": "Yalnızca kuruluş yöneticileri senkronize edebilir."
+        },
+        "notSeenSince": "{date} tarihinden beri görülmedi",
+        "retiredButSeen": "Kullanım dışı ama hâlâ görülüyor",
+        "missingParts": "{count, plural, one {# parça görülmedi} other {# parça görülmedi}}"
+      },
+      "tabs": {
+        "inventory": "Envanter",
+        "new": "Keşfedilen",
+        "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}"
+      },
+      "emptyFinds": "İncelenecek bulgu yok",
+      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını buraya ekler.",
+      "resourceTypes": {
+        "AZURE_SUBSCRIPTION": "Azure aboneliği",
+        "AZURE_AKS_CLUSTER": "AKS kümesi",
+        "AZURE_CONTAINER_REGISTRY": "Container kayıt defteri",
+        "AZURE_KEY_VAULT": "Key vault",
+        "AZURE_POSTGRESQL_SERVER": "PostgreSQL sunucusu",
+        "AZURE_STORAGE_ACCOUNT": "Depolama hesabı",
+        "GITHUB_ORGANIZATION": "GitHub organizasyonu",
+        "GITHUB_REPOSITORY": "GitHub deposu"
+      }
+    },
+    "risks": {
+      "title": "Riskler",
+      "subtitle": "Neler ters gidebilir.",
+      "back": "Uyum Puanına dön",
+      "empty": "Henüz risk yok",
+      "emptyDescription": "Bir veya daha fazla varlık üzerinde bir senaryo olarak risk ekleyin.",
+      "emptyFiltered": "Bu filtrelere uyan risk yok",
+      "readOnly": "Riskleri yalnızca kuruluş yöneticileri değiştirebilir.",
+      "add": "Risk ekle",
+      "edit": "Riski düzenle",
+      "editTitle": "{key} düzenle",
+      "deleteTitle": "{key} silinsin mi?",
+      "deleteConfirm": "{key} bağlantılarıyla birlikte silinir. Numarası bir daha verilmez.",
+      "dialogDescription": "Risk, bir veya daha fazla varlık üzerindeki bir senaryodur; kuruluşun kendi kontrollerinden önce değerlendirilir.",
+      "noCategory": "Kategori yok",
+      "scoreFormula": "{likelihood} × {impact} = {score}",
+      "residualNotAssessed": "Henüz değerlendirilmedi",
+      "approvedOnBy": "{date} tarihinde {by} tarafından onaylandı",
+      "columns": {
+        "key": "Anahtar",
+        "title": "Risk",
+        "assets": "Varlıklar",
+        "level": "Düzey",
+        "treatment": "İşleme",
+        "status": "Durum",
+        "owner": "Sahip",
+        "category": "Kategori",
+        "likelihood": "O",
+        "likelihoodFull": "Olasılık",
+        "impact": "E",
+        "impactFull": "Etki",
+        "residual": "Artık",
+        "approval": "Onay",
+        "actions": "İşlemler"
+      },
+      "filter": {
+        "search": "Risk ara",
+        "statusAll": "Tüm durumlar",
+        "approvalAll": "Tüm onay durumları",
+        "treatmentAll": "Tüm işleme seçenekleri",
+        "assetAll": "Tüm varlıklar",
+        "cell": "Olasılık {likelihood} × etki {impact}",
+        "clear": "Filtreleri temizle"
+      },
+      "heatMap": {
+        "title": "Isı haritası",
+        "likelihood": "Olasılık",
+        "impact": "Etki",
+        "cell": "Olasılık {likelihood}, etki {impact}: {count, plural, =0 {risk yok} other {# risk}}, {level}"
+      },
+      "fields": {
+        "title": "Başlık",
+        "category": "Kategori",
+        "ownerRole": "Sahip",
+        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "assets": "Varlıklar",
+        "assetsHint": "Her risk en az bir varlık üzerindeki bir senaryodur.",
+        "assetsPlaceholder": "Varlık seçin",
+        "description": "Açıklama",
+        "likelihood": "Olasılık (1–5)",
+        "impact": "Etki (1–5)",
+        "score": "Puan",
+        "inherentHint": "Doğal risk: kuruluşun kendi kontrollerinden önce.",
+        "treatment": "İşleme",
+        "status": "Durum",
+        "acceptanceJustification": "Kabul gerekçesi",
+        "acceptanceHint": "Bir riski yalnızca üst yönetim kabul eder.",
+        "treatmentPlan": "İşleme planı",
+        "residualLevel": "Artık risk düzeyi",
+        "residualPlaceholder": "Henüz değerlendirilmedi",
+        "residualHint": "Orta veya yüksek artık risk üst yönetime gider.",
+        "approval": "Onay",
+        "approvedOn": "Onay tarihi",
+        "approvedBy": "Onaylayan",
+        "approvedByHint": "Ad ve rol; örneğin CISO ve CEO.",
+        "requirements": "ISO 27001 gereksinimleri",
+        "requirementsHint": "Riskin Kazan kontrolleri bunlardan türetilir.",
+        "requirementsPlaceholder": "Ek A gereksinimlerini seçin",
+        "derivedControls": "Türetilen kontroller",
+        "vulnerabilities": "Zafiyetler",
+        "vulnerabilitiesHint": "Bu riskin olasılığını artıran zafiyetler.",
+        "vulnerabilitiesPlaceholder": "Zafiyet seçin"
+      },
+      "detail": {
+        "assets": "Varlıklar",
+        "noAssets": "Bağlı varlık yok.",
+        "requirements": "ISO 27001 gereksinimleri",
+        "noRequirements": "Henüz bağlı gereksinim yok.",
+        "controls": "Türetilen kontroller",
+        "controlsHint": "Riskin gereksinimlerine bağlı kontroller. Gereksinimler üzerinden değiştirilir.",
+        "noControls": "Bağlı gereksinimlerden türetilen kontrol yok.",
+        "vulnerabilities": "Zafiyetler",
+        "noVulnerabilities": "Bağlı zafiyet yok."
+      },
+      "linked": {
+        "title": "Bağlı riskler",
+        "empty": "Bu zafiyete bağlı risk yok."
+      },
+      "levels": {
+        "LOW": "Düşük",
+        "MEDIUM": "Orta",
+        "HIGH": "Yüksek",
+        "CRITICAL": "Kritik"
+      },
+      "treatments": {
+        "REDUCTION": "Azaltma",
+        "AVOIDANCE": "Kaçınma",
+        "TRANSFER": "Transfer",
+        "ACCEPTANCE": "Kabul"
+      },
+      "statuses": {
+        "OPEN": "Açık",
+        "IN_TREATMENT": "İşlemde",
+        "CONTROLLED": "Kontrol altında",
+        "ACCEPTED": "Kabul edildi"
+      },
+      "approvals": {
+        "DRAFT": "Taslak",
+        "APPROVED": "Onaylandı"
+      },
+      "errors": {
+        "titleRequired": "Bir başlık girin.",
+        "ownerRoleRequired": "Sahip rolünü girin.",
+        "ratingRange": "1 ile 5 arasında bir değer seçin.",
+        "assetRequired": "En az bir varlık seçin.",
+        "tooManyLinks": "Çok fazla öğe bağlı.",
+        "approvedOnRequired": "Onay tarihini girin.",
+        "approvedOnFuture": "Onay tarihi gelecekte olamaz.",
+        "approvedByRequired": "Riski kimin onayladığını girin.",
+        "justificationRequired": "Riskin neden kabul edildiğini açıklayın.",
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu risk artık yok.",
+        "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir.",
+        "vulnerabilityNotFound": "Bağlı bir zafiyet artık yok.",
+        "assetNotFound": "Bağlı bir varlık artık yok.",
+        "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
+        "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
+        "requirementNotFound": "Bağlı bir gereksinim artık yok."
+      },
+      "toast": {
+        "created": "Risk eklendi",
+        "updated": "Risk kaydedildi",
+        "deleted": "Risk silindi",
+        "saveError": "Risk kaydedilemedi.",
+        "deleteError": "Risk silinemedi.",
+        "linksFailed": "{key} kaydedildi, ancak gereksinim veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+      }
+    },
+    "evidence": {
+      "title": "Kanıtlar",
+      "subtitle": "İşe yaradığının kanıtı.",
+      "back": "Uyum Puanına dön",
+      "empty": "Henüz kanıt yok",
+      "emptyDescription": "Bir kontrolün çalıştığını kanıtlayan bir pull request, talep, yedekleme çalışması veya dosya ekleyin.",
+      "emptyFiltered": "Bu filtrelere uyan kanıt yok",
+      "readOnly": "Kanıtları yalnızca kuruluş yöneticileri değiştirebilir.",
+      "add": "Kanıt ekle",
+      "editTitle": "{key} düzenle",
+      "deleteTitle": "{key} silinsin mi?",
+      "deleteConfirm": "{key} bağlantılarıyla birlikte silinir. Numarası bir daha verilmez.",
+      "dialogDescription": "Kanıt, bir kontrolün çalıştığını gösterir. Neyi gösterdiğini ve kanıtın nereden geldiğini yazın.",
+      "expired": "Artık geçerli değil",
+      "noControls": "Kontrol yok",
+      "columns": {
+        "key": "Anahtar",
+        "title": "Kanıt",
+        "type": "Tür",
+        "source": "Kaynak",
+        "collectedAt": "Toplandı",
+        "validUntil": "Geçerlilik sonu",
+        "controls": "Kontroller",
+        "actions": "İşlemler"
+      },
+      "filter": {
+        "search": "Kanıt ara",
+        "typeAll": "Tüm türler",
+        "clear": "Filtreleri temizle"
+      },
+      "source": {
+        "backupRun": "Yedekleme çalışması",
+        "files": "Ekli dosyalar",
+        "ticket": "Talep",
+        "ticketHidden": "Üyesi olmadığınız bir panodaki talep"
+      },
+      "fields": {
+        "title": "Başlık",
+        "description": "Açıklama",
+        "descriptionHint": "Bu kanıtın neyi kanıtladığı.",
+        "type": "Tür",
+        "pullRequest": "Pull request",
+        "pullRequestHint": "Kazan'daki pull request'in bağlantısını veya kimliğini yapıştırın.",
+        "ticket": "Talep",
+        "ticketPlaceholder": "Anahtar veya başlığa göre arayın",
+        "backupRun": "Yedekleme çalışması",
+        "backupRunPlaceholder": "Bir yedekleme çalışması seçin",
+        "files": "Dosyalar",
+        "collectedAt": "Toplanma tarihi",
+        "validUntil": "Geçerlilik sonu",
+        "validUntilHint": "Erişim gözden geçirmesi gibi dönemsel kanıtlar için.",
+        "controls": "Kontroller",
+        "controlsPlaceholder": "Desteklediği kontrolleri seçin"
+      },
+      "types": {
+        "PULL_REQUEST": "Pull request",
+        "TICKET": "Talep",
+        "BACKUP_RUN": "Yedekleme çalışması",
+        "FILE": "Dosya"
+      },
+      "errors": {
+        "titleRequired": "Bir başlık girin.",
+        "collectedAtRequired": "Toplanma tarihini girin.",
+        "validUntilBeforeCollected": "Geçerlilik sonu, toplanma tarihinden önce olamaz.",
+        "pullRequestRequired": "Kazan pull request bağlantısını veya kimliğini yapıştırın.",
+        "ticketRequired": "Bir talep seçin.",
+        "backupRunRequired": "Bir yedekleme çalışması seçin.",
+        "fileRequired": "En az bir dosya ekleyin.",
+        "tooManyControls": "Çok fazla kontrol bağlı.",
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu kanıt artık yok.",
+        "sourceInvalid": "Kaynak türle eşleşmiyor veya bu organizasyona ait değil.",
+        "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
+        "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "stale": "Bu kanıt başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
+      },
+      "toast": {
+        "created": "Kanıt eklendi",
+        "updated": "Kanıt kaydedildi",
+        "deleted": "Kanıt silindi",
+        "saveError": "Kanıt kaydedilemedi.",
+        "deleteError": "Kanıt silinemedi.",
+        "filesFailed": "{key} kaydedildi, ancak dosyaları yüklenmedi. Dosyaları yeniden ekleyip kaydedin.",
+        "filesFailedHint": "Yükleme başarısız oldu. Kanıt korundu; yalnızca dosyalar eksik.",
+        "controlsFailed": "{key} kaydedildi, ancak kontrolleri kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+      }
     }
   },
   "metadata": {

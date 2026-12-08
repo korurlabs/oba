@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -169,5 +170,14 @@ public class PullRequestShareQueryServiceImpl implements PullRequestShareQuerySe
     @Override
     public Optional<PullRequestShare> findShare(UUID organizationId, UUID shareId) {
         return pullRequestShareRepository.findByIdAndOrganizationId(shareId, organizationId);
+    }
+
+    @Override
+    public List<PullRequestShare> findSharesByIds(UUID organizationId, Collection<UUID> shareIds) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (shareIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return pullRequestShareRepository.findAllByIdInAndOrganizationId(shareIds, organizationId);
     }
 }

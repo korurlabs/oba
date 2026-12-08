@@ -11,12 +11,31 @@ import java.time.LocalDate;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreLevel;
 
 /**
- * Score an organization held at the end of one business day, built by
+ * Purpose:
+ * Holds the score an organization had at the end of one business day, built by
  * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceScoreTrendService}.
  *
+ * Bigger picture:
+ * One point of the trend chart; the score query service maps it to
+ * {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceScoreTrendPointResponse}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  * @param date            business day
  * @param scorePercentage score percentage of that day
  * @param scoreLevel      band of that day's score
  */
-public record ComplianceScoreTrendPoint(LocalDate date, int scorePercentage, ComplianceScoreLevel scoreLevel) {
+public record ComplianceScoreTrendPoint(
+
+        // The business day the score held at its end.
+        LocalDate date,
+
+        // The score percentage of that day, from 0 to 100.
+        int scorePercentage,
+
+        // The risk band of that day's score.
+        ComplianceScoreLevel scoreLevel
+) {
 }

@@ -20,6 +20,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -34,6 +35,10 @@ class BackupSourceValidatorUnitTest {
 
     @Mock
     private BackupSourceRepository sourceRepository;
+
+    // Answers whether live compliance evidence cites a run of the source.
+    @Mock
+    private ComplianceEvidenceQueryService evidenceQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -102,6 +107,64 @@ class BackupSourceValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.STA_BACKUP_SOURCE_NAME_DUPLICATE));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the cases of the delete guard on live compliance evidence.
+     *
+     * Bigger picture:
+     * A source delete hides its runs, so the guard decides whether evidence would lose its proof.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class EnsureSourceDeletable {
+
+        /**
+         * Purpose:
+         * Proves that a source whose runs no live evidence cites may be deleted.
+         *
+         * Bigger picture:
+         * Without live evidence nothing loses its proof when the runs are hidden.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void noEvidenceOfItsRuns_passes() {
+            when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(false);
+
+            assertThatCode(() -> validator.ensureSourceDeletable(organizationId, sourceId))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Proves that live evidence on a run of the source answers 409 KAZ_STA_027.
+         *
+         * Bigger picture:
+         * The client tells the user to delete or change that evidence first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void evidenceOfItsRuns_throwsConflict() {
+            when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(true);
+
+            assertThatThrownBy(() -> validator.ensureSourceDeletable(organizationId, sourceId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.STA_BACKUP_SOURCE_HAS_EVIDENCE));
         }
     }
 }

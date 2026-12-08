@@ -19,7 +19,7 @@ func TestControlGetByKeyUsesTheKeyFilter(t *testing.T) {
 	var query url.Values
 	api.Handle("GET "+controlsURL, func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.Query()
-		clitest.WriteJSON(w, `{"data":[`+backupJSON+`]}`)
+		clitest.WriteJSON(w, `{"data":[`+backupRowJSON+`]}`)
 	})
 	out, err := runJSON(t, "kazan", "compliance", "control", "get", "kctl-02")
 	if err != nil {
@@ -28,11 +28,17 @@ func TestControlGetByKeyUsesTheKeyFilter(t *testing.T) {
 	if query.Get("key") != "KCTL-02" || len(query) != 1 {
 		t.Errorf("query = %v", query)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, `"key": "KCTL-02"`) {
+	// The key is resolved to the id through the list, then the detail is read; the detail is the result.
+	if !strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, `"key": "KCTL-02"`) ||
+		!strings.Contains(out, `"version": 7`) {
 		t.Errorf("out = %s", out)
 	}
+	if calls := api.Calls(); len(calls) != 2 || calls[0] != "GET "+controlsURL ||
+		calls[1] != controlRoute("GET", idBackup, "") {
+		t.Errorf("calls = %v", calls)
+	}
 	text, _, err := runCLI(t, "", "kazan", "compliance", "control", "get", "KCTL-02")
-	if err != nil || !strings.HasPrefix(text, "Key:         KCTL-02\nName:        Backups tested\n") {
+	if err != nil || !strings.HasPrefix(text, "Key:          KCTL-02\nName:         Backups tested\n") {
 		t.Errorf("out %q err %v", text, err)
 	}
 }
@@ -54,8 +60,8 @@ func TestControlGetUnknownKeyExitsTwo(t *testing.T) {
 // Two controls answered for one key are refused, not guessed between.
 func TestControlGetAmbiguousKeyIsRefused(t *testing.T) {
 	api := newAPI(t)
-	twin := strings.Replace(strings.Replace(backupJSON, "KCTL-02", "KCTL-01", 1), idBackup, idTwin, 1)
-	api.Respond("GET "+controlsURL, http.StatusOK, `{"data":[`+mfaJSON+`,`+twin+`]}`)
+	twin := strings.Replace(strings.Replace(backupRowJSON, "KCTL-02", "KCTL-01", 1), idBackup, idTwin, 1)
+	api.Respond("GET "+controlsURL, http.StatusOK, `{"data":[`+mfaRowJSON+`,`+twin+`]}`)
 	_, _, err := runCLI(t, "", "kazan", "compliance", "control", "get", "KCTL-01")
 	if err == nil || !strings.Contains(err.Error(), "2 controls have key KCTL-01, so it is ambiguous") ||
 		!strings.Contains(err.Error(), idMFA) || !strings.Contains(err.Error(), idTwin) {
@@ -80,7 +86,7 @@ func TestControlStatusByKey(t *testing.T) {
 		if r.URL.Query().Get("key") != "KCTL-02" {
 			t.Errorf("query = %s", r.URL.RawQuery)
 		}
-		clitest.WriteJSON(w, `{"data":[`+backupJSON+`]}`)
+		clitest.WriteJSON(w, `{"data":[`+backupRowJSON+`]}`)
 	})
 	api.Respond(controlRoute("PUT", idBackup, "/status"), http.StatusOK, `{"data":`+backupJSON+`}`)
 	if _, _, err := runCLI(t, "", "kazan", "compliance", "control", "status", "KCTL-02", "in-progress"); err != nil {

@@ -108,7 +108,7 @@ public class AgentRunValidator {
      * @param retryAfter  how long until the oldest of them leaves the window
      * @param ticketId    the ticket
      * @param agentUserId the agent a run was asked for
-     * @throws TooManyRequestsException GEN_API_004 naming the limit, with the wait before a retry
+     * @throws TooManyRequestsException GEN_API_004 with the wait before a retry in Retry-After
      */
     public void ensurePlanRunCapNotReached(long planRuns, int maxPlanRuns, Duration retryAfter, UUID ticketId,
                                            UUID agentUserId) {
@@ -117,10 +117,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_RUN_CAP_REACHED,
                 ticketId, agentUserId, planRuns);
-        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS,
-                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
-                        AgentRunConstant.FIELD_PLAN_RUNS_PER_DAY, maxPlanRuns),
-                retryAfter);
+        throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, retryAfter);
     }
 
     /**

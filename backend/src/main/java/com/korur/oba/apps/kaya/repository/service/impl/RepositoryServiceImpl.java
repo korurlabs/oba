@@ -8,20 +8,15 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.dojo.exception.enums.ExceptionApiError;
-import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.dojo.exception.internal.business.BadRequestException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.constant.service.RepositoryServiceLogConstant;
+import com.korur.oba.apps.kaya.repository.dto.request.RepositoryCreateRequest;
 import com.korur.oba.apps.kaya.repository.dto.request.RepositoryUpdateRequest;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
@@ -31,6 +26,7 @@ import com.korur.oba.apps.kaya.repository.mapper.RepositoryMapper;
 import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.repository.service.RepositoryService;
+import com.korur.oba.apps.kaya.repository.validator.RepositoryValidator;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +37,7 @@ public class RepositoryServiceImpl implements RepositoryService {
     private final RepositoryRepository repositoryRepository;
     private final RepositoryQueryService repositoryQueryService;
     private final RepositoryMapper repositoryMapper;
+    private final RepositoryValidator repositoryValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -67,37 +64,51 @@ public class RepositoryServiceImpl implements RepositoryService {
 
     @Override
     @Transactional
+    public RepositoryResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
+        // Kaya keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
+        String normalizedRemoteUrl = RemoteUrlHelper.normalize(request.remoteUrl());
+        // Refuse a remote Kaya cannot read, before anything is added.
+        repositoryValidator.ensureRemoteAccepted(organizationId, normalizedRemoteUrl);
+        // Record who connects which remote to which organization.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.CREATING_REPOSITORY, actor.getId(), normalizedRemoteUrl, organizationId);
+        // Add the repository unless the organization has the remote already; of two simultaneous connects the second then answers 409 rather than a constraint error.
+        int repositoriesAdded = repositoryRepository.insertIfAbsent(organizationId, RemoteUrlHelper.displayName(request.name(), normalizedRemoteUrl), normalizedRemoteUrl);
+        // Read the repository back: either just added or already there, and rows are never deleted on their own.
+        Repository repository = repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, normalizedRemoteUrl).orElseThrow();
+        // Refuse a remote the organization already has, active or archived, naming the repository and its status.
+        repositoryValidator.ensureRemoteNotAlreadyConnected(actor, organizationId, repositoriesAdded, repository);
+        // Record who connected which repository, for the audit trail.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_CREATED, actor.getId(), repository.getId(), normalizedRemoteUrl, organizationId);
+        return repositoryMapper.toResponse(repository);
+    }
+
+    @Override
+    @Transactional
     public Repository connectRepository(UUID organizationId, String remoteUrl, String name) {
+        // Kaya keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
         String normalizedRemoteUrl = RemoteUrlHelper.normalize(remoteUrl);
-        if (normalizedRemoteUrl == null) {
-            // The raw remote is neither logged nor echoed: it may carry an access token.
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    RepositoryServiceLogConstant.REMOTE_URL_INVALID, organizationId);
-            throw new BadRequestException(ExceptionApiError.BAD_REQUEST,
-                    Map.of(RepositoryConstant.FIELD_REMOTE_URL, RepositoryConstant.REMOTE_URL_INVALID_MESSAGE));
-        }
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
-                RepositoryServiceLogConstant.CONNECTING_REPOSITORY, normalizedRemoteUrl, organizationId);
+        // Refuse a remote Kaya cannot read, before anything is added.
+        repositoryValidator.ensureRemoteAccepted(organizationId, normalizedRemoteUrl);
+        // Record which remote ingest reports for which organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.CONNECTING_REPOSITORY, normalizedRemoteUrl, organizationId);
+        // Add the repository unless the organization has the remote already; two simultaneous ingests of a new remote then add it once.
+        int repositoriesAdded = repositoryRepository.insertIfAbsent(organizationId, RemoteUrlHelper.displayName(name, normalizedRemoteUrl), normalizedRemoteUrl);
+        // Read the repository back: either just added or already there, and rows are never deleted on their own.
+        Repository repository = repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, normalizedRemoteUrl).orElseThrow();
+        // Record a repository that ingest has just added, for the audit trail.
+        recordARepositoryIngestAdded(repositoriesAdded, repository, normalizedRemoteUrl, organizationId);
+        // Refuse ingest into an archived repository.
+        repositoryValidator.ensureRepositoryNotArchived(organizationId, repository);
+        // Ingest records into the repository, new or known.
+        return repository;
+    }
 
-        int inserted = repositoryRepository.insertIfAbsent(
-                organizationId, RemoteUrlHelper.displayName(name, normalizedRemoteUrl), normalizedRemoteUrl);
-        // Present now: either inserted above or already there, and rows are never deleted on their own.
-        Repository repository = repositoryRepository
-                .findByOrganizationIdAndRemoteUrl(organizationId, normalizedRemoteUrl)
-                .orElseThrow();
-
-        if (inserted > 0) {
+    /** Writes the audit line for a repository that ingest has just added. */
+    private void recordARepositoryIngestAdded(int repositoriesAdded, Repository repository, String normalizedRemoteUrl, UUID organizationId) {
+        // Only a repository ingest has just added gets an audit line; a known one is the normal case.
+        if (repositoriesAdded > 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_CONNECTED,
                     repository.getId(), normalizedRemoteUrl, organizationId);
         }
-
-        if (repository.getStatus() == RepositoryStatus.ARCHIVED) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    RepositoryServiceLogConstant.REPOSITORY_ARCHIVED, repository.getId(), organizationId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED,
-                    Map.of(RepositoryConstant.FIELD_REPOSITORY_ID, repository.getId().toString()));
-        }
-
-        return repository;
     }
 }

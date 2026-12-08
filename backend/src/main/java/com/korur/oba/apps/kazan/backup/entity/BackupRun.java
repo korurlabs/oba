@@ -22,13 +22,22 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
-import com.korur.oba.dojo.entity.BaseEntity;
+import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
- * Entity representing one backup of a {@link BackupSource} that a sync has seen in Azure.
+ * Purpose:
+ * One backup of a {@link BackupSource} that a sync has seen in Azure.
  *
- * A run is inserted once per Azure backup name and source, and never updated or deleted by a
- * sync, so a backup Azure's retention dropped stays in Oba. Runs go with their source.
+ * Bigger picture:
+ * A run is inserted once per Azure backup name and source, and never updated or
+ * deleted by a sync, so a backup Azure's retention dropped stays in Oba. Runs are soft
+ * deleted with their source and only then: the row stays, so deleted evidence that
+ * cited the run keeps a valid reference, and every read leaves it out.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "backup_runs", schema = "kazan")
@@ -37,7 +46,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class BackupRun extends BaseEntity {
+public class BackupRun extends SoftDeleteBaseEntity {
 
     // -------------Atts-----------//
 

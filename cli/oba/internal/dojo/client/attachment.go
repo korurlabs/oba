@@ -7,11 +7,13 @@ import (
 )
 
 // The StorageEntityType values of the parents an attachment can belong to: in Otak the own mail
-// of a MAIL outreach and a relation, in Kalkan a page.
+// of a MAIL outreach and a relation, in Kalkan a page, in Kazan compliance an evidence item, whose
+// files are the proof of a FILE item (members read them, admins change them).
 const (
 	StorageEntityTypeMail       = "MAIL"
 	StorageEntityTypeRelation   = "RELATION"
 	StorageEntityTypeKalkanPage = "KALKAN_PAGE"
+	StorageEntityTypeEvidence   = "EVIDENCE"
 )
 
 // CodeDuplicateContent is an upload whose bytes are already attached to a parent of the same

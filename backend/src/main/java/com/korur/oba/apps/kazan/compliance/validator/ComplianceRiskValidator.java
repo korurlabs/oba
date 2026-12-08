@@ -1,0 +1,252 @@
+package com.korur.oba.apps.kazan.compliance.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Purpose:
+ * Checks risk lookups, the approval and acceptance rules, and the requirements a risk links to.
+ *
+ * Bigger picture:
+ * Holds the business rules of the risk register, so the risk and risk link services ask one place. It reads no
+ * other domain, so the risk query service can use {@link #ensureRiskExists} while the vulnerability domain reads
+ * risks through that query service; the vulnerability links of a risk are checked by
+ * {@link ComplianceRiskLinkValidator} instead.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-07
+ */
+@Component
+@RequiredArgsConstructor
+public class ComplianceRiskValidator {
+
+    // Prefix that tags every log line of this validator.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskValidator.class);
+
+    // Reads live risks scoped by organization.
+    private final ComplianceRiskRepository riskRepository;
+
+    // Reads the framework requirements a risk is linked to.
+    private final ComplianceRequirementRepository requirementRepository;
+
+    // UTC clock that decides what today is for the approval date.
+    private final Clock clock;
+
+    // Logs each refusal before it is thrown.
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Ensures the organization has the risk and returns it. A risk of another organization is a missing one, so its
+     * existence does not leak.
+     *
+     * Bigger picture:
+     * Used by the risk reads and writes that name one risk. The lookup is scoped by organization and leaves deleted
+     * risks out, which keeps one tenant from reading or changing another tenant's register.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request
+     * @param riskId ID of the risk
+     * @return the risk
+     * @throws NotFoundException if the organization has no risk with the ID
+     */
+    public ComplianceRisk ensureRiskExists(UUID organizationId, UUID riskId) {
+        Optional<ComplianceRisk> risk = riskRepository.findByIdAndOrganizationId(riskId, organizationId);
+        // Another organization's risk reads as missing, so its existence does not leak.
+        if (risk.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.RISK_NOT_FOUND,
+                    riskId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND,
+                    Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
+        }
+        return risk.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a client write of a risk is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same risk and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceRisk#getVersion()}; when the stored
+     * version differs, someone changed the risk since, and the write is refused with
+     * 409 instead of overwriting that change unseen. A change of its asset, requirement or
+     * vulnerability links bumps the version too, so a stale link replace is refused the
+     * same way. The error values carry the
+     * stored version, so the client can tell the user to reload. Imports and other
+     * server-side writes do not call this check, since they read the risk in the same
+     * transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param risk the loaded risk
+     * @param version the version the client sent; a body without it is refused with 422 before this check
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceRisk risk, long version) {
+        // Goal: no admin silently overwrites another admin's edit of the same risk.
+        // A different number means someone saved the risk after this client read it, so we refuse with 409.
+        if (version != risk.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.VERSION_OUTDATED,
+                    risk.getId(), organizationId, version, risk.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceRiskConstant.FIELD_RISK_ID, risk.getId().toString());
+            errorValues.put(ComplianceRiskConstant.FIELD_VERSION, risk.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, errorValues);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures an approved risk has its approval date, not after today in UTC, and its approvers, and a draft neither.
+     * The database checks the presence too, but not the date.
+     *
+     * Bigger picture:
+     * Approval by the risk owners is what ISO/IEC 27001 asks of the risk treatment plan, so an approved risk must say
+     * when and by whom. A date in the future would claim an approval that has not happened yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param approval the approval state
+     * @param approvedOn the approval date, or null
+     * @param approvedBy the stripped approvers, null when none or blank
+     * @throws ValidationException if the fields do not match the approval state
+     */
+    public void validateApproval(ComplianceRiskApproval approval, LocalDate approvedOn, String approvedBy) {
+        boolean consistent;
+        // An approved risk needs an approval date that is not in the future and an approver.
+        if (approval == ComplianceRiskApproval.APPROVED) {
+            LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+            consistent = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
+        } else {
+            // A risk that is not approved carries neither an approval date nor an approver.
+            consistent = approvedOn == null && approvedBy == null;
+        }
+        // A consistent approval passes.
+        if (consistent) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceRiskExceptionLogConstant.RISK_APPROVAL_INCONSISTENT, approval, approvedOn,
+                approvedBy != null);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT,
+                Map.of(ComplianceRiskConstant.FIELD_APPROVAL, approval));
+    }
+
+    /**
+     * Purpose:
+     * Ensures a risk treated by acceptance has an acceptance justification. Another treatment may keep one, so a change
+     * back to acceptance finds it again.
+     *
+     * Bigger picture:
+     * An accepted risk stays in place untreated, so the register must record why the organization takes it. Checked on
+     * every write before the risk is saved.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param treatment the treatment option
+     * @param acceptanceJustification the stripped justification, null when none or blank
+     * @throws ValidationException if the treatment is ACCEPTANCE and there is no justification
+     */
+    public void validateAcceptance(ComplianceRiskTreatment treatment, String acceptanceJustification) {
+        // Only an accepted risk needs a justification, and this one is either not accepted or has one.
+        if (treatment != ComplianceRiskTreatment.ACCEPTANCE || acceptanceJustification != null) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceRiskExceptionLogConstant.RISK_ACCEPTANCE_JUSTIFICATION_MISSING, treatment);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED,
+                Map.of(ComplianceRiskConstant.FIELD_TREATMENT, treatment));
+    }
+
+    /**
+     * Purpose:
+     * Ensures every ID is a requirement of the catalogue and returns those requirements. Duplicate IDs count once.
+     *
+     * Bigger picture:
+     * Used before the requirements of a risk are replaced. Requirements are shared catalogue rows of every framework,
+     * so the check is by ID alone; the controls of a risk are derived from these requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirementIds the requirement IDs
+     * @param riskId ID of the risk being linked, for the log
+     * @param organizationId organization of the request, for the log
+     * @return the requirements; empty for no IDs
+     * @throws ValidationException if an ID is no requirement, naming the IDs
+     */
+    public List<ComplianceRequirement> ensureRequirementsExist(Collection<UUID> requirementIds, UUID riskId,
+                                                               UUID organizationId) {
+        Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
+        List<ComplianceRequirement> requirements = new ArrayList<>();
+        // No IDs means no links to check, so the query is skipped.
+        if (wanted.isEmpty()) {
+            return requirements;
+        }
+        requirements = requirementRepository.findAllById(wanted);
+        // Every distinct ID was found, so all of them are requirements of the catalogue.
+        if (requirements.size() == wanted.size()) {
+            return requirements;
+        }
+
+        // Goal: the refusal names exactly the IDs that are no requirement, so the client can fix its list.
+        // Every ID that was found is taken out of the wanted set; what stays is unknown.
+        for (ComplianceRequirement requirement : requirements) {
+            // What stays in the wanted set after the loop is unknown to the catalogue.
+            wanted.remove(requirement.getId());
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceRiskExceptionLogConstant.RISK_REQUIREMENTS_NOT_FOUND, wanted, riskId, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
+                Map.of(ComplianceRiskConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(wanted)));
+    }
+}

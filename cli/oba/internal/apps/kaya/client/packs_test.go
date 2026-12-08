@@ -93,3 +93,22 @@ func TestRefusalViolations_readsTheViolationsOfARefusal(t *testing.T) {
 		t.Errorf("violations of a network error = %+v, want none", got)
 	}
 }
+
+func TestWithViolations_wrapsARefusalWithViolationsAndKeepsTheRest(t *testing.T) {
+	withViolations := &APIError{Status: 422, Code: "KAY_CFG_001", Message: "broken",
+		ErrorValues: map[string]any{"violations": []any{map[string]any{"rule": "R", "message": "m"}}}}
+	without := &APIError{Status: 409, Code: "KAY_VAL_019", Message: "exists"}
+
+	var refusal *Refusal
+	if err := WithViolations(withViolations); !errors.As(err, &refusal) || len(refusal.Violations) != 1 ||
+		!errors.Is(err, withViolations) || err.Error() != "Kaya API answered 422 KAY_CFG_001: broken\n  R: m" {
+		t.Fatalf("err = %v", err)
+	}
+	if err := WithViolations(without); err != error(without) {
+		t.Fatalf("an error without violations was wrapped: %v", err)
+	}
+	plain := errors.New("plain")
+	if err := WithViolations(plain); err != plain {
+		t.Fatalf("a plain error was wrapped: %v", err)
+	}
+}

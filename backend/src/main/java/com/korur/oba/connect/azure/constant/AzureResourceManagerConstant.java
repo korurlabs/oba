@@ -37,6 +37,8 @@ public final class AzureResourceManagerConstant {
     public static final String POSTGRES_PROVIDER = "Microsoft.DBforPostgreSQL";
     public static final String POSTGRES_FLEXIBLE_SERVERS_TYPE = "flexibleServers";
     public static final String SEGMENT_BACKUPS = "backups";
+    // Resource Graph answers queries over many subscriptions at one tenant-level path.
+    public static final String RESOURCE_GRAPH_PATH = "/providers/Microsoft.ResourceGraph/resources";
 
     // --- Query parameters ---
     public static final String PARAM_API_VERSION = "api-version";
@@ -47,6 +49,26 @@ public final class AzureResourceManagerConstant {
     // The newest stable (GA) version of Azure Database for PostgreSQL flexible server, for Servers - Get
     // and Backups Automatic And On Demand - List By Server.
     public static final String POSTGRES_API_VERSION = "2026-10-01";
+    // The newest stable (GA) version of Resource Graph - Resources.
+    public static final String RESOURCE_GRAPH_API_VERSION = "2024-04-01";
+
+    // --- Resource Graph ---
+    // Rows per page; 1000 is the most Resource Graph returns at once.
+    public static final int RESOURCE_GRAPH_PAGE_SIZE = 1000;
+    // Rows as JSON objects with named columns, not as a table of positions.
+    public static final String RESOURCE_GRAPH_RESULT_FORMAT = "objectArray";
+    // How Resource Graph says that it cut a result.
+    public static final String RESOURCE_GRAPH_TRUNCATED = "true";
+    // Resources of the asked types, ordered by id so the pages of a skip token are stable; each type is
+    // a lower-case literal checked against RESOURCE_GRAPH_TYPE_PATTERN, so no caller text changes the query.
+    public static final String RESOURCE_GRAPH_QUERY_FORMAT = "Resources | where type in~ (%s) "
+            + "| project id, name, type, location, resourceGroup, subscriptionId, tags | order by id asc";
+    // Quotes each type into a string literal of the query.
+    public static final String RESOURCE_GRAPH_TYPE_QUOTE = "'";
+    // Separates the types in the list of the where clause.
+    public static final String RESOURCE_GRAPH_TYPE_SEPARATOR = ", ";
+    // A lower-case provider and type, such as microsoft.keyvault/vaults; nothing that could end a literal.
+    public static final Pattern RESOURCE_GRAPH_TYPE_PATTERN = Pattern.compile("[a-z0-9.]+/[a-z0-9]+");
 
     // --- Values ---
     // How Azure spells a switched-on setting, such as geoRedundantBackup; matched ignoring case.
