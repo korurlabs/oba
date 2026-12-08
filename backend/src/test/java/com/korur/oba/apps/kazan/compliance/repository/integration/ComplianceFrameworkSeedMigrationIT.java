@@ -17,7 +17,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Pins the seed of ISO/IEC 27001:2022 (V1_2_166) against the migrated database: one
+ * Pins the seed of ISO/IEC 27001:2022 (V1_2_177) against the migrated database: one
  * framework and the 93 Annex A controls as requirements, 37/8/14/34 per theme, keyed
  * by framework key and code, whose natural order is the document order, with short
  * titles and a description and guidance of our own for every requirement.

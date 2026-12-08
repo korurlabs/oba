@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Compliance Assets
--- V1_2_167__Kazan_Create_Compliance_Assets.sql
+-- V1_2_178__Kazan_Create_Compliance_Assets.sql
 --
 -- kazan.compliance_assets is the asset inventory of an organization: what it
 -- protects, such as KAST-03 AKS production cluster. Every asset has a category, an

@@ -1,12 +1,12 @@
 -- Oba Database Schema - Kazan: Create Compliance Evidence
--- V1_2_169__Kazan_Create_Compliance_Evidence.sql
+-- V1_2_180__Kazan_Create_Compliance_Evidence.sql
 --
 -- kazan.compliance_evidence holds the proof that the controls of an organization
 -- work, such as a pull request, a ticket, a backup run or uploaded files. Every item
 -- has exactly one source, named by its type: the column that matches the type is set
 -- and the other source columns are null, which a check enforces. A FILE item has no
 -- source column; its files are shrine attachments with entity type EVIDENCE, which
--- V1_2_170 adds. What the evidence shows is in title and description; its context
+-- V1_2_181 adds. What the evidence shows is in title and description; its context
 -- comes from the controls it is linked to. valid_until is set for periodic evidence
 -- such as an access review and is never before collected_at.
 --
