@@ -4,9 +4,7 @@
 -- kazan.compliance_policies is the policy register of an organization: the written
 -- policies that the controls of its ISMS refer to. A policy has a title, an owner
 -- role and a body of text. A policy has no status: a policy that exists is in force
--- from creation. It carries the date it was last reviewed and the date its next
--- review is due, both required, which the application derives from
--- review_interval_months (1 to 36). The owner is a role, not a person.
+-- from creation. The owner is a role, not a person.
 --
 -- Every policy gets a number and a key such as KPOL-07 from the policy key counter of
 -- its organization in kazan.compliance_settings, as controls, assets, risks and
@@ -41,8 +39,6 @@
 --     compliance_policies_organization_id_key_uk enforce the unique number and key per
 --     organization, soft deleted rows included; the key one also serves the key filter
 --     and the organization_id foreign key.
---   compliance_policies_organization_id_next_review_on_idx serves the list of policies
---     whose review is due, sorted or filtered by next_review_on.
 --   compliance_policies_created_by_id_idx and compliance_policies_updated_by_id_idx
 --     serve the user foreign keys (SET NULL on user delete).
 --   compliance_policy_controls_pk leads with policy_id and serves that foreign key.
@@ -77,11 +73,6 @@ CREATE TABLE kazan.compliance_policies (
     -- A role, never a person, so the register stays valid when someone changes role.
     owner_role VARCHAR(100) NOT NULL,
     body TEXT NOT NULL,
-    -- How often the policy is reviewed, in months.
-    review_interval_months SMALLINT NOT NULL,
-    -- Review dates: every policy is in force from creation, so both are required.
-    last_reviewed_on DATE NOT NULL,
-    next_review_on DATE NOT NULL,
     -- Optimistic locking counter, bumped by writes of the policy and of its control links.
     version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
@@ -99,9 +90,7 @@ CREATE TABLE kazan.compliance_policies (
     CONSTRAINT compliance_policies_number_ck CHECK (number >= 1),
     CONSTRAINT compliance_policies_title_ck CHECK (btrim(title) <> ''),
     CONSTRAINT compliance_policies_owner_role_ck CHECK (btrim(owner_role) <> ''),
-    CONSTRAINT compliance_policies_body_ck CHECK (btrim(body) <> '' AND char_length(body) <= 100000),
-    CONSTRAINT compliance_policies_review_interval_months_ck CHECK (review_interval_months BETWEEN 1 AND 36),
-    CONSTRAINT compliance_policies_review_dates_ck CHECK (next_review_on > last_reviewed_on)
+    CONSTRAINT compliance_policies_body_ck CHECK (btrim(body) <> '' AND char_length(body) <= 100000)
 );
 
 -- Join table of a policy and the controls it backs; the policy owns it.
@@ -117,7 +106,6 @@ CREATE TABLE kazan.compliance_policy_controls (
 -- 3. Create indexes
 -- =====================================================
 
-CREATE INDEX compliance_policies_organization_id_next_review_on_idx ON kazan.compliance_policies USING btree (organization_id, next_review_on);
 CREATE INDEX compliance_policies_created_by_id_idx ON kazan.compliance_policies USING btree (created_by_id);
 CREATE INDEX compliance_policies_updated_by_id_idx ON kazan.compliance_policies USING btree (updated_by_id);
 CREATE INDEX compliance_policy_controls_control_id_idx ON kazan.compliance_policy_controls USING btree (control_id);
