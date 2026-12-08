@@ -1033,7 +1033,7 @@
     "backupRuns": "Back-ups",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
-    "complianceScore": "Compliancescore",
+    "complianceScore": "Score",
     "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
     "complianceAssets": "Assets",
     "complianceAssetsHint": "Wat we beschermen",
