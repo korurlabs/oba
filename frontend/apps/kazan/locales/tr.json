@@ -1041,6 +1041,8 @@
     "complianceRisksHint": "Neler ters gidebilir",
     "complianceRequirements": "Gereksinimler",
     "complianceRequirementsHint": "ISO'nun istedikleri ve hangilerinin uygulandığı (SoA)",
+    "compliancePolicies": "Politikalar",
+    "compliancePoliciesHint": "Neye bağlı kaldığımız",
     "complianceControls": "Kontroller",
     "complianceControlsHint": "Bunun için ne yaptığımız",
     "complianceEvidence": "Kanıtlar",
@@ -2273,6 +2275,79 @@
         "saveError": "Risk kaydedilemedi.",
         "deleteError": "Risk silinemedi.",
         "linksFailed": "{key} kaydedildi, ancak gereksinim veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+      }
+    },
+    "policies": {
+      "title": "Politikalar",
+      "subtitle": "Neye bağlı kaldığımız.",
+      "back": "Uyum Puanına dön",
+      "empty": "Henüz politika yok",
+      "emptyDescription": "Sahibi, gözden geçirme aralığı ve metniyle bir politika ekleyin.",
+      "emptyFiltered": "Bu filtrelere uyan politika yok",
+      "readOnly": "Politikaları yalnızca kuruluş yöneticileri değiştirebilir.",
+      "add": "Politika ekle",
+      "edit": "Politikayı düzenle",
+      "editTitle": "{key} düzenle",
+      "markReviewed": "Gözden geçirildi olarak işaretle",
+      "deleteTitle": "{key} silinsin mi?",
+      "deleteConfirm": "{key} kontrol bağlantılarıyla birlikte silinir ve artık geçerli olmaz. Numarası bir daha verilmez.",
+      "dialogDescription": "Bir politika eklendiği gün yürürlüğe girer; o gün ilk gözden geçirme sayılır.",
+      "ownedBy": "Sahibi: {role}",
+      "reviewDue": "Gözden geçirme zamanı",
+      "intervalMonths": "{count, plural, one {Her ay} other {Her # ayda bir}}",
+      "columns": {
+        "key": "Anahtar",
+        "title": "Politika",
+        "owner": "Sahip",
+        "interval": "Gözden geçirme aralığı",
+        "lastReviewed": "Son gözden geçirme",
+        "nextReview": "Sonraki gözden geçirme",
+        "actions": "İşlemler"
+      },
+      "filter": {
+        "search": "Politika ara",
+        "reviewAll": "Tüm politikalar",
+        "reviewDue": "Gözden geçirme zamanı",
+        "clear": "Filtreleri temizle"
+      },
+      "fields": {
+        "title": "Başlık",
+        "ownerRole": "Sahip",
+        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "reviewInterval": "Gözden geçirme aralığı (ay)",
+        "reviewIntervalHint": "1 ile 36 ay arası. Değişiklik, sonraki gözden geçirmeyi sonuncusundan itibaren yeniden hesaplar.",
+        "body": "Metin",
+        "bodyHint": "Markdown. Kaydetmek kayıtlı metnin yerine geçer.",
+        "controls": "Kontroller",
+        "controlsHint": "Bu politikanın kapsadığı kontroller.",
+        "controlsPlaceholder": "Kontrolleri seçin"
+      },
+      "detail": {
+        "controls": "Kontroller",
+        "noControls": "Bağlı kontrol yok.",
+        "text": "Metin"
+      },
+      "errors": {
+        "titleRequired": "Bir başlık girin.",
+        "ownerRoleRequired": "Sahip rolünü girin.",
+        "bodyRequired": "Politika metnini girin.",
+        "intervalRange": "1 ile 36 arasında tam sayı olarak bir ay değeri girin.",
+        "tooManyControls": "Çok fazla kontrol bağlı.",
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu politika artık yok.",
+        "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "stale": "Bu politika başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
+      },
+      "toast": {
+        "created": "{key} eklendi",
+        "updated": "Politika kaydedildi",
+        "reviewed": "{key} gözden geçirildi olarak işaretlendi",
+        "deleted": "Politika silindi",
+        "saveError": "Politika kaydedilemedi.",
+        "reviewError": "Politika gözden geçirildi olarak işaretlenemedi.",
+        "deleteError": "Politika silinemedi."
       }
     },
     "evidence": {
