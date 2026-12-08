@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultDiscoveryResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowed;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupVaultCreateRequest;
@@ -131,6 +132,10 @@ class BackupVaultDiscoveryServiceImplUnitTest {
                 List.of(), true, List.of());
     }
 
+    private static BackupVaultDiscoveryResult added(UUID... sourcesAdded) {
+        return new BackupVaultDiscoveryResult(List.of(sourcesAdded), List.of());
+    }
+
     @Nested
     @DisplayName("Following a vault")
     class FollowVault {
@@ -153,7 +158,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
             when(vaultService.recordVaultFollowed(user, organizationId, connectionId, vaultResource, "/vault"))
                     .thenReturn(new BackupVaultFollowed(vaultId, true));
             when(vaultService.recordDiscoveredInstances(vaultId, instances, true))
-                    .thenReturn(List.of(firstId, secondId));
+                    .thenReturn(added(firstId, secondId));
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of(firstId, secondId)))
                     .thenReturn(List.of(source(secondId, "second"), source(firstId, "first")));
@@ -189,7 +194,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
                     .thenReturn(List.of());
             when(vaultService.recordVaultFollowed(user, organizationId, connectionId, vaultResource, "/vault"))
                     .thenReturn(new BackupVaultFollowed(vaultId, false));
-            when(vaultService.recordDiscoveredInstances(vaultId, List.of(), true)).thenReturn(List.of());
+            when(vaultService.recordDiscoveredInstances(vaultId, List.of(), true)).thenReturn(added());
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of())).thenReturn(List.of());
 
@@ -242,7 +247,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
             when(vaultService.recordVaultFollowed(user, organizationId, connectionId, vaultResource, "/vault"))
                     .thenThrow(new DataIntegrityViolationException("duplicate"))
                     .thenReturn(new BackupVaultFollowed(vaultId, false));
-            when(vaultService.recordDiscoveredInstances(vaultId, List.of(), true)).thenReturn(List.of());
+            when(vaultService.recordDiscoveredInstances(vaultId, List.of(), true)).thenReturn(added());
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of())).thenReturn(List.of());
 
@@ -268,7 +273,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
                     .thenReturn(new BackupVaultFollowed(vaultId, true));
             when(vaultService.recordDiscoveredInstances(vaultId, instances, true))
                     .thenThrow(new DataIntegrityViolationException("duplicate"))
-                    .thenReturn(List.of());
+                    .thenReturn(added());
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of())).thenReturn(List.of());
 
@@ -294,7 +299,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
             when(vaultService.recordVaultFollowed(user, organizationId, connectionId, vaultResource, "/vault"))
                     .thenReturn(new BackupVaultFollowed(vaultId, true));
             when(vaultService.recordDiscoveredInstances(vaultId, instances, true))
-                    .thenReturn(List.of(failingId, okId));
+                    .thenReturn(added(failingId, okId));
             doThrow(new IllegalStateException("database down")).when(sourceSyncService).syncSource(failingId);
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of(failingId, okId)))
@@ -322,7 +327,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
             when(vaultService.recordVaultFollowed(user, organizationId, connectionId, vaultResource, "/vault"))
                     .thenReturn(new BackupVaultFollowed(vaultId, true));
             when(vaultService.recordDiscoveredInstances(vaultId, instances, true))
-                    .thenReturn(List.of(keptId, removedId));
+                    .thenReturn(added(keptId, removedId));
             when(vaultValidator.ensureVaultFollowed(vaultId)).thenReturn(vault());
             when(sourceRepository.findAllById(List.of(keptId, removedId))).thenReturn(List.of(source(keptId, "kept")));
 
@@ -348,7 +353,7 @@ class BackupVaultDiscoveryServiceImplUnitTest {
             when(resourceManagerQueryService.listBackupInstances(organizationId, connectionId, vaultResource))
                     .thenReturn(instances);
             when(vaultService.recordDiscoveredInstances(vaultId, instances, false))
-                    .thenReturn(List.of(UUID.randomUUID()));
+                    .thenReturn(added(UUID.randomUUID()));
 
             // Act
             service.discoverVault(vaultId);

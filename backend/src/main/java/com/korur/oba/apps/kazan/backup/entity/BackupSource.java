@@ -40,9 +40,11 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * backup. Many sources share one {@link BackupSystem}; the system field says which kind of resource
  * this is and so which Azure reads the hourly check uses. A PostgreSQL server backs itself up, while
  * a storage account source is protected by a followed {@link BackupVault}, which is never a source
- * itself; that class explains why the vault exists. The resource id is kept as entered
- * (trimmed) and unique among the organization's live sources case ignored, and its subscription,
- * resource group and resource name are kept split out. The settings are copied from Azure by a
+ * itself; that class explains why the vault exists. The Azure resource id is not the source's own:
+ * a source points to the compliance asset discovery found for its resource, every Azure read uses
+ * that asset's id, and one live source at most follows an asset. A source discovery has not matched
+ * yet keeps its own resource id, subscription, resource group and resource name until it is linked.
+ * The settings are copied from Azure by a
  * check and stay null until the first one succeeds; the vault settings stay null for PostgreSQL.
  * The latest backup is the newest completed run Oba has stored. A failed check keeps them and
  * records only the error code. A source is soft deleted with its {@link BackupRun} rows, so
@@ -77,18 +79,26 @@ public class BackupSource extends SoftDeleteBaseEntity {
     @Column(name = "connection_id", nullable = false, updatable = false)
     private UUID connectionId;
 
-    // The Azure resource id as entered, trimmed.
-    @Column(name = "resource_id", length = 1024, nullable = false, updatable = false)
+    // The discovered asset whose Azure id the source is read by; its runs prove that asset's backup. Null only
+    // for a source discovery has not matched yet, which a later check links once the asset exists.
+    @Column(name = "asset_id", nullable = true)
+    private UUID assetId;
+
+    // The Azure resource id as entered, trimmed. Kept only for a source discovery has not matched yet, and read
+    // only while the asset is null; a source added through its asset has none.
+    @Column(name = "resource_id", length = 1024, nullable = true, updatable = false)
     private String resourceId;
 
-    @Column(name = "subscription_id", nullable = false, updatable = false)
+    // Read only while the asset is null, like the resource id.
+    @Column(name = "subscription_id", nullable = true, updatable = false)
     private UUID subscriptionId;
 
-    @Column(name = "resource_group", length = 255, nullable = false, updatable = false)
+    // Read only while the asset is null, like the resource id.
+    @Column(name = "resource_group", length = 255, nullable = true, updatable = false)
     private String resourceGroup;
 
-    // The server or storage account name, the last segment of the resource id.
-    @Column(name = "resource_name", length = 255, nullable = false, updatable = false)
+    // The server or storage account name, the last segment of the resource id; read only while the asset is null.
+    @Column(name = "resource_name", length = 255, nullable = true, updatable = false)
     private String resourceName;
 
     // Display name, unique in the organization; the resource name when none was given.

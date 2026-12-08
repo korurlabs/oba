@@ -271,4 +271,34 @@ public class ComplianceAssetValidator {
         throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_RISKS,
                 Map.of(ComplianceAssetConstant.FIELD_RISK_KEYS, riskKeys));
     }
+
+    /**
+     * Purpose:
+     * Ensures no live backup source is read through the asset, so the asset may be deleted.
+     *
+     * Bigger picture:
+     * A backup source reads its Azure resource through its asset, and its runs prove that asset's backup, so the
+     * asset stays while a source uses it; the admin removes the sources or retires the asset instead. The asset
+     * service reads the names through the backup domain and passes them in, so this validator stays free of the
+     * backup domain. It runs before {@link #ensureDeletable}, whose answer for a discovered asset would point the
+     * admin at a review instead of the backup sources.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param asset       the asset to delete
+     * @param sourceNames the names of the live backup sources read through the asset
+     * @throws ConflictException if a source uses the asset, naming the sources
+     */
+    public void ensureNoLiveBackupSource(ComplianceAsset asset, List<String> sourceNames) {
+        // No backup source reads the asset, so this rule does not stop the delete.
+        if (sourceNames.isEmpty()) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_HAS_BACKUP_SOURCES,
+                asset.getId(), asset.getOrganizationId(), sourceNames);
+        throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES,
+                Map.of(ComplianceAssetConstant.FIELD_BACKUP_SOURCE_NAMES, sourceNames));
+    }
 }

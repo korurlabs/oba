@@ -21,6 +21,7 @@ import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -47,6 +48,7 @@ class BackupSourceSpecificationUnitTest {
     private Path<Object> systemPath;
     private Path<String> namePath;
     private Path<String> resourceNamePath;
+    private Path<Object> assetPath;
     private Expression<String> lowerName;
     private Expression<String> lowerResourceName;
 
@@ -62,6 +64,7 @@ class BackupSourceSpecificationUnitTest {
         systemPath = mock(Path.class);
         namePath = mock(Path.class);
         resourceNamePath = mock(Path.class);
+        assetPath = mock(Path.class);
         lowerName = mock(Expression.class);
         lowerResourceName = mock(Expression.class);
         when(root.get(BackupSourceConstant.FIELD_ORGANIZATION_ID)).thenReturn(organizationPath);
@@ -70,13 +73,14 @@ class BackupSourceSpecificationUnitTest {
         when(root.get(BackupSourceConstant.FIELD_SYSTEM)).thenReturn(systemPath);
         when(root.<String>get(BackupSourceConstant.FIELD_NAME)).thenReturn(namePath);
         when(root.<String>get(BackupSourceConstant.FIELD_RESOURCE_NAME)).thenReturn(resourceNamePath);
+        when(root.get(BackupSourceConstant.FIELD_ASSET_ID)).thenReturn(assetPath);
         when(cb.lower(namePath)).thenReturn(lowerName);
         when(cb.lower(resourceNamePath)).thenReturn(lowerResourceName);
     }
 
     @Test
     void missingOrganization_matchesNothing() {
-        BackupSourceSpecification.filterBy(null, new BackupSourceQueryRequest()).toPredicate(root, query, cb);
+        BackupSourceSpecification.filterBy(null, new BackupSourceQueryRequest(), List.of()).toPredicate(root, query, cb);
 
         verify(cb).disjunction();
         verify(cb, never()).equal(eq(organizationPath), any(Object.class));
@@ -84,7 +88,7 @@ class BackupSourceSpecificationUnitTest {
 
     @Test
     void emptyRequest_scopesByOrganizationOnly() {
-        BackupSourceSpecification.filterBy(organizationId, new BackupSourceQueryRequest()).toPredicate(root, query, cb);
+        BackupSourceSpecification.filterBy(organizationId, new BackupSourceQueryRequest(), List.of()).toPredicate(root, query, cb);
 
         verify(cb).equal(organizationPath, organizationId);
         verify(cb, never()).like(any(), anyString(), anyChar());
@@ -99,7 +103,7 @@ class BackupSourceSpecificationUnitTest {
         request.setConnectionId(connectionId);
         request.setSystem(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
 
-        BackupSourceSpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
 
         verify(cb).equal(organizationPath, organizationId);
         verify(cb).equal(statusPath, BackupSourceStatus.NEEDS_ATTENTION);
@@ -112,7 +116,7 @@ class BackupSourceSpecificationUnitTest {
         BackupSourceQueryRequest request = new BackupSourceQueryRequest();
         request.setSearch("  Prod_100% ");
 
-        BackupSourceSpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
 
         verify(cb).like(lowerName, "%prod\\_100\\%%", BackupSourceConstant.LIKE_ESCAPE);
         verify(cb).like(lowerResourceName, "%prod\\_100\\%%", BackupSourceConstant.LIKE_ESCAPE);
@@ -123,8 +127,73 @@ class BackupSourceSpecificationUnitTest {
         BackupSourceQueryRequest request = new BackupSourceQueryRequest();
         request.setSearch("   ");
 
-        BackupSourceSpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
 
         verify(cb, never()).like(any(), anyString(), anyChar());
+    }
+
+    @Test
+    void assetId_addsAnEqualityOnTheAsset() {
+        UUID assetId = UUID.randomUUID();
+        BackupSourceQueryRequest request = new BackupSourceQueryRequest();
+        request.setAssetId(assetId);
+
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
+
+        verify(cb).equal(assetPath, assetId);
+    }
+
+    @Test
+    void assetMissingTrue_keepsOnlySourcesWithoutAnAsset() {
+        BackupSourceQueryRequest request = new BackupSourceQueryRequest();
+        request.setAssetMissing(true);
+
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
+
+        verify(cb).isNull(assetPath);
+        verify(cb, never()).isNotNull(assetPath);
+    }
+
+    @Test
+    void assetMissingFalse_keepsOnlySourcesWithAnAsset() {
+        BackupSourceQueryRequest request = new BackupSourceQueryRequest();
+        request.setAssetMissing(false);
+
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
+
+        verify(cb).isNotNull(assetPath);
+        verify(cb, never()).isNull(assetPath);
+    }
+
+    @Test
+    void noAssetFilters_touchNeitherTheAssetEqualityNorTheNullChecks() {
+        BackupSourceSpecification.filterBy(organizationId, new BackupSourceQueryRequest(), List.of())
+                .toPredicate(root, query, cb);
+
+        verify(cb, never()).equal(eq(assetPath), any(Object.class));
+        verify(cb, never()).isNull(any());
+        verify(cb, never()).isNotNull(any());
+    }
+
+    @Test
+    void searchWithMatchingAssets_alsoMatchesTheirIds() {
+        UUID matchingAssetId = UUID.randomUUID();
+        BackupSourceQueryRequest request = new BackupSourceQueryRequest();
+        request.setSearch("prod");
+
+        BackupSourceSpecification.filterBy(organizationId, request, List.of(matchingAssetId))
+                .toPredicate(root, query, cb);
+
+        verify(assetPath).in(List.of(matchingAssetId));
+    }
+
+    @Test
+    void searchWithoutMatchingAssets_doesNotTouchTheAssetPath() {
+        BackupSourceQueryRequest request = new BackupSourceQueryRequest();
+        request.setSearch("prod");
+
+        BackupSourceSpecification.filterBy(organizationId, request, List.of()).toPredicate(root, query, cb);
+
+        verify(assetPath, never()).in(any(java.util.Collection.class));
     }
 }

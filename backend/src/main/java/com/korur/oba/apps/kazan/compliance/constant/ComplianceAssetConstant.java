@@ -86,6 +86,9 @@ public final class ComplianceAssetConstant {
     // Lists the keys of the risks that keep an asset from being deleted.
     public static final String FIELD_RISK_KEYS = "riskKeys";
 
+    // Error value: the names of the backup sources that still read an asset, so the admin knows what to remove.
+    public static final String FIELD_BACKUP_SOURCE_NAMES = "backupSourceNames";
+
     // Names the parent a LINKED review refused.
     public static final String FIELD_PART_OF_ASSET_ID = "partOfAssetId";
 

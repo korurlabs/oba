@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.backup.constant.service.BackupVaultDiscoveryServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultDiscoveryResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowed;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupVaultCreateRequest;
@@ -94,7 +95,8 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
      *
      * Step 3 - Follow the vault and add its sources:
      * A vault already followed is kept; storage accounts whose source was removed come back, since the admin adds
-     * the vault again on purpose.
+     * the vault again on purpose. A storage account the asset inventory does not hold gets no source and is named
+     * in the answer, so the admin knows to run asset discovery first.
      *
      * Step 4 - Check the new sources:
      * Each new source is checked with Azure at once, so the admin sees its health right away.
@@ -125,14 +127,17 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
         BackupVaultFollowed followedVault =
                 recordVaultFollowedOrFindTheEarlierOne(user, organizationId, request.connectionId(), vault, resourceId);
         // Add a source per storage account not followed yet; removed ones come back, as the admin adds the vault.
-        List<UUID> sourcesAdded = recordDiscoveredInstancesOrReadAgain(followedVault.vaultId(), instances);
+        BackupVaultDiscoveryResult discovery =
+                recordDiscoveredInstancesOrReadAgain(followedVault.vaultId(), instances);
         // Check each new source with Azure now; a failure leaves it waiting for the hourly check.
-        syncEachNewSource(sourcesAdded);
-        // The vault with the sources this call added.
-        BackupVaultDetailResponse vaultAnswer = buildVaultAnswer(followedVault.vaultId(), sourcesAdded);
-        // Record the vault, whether it is followed now for the first time, and how many sources it added.
+        syncEachNewSource(discovery.sourcesAdded());
+        // The vault with the sources this call added and the storage accounts not in the inventory.
+        BackupVaultDetailResponse vaultAnswer = buildVaultAnswer(followedVault.vaultId(), discovery);
+        // Record the vault, whether it is followed now for the first time, how many sources it added and how many
+        // storage accounts had no asset.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VAULT_FOLLOWED, followedVault.vaultId(),
-                followedVault.followedNow(), sourcesAdded.size());
+                followedVault.followedNow(), discovery.sourcesAdded().size(),
+                discovery.resourcesNotInInventory().size());
         return new BackupVaultFollowResult(vaultAnswer, followedVault.followedNow());
     }
 
@@ -163,9 +168,10 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
         // What the vault backs up, or nothing when Azure refused and the refusal is stored on the vault.
         List<AzureBackupInstancePayload> instances = readInstancesOrStoreTheRefusal(vault);
         // Add the new storage accounts; nothing when the read was refused.
-        List<UUID> sourcesAdded = recordInstancesWhenRead(vaultId, instances);
-        // Record how many sources the discovery added.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VAULT_DISCOVERED, vaultId, sourcesAdded.size());
+        BackupVaultDiscoveryResult discovery = recordInstancesWhenRead(vaultId, instances);
+        // Record how many sources the discovery added and how many storage accounts had no asset.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VAULT_DISCOVERED, vaultId, discovery.sourcesAdded().size(),
+                discovery.resourcesNotInInventory().size());
     }
 
     /**
@@ -209,7 +215,7 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
      * Bigger picture:
      * The vault row lock keeps two discoveries of one vault apart, but the hourly discovery of another vault that
      * backs up the same storage account may add its source at the same moment. The unique index on the source's
-     * resource then fails this request's write and rolls back its transaction. A second call in a new transaction
+     * asset then fails this request's write and rolls back its transaction. A second call in a new transaction
      * sees that source as followed and skips it, so the admin's request succeeds with the sources it did add. A
      * second failure is not this race and goes up as it is.
      *
@@ -219,9 +225,9 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
      * @updated 2026-12-08
      * @param vaultId   the followed vault
      * @param instances the instances Azure lists for the vault
-     * @return the sources this request added
+     * @return the sources this request added and the storage accounts not in the inventory
      */
-    private List<UUID> recordDiscoveredInstancesOrReadAgain(UUID vaultId, List<AzureBackupInstancePayload> instances) {
+    private BackupVaultDiscoveryResult recordDiscoveredInstancesOrReadAgain(UUID vaultId, List<AzureBackupInstancePayload> instances) {
         try {
             return vaultService.recordDiscoveredInstances(vaultId, instances, true);
         } catch (DataIntegrityViolationException exception) {
@@ -260,7 +266,8 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
 
     /**
      * Purpose:
-     * The answer of a follow request: the vault with the sources it added, in the order they were added.
+     * The answer of a follow request: the vault with the sources it added, in the order they were added, and the
+     * storage accounts that got no source because the asset inventory does not hold them.
      *
      * Bigger picture:
      * The sources are read after their first check, so the answer names them as stored. A source removed in the
@@ -270,12 +277,13 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
-     * @param vaultId      the followed vault
-     * @param sourcesAdded the sources this request added
+     * @param vaultId   the followed vault
+     * @param discovery the sources this request added and the storage accounts not in the inventory
      * @return the answer
      */
-    private BackupVaultDetailResponse buildVaultAnswer(UUID vaultId, List<UUID> sourcesAdded) {
+    private BackupVaultDetailResponse buildVaultAnswer(UUID vaultId, BackupVaultDiscoveryResult discovery) {
         BackupVault vault = vaultValidator.ensureVaultFollowed(vaultId);
+        List<UUID> sourcesAdded = discovery.sourcesAdded();
         Map<UUID, BackupSource> sourcesById = new HashMap<>();
         // Index the stored sources by their id.
         for (BackupSource source : sourceRepository.findAllById(sourcesAdded)) {
@@ -290,7 +298,7 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
                 sourcesInTheOrderAdded.add(source);
             }
         }
-        return vaultMapper.toDetailResponse(vault, sourcesInTheOrderAdded);
+        return vaultMapper.toDetailResponse(vault, sourcesInTheOrderAdded, discovery.resourcesNotInInventory());
     }
 
     /**
@@ -335,12 +343,13 @@ public class BackupVaultDiscoveryServiceImpl implements BackupVaultDiscoveryServ
      * @updated 2026-12-08
      * @param vaultId   the followed vault
      * @param instances the instances Azure lists, or null when Azure refused
-     * @return the sources added; none when Azure refused
+     * @return the sources added and the storage accounts not in the inventory; none when Azure refused
      */
-    private List<UUID> recordInstancesWhenRead(UUID vaultId, List<AzureBackupInstancePayload> instances) {
+    private BackupVaultDiscoveryResult recordInstancesWhenRead(UUID vaultId,
+                                                               List<AzureBackupInstancePayload> instances) {
         // A refused read has nothing to add.
         if (instances == null) {
-            return new ArrayList<>();
+            return new BackupVaultDiscoveryResult(new ArrayList<>(), new ArrayList<>());
         }
         return vaultService.recordDiscoveredInstances(vaultId, instances, false);
     }

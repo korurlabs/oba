@@ -17,11 +17,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceAssetLinksInternal;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceAssetPartCountProjection;
@@ -35,6 +37,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryRes
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
@@ -683,5 +686,191 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
     private ComplianceAssetLevel deriveCriticalityOfTheMoment(ComplianceAsset asset) {
         return criticalityCalculator.criticalityOf(asset.getConfidentiality(), asset.getIntegrity(),
                 asset.getAvailability());
+    }
+
+    /**
+     * Purpose:
+     * Reads several assets of the organization by ID.
+     *
+     * Bigger picture:
+     * One query for all IDs; an ID of another organization or of no asset is absent from the map.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds       the asset IDs
+     * @return the assets by ID; empty for no IDs
+     */
+    @Override
+    public Map<UUID, ComplianceAsset> getEntitiesByIds(UUID organizationId, Collection<UUID> assetIds) {
+        // Record which organization asks for how many assets.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_FOR_LINKS_READING,
+                organizationId, assetIds.size());
+        // The organization's assets among the IDs.
+        List<ComplianceAsset> assets = findAssetsOfTheOrganization(organizationId, assetIds);
+        // Index them by ID.
+        Map<UUID, ComplianceAsset> assetsById = indexById(assets);
+        // Record how many of the IDs named an asset of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_FOR_LINKS_READ,
+                organizationId, assetsById.size());
+        return assetsById;
+    }
+
+    /**
+     * Purpose:
+     * Reads the assets of the organization that a provider knows by these ids, among the given types.
+     *
+     * Bigger picture:
+     * One query for all ids, served by the unique key on organization, type and external id, so each id names at
+     * most one asset per type. Every status and review state is returned.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization
+     * @param externalIds    the provider ids, lower case for Azure
+     * @param resourceTypes  the types to keep
+     * @return the assets by external id; empty for no ids or no types
+     */
+    @Override
+    public Map<String, ComplianceAsset> getEntitiesByExternalIds(UUID organizationId, Collection<String> externalIds,
+                                                                 Collection<ComplianceAssetResourceType> resourceTypes) {
+        // Record which organization asks for how many provider ids.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_FOR_LINKS_READING,
+                organizationId, externalIds.size());
+        // The organization's assets of those types with those provider ids.
+        List<ComplianceAsset> assets = findAssetsByExternalIds(organizationId, externalIds, resourceTypes);
+        // Index them by provider id.
+        Map<String, ComplianceAsset> assetsByExternalId = indexByExternalId(assets);
+        // Record how many of the ids named an asset of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_FOR_LINKS_READ,
+                organizationId, assetsByExternalId.size());
+        return assetsByExternalId;
+    }
+
+    /**
+     * Purpose:
+     * Lists the IDs of the organization's assets whose provider resource name contains the search, case ignored.
+     *
+     * Bigger picture:
+     * The wildcards of LIKE in the search are escaped, so a search for "100%" matches only that text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param search         the search text, not blank
+     * @return the matching asset IDs, possibly none
+     */
+    @Override
+    public List<UUID> getIdsByResourceNameSearch(UUID organizationId, String search) {
+        // Record which organization searches its assets by resource name.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                ComplianceAssetServiceLogConstant.ASSETS_BY_RESOURCE_NAME_SEARCHING, organizationId);
+        // The search as a LIKE pattern that matches anywhere, with its own wildcards escaped.
+        String pattern = buildContainsPattern(search);
+        // The organization's assets whose resource name matches.
+        List<UUID> assetIds = assetRepository.findIdsByOrganizationIdAndResourceNameLike(organizationId, pattern);
+        // Record how many assets matched.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSETS_FOR_LINKS_READ,
+                organizationId, assetIds.size());
+        return assetIds;
+    }
+
+    /**
+     * Purpose:
+     * Reads the organization's assets of these types with these provider ids.
+     *
+     * Bigger picture:
+     * No ids or no types means no query, since an empty IN list reads nothing anyway.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization
+     * @param externalIds    the provider ids
+     * @param resourceTypes  the types to keep
+     * @return the assets
+     */
+    private List<ComplianceAsset> findAssetsByExternalIds(UUID organizationId, Collection<String> externalIds,
+                                                          Collection<ComplianceAssetResourceType> resourceTypes) {
+        // Nothing asked, nothing to read.
+        if (externalIds.isEmpty() || resourceTypes.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return assetRepository.findByOrganizationIdAndExternalIdInAndResourceTypeIn(organizationId, externalIds,
+                resourceTypes);
+    }
+
+    /**
+     * Purpose:
+     * Indexes assets by their ID.
+     *
+     * Bigger picture:
+     * Lets the caller meet each of its links with its asset without a search.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param assets the assets
+     * @return the assets by ID
+     */
+    private static Map<UUID, ComplianceAsset> indexById(List<ComplianceAsset> assets) {
+        Map<UUID, ComplianceAsset> assetsById = new HashMap<>();
+        // Note every asset under its ID.
+        for (ComplianceAsset asset : assets) {
+            assetsById.put(asset.getId(), asset);
+        }
+        return assetsById;
+    }
+
+    /**
+     * Purpose:
+     * Indexes assets by their provider id.
+     *
+     * Bigger picture:
+     * Lets the caller meet each provider id it holds with its asset without a search.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param assets the assets
+     * @return the assets by external id
+     */
+    private static Map<String, ComplianceAsset> indexByExternalId(List<ComplianceAsset> assets) {
+        Map<String, ComplianceAsset> assetsByExternalId = new HashMap<>();
+        // Note every asset under its provider id.
+        for (ComplianceAsset asset : assets) {
+            assetsByExternalId.put(asset.getExternalId(), asset);
+        }
+        return assetsByExternalId;
+    }
+
+    /**
+     * Purpose:
+     * Builds a lower case LIKE pattern that matches the search anywhere.
+     *
+     * Bigger picture:
+     * A percent or underscore typed by the user matches itself, not any text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param search the search text
+     * @return the pattern
+     */
+    private static String buildContainsPattern(String search) {
+        String escaped = search.strip().toLowerCase(Locale.ROOT)
+                .replaceAll(ComplianceAssetConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        ComplianceAssetConstant.LIKE_ESCAPED_REPLACEMENT);
+        return ComplianceAssetConstant.LIKE_WILDCARD + escaped + ComplianceAssetConstant.LIKE_WILDCARD;
     }
 }

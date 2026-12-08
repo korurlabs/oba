@@ -10,8 +10,16 @@ public final class BackupSourceServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    // A source create asked for, with the asset it names; a legacy request names a resource id instead, not logged.
+    public static final String SOURCE_CREATING = "Backup source create requested: organizationId={}, connectionId={}, "
+            + "assetId={}";
+
     public static final String SOURCE_CREATED = "Backup source created: id={}, organizationId={}, connectionId={}, "
-            + "system={}";
+            + "system={}, assetId={}";
+
+    // A source discovery had not matched is linked by a check to the asset discovery found since.
+    public static final String SOURCE_LINKED_TO_ASSET = "Backup source linked to its asset: id={}, organizationId={}, "
+            + "assetId={}";
 
     // A source delete asked for, before the lock and the checks.
     public static final String SOURCE_DELETING = "Backup source delete requested: id={}, organizationId={}";

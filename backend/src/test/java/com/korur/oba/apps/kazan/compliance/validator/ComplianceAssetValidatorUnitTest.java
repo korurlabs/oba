@@ -690,4 +690,32 @@ class ComplianceAssetValidatorUnitTest {
                     .isInstanceOf(ConflictException.class);
         }
     }
+
+    @Nested
+    @DisplayName("Refusing the delete of an asset a backup source reads")
+    class EnsureNoLiveBackupSource {
+
+        @Test
+        @DisplayName("An asset no backup source reads may be deleted")
+        void noSources_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureNoLiveBackupSource(anAsset(), List.of())).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        @Test
+        @DisplayName("An asset a live backup source reads is refused with KAZ_STA_038 naming the sources")
+        void liveSources_areRefusedNamingThem() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureNoLiveBackupSource(anAsset(), List.of("Prod DB", "Dev DB")))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_BACKUP_SOURCES.getCode());
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_038");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(ComplianceAssetConstant.FIELD_BACKUP_SOURCE_NAMES,
+                                        List.of("Prod DB", "Dev DB"));
+                    });
+        }
+    }
 }

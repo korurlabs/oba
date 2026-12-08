@@ -20,9 +20,10 @@ public final class BackupVaultServiceLogConstant {
     public static final String INSTANCES_RECORDING = "Backup vault instances recording: vaultId={}, instances={}, "
             + "includeRemoved={}";
 
-    // Instances to follow minus sources added is the number left out because both possible names were taken.
+    // Instances to follow minus sources added is the number left out because both possible names were taken; the
+    // instances without an asset in the inventory get no source and are counted apart.
     public static final String INSTANCES_RECORDED = "Backup vault instances recorded: vaultId={}, toFollow={}, "
-            + "sourcesAdded={}";
+            + "sourcesAdded={}, notInInventory={}";
 
     // A refused discovery about to be stored on the vault.
     public static final String DISCOVERY_FAILURE_RECORDING = "Backup vault discovery failure recording: vaultId={}, "

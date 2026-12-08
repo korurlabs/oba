@@ -15,6 +15,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
@@ -83,6 +84,9 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
+
+    // Names the backup sources read through an asset, which keep the asset from being deleted.
+    private final BackupSourceQueryService backupSourceQueryService;
 
     /**
      * Creates an asset of the organization with the next key of its asset counter.
@@ -208,11 +212,12 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
 
     /**
      * Purpose:
-     * Deletes an asset of the organization that no risk is linked to.
+     * Deletes an asset of the organization that no risk is linked to and no backup source reads.
      *
      * Bigger picture:
      * A risk is a scenario on its assets, so an asset with risks is refused with the
-     * risk keys instead of leaving risks without their subject. The control links go
+     * risk keys instead of leaving risks without their subject; a backup source is read
+     * through its asset, so an asset with live sources is refused with their names. The control links go
      * with the row through their ON DELETE CASCADE, and the number is never reused.
      *
      * @docType STANDARD
@@ -228,8 +233,13 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     public void deleteAsset(User user, UUID organizationId, UUID assetId) {
         // Record who starts to delete which asset.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_DELETING, assetId, user.getId(), organizationId);
-        // Load the asset of this organization and refuse the delete while a risk still names it.
+        // Load the asset of this organization.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
+        // The live backup sources read through the asset, by name.
+        List<String> backupSourceNames = backupSourceQueryService.listSourceNamesByAssetId(organizationId, assetId);
+        // Refuse the delete while a backup source reads the asset, before any other rule, so the answer names them.
+        assetValidator.ensureNoLiveBackupSource(asset, backupSourceNames);
+        // Refuse a discovered asset, and one a risk still names.
         assetValidator.ensureDeletable(asset);
         // Send the discovered parts of the asset back to review, so none points at a row that is about to go.
         resetParts(organizationId, asset);

@@ -40,6 +40,15 @@ public interface BackupSourceQueryService {
     BackupSourceDetailResponse getSourceDetail(UUID organizationId, UUID sourceId);
 
     /**
+     * Lists the names of the live sources that follow an asset, so a refused asset delete can name them.
+     *
+     * @param organizationId the organization of the asset
+     * @param assetId        the asset
+     * @return the source names, by name; empty when no source follows the asset
+     */
+    List<String> listSourceNamesByAssetId(UUID organizationId, UUID assetId);
+
+    /**
      * Lists the IDs of every source of every organization, for the hourly sync.
      *
      * @return the IDs, in ID order

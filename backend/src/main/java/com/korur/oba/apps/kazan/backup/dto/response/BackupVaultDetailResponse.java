@@ -30,6 +30,12 @@ public record BackupVaultDetailResponse(
 
         @Schema(description = "Sources this request added, one per storage account not followed yet; empty "
                 + "when the vault backs up nothing new")
-        List<BackupSourceSummaryResponse> sources
+        List<BackupSourceSummaryResponse> sources,
+
+        @Schema(description = "Azure resource ids of the storage accounts the vault backs up that got no source, "
+                + "because no ACTIVE storage account asset of the organization has that id; empty when every one "
+                + "is in the asset inventory", example = "[\"/subscriptions/3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/"
+                + "resourceGroups/prod/providers/Microsoft.Storage/storageAccounts/prodarchivesa\"]")
+        List<String> resourcesNotInInventory
 ) {
 }
