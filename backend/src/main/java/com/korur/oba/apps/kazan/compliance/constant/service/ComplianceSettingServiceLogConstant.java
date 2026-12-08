@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 public final class ComplianceSettingServiceLogConstant {
 
@@ -44,6 +44,9 @@ public final class ComplianceSettingServiceLogConstant {
     // Logged when the counter hands out the next evidence number.
     public static final String EVIDENCE_NUMBER_ISSUED = "Evidence number issued: organizationId={}, number={}";
 
+    // Logged when the counter hands out the next policy number.
+    public static final String POLICY_NUMBER_ISSUED = "Policy number issued: organizationId={}, number={}";
+
     // Logged when the risk key prefix changes, with the old and new prefix.
     public static final String RISK_KEY_PREFIX_CHANGED = "Risk key prefix changed: organizationId={}, "
             + "oldPrefix={}, newPrefix={}";
@@ -54,6 +57,10 @@ public final class ComplianceSettingServiceLogConstant {
 
     // Logged when the evidence key prefix changes, with the old and new prefix.
     public static final String EVIDENCE_KEY_PREFIX_CHANGED = "Evidence key prefix changed: organizationId={}, "
+            + "oldPrefix={}, newPrefix={}";
+
+    // Logged when the policy key prefix changes, with the old and new prefix.
+    public static final String POLICY_KEY_PREFIX_CHANGED = "Policy key prefix changed: organizationId={}, "
             + "oldPrefix={}, newPrefix={}";
 
     // Logged when the control key prefix changes, with the old and new prefix.
@@ -72,12 +79,15 @@ public final class ComplianceSettingServiceLogConstant {
     // Logged when a create asks the counter for the next evidence number.
     public static final String EVIDENCE_NUMBER_ISSUING = "Issuing evidence number: organizationId={}";
 
+    // Logged when a create asks the counter for the next policy number.
+    public static final String POLICY_NUMBER_ISSUING = "Issuing policy number: organizationId={}";
+
     // Logged when an admin starts to save the key prefixes.
     public static final String SETTINGS_UPDATING = "Updating compliance settings: userId={}, organizationId={}";
 
     // Logged after the key prefixes are saved, with the prefixes now in force.
     public static final String SETTINGS_UPDATED = "Compliance settings updated: organizationId={}, controlPrefix={}, "
-            + "riskPrefix={}, assetPrefix={}, evidencePrefix={}";
+            + "riskPrefix={}, assetPrefix={}, evidencePrefix={}, policyPrefix={}";
 
     // Logged when the settings screen asks for the key prefixes.
     public static final String SETTINGS_READING = "Reading compliance settings: organizationId={}";
@@ -108,4 +118,10 @@ public final class ComplianceSettingServiceLogConstant {
 
     // Logged after the evidence key prefix is read.
     public static final String EVIDENCE_KEY_PREFIX_READ = "Evidence key prefix read: organizationId={}, prefix={}";
+
+    // Logged when a create asks for the policy key prefix.
+    public static final String POLICY_KEY_PREFIX_READING = "Reading policy key prefix: organizationId={}";
+
+    // Logged after the policy key prefix is read.
+    public static final String POLICY_KEY_PREFIX_READ = "Policy key prefix read: organizationId={}, prefix={}";
 }

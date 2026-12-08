@@ -12,19 +12,21 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingRespons
 
 /**
  * Purpose:
- * Reads the compliance settings of an organization: the key prefixes of new controls, risks, assets and evidence. An
+ * Reads the compliance settings of an organization: the key prefixes of new controls, risks, assets, evidence and
+ * policies. An
  * organization without a settings row reads as the default prefixes, so nobody has to save settings before creating
  * an item.
  *
  * Bigger picture:
- * Called by the settings controller and by the create services of controls, risks, assets and evidence, which build
+ * Called by the settings controller and by the create services of controls, risks, assets, evidence and policies,
+ * which build
  * each new key from the prefix in force. Reads only. Writes go through {@link ComplianceSettingService}; the
  * implementation is {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 public interface ComplianceSettingQueryService {
 
@@ -109,4 +111,20 @@ public interface ComplianceSettingQueryService {
      * @return the prefix, the default one when the organization has no settings row
      */
     String getEvidenceKeyPrefix(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new policies of the organization.
+     *
+     * Bigger picture:
+     * Read by the policy create, which joins the prefix and the next number into the key, such as KPOL-07.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getPolicyKeyPrefix(UUID organizationId);
 }

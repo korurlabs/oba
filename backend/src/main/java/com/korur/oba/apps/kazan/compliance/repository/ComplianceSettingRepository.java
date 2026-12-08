@@ -19,11 +19,11 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 /**
  * Purpose:
  * Reads and writes the {@link ComplianceSetting} row of an organization, keyed by
- * organization ID: the key prefixes and key counters of its controls, risks, assets
- * and evidence.
+ * organization ID: the key prefixes and key counters of its controls, risks, assets,
+ * evidence and policies.
  *
  * Bigger picture:
- * Gives every control, risk, asset and evidence its key, such as KCTL-23 or KRSK-04.
+ * Gives every control, risk, asset, evidence and policy its key, such as KCTL-23 or KPOL-04.
  * An organization without a row has the default prefixes and counters 0. The first
  * write is a native upsert, so it creates the row without a race. Used by
  * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}, which also
@@ -33,7 +33,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Repository
 public interface ComplianceSettingRepository extends JpaRepository<ComplianceSetting, UUID> {
@@ -344,4 +344,77 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
             """, nativeQuery = true)
     int updateEvidenceKeyPrefix(@Param("organizationId") UUID organizationId,
                                 @Param("evidenceKeyPrefix") String evidenceKeyPrefix);
+
+    /**
+     * Purpose:
+     * Raises the organization's policy key counter by 1 and returns the new value,
+     * the number of the policy being created.
+     *
+     * Bigger picture:
+     * Works as {@link #incrementAndGetControlKeyCounter} does for controls, under the
+     * same row lock, so concurrent policy creates get distinct numbers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization whose counter is raised
+     * @return the new counter value, from 1
+     */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
+    @Query(value = """
+            INSERT INTO kazan.compliance_settings (organization_id, policy_key_counter)
+            VALUES (:organizationId, 1)
+            ON CONFLICT (organization_id) DO UPDATE
+            SET policy_key_counter = kazan.compliance_settings.policy_key_counter + 1
+            RETURNING policy_key_counter
+            """, nativeQuery = true)
+    int incrementAndGetPolicyKeyCounter(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the organization's saved policy key prefix.
+     *
+     * Bigger picture:
+     * Read as a scalar, as {@link #findControlKeyPrefixByOrganizationId} is, so no
+     * entity is left stale by the native writes; the service falls back to the
+     * default prefix when the row is missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization whose prefix is read
+     * @return the saved prefix, empty when the organization has no settings row
+     */
+    @Query("SELECT s.policyKeyPrefix FROM ComplianceSetting s WHERE s.organizationId = :organizationId")
+    Optional<String> findPolicyKeyPrefixByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Sets the organization's policy key prefix.
+     *
+     * Bigger picture:
+     * Called after {@link #upsertControlKeyPrefix} in the same transaction, so the row
+     * exists and a plain update is enough. Flushes and clears the persistence context,
+     * so a later read sees the new prefix.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId  the organization whose prefix is set
+     * @param policyKeyPrefix the new prefix, already validated
+     * @return the number of rows changed
+     */
+    // Native SQL: a plain one-column UPDATE, written native like the other writes of this table, so every
+    // write of the settings row is SQL and no managed entity is involved.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE kazan.compliance_settings SET policy_key_prefix = :policyKeyPrefix
+            WHERE organization_id = :organizationId
+            """, nativeQuery = true)
+    int updatePolicyKeyPrefix(@Param("organizationId") UUID organizationId,
+                              @Param("policyKeyPrefix") String policyKeyPrefix);
 }

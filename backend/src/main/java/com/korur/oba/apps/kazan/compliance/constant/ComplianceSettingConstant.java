@@ -8,14 +8,14 @@ package com.korur.oba.apps.kazan.compliance.constant;
  *
  * Bigger picture:
  * Read by {@link com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting}, the
- * settings request and the settings services, which number controls, risks, assets
- * and evidence under these prefixes. Final with a private constructor, since it only
+ * settings request and the settings services, which number controls, risks, assets,
+ * evidence and policies under these prefixes. Final with a private constructor, since it only
  * holds constants.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 public final class ComplianceSettingConstant {
 
@@ -46,10 +46,13 @@ public final class ComplianceSettingConstant {
     // Evidence key prefix of an organization that has set none, the column default.
     public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
 
-    // Counter of all four key kinds for an organization without a settings row, so its first key gets number 1.
+    // Policy key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_POLICY_KEY_PREFIX = "KPOL";
+
+    // Counter of every key kind for an organization without a settings row, so its first key gets number 1.
     public static final int DEFAULT_KEY_COUNTER = 0;
 
-    // Shape of every key prefix (controls, risks, assets, evidence), the same as the column checks: 2 to 10
+    // Shape of every key prefix (controls, risks, assets, evidence, policies), the same as the column checks: 2 to 10
     // upper-case letters and digits, starting with a letter, without a hyphen so a key splits at its one hyphen.
     public static final String KEY_PREFIX_PATTERN = "^[A-Z][A-Z0-9]{1,9}$";
 
@@ -70,5 +73,9 @@ public final class ComplianceSettingConstant {
 
     // Explains the column check on the asset key prefix.
     public static final String ASSET_KEY_PREFIX_PATTERN_MESSAGE = "Asset key prefix must be 2 to 10 upper-case "
+            + "letters and digits, starting with a letter";
+
+    // Explains the column check on the policy key prefix.
+    public static final String POLICY_KEY_PREFIX_PATTERN_MESSAGE = "Policy key prefix must be 2 to 10 upper-case "
             + "letters and digits, starting with a letter";
 }

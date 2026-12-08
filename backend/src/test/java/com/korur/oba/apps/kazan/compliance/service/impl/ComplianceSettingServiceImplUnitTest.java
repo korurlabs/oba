@@ -35,8 +35,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Pins the settings writes: each register counter comes from its own atomic upsert, the control prefix is always
- * upserted, the risk, asset and evidence prefixes are written only when given, and the answer reads every prefix back,
- * with the default for a prefix never saved.
+ * upserted, the risk, asset, evidence and policy prefixes are written only when given, and the answer reads every
+ * prefix back, with the default for a prefix never saved.
  *
  * Bigger picture:
  * Keys such as KRSK-7 are cited in audits, so numbers must never repeat under concurrent creates, and an update that
@@ -45,7 +45,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Compliance settings writes")
@@ -178,6 +178,24 @@ class ComplianceSettingServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Numbering a new policy")
+    class NextPolicyNumber {
+
+        @Test
+        @DisplayName("A new policy takes its number from the policy counter, not from another register")
+        void policyCounterUpsert_givesTheNextNumber() {
+            // Arrange: the policy counter upsert answers 5.
+            when(settingRepository.incrementAndGetPolicyKeyCounter(organizationId)).thenReturn(5);
+
+            // Act: a policy create asks for its number.
+            int policyNumber = service.nextPolicyNumber(organizationId);
+
+            // Assert: the number comes from the policy counter.
+            assertThat(policyNumber).isEqualTo(5);
+        }
+    }
+
+    @Nested
     @DisplayName("Saving the settings screen")
     class UpdateComplianceSetting {
 
@@ -189,13 +207,14 @@ class ComplianceSettingServiceImplUnitTest {
 
             // Act: the admin saves only the control prefix.
             ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
-                    new ComplianceSettingUpdateRequest("ISMS", null, null, null));
+                    new ComplianceSettingUpdateRequest("ISMS", null, null, null, null));
 
             // Assert: the answer shows the defaults for the rest, and no other prefix was written.
-            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "KRSK", "KAST", "KEVD"));
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "KRSK", "KAST", "KEVD", "KPOL"));
             verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateAssetKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());
+            verify(settingRepository, never()).updatePolicyKeyPrefix(any(), anyString());
         }
 
         @Test
@@ -209,22 +228,25 @@ class ComplianceSettingServiceImplUnitTest {
                     .thenReturn(Optional.of("KAST"), Optional.of("AST"));
             when(settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId))
                     .thenReturn(Optional.of("KEVD"), Optional.of("EVD"));
+            when(settingRepository.findPolicyKeyPrefixByOrganizationId(organizationId))
+                    .thenReturn(Optional.of("KPOL"), Optional.of("POLY"));
 
-            // Act: the admin saves all four prefixes.
+            // Act: the admin saves all five prefixes.
             ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
-                    new ComplianceSettingUpdateRequest("ISMS", "RISK", "AST", "EVD"));
+                    new ComplianceSettingUpdateRequest("ISMS", "RISK", "AST", "EVD", "POLY"));
 
             // Assert: the answer shows the new prefixes, written after the control upsert created the row.
-            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD"));
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD", "POLY"));
             InOrder writeOrder = inOrder(settingRepository);
             writeOrder.verify(settingRepository).upsertControlKeyPrefix(organizationId, "ISMS", user.getId());
             writeOrder.verify(settingRepository).updateRiskKeyPrefix(organizationId, "RISK");
             writeOrder.verify(settingRepository).updateAssetKeyPrefix(organizationId, "AST");
             writeOrder.verify(settingRepository).updateEvidenceKeyPrefix(organizationId, "EVD");
+            writeOrder.verify(settingRepository).updatePolicyKeyPrefix(organizationId, "POLY");
         }
 
         @Test
-        @DisplayName("Renaming only the asset keys leaves the risk and evidence keys as they were")
+        @DisplayName("Renaming only the asset keys leaves the risk, evidence and policy keys as they were")
         void oneOptionalPrefix_writesOnlyThatOne() {
             // Arrange: the control prefix saves, and the asset prefix reads empty before and AST after.
             theControlPrefixSavesAsIsms();
@@ -233,12 +255,33 @@ class ComplianceSettingServiceImplUnitTest {
 
             // Act: the admin saves the control prefix and a new asset prefix.
             ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
-                    new ComplianceSettingUpdateRequest("ISMS", null, "AST", null));
+                    new ComplianceSettingUpdateRequest("ISMS", null, "AST", null, null));
 
             // Assert: only the asset prefix was written, and the answer shows it.
             assertThat(settings.assetKeyPrefix()).isEqualTo("AST");
             verify(settingRepository).updateAssetKeyPrefix(organizationId, "AST");
             verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
+            verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());
+            verify(settingRepository, never()).updatePolicyKeyPrefix(any(), anyString());
+        }
+
+        @Test
+        @DisplayName("Renaming only the policy keys leaves the risk, asset and evidence keys as they were")
+        void onlyThePolicyPrefix_writesOnlyThatOne() {
+            // Arrange: the control prefix saves, and the policy prefix reads empty before and POLY after.
+            theControlPrefixSavesAsIsms();
+            when(settingRepository.findPolicyKeyPrefixByOrganizationId(organizationId))
+                    .thenReturn(Optional.empty(), Optional.of("POLY"));
+
+            // Act: the admin saves the control prefix and a new policy prefix.
+            ComplianceSettingResponse settings = service.updateComplianceSetting(user, organizationId,
+                    new ComplianceSettingUpdateRequest("ISMS", null, null, null, "POLY"));
+
+            // Assert: only the policy prefix was written, and the answer shows it.
+            assertThat(settings.policyKeyPrefix()).isEqualTo("POLY");
+            verify(settingRepository).updatePolicyKeyPrefix(organizationId, "POLY");
+            verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
+            verify(settingRepository, never()).updateAssetKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());
         }
     }

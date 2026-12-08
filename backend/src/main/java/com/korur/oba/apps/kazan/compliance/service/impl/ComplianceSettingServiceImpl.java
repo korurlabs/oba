@@ -28,23 +28,23 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Implements {@link ComplianceSettingService}: writes to an organization's compliance settings, the four key counters
- * (controls, risks, assets, evidence) and their prefixes.
+ * Implements {@link ComplianceSettingService}: writes to an organization's compliance settings, the five key counters
+ * (controls, risks, assets, evidence, policies) and their prefixes.
  *
  * Bigger picture:
  * Each counter is raised only by its atomic upsert (for example
  * {@link ComplianceSettingRepository#incrementAndGetControlKeyCounter}), and the entity maps the counters read-only, so
  * a prefix save never writes back a counter it read before a concurrent create. The control prefix is saved by the
  * atomic upsert of {@link ComplianceSettingRepository#upsertControlKeyPrefix}, so a first prefix save and a first
- * create of an organization cannot both insert its row; the risk, asset and evidence prefixes are optional and, when
- * given, updated on that row afterwards. Each old prefix is read before its write only for the log line. The
+ * create of an organization cannot both insert its row; the risk, asset, evidence and policy prefixes are optional
+ * and, when given, updated on that row afterwards. Each old prefix is read before its write only for the log line. The
  * organization ADMIN role for a prefix change is checked by the access interceptor
  * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}) before these methods run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Service
 @RequiredArgsConstructor
@@ -180,6 +180,35 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
     }
 
     /**
+     * Purpose:
+     * Hands out the next policy number of the organization, from 1, through the atomic counter upsert, which creates
+     * the settings row with the default prefixes when the organization has none.
+     *
+     * Bigger picture:
+     * Runs only inside the caller's transaction ({@link Propagation#MANDATORY}), so the row lock of the upsert orders
+     * concurrent creates and a failed create rolls the number back. Numbers are never reused, so a key cited in an
+     * audit never points at another policy.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextPolicyNumber(UUID organizationId) {
+        // Record which organization's policy counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POLICY_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
+        int number = settingRepository.incrementAndGetPolicyKeyCounter(organizationId);
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POLICY_NUMBER_ISSUED, organizationId, number);
+        return number;
+    }
+
+    /**
      * Saves the key prefixes of an organization and answers the prefixes now in force.
      *
      * Step 1 - Save the control prefix:
@@ -187,20 +216,20 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * its first create cannot both insert the settings row. The old prefix is read first only for the log line.
      *
      * Step 2 - Save the optional prefixes:
-     * The risk, asset and evidence prefixes are updated on that row only when the request names them. A null prefix
-     * keeps the saved one, so a client that knows only the control prefix stays compatible.
+     * The risk, asset, evidence and policy prefixes are updated on that row only when the request names them. A null
+     * prefix keeps the saved one, so a client that knows only the control prefix stays compatible.
      *
      * Step 3 - Answer the prefixes in force:
-     * The three optional prefixes are read back, falling back to their defaults, and returned with the saved control
+     * The four optional prefixes are read back, falling back to their defaults, and returned with the saved control
      * prefix. Existing items keep their keys, and the numbering goes on.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param user the authenticated user, recorded as the last editor
      * @param organizationId the organization of the request
-     * @param request the new prefixes; the risk, asset and evidence prefixes may be null
+     * @param request the new prefixes; the risk, asset, evidence and policy prefixes may be null
      * @return the saved settings
      */
     @Override
@@ -217,6 +246,8 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
         saveAssetPrefixWhenGiven(organizationId, request.assetKeyPrefix());
         // An evidence prefix is optional; without one the saved prefix stays.
         saveEvidencePrefixWhenGiven(organizationId, request.evidenceKeyPrefix());
+        // A policy prefix is optional; without one the saved prefix stays.
+        savePolicyPrefixWhenGiven(organizationId, request.policyKeyPrefix());
         // Read back the prefixes now in force, so the answer shows what the next keys will use.
         ComplianceSetting settingsInForce = findSettingsInForce(organizationId, savedControlPrefix);
         // Answer with the same shape a read of the settings returns.
@@ -224,7 +255,8 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
         // Record the prefixes now in force.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SETTINGS_UPDATED, organizationId,
                 settingsInForce.getControlKeyPrefix(), settingsInForce.getRiskKeyPrefix(),
-                settingsInForce.getAssetKeyPrefix(), settingsInForce.getEvidenceKeyPrefix());
+                settingsInForce.getAssetKeyPrefix(), settingsInForce.getEvidenceKeyPrefix(),
+                settingsInForce.getPolicyKeyPrefix());
         return savedSettings;
     }
 
@@ -338,7 +370,34 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
 
     /**
      * Purpose:
-     * Reads the risk, asset and evidence prefixes now in force and puts them together with the
+     * Saves the policy key prefix of the organization when the request names one, and logs the change.
+     *
+     * Bigger picture:
+     * The prefix is optional in the request, so a client that only edits the control prefix keeps
+     * the saved policy prefix. Runs after {@link #saveControlPrefix}, so the settings row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param policyKeyPrefix the new policy key prefix, or null to keep the saved one
+     */
+    private void savePolicyPrefixWhenGiven(UUID organizationId, String policyKeyPrefix) {
+        // No prefix in the request keeps the saved one, so nothing is written.
+        if (policyKeyPrefix == null) {
+            return;
+        }
+        String oldPrefix = settingRepository.findPolicyKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_POLICY_KEY_PREFIX);
+        settingRepository.updatePolicyKeyPrefix(organizationId, policyKeyPrefix);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POLICY_KEY_PREFIX_CHANGED, organizationId, oldPrefix,
+                policyKeyPrefix);
+    }
+
+    /**
+     * Purpose:
+     * Reads the risk, asset, evidence and policy prefixes now in force and puts them together with the
      * control prefix just saved.
      *
      * Bigger picture:
@@ -348,7 +407,7 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-08
      * @param organizationId the organization of the request
      * @param savedControlPrefix the control prefix just saved
      * @return the settings in force, not attached to the persistence context
@@ -360,12 +419,15 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
                 .orElse(ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX);
         String evidencePrefix = settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId)
                 .orElse(ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX);
+        String policyPrefix = settingRepository.findPolicyKeyPrefixByOrganizationId(organizationId)
+                .orElse(ComplianceSettingConstant.DEFAULT_POLICY_KEY_PREFIX);
         return ComplianceSetting.builder()
                 .organizationId(organizationId)
                 .controlKeyPrefix(savedControlPrefix)
                 .riskKeyPrefix(riskPrefix)
                 .assetKeyPrefix(assetPrefix)
                 .evidenceKeyPrefix(evidencePrefix)
+                .policyKeyPrefix(policyPrefix)
                 .build();
     }
 }

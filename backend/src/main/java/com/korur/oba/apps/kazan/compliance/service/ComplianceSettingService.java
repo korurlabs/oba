@@ -14,8 +14,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Writes the compliance settings of an organization: the key prefixes of new controls, risks, assets and evidence, and
- * the counters their numbers come from.
+ * Writes the compliance settings of an organization: the key prefixes of new controls, risks, assets, evidence and
+ * policies, and the counters their numbers come from.
  *
  * Bigger picture:
  * Keys such as KRSK-7 are what people quote in tickets and audit records, so numbers come from one counter per
@@ -26,7 +26,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 public interface ComplianceSettingService {
 
@@ -102,8 +102,25 @@ public interface ComplianceSettingService {
 
     /**
      * Purpose:
-     * Sets the key prefix of new controls, and of new risks, assets and evidence when given. Existing items keep their
-     * keys, and the numbering goes on.
+     * Hands out the next policy number of the organization, from 1, as {@link #nextControlNumber} does for controls.
+     *
+     * Bigger picture:
+     * Called by the policy create inside its transaction. A deleted policy keeps its number, so a key cited in an
+     * audit never points at another policy.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    int nextPolicyNumber(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Sets the key prefix of new controls, and of new risks, assets, evidence and policies when given. Existing items
+     * keep their keys, and the numbering goes on.
      *
      * Bigger picture:
      * Backs the compliance settings screen. A null prefix keeps the saved one, so a client that knows only the control
@@ -112,7 +129,7 @@ public interface ComplianceSettingService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param user the authenticated user, recorded as the last editor
      * @param organizationId the organization of the request
      * @param request the new prefixes

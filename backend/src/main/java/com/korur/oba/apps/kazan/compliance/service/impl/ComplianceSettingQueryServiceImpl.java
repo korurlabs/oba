@@ -26,7 +26,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Implements {@link ComplianceSettingQueryService}: the reads of an organization's compliance settings, the key
- * prefixes of new controls, risks, assets and evidence.
+ * prefixes of new controls, risks, assets, evidence and policies.
  *
  * Bigger picture:
  * All methods run within a read-only transaction, or join the caller's. An organization without a settings row reads as
@@ -35,7 +35,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Service
 @RequiredArgsConstructor
@@ -181,6 +181,32 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
         // Record the prefix the next evidence key will use.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, EVIDENCE_KEY_PREFIX_READ, organizationId, evidenceKeyPrefix);
         return evidenceKeyPrefix;
+    }
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new policies of the organization.
+     *
+     * Bigger picture:
+     * Read by the policy create after it took the policy number, inside the same transaction, so a prefix change that
+     * committed first is used.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    @Override
+    public String getPolicyKeyPrefix(UUID organizationId) {
+        // Record which organization's policy key prefix is asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICY_KEY_PREFIX_READING, organizationId);
+        // The saved prefix, or the default when the organization never saved one.
+        String policyKeyPrefix = findOrDefault(organizationId).getPolicyKeyPrefix();
+        // Record the prefix the next policy key will use.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICY_KEY_PREFIX_READ, organizationId, policyKeyPrefix);
+        return policyKeyPrefix;
     }
 
     /**

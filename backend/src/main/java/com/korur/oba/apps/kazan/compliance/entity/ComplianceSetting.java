@@ -29,7 +29,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 /**
  * Purpose:
  * Holds the compliance settings of one organization: the key prefixes of new
- * controls, risks, assets and evidence and the counters their numbers come from.
+ * controls, risks, assets, evidence and policies and the counters their numbers come from.
  *
  * Bigger picture:
  * Named for the whole compliance area, so later settings of the area join the same
@@ -46,7 +46,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-29
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Entity
 @Table(name = "compliance_settings", schema = "kazan")
@@ -108,6 +108,17 @@ public class ComplianceSetting {
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
     private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
+
+    // Prefix of the keys of new policies; existing keys keep theirs, and the database checks the shape.
+    @Builder.Default
+    @Column(name = "policy_key_prefix", length = 10, nullable = false)
+    private String policyKeyPrefix = ComplianceSettingConstant.DEFAULT_POLICY_KEY_PREFIX;
+
+    // Last policy number handed out; read-only here, only the repository's atomic upsert raises it.
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "policy_key_counter", nullable = false, insertable = false, updatable = false)
+    private int policyKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     // Moment the row was created, set by the auditing listener.
     @CreatedDate

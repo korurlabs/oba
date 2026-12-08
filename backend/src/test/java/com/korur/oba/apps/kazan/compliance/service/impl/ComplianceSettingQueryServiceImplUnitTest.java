@@ -29,16 +29,16 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the settings reads: a saved row answers its own key prefixes, and an organization without a row answers the
- * defaults KCTL, KRSK, KAST and KEVD.
+ * defaults KCTL, KRSK, KAST, KEVD and KPOL.
  *
  * Bigger picture:
- * Every new control, risk, asset and evidence item takes its key from these prefixes, so a read must never fail or
- * write a row just because an organization has not saved its settings yet.
+ * Every new control, risk, asset, evidence item and policy takes its key from these prefixes, so a read must never
+ * fail or write a row just because an organization has not saved its settings yet.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Compliance settings reads")
@@ -90,7 +90,7 @@ class ComplianceSettingQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Makes the organization one that saved the prefixes ISMS, RISK, AST and EVD.
+     * Makes the organization one that saved the prefixes ISMS, RISK, AST, EVD and POLY.
      *
      * Bigger picture:
      * Each test of a saved row checks that its own prefix comes back, not a default.
@@ -103,7 +103,7 @@ class ComplianceSettingQueryServiceImplUnitTest {
     private void anOrganizationWithSavedPrefixes() {
         ComplianceSetting setting = ComplianceSetting.builder().organizationId(organizationId)
                 .controlKeyPrefix("ISMS").riskKeyPrefix("RISK").assetKeyPrefix("AST").evidenceKeyPrefix("EVD")
-                .build();
+                .policyKeyPrefix("POLY").build();
         when(settingRepository.findById(organizationId)).thenReturn(Optional.of(setting));
     }
 
@@ -121,11 +121,11 @@ class ComplianceSettingQueryServiceImplUnitTest {
             ComplianceSettingResponse settings = service.getComplianceSetting(organizationId);
 
             // Assert: every register shows its default prefix.
-            assertThat(settings).isEqualTo(new ComplianceSettingResponse("KCTL", "KRSK", "KAST", "KEVD"));
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("KCTL", "KRSK", "KAST", "KEVD", "KPOL"));
         }
 
         @Test
-        @DisplayName("An organization that saved its settings sees its own four prefixes")
+        @DisplayName("An organization that saved its settings sees its own five prefixes")
         void savedSettings_answersTheSavedPrefixes() {
             // Arrange: the organization saved its own prefixes.
             anOrganizationWithSavedPrefixes();
@@ -134,7 +134,7 @@ class ComplianceSettingQueryServiceImplUnitTest {
             ComplianceSettingResponse settings = service.getComplianceSetting(organizationId);
 
             // Assert: every register shows the saved prefix.
-            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD"));
+            assertThat(settings).isEqualTo(new ComplianceSettingResponse("ISMS", "RISK", "AST", "EVD", "POLY"));
         }
     }
 
@@ -259,6 +259,37 @@ class ComplianceSettingQueryServiceImplUnitTest {
 
             // Assert: the saved prefix comes back, as the settings screen shows it.
             assertThat(evidenceKeyPrefix).isEqualTo("EVD");
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the policy key prefix")
+    class GetPolicyKeyPrefix {
+
+        @Test
+        @DisplayName("Without saved settings a new policy is keyed with KPOL")
+        void noSavedSettings_answersKpol() {
+            // Arrange: the organization never saved its settings.
+            anOrganizationWithoutSavedSettings();
+
+            // Act: a policy create asks for the prefix.
+            String policyKeyPrefix = service.getPolicyKeyPrefix(organizationId);
+
+            // Assert: the default prefix comes back.
+            assertThat(policyKeyPrefix).isEqualTo("KPOL");
+        }
+
+        @Test
+        @DisplayName("With saved settings a new policy is keyed with the saved prefix")
+        void savedSettings_answersTheSavedPrefix() {
+            // Arrange: the organization saved its own prefixes.
+            anOrganizationWithSavedPrefixes();
+
+            // Act: a policy create asks for the prefix.
+            String policyKeyPrefix = service.getPolicyKeyPrefix(organizationId);
+
+            // Assert: the saved prefix comes back, as the settings screen shows it.
+            assertThat(policyKeyPrefix).isEqualTo("POLY");
         }
     }
 }
