@@ -160,48 +160,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     public ChatMessageResponse postMessage(User user, UUID organizationId, ChatMessageCreateRequest request,
                                            List<MultipartFile> files) {
-        // Record who sends to which channel, so a message that never arrived can be traced to its request.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MESSAGE_POSTING, user.getId(),
-                request.channelId(), request.clientNonce());
-        // A person's send takes a slot of the sender's send rate, so a client stuck in a loop cannot flood the chat.
-        ChatMessageResponse postedMessage = sendOnce(user, organizationId, request, files, true);
-        // Record which message answered the send: a new one, or the one an earlier send with this nonce stored.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MESSAGE_POSTED,
-                postedMessage.id(), user.getId());
-        return postedMessage;
-    }
-
-    @Override
-    public ChatMessageResponse postServerMessage(User sender, UUID organizationId, ChatMessageCreateRequest request) {
-        // Record that the server sends a message in this user's name, so a message nobody typed can be traced.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SERVER_MESSAGE_POSTING,
-                sender.getId(), request.channelId(), request.clientNonce());
-        // The server decides who gets this message, so it takes no slot of the sender's send rate.
-        ChatMessageResponse postedMessage = sendOnce(sender, organizationId, request, List.of(), false);
-        // Record which message the server posted, to match it with the request that caused it.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SERVER_MESSAGE_POSTED,
-                postedMessage.id(), sender.getId());
-        return postedMessage;
-    }
-
-    /**
-     * Sends the message once per client nonce, in its own transaction: a send whose nonce the author already
-     * used gets the stored message back, and of two concurrent sends with one nonce the loser gets the winner's
-     * row. A person's send and a message the server sends in a user's name differ only in the send rate:
-     * countsTowardTheSendRate is true when the send takes a slot of the sender's send rate.
-     */
-    private ChatMessageResponse sendOnce(User user, UUID organizationId, ChatMessageCreateRequest request,
-                                         List<MultipartFile> files, boolean countsTowardTheSendRate) {
         try {
-            return transactionTemplate.execute((TransactionStatus status) -> {
-                ChatMessageResponse repeatedSend = findRepeatedSend(user, organizationId, request.clientNonce())
-                        .orElse(null);
-                // A send whose nonce the author already used gets the stored message back and changes nothing.
-                if (repeatedSend != null) {
-                    return repeatedSend;
-                }
-                return storeMessage(user, organizationId, request, files, countsTowardTheSendRate);
-            });
+            return transactionTemplate.execute((TransactionStatus status) ->
+                    findRepeatedSend(user, organizationId, request.clientNonce())
+                            .orElseGet(() -> storeMessage(user, organizationId, request, files)));
         } catch (DataIntegrityViolationException exception) {
             // Only the nonce index means a concurrent send of the same message
             // won. Inside a caller's transaction the rollback is the caller's,
@@ -260,14 +222,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     private ChatMessageResponse storeMessage(User user, UUID organizationId, ChatMessageCreateRequest request,
-                                             List<MultipartFile> files, boolean countsTowardTheSendRate) {
+                                             List<MultipartFile> files) {
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
                 request.channelId());
-        // Only a send that counts toward the send rate takes a slot; a message the server sends in a user's name
-        // does not, because the server, not the user's client, chose its recipients.
-        if (countsTowardTheSendRate) {
-            chatSendRateLimiter.acquire(user.getId());
-        }
+        chatSendRateLimiter.acquire(user.getId());
 
         List<MultipartFile> attachedFiles = files == null ? List.of() : files;
         ChatTokens tokens = chatTokenParser.parse(request.content());

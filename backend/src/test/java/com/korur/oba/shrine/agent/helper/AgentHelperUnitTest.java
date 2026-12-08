@@ -147,9 +147,9 @@ class AgentHelperUnitTest {
             // Act: the agent tells its owner about the ticket.
             Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, NOTICE);
 
-            // Assert: one message is asked for, from the agent, about the ticket, to the owner alone.
+            // Assert: one notice is asked for, from the agent, about the ticket, naming the owner alone as owner.
             verify(applicationEventPublisher).publishEvent(new AgentTicketNoticeRequestedEvent(organizationId,
-                    ticketId, agentUserId, NOTICE, Set.of(ownerUserId)));
+                    ticketId, agentUserId, NOTICE, AgentConstant.NOTICE_LABEL_OWNER, Set.of(ownerUserId)));
             // Assert: the owner is named as the person told.
             assertEquals(Set.of(ownerUserId), ownerTold);
         }
@@ -234,19 +234,20 @@ class AgentHelperUnitTest {
          * agent, about the ticket, with the text, to both recipients.
          */
         @Test
-        @DisplayName("Every recipient is named in one message request from the agent about the ticket")
-        void recipients_areNamedInOneMessageRequest() {
+        @DisplayName("Every recipient is named in one notice request from the agent about the ticket, after the label")
+        void recipients_areNamedInOneNoticeRequest() {
             // Arrange
             // Two people must act on the ticket.
             UUID admin = UUID.randomUUID();
             UUID owner = UUID.randomUUID();
 
-            // Act: the agent asks for a message to both of them.
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, Set.of(admin, owner));
+            // Act: the agent asks for a notice to both of them as reviewers.
+            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, "Reviewer",
+                    Set.of(admin, owner));
 
-            // Assert: one message request names the agent, the ticket, the text and both people.
+            // Assert: one notice request names the agent, the ticket, the text, the label and both people.
             verify(applicationEventPublisher).publishEvent(new AgentTicketNoticeRequestedEvent(organizationId,
-                    ticketId, agentUserId, NOTICE, Set.of(admin, owner)));
+                    ticketId, agentUserId, NOTICE, "Reviewer", Set.of(admin, owner)));
         }
 
         /**
@@ -258,7 +259,7 @@ class AgentHelperUnitTest {
             // Arrange: nobody must act on the ticket, so there are no recipients.
 
             // Act: the agent asks for a message to nobody.
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, Set.of());
+            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, "Reviewer", Set.of());
 
             // Assert: no message is asked for.
             verifyNoInteractions(applicationEventPublisher);

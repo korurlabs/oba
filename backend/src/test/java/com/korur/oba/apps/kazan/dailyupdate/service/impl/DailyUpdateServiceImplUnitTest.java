@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.dailyupdate.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +18,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,6 +29,8 @@ import org.springframework.data.jpa.domain.Specification;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -37,8 +42,10 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
+import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateUpdateRequest;
@@ -96,6 +103,8 @@ class DailyUpdateServiceImplUnitTest {
     private ChatMessageService chatMessageService;
     @Mock
     private ChatChannelQueryService chatChannelQueryService;
+    @Mock
+    private ChatThreadService chatThreadService;
 
     private DailyUpdateServiceImpl service;
     private User user;
@@ -105,7 +114,7 @@ class DailyUpdateServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, loggingService);
+        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, null, null, loggingService);
         DailyUpdateMapperImpl mapper = new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl());
         DailyUpdateMapperHelper mapperHelper = new DailyUpdateMapperHelper(
                 ticketQueryService, mapper, new DailyUpdateSummaryRenderer(), validator, organizationMemberQueryService);
@@ -118,7 +127,9 @@ class DailyUpdateServiceImplUnitTest {
                 appAccessQueryService, businessCalendar, new SortResolver(new LoggingService()));
         service = new DailyUpdateServiceImpl(dailyUpdateRepository, queryService, validator, mapper, mapperHelper,
                 ticketService, organizationMemberQueryService, chatMessageService,
-                chatChannelQueryService, loggingService);
+                chatChannelQueryService, chatThreadService,
+                new BusinessCalendar(Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"), ZoneOffset.UTC)),
+                loggingService);
 
         user = DailyUpdateMocks.user();
         board = DailyUpdateMocks.board("Fabrikam Board");
@@ -812,6 +823,161 @@ class DailyUpdateServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class);
 
             verify(dailyUpdateRepository, never()).deleteByIdWithoutRelations(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Posting an agent's notice under its root message of the day in the Updates channel")
+    class PostAgentNotice {
+
+        private static final String TICKET_KEY = "KZN-7";
+        private static final String NOTICE = "Plan v2 is waiting for approval";
+        private static final String LABEL = "Reviewer";
+        private static final String TODAY = "2026-12-08";
+
+        private final UUID updatesChannelId = UUID.randomUUID();
+        private final UUID reviewerId = UUID.randomUUID();
+        private final UUID rootId = UUID.randomUUID();
+
+        /** The organization has an Updates channel. */
+        private void givenUpdatesChannel() {
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
+                    .thenReturn(Optional.of(updatesChannelId));
+        }
+
+        /** The chat stores every root post as the same message, as a repeated send with the same nonce does. */
+        private void givenRootStored() {
+            ChatMessageResponse storedRoot = mock(ChatMessageResponse.class);
+            when(storedRoot.id()).thenReturn(rootId);
+            when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
+                    eq(List.of()))).thenReturn(storedRoot);
+        }
+
+        /** The chat stores every reply under the root. */
+        private void givenReplyStored() {
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(rootId), any(), any()))
+                    .thenReturn(storedReply);
+        }
+
+        /** The root posts the chat got, in order. */
+        private List<ChatMessageCreateRequest> sentRoots(int times) {
+            ArgumentCaptor<ChatMessageCreateRequest> captor = ArgumentCaptor.forClass(ChatMessageCreateRequest.class);
+            verify(chatMessageService, times(times)).postMessage(eq(user), eq(organizationId),
+                    captor.capture(), eq(List.of()));
+            return captor.getAllValues();
+        }
+
+        /**
+         * The root of the day says whose updates of which day it is and carries a nonce of the agent and the
+         * business day, and the reply leads with the ticket's key, then names each recipient after the label as a
+         * mention, under a nonce of its own.
+         */
+        @Test
+        @DisplayName("The root names the day under the agent's nonce of the day; the reply leads with the key and names the reviewer")
+        void readableRecipient_rootAndReplyHaveTheirShape() {
+            // Arrange: the channel exists, the reviewer can read it, and both posts are stored.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(true);
+            givenRootStored();
+            givenReplyStored();
+
+            // Act
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert: the root names the day in the Updates channel under the agent's nonce of the day.
+            ChatMessageCreateRequest root = sentRoots(1).get(0);
+            assertThat(root.content()).isEqualTo("Updates of " + TODAY);
+            assertThat(root.channelId()).isEqualTo(updatesChannelId);
+            assertThat(root.threadId()).isNull();
+            assertThat(root.clientNonce()).isEqualTo(user.getId() + ":" + TODAY);
+            // Assert: the reply goes under the root with the key, the text and the mention after the label.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    nonce.capture());
+            assertThat(content.getValue())
+                    .isEqualTo(TICKET_KEY + ": " + NOTICE + "\n" + LABEL + ": <@" + reviewerId + ">");
+            assertThat(nonce.getValue()).isNotEqualTo(root.clientNonce());
+            assertThat(UUID.fromString(nonce.getValue())).isNotNull();
+        }
+
+        /** Without an Updates channel there is nowhere to post, so nothing is posted and nobody is checked. */
+        @Test
+        @DisplayName("Without an Updates channel nothing is posted")
+        void noUpdatesChannel_postsNothing() {
+            // Arrange: the organization has no Updates channel.
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.empty());
+
+            // Act
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert
+            verify(chatChannelQueryService, never()).canRead(any(), any(), any());
+            verifyNoInteractions(chatMessageService, chatThreadService);
+        }
+
+        /** A recipient who cannot read the Updates channel is left out of the mentions, and the others stay. */
+        @Test
+        @DisplayName("A recipient who cannot read the Updates channel is not mentioned")
+        void unreadableRecipient_isLeftOut() {
+            // Arrange: the reviewer can read the channel, the other recipient cannot.
+            UUID outsiderId = UUID.randomUUID();
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(true);
+            when(chatChannelQueryService.canRead(organizationId, outsiderId, updatesChannelId)).thenReturn(false);
+            givenRootStored();
+            givenReplyStored();
+
+            // Act
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId, outsiderId));
+
+            // Assert: only the reviewer is mentioned.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    any());
+            assertThat(content.getValue()).endsWith(LABEL + ": <@" + reviewerId + ">");
+            assertThat(content.getValue()).doesNotContain(outsiderId.toString());
+        }
+
+        /** When no recipient can read the Updates channel, the notice tells nobody, so nothing is posted. */
+        @Test
+        @DisplayName("When no recipient can read the Updates channel nothing is posted")
+        void noRecipientCanRead_postsNothing() {
+            // Arrange: the reviewer cannot read the channel.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(false);
+
+            // Act
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert
+            verifyNoInteractions(chatMessageService, chatThreadService);
+        }
+
+        /**
+         * Two notices of the same agent on the same day send the root under the same nonce, so the chat returns
+         * the stored root the second time, and both replies go under that one root.
+         */
+        @Test
+        @DisplayName("Two notices on the same day reuse the root of the day")
+        void sameDay_reusesTheRoot() {
+            // Arrange: the reviewer can read the channel, and the chat answers both root sends with the same root.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(true);
+            givenRootStored();
+            givenReplyStored();
+
+            // Act: two notices on the same day.
+            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, "KZN-8", NOTICE, LABEL, List.of(reviewerId));
+
+            // Assert: both root sends carry the same nonce, and both replies go under the same root.
+            List<ChatMessageCreateRequest> roots = sentRoots(2);
+            assertThat(roots.get(1).clientNonce()).isEqualTo(roots.get(0).clientNonce());
+            verify(chatThreadService, times(2)).replyInThread(eq(user), eq(organizationId),
+                    eq(rootId), any(), any());
         }
     }
 }

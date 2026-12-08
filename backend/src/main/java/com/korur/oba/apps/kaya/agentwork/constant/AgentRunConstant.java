@@ -398,6 +398,16 @@ public final class AgentRunConstant {
     public static final String NOTICE_NO_PLAN_RUN_STARTED = "No plan run started for your assignment: %s";
 
     /**
+     * Label of the line in an agent's notice that mentions the people who decide its plan.
+     */
+    public static final String NOTICE_LABEL_REVIEWER = "Reviewer";
+
+    /**
+     * Label of the line in an agent's notice that mentions the person whose assignment started no plan run.
+     */
+    public static final String NOTICE_LABEL_ASSIGNED_BY = "Assigned by";
+
+    /**
      * The agent is not one that may start: it has no routine, or its owner no longer qualifies.
      */
     public static final String NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE = "the agent cannot be started. It needs a "

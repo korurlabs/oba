@@ -12,7 +12,6 @@ public final class CommentServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
-    public static final String COMMENT_CREATING = "Creating comment: boardId={}, ticketId={}";
     public static final String COMMENT_CREATED = "Comment created: {}";
     public static final String AGENT_COMMENT_CREATED = "Comment created in an agent's name: commentId={}, ticketId={}, agentUserId={}";
     public static final String COMMENT_UPDATED = "Comment updated: {}";

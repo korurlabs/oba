@@ -2,7 +2,6 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,7 +39,6 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -58,11 +56,9 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.enums.ChatDirectKind;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
@@ -85,7 +81,6 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
-import com.korur.oba.connect.push.enums.PushKind;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
@@ -643,123 +638,6 @@ class ChatMessageServiceImplUnitTest {
             assertThatThrownBy(() -> service.postMessage(author, organizationId, request, null))
                     .isInstanceOf(TooManyRequestsException.class);
             verify(chatMessageRepository, times(5)).saveAndFlush(any());
-        }
-    }
-
-    @Nested
-    @DisplayName("Posting a message the server sends in a user's name")
-    class PostServerMessage {
-
-        /** A one-to-one direct conversation of the author and the colleague, which both of them read. */
-        private void aDirectConversationOfTheAuthorAndTheColleague() {
-            ChatChannel conversation = channel(channelId, ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
-            conversation.setDirectKind(ChatDirectKind.ONE_TO_ONE);
-            when(chatChannelQueryService.verifyChannelAccess(organizationId, author.getId(), channelId))
-                    .thenReturn(conversation);
-            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
-                    .thenReturn(List.of(author.getId(), colleague.getId()));
-        }
-
-        /** A message the server sends in the author's name to the channel, with its own client nonce. */
-        private ChatMessageCreateRequest aServerNotice(String clientNonce) {
-            return new ChatMessageCreateRequest("Plan v2 is waiting", channelId, null, null, null, null, clientNonce);
-        }
-
-        /**
-         * A server message in a one-to-one direct conversation is stored once with its text and client nonce,
-         * announced to the conversation as created by the author, and pushed to the colleague as a direct message,
-         * exactly as {@link ChatMessageServiceImpl#postMessage} handles a send of the author.
-         */
-        @Test
-        @DisplayName("A server message is stored, announced and pushed like a message the user sends")
-        void serverMessage_isStoredAnnouncedAndPushedLikeAUsersSend() {
-            // Arrange
-            // The author and a colleague share a one-to-one direct conversation.
-            aDirectConversationOfTheAuthorAndTheColleague();
-
-            // Act: the server sends a notice in the author's name.
-            ChatMessageResponse postedMessage = service.postServerMessage(author, organizationId,
-                    aServerNotice("nonce-server"));
-
-            // Assert
-            // The message is stored once, and the response carries its text and echoes the client nonce.
-            verify(chatMessageRepository).saveAndFlush(any(ChatMessage.class));
-            assertThat(postedMessage.content()).isEqualTo("Plan v2 is waiting");
-            assertThat(postedMessage.clientNonce()).isEqualTo("nonce-server");
-            // The conversation's readers are told about a new message by the author.
-            ChatMessageChangedEvent created = publishedEvent(ChatMessageChangedEvent.class);
-            assertThat(created.type()).isEqualTo(ChatMessageChangedEvent.Type.CREATED);
-            assertThat(created.authorId()).isEqualTo(author.getId());
-            assertThat(created.clientNonce()).isEqualTo("nonce-server");
-            // The colleague's phone gets a direct-message push from the author; the author gets none.
-            ChatPushRequestedEvent push = publishedEvent(ChatPushRequestedEvent.class);
-            assertThat(push.authorId()).isEqualTo(author.getId());
-            assertThat(push.recipients()).isEqualTo(Map.of(colleague.getId(), PushKind.DIRECT));
-        }
-
-        /**
-         * After the author used all five slots of the send window with sends of their own, six server messages in
-         * the author's name are all stored: a full send rate refuses none of them.
-         */
-        @Test
-        @DisplayName("A full send rate does not refuse a message the server sends in the user's name")
-        void fullSendRate_refusesNoServerMessage() {
-            // Arrange
-            // The author used all five slots of the send window with sends of their own.
-            ChatMessageCreateRequest ownSend = new ChatMessageCreateRequest("hi", channelId, null, null, null, null,
-                    "own");
-            for (int send = 0; send < 5; send++) {
-                service.postMessage(author, organizationId, ownSend, null);
-            }
-
-            // Act: the server sends six notices in the author's name, more than one window allows.
-            for (int notice = 0; notice < 6; notice++) {
-                service.postServerMessage(author, organizationId, aServerNotice("server-" + notice));
-            }
-
-            // Assert: the six notices are stored next to the author's own five.
-            verify(chatMessageRepository, times(11)).saveAndFlush(any(ChatMessage.class));
-        }
-
-        /**
-         * Six server messages in the author's name leave every slot of the author's own send window free: the
-         * author's next five sends are all stored.
-         */
-        @Test
-        @DisplayName("A message the server sends in a user's name takes no slot of that user's own send rate")
-        void serverMessages_takeNoSlotOfTheUsersOwnSendRate() {
-            // Arrange
-            // The server sent six notices in the author's name.
-            for (int notice = 0; notice < 6; notice++) {
-                service.postServerMessage(author, organizationId, aServerNotice("server-" + notice));
-            }
-            ChatMessageCreateRequest ownSend = new ChatMessageCreateRequest("hi", channelId, null, null, null, null,
-                    "own");
-
-            // Act: the author sends five messages of their own, a full window.
-            for (int send = 0; send < 5; send++) {
-                service.postMessage(author, organizationId, ownSend, null);
-            }
-
-            // Assert: the author's five sends are stored next to the six notices, so no slot was taken.
-            verify(chatMessageRepository, times(11)).saveAndFlush(any(ChatMessage.class));
-        }
-
-        /**
-         * A server message to a channel the author cannot read is refused as not found and nothing is stored: the
-         * checks of a send still hold when only the send rate is left out.
-         */
-        @Test
-        @DisplayName("A server message to a channel the user cannot read is refused before anything is stored")
-        void unreadableChannel_isRefusedBeforeAnySave() {
-            // Arrange
-            // The author may not read the channel.
-            givenChannelRefused();
-
-            // Act and Assert: the notice is refused as not found and nothing is stored.
-            assertThatThrownBy(() -> service.postServerMessage(author, organizationId, aServerNotice("server")))
-                    .isInstanceOf(NotFoundException.class);
-            verify(chatMessageRepository, never()).saveAndFlush(any());
         }
     }
 

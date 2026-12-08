@@ -161,7 +161,7 @@ class DailyUpdateQueryServiceImplUnitMissingTest {
 
     @BeforeEach
     void setUp() {
-        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, new LoggingService());
+        DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, null, null, new LoggingService());
         DailyUpdateMapperImpl mapper = new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl());
         DailyUpdateMapperHelper mapperHelper = new DailyUpdateMapperHelper(ticketQueryService, mapper,
                 new com.korur.oba.apps.kazan.dailyupdate.helper.DailyUpdateSummaryRenderer(), validator, organizationMemberQueryService);

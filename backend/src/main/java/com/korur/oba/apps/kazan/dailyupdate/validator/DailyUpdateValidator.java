@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.dailyupdate.repository.DailyUpdateRepository;
 import com.korur.oba.apps.kazan.dailyupdate.specification.DailyUpdateSpecification;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -31,11 +32,18 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Validator for daily update lookups, authorship, request limits, duplicate
- * tickets, ticket access, the feed's date window and the not-posted report's day.
+ * tickets, ticket access, the feed's date window, the not-posted report's day,
+ * and the agent and the channel of an agent's notice.
  *
  * The request DTOs carry the same limits as Bean Validation annotations; the
  * limit check here guards callers that build a request without passing it
@@ -48,6 +56,8 @@ public class DailyUpdateValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DailyUpdateValidator.class);
 
     private final DailyUpdateRepository dailyUpdateRepository;
+    private final UserQueryService userQueryService;
+    private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
 
     /**
@@ -222,5 +232,69 @@ public class DailyUpdateValidator {
 
     private static boolean isLongerThan(String value, int maxLength) {
         return value != null && value.length() > maxLength;
+    }
+
+    /**
+     * Ensures an agent may still post in Kazan in its own name and returns it. The server posts an agent's notice
+     * after the change that asked for it, so no request passes
+     * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}; the agent gets the checks it
+     * makes of a person: an agent of the organization with an active account, and an active member, at least
+     * MEMBER, of an active organization, who may open Kazan.
+     *
+     * @param organizationId the organization of the notice
+     * @param agentUserId    the agent
+     * @return the agent
+     * @throws NotFoundException NOT_AGENT_FOUND when the user is no agent of the organization, or the codes of
+     *         {@link OrganizationAccessService#verifyOrganizationAccess(UUID, UUID, OrganizationMemberRole, App)}
+     *         when its membership or the organization is gone
+     * @throws ForbiddenException when the agent's account is disabled, or the codes of that access check when the
+     *         membership or the organization is disabled, the role is below MEMBER or Kazan is not granted
+     */
+    public User ensureAgentMayPost(UUID organizationId, UUID agentUserId) {
+        User agent = userQueryService.findAgent(organizationId, agentUserId).orElseThrow(() -> {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DailyUpdateExceptionLogConstant.AGENT_NOT_FOUND,
+                    organizationId, agentUserId);
+            return new NotFoundException(ExceptionDomainAgentError.NOT_AGENT_FOUND);
+        });
+        // A disabled agent account acts in no organization.
+        if (agent.getStatus() != UserStatus.ACTIVE) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DailyUpdateExceptionLogConstant.AGENT_NOT_ACTIVE,
+                    organizationId, agentUserId);
+            throw new ForbiddenException(ExceptionSecurityError.FORBIDDEN);
+        }
+        // The agent writes in Kazan as a person would, so it passes the same organization, role and app checks.
+        organizationAccessService.verifyOrganizationAccess(organizationId, agent.getId(), OrganizationMemberRole.MEMBER,
+                App.KAZAN);
+        return agent;
+    }
+
+    /**
+     * Whether an agent's notice can be posted: the organization has an Updates channel and at least one recipient
+     * can read it. Each skip is logged at warn, because a person who must act is then not told.
+     *
+     * @param organizationId       the organization of the notice
+     * @param agentUserId          the agent
+     * @param ticketKey            the key of the ticket the notice is about
+     * @param updatesChannelId     the organization's Updates channel, null when it has none
+     * @param recipientsWhoCanRead the recipients who can read that channel
+     * @return true when the notice can be posted
+     */
+    public boolean isAgentNoticePostable(UUID organizationId, UUID agentUserId, String ticketKey,
+                                         UUID updatesChannelId, List<UUID> recipientsWhoCanRead) {
+        // Without an Updates channel there is nowhere to post the notice.
+        if (updatesChannelId == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_NOTICE_CHANNEL_ABSENT, organizationId, agentUserId,
+                    ticketKey);
+            return false;
+        }
+        // A notice that names nobody who can read it tells nobody.
+        if (recipientsWhoCanRead.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_NOTICE_NOBODY_CAN_READ, organizationId, agentUserId,
+                    ticketKey);
+            return false;
+        }
+        return true;
     }
 }

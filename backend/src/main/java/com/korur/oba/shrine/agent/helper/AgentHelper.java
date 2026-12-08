@@ -38,8 +38,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Reads and describes what belongs to an agent for the agent services: its USER grants, the values an
- * audit entry records and whether a write failed on the agent name index. It also asks for a direct message
- * from an agent about a ticket on which people must act, to the agent's owner or to the people a caller names.
+ * audit entry records and whether a write failed on the agent name index. It also asks for a notice from an
+ * agent about a ticket on which people must act, naming the agent's owner or the people a caller names.
  *
  * Audit values carry ids, enum values and the token prefix, never the agent name, a token or a secret.
  */
@@ -149,48 +149,51 @@ public class AgentHelper {
     }
 
     /**
-     * Tells the agent's owner about a ticket in a direct message from the agent, because the owner answers for
-     * the agent's work and so is the person who must act on it. The agent is read through
-     * {@link UserQueryService#findAgent}, so only an agent of this organization counts. The message is asked for
-     * with an {@link AgentTicketNoticeRequestedEvent}, which the ticket app sends once the caller's transaction
-     * commits, so a change that rolls back tells nobody. A deleted ticket, an agent that left the organization or
-     * an agent without an owner tells nobody.
+     * Tells the agent's owner about a ticket in a notice from the agent, because the owner answers for the
+     * agent's work and so is the person who must act on it; the notice names the owner after the label
+     * {@link AgentConstant#NOTICE_LABEL_OWNER}. The agent is read through {@link UserQueryService#findAgent}, so
+     * only an agent of this organization counts. The notice is asked for with an
+     * {@link AgentTicketNoticeRequestedEvent}, which Kazan posts once the caller's transaction commits, so a
+     * change that rolls back tells nobody. A deleted ticket, an agent that left the organization or an agent
+     * without an owner tells nobody.
      *
      * @param organizationId the organization of the agent and the ticket
-     * @param agentUserId    the agent, the sender of the message
-     * @param ticketId       the ticket the message is about, nullable once it was deleted
+     * @param agentUserId    the agent, the author of the notice
+     * @param ticketId       the ticket the notice is about, nullable once it was deleted
      * @param text           what the owner must know, with the link to act on
      * @return the owner who is told, or an empty set when nobody is
      */
     public Set<UUID> notifyOwnerAboutTicket(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
         // The owner answers for the agent's work, so the owner is the one person who must act.
         Set<UUID> ownerToTell = findOwnerToTell(organizationId, agentUserId, ticketId);
-        // Ask the ticket app to send the message after the commit; with nobody to tell, nothing is asked.
-        requestTicketNotice(organizationId, agentUserId, ticketId, text, ownerToTell);
+        // Ask Kazan to post the notice after the commit, naming the owner; with nobody to tell, nothing is asked.
+        requestTicketNotice(organizationId, agentUserId, ticketId, text, AgentConstant.NOTICE_LABEL_OWNER,
+                ownerToTell);
         return ownerToTell;
     }
 
     /**
-     * Asks for each recipient to get a direct message from the agent about a ticket, with an
-     * {@link AgentTicketNoticeRequestedEvent}. The ticket app sends the messages once the caller's transaction
-     * commits, so a change that rolls back tells nobody. This is the one place that asks for an agent's
-     * message: {@link #notifyOwnerAboutTicket} uses it for the owner, and other callers name the people who
-     * must act, such as those who decide a plan. With nobody to tell, nothing is asked.
+     * Asks for a notice from the agent about a ticket that mentions each recipient, with an
+     * {@link AgentTicketNoticeRequestedEvent}. Kazan posts it in the organization's Updates channel once the
+     * caller's transaction commits, so a change that rolls back tells nobody. This is the one place that asks
+     * for an agent's notice: {@link #notifyOwnerAboutTicket} uses it for the owner, and other callers name the
+     * people who must act, such as those who decide a plan. With nobody to tell, nothing is asked.
      *
      * @param organizationId the organization of the agent and the ticket
-     * @param agentUserId    the agent, the sender of the messages
-     * @param ticketId       the ticket the messages are about, nullable once it was deleted
+     * @param agentUserId    the agent, the author of the notice
+     * @param ticketId       the ticket the notice is about, nullable once it was deleted
      * @param text           what the recipients must know, with the link to act on
+     * @param recipientLabel why the recipients are named, such as "Reviewer"; it leads the line that mentions them
      * @param recipients     the people to tell, empty when nobody is
      */
     public void requestTicketNotice(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
-                                    Set<UUID> recipients) {
-        // Record which agent asks for a message about which ticket, so a message that never arrived can be traced.
+                                    String recipientLabel, Set<UUID> recipients) {
+        // Record which agent asks for a notice about which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTING,
                 ticketId, agentUserId);
-        // Ask the ticket app to send each recipient the message after the commit; nobody to tell needs no message.
-        publishNoticeToTheRecipients(organizationId, agentUserId, ticketId, text, recipients);
-        // Record who is told, so a message asked for nobody shows as an empty list.
+        // Ask Kazan to post the notice for the recipients after the commit; nobody to tell needs no notice.
+        publishNoticeToTheRecipients(organizationId, agentUserId, ticketId, text, recipientLabel, recipients);
+        // Record who is told, so a notice asked for nobody shows as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTED,
                 ticketId, agentUserId, recipients);
     }
@@ -222,12 +225,12 @@ public class AgentHelper {
      * tell.
      */
     private void publishNoticeToTheRecipients(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
-                                              Set<UUID> recipients) {
-        // Nobody to tell needs no message, so no event is published.
+                                              String recipientLabel, Set<UUID> recipients) {
+        // Nobody to tell needs no notice, so no event is published.
         if (recipients.isEmpty()) {
             return;
         }
         applicationEventPublisher.publishEvent(new AgentTicketNoticeRequestedEvent(organizationId, ticketId,
-                agentUserId, text, recipients));
+                agentUserId, text, recipientLabel, recipients));
     }
 }

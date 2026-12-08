@@ -1,7 +1,7 @@
 package com.korur.oba.shrine.agent.constant.helper;
 
 /**
- * Log messages of the agent helper when it asks for a direct message from an agent about a ticket.
+ * Log messages of the agent helper when it asks for a notice from an agent about a ticket.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -12,7 +12,7 @@ public final class AgentHelperLogConstant {
     }
 
     public static final String TICKET_NOTICE_REQUESTING =
-            "Asking for a message from the agent about a ticket: ticketId={}, agentUserId={}";
+            "Asking for a notice from the agent about a ticket: ticketId={}, agentUserId={}";
     public static final String TICKET_NOTICE_REQUESTED =
-            "Message from the agent about a ticket asked for: ticketId={}, agentUserId={}, recipients={}";
+            "Notice from the agent about a ticket asked for: ticketId={}, agentUserId={}, recipients={}";
 }

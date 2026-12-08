@@ -127,7 +127,6 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
-import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -196,8 +195,6 @@ class AgentRunServiceImplUnitTest {
     private AgentRunQueryService agentRunQueryService;
     @Mock
     private UserQueryService userQueryService;
-    @Mock
-    private AgentHelper agentHelper;
 
     private AgentRunServiceImpl service;
 
@@ -223,7 +220,7 @@ class AgentRunServiceImplUnitTest {
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
-                agentRunQueryService, userQueryService, agentHelper);
+                agentRunQueryService, userQueryService);
     }
 
     // ---------- fixtures ----------
@@ -354,7 +351,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A person who assigns a ROUTINE agent that the routine service cannot fire is told, in a notice from the
-         * agent asked for through AgentHelper.requestTicketNotice, that the agent cannot be started.
+         * agent asked for through AgentRunTicketReporter.notifyAssigner, that the agent cannot be started.
          */
         @Test
         @DisplayName("A ROUTINE agent that cannot be started tells the person who assigned it why no plan run started")
@@ -368,14 +365,12 @@ class AgentRunServiceImplUnitTest {
             service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person, and only that person, is told the agent cannot be started.
-            verify(agentHelper).requestTicketNotice(organizationId, agentId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE),
-                    Set.of(personId));
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE);
         }
 
         /**
-         * A person who assigns an API agent, which an assignment never starts, gets no notice: AgentHelper is never
+         * A person who assigns an API agent, which an assignment never starts, gets no notice: AgentRunTicketReporter is never
          * asked for one, nothing is published, and no run is read or queued.
          */
         @Test
@@ -392,12 +387,13 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: no run is queued, no notice is asked for, and nothing at all is published.
             assertThat(queuedRun).isEmpty();
-            verifyNoInteractions(agentHelper, applicationEventPublisher, agentRunRepository);
+            verify(agentRunTicketReporter, never()).notifyAssigner(any(), any(), any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher, agentRunRepository);
         }
 
         /**
          * An assignment on a ticket in any stage other than TODO tells the person who made it, in a notice from the
-         * agent asked for through AgentHelper.requestTicketNotice, that the ticket is not in TODO, with the link to
+         * agent asked for through AgentRunTicketReporter.notifyAssigner, that the ticket is not in TODO, with the link to
          * the ticket's agent runs.
          */
         @ParameterizedTest
@@ -414,15 +410,13 @@ class AgentRunServiceImplUnitTest {
             service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person is told to move the ticket to TODO, with the link to its agent runs.
-            verify(agentHelper).requestTicketNotice(organizationId, agentId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            String.format(AgentRunConstant.NO_PLAN_RUN_REASON_TICKET_NOT_TODO, RUNS_URL)),
-                    Set.of(personId));
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    String.format(AgentRunConstant.NO_PLAN_RUN_REASON_TICKET_NOT_TODO, RUNS_URL));
         }
 
         /**
          * An assignment on a TODO ticket that already has an approved plan tells the person who made it, in a notice
-         * from the agent asked for through AgentHelper.requestTicketNotice, that the approved plan is built and not
+         * from the agent asked for through AgentRunTicketReporter.notifyAssigner, that the approved plan is built and not
          * planned again, with the link to the ticket's agent runs.
          */
         @Test
@@ -439,14 +433,12 @@ class AgentRunServiceImplUnitTest {
             service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: that person is told the approved plan is built, with the link to the ticket's agent runs.
-            verify(agentHelper).requestTicketNotice(organizationId, agentId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            String.format(AgentRunConstant.NO_PLAN_RUN_REASON_PLAN_APPROVED, RUNS_URL)),
-                    Set.of(personId));
+            verify(agentRunTicketReporter).notifyAssigner(organizationId, agentId, ticketId, personId,
+                    String.format(AgentRunConstant.NO_PLAN_RUN_REASON_PLAN_APPROVED, RUNS_URL));
         }
 
         /**
-         * An assignment made by an agent is skipped before anything is read, so AgentHelper is never asked for a
+         * An assignment made by an agent is skipped before anything is read, so AgentRunTicketReporter is never asked for a
          * notice to anybody.
          */
         @Test
@@ -458,11 +450,11 @@ class AgentRunServiceImplUnitTest {
             service.enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT, personId);
 
             // Assert: no notice is asked for.
-            verifyNoInteractions(agentHelper);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         /**
-         * An assignment on a ticket that is deleted or of another organization is skipped, so AgentHelper is never
+         * An assignment on a ticket that is deleted or of another organization is skipped, so AgentRunTicketReporter is never
          * asked for a notice to anybody.
          */
         @Test
@@ -476,7 +468,7 @@ class AgentRunServiceImplUnitTest {
             service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN, personId);
 
             // Assert: no notice is asked for.
-            verifyNoInteractions(agentHelper);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         private void planRunsInWindow(long count) {

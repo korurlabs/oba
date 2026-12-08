@@ -12,10 +12,6 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_MESSAGE_CREATED = "Chat message created: {}. Organization: {}, thread: {}, mentions: {}, ticket refs: {}, files: {}";
     public static final String CHAT_MESSAGE_SEND_REPEATED = "Chat message send repeated: {} answered for client nonce {}, deleted: {}";
     public static final String CHAT_MESSAGE_SEND_RACE_LOST = "Chat message send lost the race for client nonce {} of author {}; answering with the stored message";
-    public static final String CHAT_MESSAGE_POSTING = "Chat message posting by user {} to channel {}, client nonce {}";
-    public static final String CHAT_MESSAGE_POSTED = "Chat message posted: {} by user {}";
-    public static final String CHAT_SERVER_MESSAGE_POSTING ="Chat server message posting in the name of user {} to channel {}, outside the send rate, client nonce {}";
-    public static final String CHAT_SERVER_MESSAGE_POSTED = "Chat server message posted: {} in the name of user {}";
     public static final String CHAT_MESSAGE_EDITED = "Chat message edited: {}. Mentions: {}, ticket refs: {}";
     public static final String CHAT_MESSAGE_DELETED = "Chat message deleted: {}";
     public static final String CHAT_MESSAGE_PINNED = "Chat message pinned: {} by {}";
@@ -32,6 +28,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_REACTION_ADDED = "Chat reaction added: message {}, user {}, emoji {}";
     public static final String CHAT_REACTION_REMOVED = "Chat reaction removed: message {}, user {}, emoji {}";
     public static final String CHAT_THREAD_CREATED = "Chat thread created: {} on message {}";
+    public static final String CHAT_THREAD_REPLYING = "Chat thread reply requested under message {} by {}";
+    public static final String CHAT_THREAD_REPLIED = "Chat thread reply posted: {} in thread {}";
     public static final String CHAT_THREAD_UPDATED = "Chat thread updated: {}. Auto-archive minutes: {}";
     public static final String CHAT_THREAD_STATUS_CHANGED = "Chat thread status changed: {} from {} to {} by {}";
     public static final String CHAT_THREAD_STATUS_UNCHANGED = "Chat thread status already {}: {}";

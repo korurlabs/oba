@@ -74,4 +74,24 @@ public final class DailyUpdateExceptionLogConstant {
      * Log message for when the nudge push could not be handed to the push dispatch.
      */
     public static final String DAILY_UPDATE_NUDGE_PUSH_FAILED = "Daily update nudge push failed: organizationId={}, nudgeId={}, recipientId={}";
+
+    /**
+     * Log message for when the agent of a notice is no agent of the organization any more.
+     */
+    public static final String AGENT_NOT_FOUND = "Agent of a notice not found in the organization: organizationId={}, agentUserId={}";
+
+    /**
+     * Log message for when the account of the agent of a notice is disabled.
+     */
+    public static final String AGENT_NOT_ACTIVE = "Agent of a notice is not active: organizationId={}, agentUserId={}";
+
+    /**
+     * Log message for when an agent's notice is not posted because the organization has no Updates channel.
+     */
+    public static final String AGENT_NOTICE_CHANNEL_ABSENT = "Agent notice not posted, the organization has no Updates channel: organizationId={}, agentUserId={}, ticket={}";
+
+    /**
+     * Log message for when an agent's notice is not posted because none of its recipients can read the Updates channel.
+     */
+    public static final String AGENT_NOTICE_NOBODY_CAN_READ = "Agent notice not posted, no recipient can read the Updates channel: organizationId={}, agentUserId={}, ticket={}";
 }

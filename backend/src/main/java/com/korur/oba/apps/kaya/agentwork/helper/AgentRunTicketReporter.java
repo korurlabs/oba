@@ -35,9 +35,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * caller's transaction, so a change that rolls back takes its report with it.
  *
  * A comment on the ticket reaches nobody by itself, so when a person must act, the agent also tells that
- * person in a direct message with an {@link AgentTicketNoticeRequestedEvent}: the owner when the agent's work
- * stops or waits, through {@link AgentHelper#notifyOwnerAboutTicket}, and the deciders when a plan waits for a
- * decision, through {@link AgentHelper#requestTicketNotice}. The ticket app sends it after the commit.
+ * person in a notice with an {@link AgentTicketNoticeRequestedEvent}: the owner when the agent's work stops or
+ * waits, through {@link AgentHelper#notifyOwnerAboutTicket}; the deciders when a plan waits for a decision, and
+ * the person who assigned the agent when the assignment started no plan run, through
+ * {@link AgentHelper#requestTicketNotice}. Kazan posts the notice after the commit.
  */
 @Component
 @RequiredArgsConstructor
@@ -94,21 +95,21 @@ public class AgentRunTicketReporter {
     }
 
     /**
-     * Tells the agent's owner in a direct message from the agent, because the owner must act on the ticket:
+     * Tells the agent's owner in a notice from the agent, because the owner must act on the ticket:
      * take over a ticket the agent's work put back, or see why a build waits. The owner answers for the
      * agent, so the owner is the person to tell. An agent that left the organization, an agent without an
-     * owner or a deleted ticket sends nothing.
+     * owner or a deleted ticket tells nobody.
      *
      * @param organizationId organization of the run
-     * @param agentUserId    the agent, the sender of the message
+     * @param agentUserId    the agent, the author of the notice
      * @param ticketId       the ticket, nullable once it was deleted
      * @param text           what the owner must know, with the link to act on
      */
     public void notifyOwner(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
-        // Record which agent tells its owner about which ticket, so a message that never arrived can be traced.
+        // Record which agent tells its owner about which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_OWNER,
                 ticketId, agentUserId);
-        // The owner answers for the agent's work, so the owner of a live agent gets the message after the commit.
+        // The owner answers for the agent's work, so the owner of a live agent is told after the commit.
         Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, text);
         // Record who is told, so an owner who got nothing shows as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.OWNER_NOTIFIED,
@@ -116,34 +117,61 @@ public class AgentRunTicketReporter {
     }
 
     /**
-     * Tells the people who may decide the agent's plan in a direct message from the agent, because the plan
-     * waits for their decision. A plan of an agent is decided by an ADMIN or OWNER of the organization, a
-     * person, who may open Kaya, where the plan is decided. A deleted ticket, or an organization without such
-     * a person, sends nothing.
+     * Tells the people who may decide the agent's plan in a notice from the agent, which names them as
+     * {@link AgentRunConstant#NOTICE_LABEL_REVIEWER}, because the plan waits for their decision. A plan of an
+     * agent is decided by an ADMIN or OWNER of the organization, a person, who may open Kaya, where the plan is
+     * decided. A deleted ticket, or an organization without such a person, tells nobody.
      *
      * @param organizationId organization of the run
-     * @param agentUserId    the agent, the sender of the messages
+     * @param agentUserId    the agent, the author of the notice
      * @param ticketId       the ticket, nullable once it was deleted
      * @param text           what the deciders must know, with the link to the plan
      */
     public void notifyDeciders(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
-        // Record which agent asks for a decision on which ticket, so a message that never arrived can be traced.
+        // Record which agent asks for a decision on which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_DECIDERS,
                 ticketId, agentUserId);
         // Only an active ADMIN or OWNER who is a person and may open Kaya can decide the plan.
         Set<UUID> decidersToTell = findDecidersToTell(organizationId, ticketId);
-        // Ask the ticket app to send each decider a message after the commit; with nobody to tell, nothing is asked.
-        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, text, decidersToTell);
+        // Ask Kazan to post the notice for the deciders after the commit; with nobody to tell, nothing is asked.
+        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, text,
+                AgentRunConstant.NOTICE_LABEL_REVIEWER, decidersToTell);
         // Record who is told, so deciders who got nothing show as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.DECIDERS_NOTIFIED,
                 ticketId, agentUserId, decidersToTell);
     }
 
     /**
+     * Tells the person who assigned the agent why the assignment started no plan run, in a notice from the
+     * agent that names them as {@link AgentRunConstant#NOTICE_LABEL_ASSIGNED_BY}, so the assignment does not
+     * fail in silence. The notice is {@link AgentRunConstant#NOTICE_NO_PLAN_RUN_STARTED} followed by the reason.
+     *
+     * @param organizationId organization of the ticket
+     * @param agentUserId    the assigned agent, the author of the notice
+     * @param ticketId       the ticket the agent was assigned to
+     * @param assignerUserId the person who made the assignment
+     * @param reason         why no plan run started, one of the NO_PLAN_RUN_REASON_* texts, with its link
+     */
+    public void notifyAssigner(UUID organizationId, UUID agentUserId, UUID ticketId, UUID assignerUserId,
+                               String reason) {
+        // Record which agent tells its assigner about which ticket, so a notice that never arrived can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.NOTIFYING_ASSIGNER,
+                ticketId, agentUserId);
+        // The assigner expected a plan run, so the notice says that none started and why.
+        String noPlanRunStarted = String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED, reason);
+        // Ask Kazan to post the notice for the assigner after the commit.
+        agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, noPlanRunStarted,
+                AgentRunConstant.NOTICE_LABEL_ASSIGNED_BY, Set.of(assignerUserId));
+        // Record who is told.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.ASSIGNER_NOTIFIED,
+                ticketId, agentUserId, assignerUserId);
+    }
+
+    /**
      * Reports a run that ended without its result: the ticket goes back to TODO and the comment names what
-     * happened, and the owner is told the same in a direct message, because the owner must take over. The
+     * happened, and the owner is told the same in a notice, because the owner must take over. The
      * assignment stays. An agent that left the organization still moves the ticket back, so the ticket does
-     * not stay in progress, but writes no comment and sends no message. A run whose ticket was deleted asks for
+     * not stay in progress, but writes no comment and tells nobody. A run whose ticket was deleted asks for
      * nothing, and the agent is not read for it. The end log records whether the agent signed the comment, and a
      * deleted ticket shows there without an id.
      *

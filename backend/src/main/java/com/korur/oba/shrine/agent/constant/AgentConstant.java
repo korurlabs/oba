@@ -130,4 +130,7 @@ public final class AgentConstant {
     // File names that are agent configuration in any directory.
     public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
             ".mcp.json");
+
+    // Label of the line in an agent's notice that mentions the agent's owner, who answers for the agent's work.
+    public static final String NOTICE_LABEL_OWNER = "Owner";
 }

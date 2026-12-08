@@ -191,7 +191,7 @@ class AgentRunTicketReporterUnitTest {
 
             // Assert: the message is asked for the two who may open Kaya, and the reporter publishes nothing itself.
             verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId, COMMENT,
-                    Set.of(admin, owner));
+                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of(admin, owner));
             verifyNoInteractions(applicationEventPublisher);
         }
 
@@ -213,7 +213,8 @@ class AgentRunTicketReporterUnitTest {
             reporter.notifyDeciders(organizationId, agentUserId, ticketId, COMMENT);
 
             // Assert: the message request names nobody to tell.
-            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId, COMMENT, Set.of());
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId, COMMENT,
+                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
         }
 
         /**
@@ -230,7 +231,34 @@ class AgentRunTicketReporterUnitTest {
 
             // Assert: no member or app access is read, and the message request names nobody to tell.
             verifyNoInteractions(organizationMemberQueryService, appAccessQueryService);
-            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, null, COMMENT, Set.of());
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, null, COMMENT,
+                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling the person who assigned the agent why no plan run started")
+    class NotifyAssigner {
+
+        /**
+         * notifyAssigner asks AgentHelper.requestTicketNotice for one notice to the assigner alone, labelled
+         * "Assigned by", whose text says that no plan run started, followed by the reason.
+         */
+        @Test
+        @DisplayName("The assigner alone is named, as the one who assigned, with the reason no plan run started")
+        void noPlanRunStarted_tellsTheAssignerTheReason() {
+            // Arrange: a person assigned the agent, and the agent cannot be started.
+            UUID assignerUserId = UUID.randomUUID();
+
+            // Act: the agent tells the assigner why no plan run started.
+            reporter.notifyAssigner(organizationId, agentUserId, ticketId, assignerUserId,
+                    AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE);
+
+            // Assert: one notice names the assigner after the label, with the reason after the fixed opening.
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId,
+                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
+                            AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE),
+                    AgentRunConstant.NOTICE_LABEL_ASSIGNED_BY, Set.of(assignerUserId));
         }
     }
 

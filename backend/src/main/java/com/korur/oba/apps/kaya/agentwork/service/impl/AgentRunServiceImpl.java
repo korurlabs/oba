@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 
@@ -93,7 +92,6 @@ import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
-import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -143,7 +141,6 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final RunAgentReader runAgentReader;
     private final AgentRunQueryService agentRunQueryService;
     private final UserQueryService userQueryService;
-    private final AgentHelper agentHelper;
 
     @Override
     @Transactional
@@ -156,18 +153,20 @@ public class AgentRunServiceImpl implements AgentRunService {
         // A change an agent made starts no agent, so agents cannot keep each other busy.
         boolean assignedByAPerson = agentRunValidator.isAssignedByAPerson(actorKind, organizationId, ticketId,
                 agentUserId);
-        // A plan run runs for the owner of an agent that may be started now. The person who assigned an agent
-        // that cannot be started is told why, except for an API agent, which an assignment never starts.
-        UUID ownerUserId = findOwnerOfAStartableAgent(assignedByAPerson, organizationId, ticketId, agentUserId,
-                actorId);
-        // A plan run starts only from a live TODO ticket without an approved plan. The person who assigned the
-        // agent is told when the ticket is not in TODO or its plan is approved, which they can act on.
-        boolean ticketReadyToPlan = isTicketReadyToPlan(ownerUserId, organizationId, ticketId, agentUserId,
-                actorId);
+        // A plan run runs for the owner of an agent that may be started now.
+        UUID ownerUserId = findOwnerOfAStartableAgent(assignedByAPerson, organizationId, ticketId, agentUserId);
+        // A plan run plans a live ticket of the organization, read only when an agent may start.
+        AgentTicketView ticketToPlan = findTicketToPlan(ownerUserId, organizationId, ticketId, agentUserId);
+        // A person's assignment that starts no plan run for a reason they can act on gets that reason: the agent
+        // cannot be started, the ticket is not in TODO, or its plan is already approved.
+        String whyNoPlanRunStarts = findWhyNoPlanRunStarts(assignedByAPerson, ownerUserId, ticketToPlan,
+                organizationId, ticketId, agentUserId);
+        // The person who assigned the agent expected a plan run, so the agent tells them why none started.
+        notifyTheAssignerWhenNoPlanRunStarts(whyNoPlanRunStarts, organizationId, ticketId, agentUserId, actorId);
         // Store the plan run in the assignment's transaction, so a refused or rolled-back assignment queues
         // nothing, and fire the agent after the commit.
-        Optional<AgentRun> queuedRun = queuePlanRunForTheOwner(ticketReadyToPlan, organizationId, ticketId,
-                agentUserId, ownerUserId);
+        Optional<AgentRun> queuedRun = queuePlanRunForTheOwner(ticketToPlan, whyNoPlanRunStarts, organizationId,
+                ticketId, agentUserId, ownerUserId);
         // Name the plan run the assignment queued, so an operator can trace the run back to its assignment.
         UUID planRunTheAssignmentQueued = selectPlanRunTheAssignmentQueued(queuedRun);
         // Record whether the assignment queued a plan run, and which, to explain an agent that did or did not
@@ -189,11 +188,10 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     /**
      * The owner an assigned agent's plan run runs for; null when the assignment was made by an agent or the agent
-     * cannot be started now. The person who assigned an agent that cannot be started expected a start, so the
-     * agent tells them why none came, unless it is an API agent, which an assignment never starts.
+     * cannot be started now, which the validator logs.
      */
     private UUID findOwnerOfAStartableAgent(boolean assignedByAPerson, UUID organizationId, UUID ticketId,
-                                            UUID agentUserId, UUID actorId) {
+                                            UUID agentUserId) {
         // An agent's assignment starts nothing, so the agent's owner is not looked up.
         if (!assignedByAPerson) {
             return null;
@@ -203,66 +201,92 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (agentRunValidator.isAssignedAgentStartable(ownerUserId, organizationId, ticketId, agentUserId)) {
             return ownerUserId;
         }
-        User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
-        // The assigner of an API agent expects no run and hears nothing; any other assigner expected a start, so
-        // the agent tells them it cannot be started.
-        if (agentRunValidator.isAssignerExpectingAPlanRun(agent)) {
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE),
-                    Set.of(actorId));
+        return null;
+    }
+
+    /**
+     * The live ticket a plan run would plan; null when no agent starts, or when the ticket is deleted or of
+     * another organization, which the validator logs.
+     */
+    private AgentTicketView findTicketToPlan(UUID ownerUserId, UUID organizationId, UUID ticketId,
+                                             UUID agentUserId) {
+        // An assignment that starts no agent has nothing to plan, so the ticket is not read.
+        if (ownerUserId == null) {
+            return null;
+        }
+        AgentTicketView ticket = agentTicketReader.findLive(organizationId, ticketId).orElse(null);
+        // A ticket that is deleted, or of another organization, has nothing to plan.
+        if (!agentRunValidator.isTicketToPlanFound(ticket, organizationId, ticketId, agentUserId)) {
+            return null;
+        }
+        return ticket;
+    }
+
+    /**
+     * Why a person's assignment starts no plan run, as one of the NO_PLAN_RUN_REASON_* texts, with the link to
+     * the ticket's agent runs where the person acts on it; null when a plan run starts, or when the skip is
+     * nothing the person can act on: an agent's assignment, an API agent, which an assignment never starts, or a
+     * deleted ticket. The validator logs each skip.
+     */
+    private String findWhyNoPlanRunStarts(boolean assignedByAPerson, UUID ownerUserId, AgentTicketView ticketToPlan,
+                                          UUID organizationId, UUID ticketId, UUID agentUserId) {
+        // An agent's assignment starts nothing and tells nobody.
+        if (!assignedByAPerson) {
+            return null;
+        }
+        // An agent that cannot be started now has nothing to plan.
+        if (ownerUserId == null) {
+            User agent = userQueryService.findAgent(organizationId, agentUserId).orElse(null);
+            // The assigner of an API agent expects no run; any other assigner expected a start and hears why
+            // none came.
+            if (agentRunValidator.isAssignerExpectingAPlanRun(agent)) {
+                return AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE;
+            }
+            return null;
+        }
+        // A deleted ticket has nothing to plan and nothing the assigner can act on.
+        if (ticketToPlan == null) {
+            return null;
+        }
+        // A plan run starts only from TODO, so the person must move the ticket there first.
+        if (!agentRunValidator.isTicketInTodo(ticketToPlan, agentUserId)) {
+            return String.format(AgentRunConstant.NO_PLAN_RUN_REASON_TICKET_NOT_TODO,
+                    agentRunTicketReporter.ticketRunsUrl(ticketToPlan.boardId(), ticketId));
+        }
+        // An approved plan is built, not planned again; the person retries the build instead.
+        if (!agentRunValidator.isTicketWaitingForAPlan(agentPlanReader.hasApproved(ticketId), ticketToPlan,
+                agentUserId)) {
+            return String.format(AgentRunConstant.NO_PLAN_RUN_REASON_PLAN_APPROVED,
+                    agentRunTicketReporter.ticketRunsUrl(ticketToPlan.boardId(), ticketId));
         }
         return null;
     }
 
     /**
-     * Whether a plan run may start from the ticket: it is live in the organization, in TODO, and has no approved
-     * plan. The validator logs each skip, and the agent tells the person who assigned it about the ones they can
-     * act on, with the link to the ticket's agent runs.
+     * Tells the person who assigned the agent why no plan run started, through the ticket reporter; nothing when
+     * a plan run starts or the skip is nothing the person can act on.
      */
-    private boolean isTicketReadyToPlan(UUID ownerUserId, UUID organizationId, UUID ticketId, UUID agentUserId,
-                                        UUID actorId) {
-        // An assignment that starts no agent has nothing to plan, so the ticket is not read.
-        if (ownerUserId == null) {
-            return false;
+    private void notifyTheAssignerWhenNoPlanRunStarts(String whyNoPlanRunStarts, UUID organizationId,
+                                                      UUID ticketId, UUID agentUserId, UUID assignerUserId) {
+        // Without a reason the person can act on, there is nothing to tell.
+        if (whyNoPlanRunStarts == null) {
+            return;
         }
-        AgentTicketView ticket = agentTicketReader.findLive(organizationId, ticketId).orElse(null);
-        // A ticket that is deleted, or of another organization, has nothing to plan.
-        if (!agentRunValidator.isTicketToPlanFound(ticket, organizationId, ticketId, agentUserId)) {
-            return false;
-        }
-        // A plan run starts only from TODO, so the agent tells the person to move the ticket there first.
-        if (!agentRunValidator.isTicketInTodo(ticket, agentUserId)) {
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            String.format(AgentRunConstant.NO_PLAN_RUN_REASON_TICKET_NOT_TODO,
-                                    agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId))),
-                    Set.of(actorId));
-            return false;
-        }
-        // An approved plan is built, not planned again; a person retries the build instead, and the agent tells
-        // the person so.
-        if (!agentRunValidator.isTicketWaitingForAPlan(agentPlanReader.hasApproved(ticketId), ticket, agentUserId)) {
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
-                            String.format(AgentRunConstant.NO_PLAN_RUN_REASON_PLAN_APPROVED,
-                                    agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId))),
-                    Set.of(actorId));
-            return false;
-        }
-        return true;
+        agentRunTicketReporter.notifyAssigner(organizationId, agentUserId, ticketId, assignerUserId,
+                whyNoPlanRunStarts);
     }
 
     /**
-     * Stores a QUEUED plan run for the owner and asks for the agent's fire after the commit; nothing when the
-     * ticket is not ready to plan. A ticket with an open run, or without plan runs left today, refuses the
-     * assignment. The store goes through {@link #storeQueued}, which every queue path shares, so a run queued in
-     * parallel is refused the same way on each of them.
+     * Stores a QUEUED plan run for the owner and asks for the agent's fire after the commit; nothing when there
+     * is no ticket to plan or a reason stops the plan run. A ticket with an open run, or without plan runs left
+     * today, refuses the assignment. The store goes through {@link #storeQueued}, which every queue path shares,
+     * so a run queued in parallel is refused the same way on each of them.
      */
-    private Optional<AgentRun> queuePlanRunForTheOwner(boolean ticketReadyToPlan, UUID organizationId,
-                                                       UUID ticketId, UUID agentUserId, UUID ownerUserId) {
+    private Optional<AgentRun> queuePlanRunForTheOwner(AgentTicketView ticketToPlan, String whyNoPlanRunStarts,
+                                                       UUID organizationId, UUID ticketId, UUID agentUserId,
+                                                       UUID ownerUserId) {
         // A skipped assignment queues nothing.
-        if (!ticketReadyToPlan) {
+        if (ticketToPlan == null || whyNoPlanRunStarts != null) {
             return Optional.empty();
         }
         // A ticket has one open run at a time and only a few plan runs a day, which bounds the sessions it spends.
@@ -477,14 +501,9 @@ public class AgentRunServiceImpl implements AgentRunService {
                 planQueryService.getPlanPageUrl(version.getPlanId()));
         // Write the waiting text on the ticket in the agent's name, for every plan the run submits.
         agentRunTicketReporter.comment(run.getOrganizationId(), agent.getId(), run.getTicketId(), planWaiting);
-        // Send the same text to the people who may approve or reject the plan, only for the run's first plan. A
-        // later plan of the same run replaces the one on the plan page they already got a link to, and the
-        // notice skips the per-sender chat limit, so one notice per run keeps a looping session from flooding
-        // every owner and admin with direct messages.
-        if (!runHadAPlan) {
-            agentRunTicketReporter.notifyDeciders(run.getOrganizationId(), agent.getId(), run.getTicketId(),
-                    planWaiting);
-        }
+        // Tell the people who may approve or reject the plan, only for the run's first plan, so a looping session
+        // does not post a notice for every plan it writes.
+        notifyTheDecidersOfTheRunsFirstPlan(runHadAPlan, run, agent, planWaiting);
         // A plan still waiting for a decision is replaced by this one, which the log notes.
         boolean superseded = isAnOpenPlanSuperseded(previous);
         // Record the stored version, to trace the decision that follows to it.
@@ -493,6 +512,20 @@ public class AgentRunServiceImpl implements AgentRunService {
         // Show the session the new version, open for review.
         return agentRunMapper.toPlanVersionResponse(new AgentPlanVersionView(version, planVersion.getContent(),
                 planVersion.getContentSha256(), PlanReviewState.OPEN, null, List.of()));
+    }
+
+    /**
+     * Tells the people who may decide the plan that it waits for them, only for the run's first plan: a later
+     * plan of the same run replaces the one on the plan page they already got a link to.
+     */
+    private void notifyTheDecidersOfTheRunsFirstPlan(boolean runHadAPlan, AgentRun run, User agent,
+                                                     String planWaiting) {
+        // The deciders already have the link to the plan page, which shows the run's newest plan.
+        if (runHadAPlan) {
+            return;
+        }
+        agentRunTicketReporter.notifyDeciders(run.getOrganizationId(), agent.getId(), run.getTicketId(),
+                planWaiting);
     }
 
     /**

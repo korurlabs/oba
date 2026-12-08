@@ -9,6 +9,9 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,9 +19,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
+import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
+import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.constant.service.DailyUpdateServiceLogConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
@@ -37,6 +43,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -70,6 +77,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final ChatMessageService chatMessageService;
     private final ChatChannelQueryService chatChannelQueryService;
+    private final ChatThreadService chatThreadService;
+    private final BusinessCalendar businessCalendar;
     private final LoggingService loggingService;
 
     @Override
@@ -152,6 +161,39 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
+     * Not one transaction: the root and the reply each commit on their own, so a concurrent notice of the same
+     * agent that posts the day's root first answers this one with the stored root, which a joined transaction
+     * could not read after the failed insert.
+     */
+    @Override
+    public void postAgentNotice(User agent, UUID organizationId, String ticketKey, String text, String recipientLabel,
+                                Collection<UUID> recipientUserIds) {
+        // Record which agent posts a notice about which ticket for whom, so a notice that never shows can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_NOTICE_POSTING,
+                agent.getId(), ticketKey, recipientUserIds);
+        // An agent's notices go to the Updates channel, where the team reads what happened during the day.
+        UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
+        // Only people who can read that channel are named, so one recipient who cannot never costs the others
+        // their notice.
+        List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId,
+                recipientUserIds);
+        // A notice is posted only in an Updates channel and only for someone who can read it; the validator logs a
+        // skip.
+        boolean noticeToPost = dailyUpdateValidator.isAgentNoticePostable(organizationId, agent.getId(), ticketKey,
+                updatesChannelId, recipientsWhoCanRead);
+        // Every notice of a business day goes under one root of the agent, so the channel shows one entry per
+        // agent and day.
+        UUID todaysRootId = postTodaysRoot(noticeToPost, agent, organizationId, updatesChannelId);
+        // The reply names the ticket, says what happened and, after the label, mentions each person who must act.
+        String noticeReply = buildNoticeReply(ticketKey, text, recipientLabel, recipientsWhoCanRead);
+        // The notice is a reply in the thread under today's root, so the day's notices stay together.
+        UUID postedNoticeId = postTheNoticeUnderTodaysRoot(todaysRootId, agent, organizationId, noticeReply);
+        // Record the reply that carries the notice, none when it was skipped, and who was mentioned.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_NOTICE_POSTED,
+                agent.getId(), ticketKey, postedNoticeId, recipientsWhoCanRead);
+    }
+
+    /**
      * Posts the entry of a new update to its organization's daily updates
      * channel, as the author. An organization without that channel shows no
      * card, and the update is saved all the same.
@@ -166,6 +208,69 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         }
         chatMessageService.postMessage(user, organizationId,
                 dailyUpdateMapper.toChatMessageCreateRequest(dailyUpdate, channelId.get()), List.of());
+    }
+
+    /**
+     * The recipients who can read the Updates channel, in the order given; nobody without that channel.
+     */
+    private List<UUID> findRecipientsWhoCanRead(UUID organizationId, UUID updatesChannelId,
+                                                Collection<UUID> recipientUserIds) {
+        List<UUID> recipientsWhoCanRead = new ArrayList<>();
+        // Without an Updates channel nobody can read the notice.
+        if (updatesChannelId == null) {
+            return recipientsWhoCanRead;
+        }
+        // Keep each recipient who can read the channel; the chat refuses a mention of anyone else.
+        for (UUID recipientUserId : recipientUserIds) {
+            if (chatChannelQueryService.canRead(organizationId, recipientUserId, updatesChannelId)) {
+                recipientsWhoCanRead.add(recipientUserId);
+            }
+        }
+        return recipientsWhoCanRead;
+    }
+
+    /**
+     * The agent's root message of today, the business day, in the Updates channel; null when no notice is posted.
+     * The first notice of the day posts it; the client nonce is the same all day, so each later notice gets the
+     * stored root back from the chat.
+     */
+    private UUID postTodaysRoot(boolean noticeToPost, User agent, UUID organizationId, UUID updatesChannelId) {
+        // A skipped notice needs no root.
+        if (!noticeToPost) {
+            return null;
+        }
+        LocalDate today = businessCalendar.today();
+        return chatMessageService.postMessage(agent, organizationId,
+                dailyUpdateMapper.toAgentNoticeRootRequest(agent.getId(), today, updatesChannelId), List.of()).id();
+    }
+
+    /**
+     * The text of the notice's reply: the ticket's key and the text, and below them the label with a mention of
+     * each recipient, written as a person writes a mention in the chat.
+     */
+    private static String buildNoticeReply(String ticketKey, String text, String recipientLabel,
+                                           List<UUID> recipientsWhoCanRead) {
+        List<String> mentions = new ArrayList<>();
+        // Mention each person who must act.
+        for (UUID recipientUserId : recipientsWhoCanRead) {
+            mentions.add(ChatConstant.TOKEN_USER_PREFIX + recipientUserId + ChatConstant.TOKEN_SUFFIX);
+        }
+        return String.format(DailyUpdateConstant.AGENT_NOTICE_REPLY, ticketKey, text, recipientLabel,
+                String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions));
+    }
+
+    /**
+     * Posts the notice as a reply under today's root, with a new client nonce per notice; null when no notice is
+     * posted.
+     */
+    private UUID postTheNoticeUnderTodaysRoot(UUID todaysRootId, User agent, UUID organizationId,
+                                              String noticeReply) {
+        // Without today's root the notice was skipped, so nothing is replied.
+        if (todaysRootId == null) {
+            return null;
+        }
+        return chatThreadService.replyInThread(agent, organizationId, todaysRootId, noticeReply,
+                UUID.randomUUID().toString()).id();
     }
 
     /**

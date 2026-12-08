@@ -12,24 +12,26 @@ import java.util.UUID;
 
 /**
  * Published when a person must act on an agent's ticket: a plan that waits for a decision, a run that ended
- * or a build that waits, a pull request that used its pushes or closed without a merge, a comment the agent
- * wrote, or an assignment that started no plan run. A ticket comment alone reaches nobody, so the agent also
- * sends each recipient a direct message in its own name.
+ * or a build that waits, a pull request that used its pushes or closed without a merge, or an assignment that
+ * started no plan run. A ticket comment alone reaches nobody, so the agent also posts the notice in the
+ * organization's Updates channel, in its own name, mentioning the people who must act.
  *
- * The consumer, {@link com.korur.oba.apps.kazan.ticket.listener.AgentTicketNoticeListener}, sends the
- * messages after the publishing transaction commits, so a change that rolls back sends nothing, and a
- * message that cannot be sent never refuses the change.
+ * The consumer, {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentTicketNoticeListener}, posts the
+ * notice after the publishing transaction commits, so a change that rolls back posts nothing, and a notice
+ * that cannot be posted never refuses the change.
  *
  * @param organizationId   organization of the ticket's board
- * @param ticketId         the ticket the notice is about; its key leads the message
- * @param agentUserId      the agent that sends the message, in its own name
- * @param text             what the person must know or do, with the link to act on
- * @param recipientUserIds the people who must act; each gets their own direct message
+ * @param ticketId         the ticket the notice is about; its key leads the notice
+ * @param agentUserId      the agent that posts the notice, in its own name
+ * @param text             what the people must know or do, with the link to act on
+ * @param recipientLabel   why the people are named, such as "Owner"; it leads the line that mentions them
+ * @param recipientUserIds the people who must act; each is mentioned in the notice
  */
 public record AgentTicketNoticeRequestedEvent(UUID organizationId,
                                               UUID ticketId,
                                               UUID agentUserId,
                                               String text,
+                                              String recipientLabel,
                                               Set<UUID> recipientUserIds) {
 
     public AgentTicketNoticeRequestedEvent {
