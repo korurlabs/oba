@@ -514,7 +514,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
         String server = "srv-" + sourceId.toString().substring(0, 8);
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_sources (id, organization_id, connection_id, system, resource_id,
-                    subscription_id, resource_group, server_name, name)
+                    subscription_id, resource_group, resource_name, name)
                 VALUES (?, ?, ?, 'AZURE_POSTGRESQL_FLEXIBLE'::kazan_backup_system_enum, ?, ?, 'prod', ?, ?)
                 """, sourceId, organizationId, connectionId, "/subscriptions/" + subscriptionId
                 + "/resourceGroups/prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/" + server,
@@ -523,9 +523,10 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
         // 4. Insert one completed run of the source.
         UUID runId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, kind, completed_at,
-                    synced_at)
-                VALUES (?, ?, ?, 'run-1', 'FULL'::kazan_backup_run_kind_enum, now(), now())
+                INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, status, started_by,
+                    started_at, finished_at, synced_at)
+                VALUES (?, ?, ?, 'run-1', 'COMPLETED'::kazan_backup_run_status_enum,
+                    'SCHEDULED'::kazan_backup_run_started_by_enum, now(), now(), now())
                 """, runId, organizationId, sourceId);
         return new BackupRunIds(sourceId, runId);
     }
