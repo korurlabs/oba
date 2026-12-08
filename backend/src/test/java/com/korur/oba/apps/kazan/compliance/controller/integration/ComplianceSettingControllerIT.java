@@ -505,4 +505,112 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
                         "{\"title\":\"Audit\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.key").value("EVD-01"));
     }
+
+    /**
+     * Purpose:
+     * Pins that a read with no saved row answers the default policy prefix KPOL and writes no row.
+     *
+     * Bigger picture:
+     * Policy keys are claimed before an admin ever opens the settings, so the default must show.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @throws Exception if the request cannot be performed
+     */
+    @Test
+    void getSettings_noRow_answersTheDefaultPolicyPrefix() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.policyKeyPrefix").value("KPOL"));
+
+        assertThat(rowCount(tenant)).isZero();
+    }
+
+    /**
+     * Purpose:
+     * Pins the policy prefix round trip: a save with it stores and answers it, a later save without it keeps it
+     * while another prefix changes, and a member reads it back.
+     *
+     * Bigger picture:
+     * A client that does not know the policy prefix must be able to save the others without resetting it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @throws Exception if the request cannot be performed
+     */
+    @Test
+    void putSettings_policyPrefix_isSavedAndAMissingOneKeepsTheSavedOne() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin),
+                        "{\"controlKeyPrefix\":\"ISMS\",\"policyKeyPrefix\":\"POLX\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.policyKeyPrefix").value("POLX"));
+
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(admin), allPrefixes("ISMS", null, "HW", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("HW"))
+                .andExpect(jsonPath("$.data.policyKeyPrefix").value("POLX"));
+
+        mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(jsonPath("$.data.policyKeyPrefix").value("POLX"));
+        assertThat(count("SELECT count(*) FROM kazan.compliance_settings WHERE organization_id = ? "
+                + "AND policy_key_prefix = 'POLX'", tenant.organization().getId())).isEqualTo(1);
+    }
+
+    /**
+     * Purpose:
+     * Pins that a first save without a policy prefix leaves the default KPOL in the row.
+     *
+     * Bigger picture:
+     * The policy prefix is optional on the request, so an older client's save must not blank or reset it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @throws Exception if the request cannot be performed
+     */
+    @Test
+    void putSettings_withoutPolicyPrefix_leavesTheDefault() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(tenant.admin().getUser()), prefixBody("ISMS")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.controlKeyPrefix").value("ISMS"))
+                .andExpect(jsonPath("$.data.policyKeyPrefix").value("KPOL"));
+    }
+
+    /**
+     * Purpose:
+     * Pins that a policy prefix of the wrong shape answers 422 and saves nothing.
+     *
+     * Bigger picture:
+     * The policy prefix shapes every policy key, so it follows the shape of the other prefixes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param prefix the prefix of the wrong shape
+     * @throws Exception if the request cannot be performed
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"ab", "K", "P-1", "1AB", "ABCDEFGHIJK"})
+    void putSettings_policyPrefixOfTheWrongShape_answers422AndSavesNothing(String prefix) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(tenant.admin().getUser()),
+                        "{\"controlKeyPrefix\":\"ISMS\",\"policyKeyPrefix\":\"" + prefix + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+
+        assertThat(rowCount(tenant)).isZero();
+    }
 }
