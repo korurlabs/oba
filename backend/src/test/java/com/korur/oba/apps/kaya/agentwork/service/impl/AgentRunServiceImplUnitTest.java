@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -73,6 +74,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunDrillReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
@@ -123,9 +125,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentDrillSessionEnd;
+import com.korur.oba.shrine.agent.event.AgentDrillRunSessionEndedEvent;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.service.AgentDrillRunReader;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -189,6 +194,8 @@ class AgentRunServiceImplUnitTest {
     private RunAgentReader runAgentReader;
     @Mock
     private AgentRunQueryService agentRunQueryService;
+    @Mock
+    private AgentDrillRunReader agentDrillRunReader;
 
     private AgentRunServiceImpl service;
 
@@ -214,7 +221,8 @@ class AgentRunServiceImplUnitTest {
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
-                agentRunQueryService);
+                agentRunQueryService, agentDrillRunReader,
+                new AgentRunDrillReporter(agentDrillRunReader, applicationEventPublisher, loggingService));
     }
 
     // ---------- fixtures ----------
@@ -236,6 +244,18 @@ class AgentRunServiceImplUnitTest {
                 .state(state)
                 .createdAt(NOW.minus(Duration.ofMinutes(5)))
                 .build();
+    }
+
+    private final UUID drillRunId = UUID.randomUUID();
+
+    /**
+     * A DRILL run of the agent: it names a drill run and has no ticket.
+     */
+    private AgentRun drillRun(AgentRunState state) {
+        AgentRun run = run(AgentRunKind.DRILL, state);
+        run.setTicketId(null);
+        run.setDrillRunId(drillRunId);
+        return run;
     }
 
     private User agent() {
@@ -543,6 +563,90 @@ class AgentRunServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("enqueueDrill: queue the agent run of a started drill run")
+    class EnqueueDrill {
+
+        @Test
+        @DisplayName("A fireable agent gets one QUEUED DRILL run for the drill run, without a ticket, and a fire request")
+        void fireableAgent_queuesOneDrillRunAndRequestsAFire() {
+            // Arrange
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            // Act
+            AgentRun queued = service.enqueueDrill(organizationId, drillRunId, agentId);
+
+            // Assert
+            assertThat(queued.getKind()).isEqualTo(AgentRunKind.DRILL);
+            assertThat(queued.getState()).isEqualTo(AgentRunState.QUEUED);
+            assertThat(queued.getDrillRunId()).isEqualTo(drillRunId);
+            assertThat(queued.getTicketId()).isNull();
+            assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        @DisplayName("An agent that cannot be fired is refused with KAY_AGW_011 and nothing is stored")
+        void agentNotFireable_throwsValidationAndStoresNothing() {
+            // Arrange
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.enqueueDrill(organizationId, drillRunId, agentId))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_DRILL_RUN_ID, drillRunId.toString());
+                    });
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("cancelDrillRuns: cancel the agent run of a cancelled drill run")
+    class CancelDrillRuns {
+
+        @Test
+        @DisplayName("The open DRILL run is cancelled after its drill run is locked, and the end is reported")
+        void openDrillRun_isCancelledAfterTheDrillRunLockAndReported() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.RUNNING);
+            when(agentRunRepository.findAllByOrganizationIdAndDrillRunIdAndStateIn(organizationId, drillRunId,
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of(run));
+            endsNow(run.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CANCELLED, 1);
+
+            // Act
+            service.cancelDrillRuns(organizationId, drillRunId, AgentRunConstant.REASON_DRILL_RUN_CANCELLED);
+
+            // Assert
+            InOrder order = inOrder(agentDrillRunReader, agentRunRepository);
+            order.verify(agentDrillRunReader).lock(organizationId, drillRunId);
+            order.verify(agentRunRepository).end(run.getId(), AgentRunState.CANCELLED,
+                    AgentRunConstant.REASON_DRILL_RUN_CANCELLED, null, AgentRunConstant.OPEN_STATES, NOW);
+            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(organizationId,
+                    drillRunId, AgentDrillSessionEnd.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CANCELLED, null));
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        @DisplayName("A drill run without an open agent run changes nothing")
+        void noOpenRun_endsNothing() {
+            // Arrange
+            when(agentRunRepository.findAllByOrganizationIdAndDrillRunIdAndStateIn(organizationId, drillRunId,
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of());
+
+            // Act
+            service.cancelDrillRuns(organizationId, drillRunId, AgentRunConstant.REASON_DRILL_RUN_CANCELLED);
+
+            // Assert
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
     class ClaimNextFire {
 
         private void slotsAndBudgetFree() {
@@ -750,6 +854,46 @@ class AgentRunServiceImplUnitTest {
                     ".agents/workflows/agent-run-build.md"));
             // The failed run was never fired, so it held no slot and asks for no further fire.
             verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A queued DRILL run whose drill run is live is claimed with a fire text that names no ticket")
+        void liveDrillRun_isClaimedWithoutATicketKey() {
+            // Arrange
+            slotsAndBudgetFree();
+            AgentRun drill = drillRun(AgentRunState.QUEUED);
+            queued(drill);
+            workflowsPublished();
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(true);
+            when(agentRunRepository.claimForFire(drill.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            // Act
+            AgentRunFireClaim claim = service.claimNextFire(organizationId, agentId).orElseThrow();
+
+            // Assert
+            assertThat(JsonUtil.fromJson(claim.fireText(), AgentRunFireText.class))
+                    .isEqualTo(new AgentRunFireText(1, drill.getId(), AgentRunKind.DRILL, null));
+            verify(agentTicketReader, never()).findLive(any(), any());
+        }
+
+        @Test
+        @DisplayName("A queued DRILL run whose drill run is no longer live is cancelled, reported and not claimed")
+        void closedDrillRun_isCancelledAndNotClaimed() {
+            // Arrange
+            slotsAndBudgetFree();
+            AgentRun drill = drillRun(AgentRunState.QUEUED);
+            queued(drill);
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(false);
+            endsNow(drill.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CLOSED, 1);
+
+            // Act
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            // Assert
+            assertThat(claim).isEmpty();
+            verify(agentRunRepository, never()).claimForFire(any(), any(), any());
+            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(organizationId,
+                    drillRunId, AgentDrillSessionEnd.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CLOSED, null));
         }
     }
 
@@ -1310,6 +1454,45 @@ class AgentRunServiceImplUnitTest {
             assertThat(transactional).isNotNull();
             assertThat(transactional.noRollbackFor()).containsExactly(ConflictException.class);
         }
+
+        @Test
+        @DisplayName("A DRILL run of a live drill run starts with the drill deadline, serves no ticket text and moves no ticket")
+        void drillRunOfLiveDrillRun_startsWithTheDrillDeadlineAndMovesNoTicket() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.QUEUED);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(true);
+            workflowsPublished();
+            startsAndReloads(run, Duration.ofHours(4), null, null, null);
+
+            // Act
+            AgentRun started = service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null);
+
+            // Assert
+            assertThat(started.getState()).isEqualTo(AgentRunState.RUNNING);
+            verify(agentDrillRunReader).lock(organizationId, drillRunId);
+            verify(agentTicketLock, never()).lock(any(), any());
+            verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("A DRILL run whose drill run is no longer live is cancelled, reported and refused with KAY_AGW_018")
+        void drillRunNotLive_cancelsAndThrows409() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.QUEUED);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(false);
+            endsNow(run.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CLOSED, 1);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+            verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any());
+            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(organizationId,
+                    drillRunId, AgentDrillSessionEnd.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CLOSED, null));
+        }
     }
 
     @Nested
@@ -1656,6 +1839,45 @@ class AgentRunServiceImplUnitTest {
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_025"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
         }
+
+        @Test
+        @DisplayName("A DRILL run's finish locks the drill run, ends the run SUCCEEDED and reports the end")
+        void drillRun_endsSucceededAfterTheDrillRunLockAndReportsTheEnd() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
+            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+
+            // Act
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(null));
+
+            // Assert
+            InOrder order = inOrder(agentDrillRunReader, agentRunRepository);
+            order.verify(agentDrillRunReader).lock(organizationId, drillRunId);
+            order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW);
+            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(organizationId,
+                    drillRunId, AgentDrillSessionEnd.SUCCEEDED, null, null));
+            verify(agentPlanVersionRepository, never()).existsByRunId(any());
+        }
+
+        @Test
+        @DisplayName("A DRILL run that reports a pull request is refused with KAY_AGW_010 and keeps running")
+        void drillRunReportsAPullRequest_throwsValidationAndEndsNothing() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.finish(agent(), run.getId(),
+                    new AgentRunFinishRequest(PULL_REQUEST_URL)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
+            verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
     }
 
     @Nested
@@ -1793,6 +2015,25 @@ class AgentRunServiceImplUnitTest {
             order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.FAILED, REASON, DETAIL,
                     AgentRunConstant.RUNNING_STATES, NOW);
             order.verify(agentRunTicketReporter).reportEnd(eq(organizationId), eq(agentId), eq(ticketId), anyString());
+        }
+
+        @Test
+        @DisplayName("A DRILL run's fail reports the end with the reason and detail and comments on no ticket")
+        void drillRun_reportsTheFailureToTheDrillRunAndNotToATicket() {
+            // Arrange
+            AgentRun run = drillRun(AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId)).thenReturn(Optional.of(run));
+            endsAsFailed(run, 1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+
+            // Act
+            service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL));
+
+            // Assert
+            verify(agentDrillRunReader).lock(organizationId, drillRunId);
+            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(organizationId,
+                    drillRunId, AgentDrillSessionEnd.FAILED, REASON, DETAIL));
+            verifyNoInteractions(agentRunTicketReporter);
         }
     }
 

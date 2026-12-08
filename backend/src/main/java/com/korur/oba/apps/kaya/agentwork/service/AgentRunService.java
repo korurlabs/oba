@@ -25,7 +25,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 /**
  * Write operations on agent runs: queueing, firing, starting and ending them.
  *
- * Only a person starts an agent, and only on a ticket in TODO. A ticket has at most one QUEUED or
+ * Only a person starts an agent, on a ticket in TODO or by starting a compliance drill run, which a DRILL
+ * run executes without a ticket. A ticket has at most one QUEUED or
  * RUNNING run, which the database holds with a partial unique index, and at most three PLAN runs a
  * day. A run is fired only after the transaction that stored it commits, and every change of its
  * state is a conditional update, so two transitions that race never both apply.
@@ -57,6 +58,33 @@ public interface AgentRunService {
      *         ticket used its PLAN runs of the day
      */
     Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind);
+
+    /**
+     * Queues the DRILL run that executes a compliance drill run a person started, in the transaction of the
+     * Start, and asks for it to be fired once that transaction commits. A refusal therefore rolls the Start
+     * back. The run has no ticket; it names the drill run, and the database holds at most one agent run per
+     * drill run.
+     *
+     * @param organizationId the organization of the drill run
+     * @param drillRunId     the drill run, stored in the same transaction
+     * @param agentUserId    the agent the drill run is assigned to
+     * @return the QUEUED run
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         VAL_AGENT_RUN_AGENT_NOT_STARTABLE when the user is not an ACTIVE ROUTINE agent of the
+     *         organization with a routine and an owner who is an ACTIVE person and member
+     */
+    AgentRun enqueueDrill(UUID organizationId, UUID drillRunId, UUID agentUserId);
+
+    /**
+     * Cancels the open DRILL run of a drill run, in the caller's transaction: a person cancelled the drill
+     * run. The drill run row is locked before the run row, as every end of a DRILL run does. A drill run
+     * without an open agent run changes nothing.
+     *
+     * @param organizationId the drill run's organization
+     * @param drillRunId     the drill run
+     * @param reason         the reason code the run records
+     */
+    void cancelDrillRuns(UUID organizationId, UUID drillRunId, String reason);
 
     /**
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next

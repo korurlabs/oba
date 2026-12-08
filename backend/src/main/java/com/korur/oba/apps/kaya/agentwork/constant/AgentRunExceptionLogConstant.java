@@ -35,6 +35,10 @@ public final class AgentRunExceptionLogConstant {
             "Agent plan refused, the run is not a plan run: runId={}, kind={}";
     public static final String RUN_NOTHING_TO_RETRY =
             "Agent run retry refused, the ticket has no run to retry or is done: ticketId={}";
+    public static final String RUN_DRILL_RUN_CLOSED =
+            "Agent run cancelled at its start, its drill run is gone, not RUNNING or not assigned to it: runId={}, drillRunId={}";
+    public static final String RUN_DRILL_AGENT_NOT_STARTABLE =
+            "Drill agent run refused, its agent cannot be started: drillRunId={}, agentUserId={}";
     public static final String RUN_AGENT_NOT_STARTABLE =
             "Agent run retry refused, its agent is not assigned or cannot be started: ticketId={}, agentUserId={}";
     public static final String PLAN_REPOSITORY_NOT_ALLOWED =

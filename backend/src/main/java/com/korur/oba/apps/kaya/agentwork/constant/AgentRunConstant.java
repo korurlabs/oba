@@ -228,10 +228,12 @@ public final class AgentRunConstant {
 
     /**
      * The order in which an agent's queued runs are fired: work on an open pull request first, so a
-     * reviewer waits as little as possible, then the build of an approved plan, then new plans.
+     * reviewer waits as little as possible, then the build of an approved plan, then new plans. A drill
+     * run comes last: it was started on purpose by an admin and is not waited on by a reviewer of code.
      */
     public static final List<AgentRunKind> FIRE_ORDER =
-            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN);
+            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN,
+                    AgentRunKind.DRILL);
 
     /**
      * The statuses a run moves its ticket out of, to IN_PROGRESS, when it starts.
@@ -261,6 +263,7 @@ public final class AgentRunConstant {
 
     public static final String FIELD_RUN_ID = "runId";
     public static final String FIELD_TICKET_ID = "ticketId";
+    public static final String FIELD_DRILL_RUN_ID = "drillRunId";
     public static final String FIELD_BOARD_ID = "boardId";
     public static final String FIELD_STATE = "state";
     public static final String FIELD_KIND = "kind";
@@ -314,6 +317,16 @@ public final class AgentRunConstant {
      * A person cancelled the run in Kaya.
      */
     public static final String REASON_CANCELLED_BY_USER = "CANCELLED_BY_USER";
+
+    /**
+     * A person cancelled the drill run a DRILL run executes.
+     */
+    public static final String REASON_DRILL_RUN_CANCELLED = "DRILL_RUN_CANCELLED";
+
+    /**
+     * The drill run of a DRILL run is gone, no longer RUNNING or no longer assigned to the run's agent.
+     */
+    public static final String REASON_DRILL_RUN_CLOSED = "DRILL_RUN_CLOSED";
 
     // ── Ticket comments, written in the agent's name ────────────────────────
 
