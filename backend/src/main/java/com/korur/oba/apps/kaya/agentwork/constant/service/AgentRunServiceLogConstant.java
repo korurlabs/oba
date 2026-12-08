@@ -32,6 +32,14 @@ public final class AgentRunServiceLogConstant {
             "Agent run cancelled by a person: runId={}, ticketId={}, userId={}";
     public static final String PULL_REQUEST_LINKED =
             "Agent run pull request linked: runId={}, ticketId={}, repository={}, number={}";
+    public static final String DRILL_RUN_REQUESTED =
+            "Drill agent run requested: organizationId={}, drillRunId={}, agentUserId={}";
+    public static final String DRILL_RUN_QUEUED =
+            "Drill agent run queued: organizationId={}, drillRunId={}, agentUserId={}, runId={}";
+    public static final String DRILL_RUN_CANCEL_REQUESTED =
+            "Drill agent run cancel requested: organizationId={}, drillRunId={}, reason={}";
+    public static final String DRILL_RUNS_CANCELLED =
+            "Drill agent runs looked up for the cancel: organizationId={}, drillRunId={}, openRuns={}";
     public static final String PLAN_SUBMITTED =
             "Agent plan submitted: runId={}, ticketId={}, planId={}, versionNumber={}, superseded={}";
 

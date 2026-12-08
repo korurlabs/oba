@@ -30,6 +30,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunDrillReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
@@ -48,6 +49,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentDrillRunReader;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 /**
@@ -77,6 +79,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final FileScopeOverlap fileScopeOverlap;
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunService agentRunService;
+    private final AgentDrillRunReader agentDrillRunReader;
+    private final AgentRunDrillReporter agentRunDrillReporter;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -287,7 +291,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 run.getId(), run.getTicketId(), run.getFireCount());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                 run.getAgentUserId()));
-        agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
+        reportEnd(run, AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
                 String.format(AgentPullRequestConstant.COMMENT_FIRE_LOST, run.getKind(), run.getFireCount(),
                         sessionUrlOf(run)));
         return true;
@@ -303,7 +307,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 run.getId(), run.getTicketId(), run.getKind(), run.getDeadlineAt());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                 run.getAgentUserId()));
-        agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
+        reportEnd(run, AgentRunState.TIMED_OUT, AgentPullRequestConstant.REASON_DEADLINE_PASSED,
                 String.format(AgentPullRequestConstant.COMMENT_TIMED_OUT, run.getKind(), sessionUrlOf(run)));
         return true;
     }
@@ -313,6 +317,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
      * transaction, because its assignees load lazily.
      */
     private boolean cancelOrphan(AgentRun run) {
+        agentRunDrillReporter.lockDrillRun(run);
         String reason = orphanReason(run);
         if (reason == null || agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, reason, null,
                 AgentRunConstant.OPEN_STATES, clock.instant()) == 0) {
@@ -320,6 +325,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_ORPHAN_CANCELLED,
                 run.getId(), run.getTicketId(), reason);
+        agentRunDrillReporter.reportEnd(run, AgentRunState.CANCELLED, reason, null);
         if (run.getState() == AgentRunState.RUNNING || run.getFiredAt() != null) {
             applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                     run.getAgentUserId()));
@@ -328,9 +334,12 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     /**
-     * @return the reason to cancel the run, or null when its ticket still wants it
+     * @return the reason to cancel the run, or null when its ticket or drill run still wants it
      */
     private String orphanReason(AgentRun run) {
+        if (run.getKind() == AgentRunKind.DRILL) {
+            return drillOrphanReason(run);
+        }
         Optional<AgentTicketView> ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId());
         if (ticket.isEmpty()) {
             return AgentRunConstant.REASON_TICKET_DELETED;
@@ -345,13 +354,38 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     /**
+     * @return the reason to cancel a DRILL run, or null while its drill run is RUNNING and assigned to its agent
+     */
+    private String drillOrphanReason(AgentRun run) {
+        if (agentDrillRunReader.isLive(run.getOrganizationId(), run.getDrillRunId(), run.getAgentUserId())) {
+            return null;
+        }
+        return AgentRunConstant.REASON_DRILL_RUN_CLOSED;
+    }
+
+    /**
+     * Reports a run the sweep ended without its result. A ticket run moves its ticket back to TODO with the
+     * comment; a DRILL run has no ticket and tells the compliance app instead, which fails its drill run.
+     */
+    private void reportEnd(AgentRun run, AgentRunState state, String reason, String comment) {
+        if (run.getKind() == AgentRunKind.DRILL) {
+            agentRunDrillReporter.reportEnd(run, state, reason, null);
+            return;
+        }
+        agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(), comment);
+    }
+
+    /**
      * Takes the ticket row before the run row, the order a start and every other call that ends a run
      * keep. A time-out and a lost fire write the ticket after the run ends; without this lock a person's
      * change of the ticket, which takes the ticket row and then cancels its runs, would wait for the run
-     * while the sweep waits for the ticket: a deadlock. A run whose ticket is gone has no row to lock.
+     * while the sweep waits for the ticket: a deadlock. A run whose ticket is gone has no row to lock. A DRILL
+     * run takes its drill run's row instead, for the same reason: the compliance app's cancel takes that row
+     * first.
      */
     private void lockTicketBeforeTheRun(AgentRun run) {
         agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
+        agentRunDrillReporter.lockDrillRun(run);
     }
 
     private static String sessionUrlOf(AgentRun run) {

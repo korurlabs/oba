@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -47,12 +50,14 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentDrillRunReader;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -91,6 +96,8 @@ class AgentRunQueryServiceImplUnitTest {
     private GithubApprovalsClient githubApprovalsClient;
     @Mock
     private GithubClient githubClient;
+    @Mock
+    private AgentDrillRunReader agentDrillRunReader;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
 
@@ -106,7 +113,7 @@ class AgentRunQueryServiceImplUnitTest {
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
                 agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, githubClient,
-                loggingService);
+                loggingService, agentDrillRunReader);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -549,5 +556,63 @@ class AgentRunQueryServiceImplUnitTest {
                 eq(AgentRunQueryServiceLogConstant.PUSH_ALLOWED), eq(organizationId), eq(agent.getId()),
                 eq(REPOSITORY), eq(BRANCH), eq(AgentPushAllowanceReason.OWN_PULL_REQUEST));
         verify(loggingService, never()).info(any(LogPrefix.class), any(LogLayer.class), anyString(), any(Object[].class));
+    }
+
+    @Nested
+    @DisplayName("getBrief: the brief of a DRILL run")
+    class GetBriefOfDrillRun {
+
+        private final UUID agentId = UUID.randomUUID();
+        private final UUID drillRunId = UUID.randomUUID();
+
+        private User drillAgent() {
+            return User.builder().id(agentId).kind(UserKind.AGENT)
+                    .agentDetail(UserAgentDetail.builder().organizationId(organizationId).build()).build();
+        }
+
+        private AgentRun runningDrillRun() {
+            AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .drillRunId(drillRunId).agentUserId(agentId).agentOwnerUserId(UUID.randomUUID())
+                    .kind(AgentRunKind.DRILL).state(AgentRunState.RUNNING).build();
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
+            return run;
+        }
+
+        @Test
+        @DisplayName("A live drill run's brief names the drill run, the drill and the drill workflow, and no ticket")
+        void liveDrillRun_servesTheDrillRunTheDrillAndTheDrillWorkflow() {
+            // Arrange
+            AgentRun run = runningDrillRun();
+            UUID drillId = UUID.randomUUID();
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(true);
+            when(agentDrillRunReader.findDrillId(organizationId, drillRunId)).thenReturn(Optional.of(drillId));
+
+            // Act
+            AgentRunBriefResponse brief = service.getBrief(drillAgent(), run.getId());
+
+            // Assert
+            assertThat(brief.drillRunId()).isEqualTo(drillRunId);
+            assertThat(brief.drillId()).isEqualTo(drillId);
+            assertThat(brief.workflowPath()).isEqualTo(".agents/workflows/agent-run-drill.md");
+            assertThat(brief.ticket()).isNull();
+            assertThat(brief.repository()).isNull();
+            assertThat(brief.branch()).isNull();
+            assertThat(brief.earlierPlans()).isEmpty();
+            verifyNoInteractions(agentTicketReader);
+        }
+
+        @Test
+        @DisplayName("A drill run that is no longer live refuses the brief with KAY_AGW_018")
+        void drillRunNotLive_throws409() {
+            // Arrange
+            AgentRun run = runningDrillRun();
+            when(agentDrillRunReader.isLive(organizationId, drillRunId, agentId)).thenReturn(false);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getBrief(drillAgent(), run.getId()))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+        }
     }
 }

@@ -70,6 +70,13 @@ public class AgentRun extends BaseEntity {
     private UUID ticketId;
 
     /**
+     * Compliance drill run a DRILL run executes; null for every other kind,
+     * and once the drill run row is removed.
+     */
+    @Column(name = "drill_run_id", nullable = true, updatable = false)
+    private UUID drillRunId;
+
+    /**
      * Agent user that does the run.
      */
     @Column(name = "agent_user_id", nullable = false, updatable = false)

@@ -16,7 +16,9 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 /**
  * Everything a started session needs for its run, served by oba and never read from the checkout: the path
  * of the workflow to follow, the ticket text, the repository and branch, the plans with their feedback, and
- * the names of the agent and of the person it works for, which every comment the run posts starts with.
+ * the names of the agent and of the person it works for, which every comment the run posts starts with. A
+ * DRILL run has no ticket, repository, branch or plan; it is served its drill run and drill instead, whose
+ * snapshot the session reads from the compliance app.
  *
  * The workflow itself reaches the session through the signed release of its repository, which restores a
  * delivered file a branch changed, so the brief names its path and carries no text of its own.
@@ -38,7 +40,7 @@ public record AgentRunBriefResponse(
         @Schema(description = "Path of the workflow the run follows, as the repository's signed release delivers it",
                 example = ".agents/workflows/agent-run-build.md")
         String workflowPath,
-        @Schema(description = "Ticket with the text the run serves")
+        @Schema(description = "Ticket with the text the run serves; null for a DRILL run", nullable = true)
         AgentTicketRef ticket,
         @Schema(description = "Repository of the approved plan; null for a plan run", nullable = true,
                 example = "korurlabs/sandbox")
@@ -49,6 +51,12 @@ public record AgentRunBriefResponse(
         AgentPlanVersionRef approvedPlan,
         @Schema(description = "Every earlier plan version of the ticket with all feedback given on it; empty for "
                 + "other runs")
-        List<AgentPlanVersionRef> earlierPlans
+        List<AgentPlanVersionRef> earlierPlans,
+        @Schema(description = "Compliance drill run a DRILL run executes; null for every other run", nullable = true,
+                example = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
+        UUID drillRunId,
+        @Schema(description = "Compliance drill of the drill run; null for every other run", nullable = true,
+                example = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")
+        UUID drillId
 ) {
 }

@@ -100,6 +100,15 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
     List<AgentRun> findAllByTicketIdAndStateIn(UUID ticketId, Collection<AgentRunState> states);
 
     /**
+     * @param organizationId the organization of the drill run
+     * @param drillRunId     the drill run
+     * @param states         the states that count, QUEUED and RUNNING for an open run
+     * @return the DRILL runs of the drill run in one of the states; at most one, which the database holds
+     */
+    List<AgentRun> findAllByOrganizationIdAndDrillRunIdAndStateIn(UUID organizationId, UUID drillRunId,
+                                                                  Collection<AgentRunState> states);
+
+    /**
      * Counts the runs of one kind a ticket created since a moment, in any state.
      *
      * @param ticketId the ticket

@@ -239,6 +239,18 @@ public class AgentRunValidator {
     }
 
     /**
+     * @param run the DRILL run whose drill run is gone, no longer RUNNING or assigned to another agent
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run and its drill run, logged
+     */
+    public ConflictException drillRunClosed(AgentRun run) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DRILL_RUN_CLOSED,
+                run.getId(), run.getDrillRunId());
+        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_TICKET_CLOSED,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
+                        AgentRunConstant.FIELD_DRILL_RUN_ID, String.valueOf(run.getDrillRunId())));
+    }
+
+    /**
      * Ensures the run's ticket is still there: the lock of its row found it.
      *
      * @param live whether the ticket's row was found and locked
@@ -492,6 +504,29 @@ public class AgentRunValidator {
                 ticketId, agentUserId);
         throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_AGENT_NOT_STARTABLE,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
+                        AgentRunConstant.FIELD_AGENT_USER_ID, agentUserId.toString()));
+    }
+
+    /**
+     * Ensures the agent a drill run is assigned to can be fired: an ACTIVE ROUTINE agent of the organization
+     * with a routine and an owner who is an ACTIVE person and member. The refusal rolls the drill run's Start
+     * back, so no drill run waits for an agent that never comes.
+     *
+     * @param ownerUserId the owner whose session the agent runs in; empty when the agent cannot fire
+     * @param drillRunId  the drill run
+     * @param agentUserId the agent
+     * @return the owner
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_NOT_STARTABLE}
+     *         naming the drill run and the agent
+     */
+    public UUID ensureDrillAgentStartable(Optional<UUID> ownerUserId, UUID drillRunId, UUID agentUserId) {
+        if (ownerUserId.isPresent()) {
+            return ownerUserId.get();
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DRILL_AGENT_NOT_STARTABLE,
+                drillRunId, agentUserId);
+        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_AGENT_NOT_STARTABLE,
+                Map.of(AgentRunConstant.FIELD_DRILL_RUN_ID, drillRunId.toString(),
                         AgentRunConstant.FIELD_AGENT_USER_ID, agentUserId.toString()));
     }
 
