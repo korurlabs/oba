@@ -128,6 +128,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
     VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
+    // A policy is reviewed at a planned interval of one month to three years, which the next review date is derived from.
+    VAL_COMPLIANCE_POLICY_REVIEW_INTERVAL_OUT_OF_RANGE("KAZ_VAL_081", "The review interval of a policy must be between 1 and 36 months.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -168,6 +171,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // An evidence ID that matches no live evidence of the organization.
     NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND("KAZ_NOT_029", "Every asset of a review must be a discovered asset of this organization.", ExceptionCategory.NOT),
+
+    // A policy ID that matches no live policy of the organization.
+    NOT_COMPLIANCE_POLICY_FOUND("KAZ_NOT_030", "Compliance policy not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -210,6 +216,15 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
     STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
+
+    // A write of a compliance policy or its controls names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_POLICY_VERSION_OUTDATED("KAZ_STA_035", "The policy was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A retired policy stays as it was withdrawn, so the record of what was in force is never rewritten.
+    STA_COMPLIANCE_POLICY_RETIRED("KAZ_STA_036", "This policy is retired and can no longer be changed.", ExceptionCategory.STA),
+    // Only a draft is activated, and only a draft is deleted, since a policy that was ever in force stays on record.
+    STA_COMPLIANCE_POLICY_NOT_DRAFT("KAZ_STA_037", "Only a draft policy can be activated or deleted.", ExceptionCategory.STA),
+    // Only a policy in force is reviewed or retired.
+    STA_COMPLIANCE_POLICY_NOT_ACTIVE("KAZ_STA_038", "Only an active policy can be reviewed or retired.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
