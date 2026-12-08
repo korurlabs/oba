@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailRes
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 
 /**
  * Purpose:
@@ -153,4 +154,61 @@ public interface ComplianceAssetQueryService {
      * @return the linkable assets, by number
      */
     List<ComplianceAsset> getLinkableEntitiesByIds(UUID organizationId, Collection<UUID> assetIds);
+
+    /**
+     * Purpose:
+     * Reads several assets of the organization by ID.
+     *
+     * Bigger picture:
+     * Lets another domain read the provider fields of the assets it points to, such as the Azure id a backup
+     * source is read by. An ID of another organization or of no asset is absent from the map.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds       the asset IDs
+     * @return the assets by ID; empty for no IDs
+     */
+    Map<UUID, ComplianceAsset> getEntitiesByIds(UUID organizationId, Collection<UUID> assetIds);
+
+    /**
+     * Purpose:
+     * Reads the assets of the organization that a provider knows by these ids, among the given types.
+     *
+     * Bigger picture:
+     * Lets the backup domain find the asset of an Azure resource it is asked to follow. Azure ids are stored lower
+     * case, so the caller passes them lower case. Every status and review state is returned; the caller decides
+     * which it accepts.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization
+     * @param externalIds    the provider ids, lower case for Azure
+     * @param resourceTypes  the types to keep
+     * @return the assets by external id; empty for no ids or no types
+     */
+    Map<String, ComplianceAsset> getEntitiesByExternalIds(UUID organizationId, Collection<String> externalIds,
+                                                          Collection<ComplianceAssetResourceType> resourceTypes);
+
+    /**
+     * Purpose:
+     * Lists the IDs of the organization's assets whose provider resource name contains the search, case ignored.
+     *
+     * Bigger picture:
+     * Lets the backup source search find a source by the resource name of its asset. The wildcards of the search
+     * are escaped, so a search for "100%" matches only that text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param search         the search text, not blank
+     * @return the matching asset IDs, possibly none
+     */
+    List<UUID> getIdsByResourceNameSearch(UUID organizationId, String search);
 }

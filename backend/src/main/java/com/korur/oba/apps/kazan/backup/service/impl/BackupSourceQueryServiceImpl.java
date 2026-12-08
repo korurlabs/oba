@@ -27,6 +27,7 @@ import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.entity.BackupSourceContainer;
 import com.korur.oba.apps.kazan.backup.entity.BackupVault;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.helper.BackupSourceAssetReader;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceContainerRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
@@ -34,6 +35,9 @@ import com.korur.oba.apps.kazan.backup.repository.BackupVaultRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionSubscriptionResponse;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
@@ -47,7 +51,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * All methods run within a read-only transaction and read only the sources of the request's
  * organization, except the ID lists of the hourly job. The vault names and container counts of a
- * list come from one query each, and none runs for a list without storage accounts.
+ * list come from one query each, and none runs for a list without storage accounts. The resource of a
+ * source is shown from its compliance asset, read for the whole list in one query, and the search also
+ * matches the asset's resource name.
  *
  * The sort comes from the request, which offers only some fields and breaks ties by name then id;
  * see BackupSourceQueryRequest.
@@ -75,6 +81,12 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
     // Refuses a source of another organization.
     private final BackupSourceValidator sourceValidator;
 
+    // Reads the assets the sources follow, with their summaries.
+    private final BackupSourceAssetReader assetReader;
+
+    // Finds the assets whose resource name matches a search.
+    private final ComplianceAssetQueryService assetQueryService;
+
     // Reads the connection a source is checked through, with its subscriptions.
     private final AzureConnectionQueryService connectionQueryService;
 
@@ -93,6 +105,10 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
      * Step 2 - Add the vault names and container counts:
      * Each is read in one query for the whole list, and only for the storage accounts in it.
      *
+     * Step 3 - Add the assets:
+     * The resource of each row is shown from its asset; a source discovery had not matched shows its own
+     * resource columns and is marked as missing its asset.
+     *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-05
@@ -105,15 +121,24 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
     public List<BackupSourceListResponse> listSources(UUID organizationId, BackupSourceQueryRequest query) {
         // Record which organization asks for its sources.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCES_LISTING, organizationId);
+        // The organization's assets whose resource name matches the search, so a source is found by its server.
+        List<UUID> assetsMatchingSearch = findAssetsMatchingSearch(organizationId, query.getSearch());
         // The organization's sources that match the filters, in the asked order.
         List<BackupSource> sources = sourceRepository.findAll(
-                BackupSourceSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
+                BackupSourceSpecification.filterBy(organizationId, query, assetsMatchingSearch),
+                sortResolver.toSort(query));
         // The list shows the vault that copies each storage account.
         Map<UUID, String> vaultNames = findVaultNames(sources);
         // The list shows how many containers each storage account has.
         Map<UUID, Long> containerCounts = countContainersOfEachSource(sources);
+        // The assets the sources follow, which give each row its resource.
+        Map<UUID, ComplianceAsset> assets = assetReader.readAssetsOf(organizationId, sources);
+        // The summaries of those assets, which the list shows next to each source.
+        Map<UUID, ComplianceAssetSummaryResponse> assetSummaries =
+                assetReader.readAssetSummariesOf(organizationId, sources);
         // Put together one row per source, in the same order.
-        List<BackupSourceListResponse> sourceList = sourceMapper.toListResponses(sources, vaultNames, containerCounts);
+        List<BackupSourceListResponse> sourceList =
+                sourceMapper.toListResponses(sources, vaultNames, containerCounts, assets, assetSummaries);
         // Record how many sources came back, to explain a list that looks too short.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCES_LISTED, organizationId, sourceList.size());
         return sourceList;
@@ -125,10 +150,13 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
      * Step 1 - Read the source:
      * A source of another organization answers 404.
      *
-     * Step 2 - Name the connection and the subscription:
+     * Step 2 - Read the asset:
+     * The resource of the source is shown from its asset, with the asset's summary.
+     *
+     * Step 3 - Name the connection and the subscription:
      * The subscription name comes from the subscriptions the connection listed at its last check.
      *
-     * Step 3 - Add the vault and the containers:
+     * Step 4 - Add the vault and the containers:
      * A PostgreSQL source has neither.
      *
      * @docType GUIDE
@@ -145,22 +173,42 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCE_DETAIL_READING, sourceId, organizationId);
         // Only a source of the organization is shown; any other answers 404.
         BackupSource source = sourceValidator.ensureSourceExists(organizationId, sourceId);
+        // The asset the source follows, null while discovery has not matched it.
+        ComplianceAsset asset = sourceMapper.selectAssetOfTheSource(source,
+                assetReader.readAssetsOf(organizationId, List.of(source)));
+        // The summary of that asset, shown on the detail page.
+        ComplianceAssetSummaryResponse assetSummary = sourceMapper.selectAssetOfTheSource(source,
+                assetReader.readAssetSummariesOf(organizationId, List.of(source)));
         // The connection Kazan checks the source through, with the subscriptions it listed.
         AzureConnectionResponse connection =
                 connectionQueryService.getConnection(organizationId, source.getConnectionId());
         // The name of the source's subscription, as the connection last listed it.
-        String subscriptionName = selectSubscriptionName(connection, source.getSubscriptionId());
+        String subscriptionName =
+                selectSubscriptionName(connection, sourceMapper.selectSubscriptionId(source, asset));
         // The vault that copies a storage account.
         BackupVault vault = findVaultOfTheSource(source);
         // The containers the last check found, by name.
         List<BackupSourceContainer> containers = containerRepository.findBySourceIdOrderByNameAsc(sourceId);
         // Put together the detail.
         BackupSourceDetailResponse sourceDetail =
-                sourceMapper.toDetailResponse(source, connection.name(), subscriptionName, vault, containers);
+                sourceMapper.toDetailResponse(source, connection.name(), subscriptionName, vault, containers,
+                        assetSummary, asset);
         // Record that the detail was read, with how many containers it shows.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCE_DETAIL_READ, sourceId, organizationId,
                 containers.size());
         return sourceDetail;
+    }
+
+    @Override
+    public List<String> listSourceNamesByAssetId(UUID organizationId, UUID assetId) {
+        // Record which asset's sources are asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCE_NAMES_BY_ASSET_LISTING, assetId, organizationId);
+        // The live sources that follow the asset, by name.
+        List<String> sourceNames = sourceRepository.findNamesByOrganizationIdAndAssetId(organizationId, assetId);
+        // Record how many sources follow the asset.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SOURCE_NAMES_BY_ASSET_LISTED, assetId, organizationId,
+                sourceNames.size());
+        return sourceNames;
     }
 
     @Override
@@ -177,6 +225,30 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
         // Record how many vaults the job will look at.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VAULT_IDS_LISTED, vaultIds.size());
         return vaultIds;
+    }
+
+    /**
+     * Purpose:
+     * The organization's assets whose resource name holds the search.
+     *
+     * Bigger picture:
+     * A source linked to an asset keeps no resource name of its own, so the search reaches its server through
+     * the asset; without a search no asset is read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param search         the search of the request, may be null or blank
+     * @return the matching asset ids; empty without a search
+     */
+    private List<UUID> findAssetsMatchingSearch(UUID organizationId, String search) {
+        // No search narrows nothing, so there is no asset to match.
+        if (search == null || search.isBlank()) {
+            return new ArrayList<>();
+        }
+        return assetQueryService.getIdsByResourceNameSearch(organizationId, search);
     }
 
     /**

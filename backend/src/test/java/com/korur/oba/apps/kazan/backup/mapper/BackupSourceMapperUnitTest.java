@@ -25,6 +25,8 @@ import com.korur.oba.apps.kazan.backup.entity.BackupVault;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatusReason;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
 import com.korur.oba.connect.azure.dto.AzureBackupPolicyPayload;
 import com.korur.oba.connect.azure.dto.AzureBlobServicePayload;
@@ -55,16 +57,7 @@ class BackupSourceMapperUnitTest {
     private final UUID organizationId = UUID.randomUUID();
     private final UUID connectionId = UUID.randomUUID();
     private final UUID subscriptionId = UUID.randomUUID();
-
-    private AzureResourceId server() {
-        return new AzureResourceId(subscriptionId, "prod", "microsoft.dbforpostgresql", "FlexibleServers", "prod-db",
-                null);
-    }
-
-    private AzureResourceId storageAccount() {
-        return new AzureResourceId(subscriptionId, "files", "Microsoft.Storage", "storageAccounts", "prodfilessa",
-                null);
-    }
+    private final UUID assetId = UUID.randomUUID();
 
     private BackupVault vault() {
         BackupVault vault = BackupVault.builder().organizationId(organizationId).connectionId(connectionId)
@@ -85,17 +78,17 @@ class BackupSourceMapperUnitTest {
             UUID userId = UUID.randomUUID();
 
             // Act
-            BackupSource source = mapper.toEntity(organizationId, connectionId, "/subscriptions/x", server(), "Prod",
-                    userId);
+            BackupSource source = mapper.toEntity(organizationId, connectionId, assetId, "Prod", userId);
 
             // Assert
             assertThat(source.getId()).isNull();
             assertThat(source.getOrganizationId()).isEqualTo(organizationId);
             assertThat(source.getConnectionId()).isEqualTo(connectionId);
-            assertThat(source.getResourceId()).isEqualTo("/subscriptions/x");
-            assertThat(source.getSubscriptionId()).isEqualTo(subscriptionId);
-            assertThat(source.getResourceGroup()).isEqualTo("prod");
-            assertThat(source.getResourceName()).isEqualTo("prod-db");
+            assertThat(source.getAssetId()).isEqualTo(assetId);
+            assertThat(source.getResourceId()).isNull();
+            assertThat(source.getSubscriptionId()).isNull();
+            assertThat(source.getResourceGroup()).isNull();
+            assertThat(source.getResourceName()).isNull();
             assertThat(source.getName()).isEqualTo("Prod");
             assertThat(source.getCreatedById()).isEqualTo(userId);
             assertThat(source.getSystem()).isEqualTo(BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
@@ -120,16 +113,16 @@ class BackupSourceMapperUnitTest {
             BackupVault vault = vault();
 
             // Act
-            BackupSource source = mapper.toStorageBlobEntity(vault, "/account", storageAccount(), "prodfilessa",
-                    "/instance");
+            BackupSource source = mapper.toStorageBlobEntity(vault, assetId, "prodfilessa", "/instance");
 
             // Assert
             assertThat(source.getOrganizationId()).isEqualTo(organizationId);
             assertThat(source.getConnectionId()).isEqualTo(connectionId);
             assertThat(source.getVaultId()).isEqualTo(vault.getId());
-            assertThat(source.getResourceId()).isEqualTo("/account");
-            assertThat(source.getResourceGroup()).isEqualTo("files");
-            assertThat(source.getResourceName()).isEqualTo("prodfilessa");
+            assertThat(source.getAssetId()).isEqualTo(assetId);
+            assertThat(source.getResourceId()).isNull();
+            assertThat(source.getResourceGroup()).isNull();
+            assertThat(source.getResourceName()).isNull();
             assertThat(source.getName()).isEqualTo("prodfilessa");
             assertThat(source.getBackupInstanceId()).isEqualTo("/instance");
             assertThat(source.getCreatedById()).isNull();
@@ -147,7 +140,7 @@ class BackupSourceMapperUnitTest {
         @DisplayName("A PostgreSQL check copies the backup settings and nothing else")
         void postgresCheck_copiesBackupSettingsOnly() {
             // Arrange
-            BackupSource source = mapper.toEntity(organizationId, connectionId, "/r", server(), "Prod", null);
+            BackupSource source = mapper.toEntity(organizationId, connectionId, assetId, "Prod", null);
             Instant restore = Instant.parse("2026-11-28T04:12:00Z");
 
             // Act
@@ -171,8 +164,7 @@ class BackupSourceMapperUnitTest {
         @DisplayName("A vault check copies the policy, instance and blob service settings and leaves identity alone")
         void vaultCheck_copiesEverySetting() {
             // Arrange
-            BackupSource source = mapper.toStorageBlobEntity(vault(), "/account", storageAccount(), "prodfilessa",
-                    "/instance");
+            BackupSource source = mapper.toStorageBlobEntity(vault(), assetId, "prodfilessa", "/instance");
             AzureBackupInstancePayload instance = new AzureBackupInstancePayload("/instance", "inst",
                     "Microsoft.Storage/storageAccounts/blobServices", "/account", "prodfilessa", "/policy", true,
                     List.of("a"), true, List.of());
@@ -206,8 +198,12 @@ class BackupSourceMapperUnitTest {
         @Test
         @DisplayName("The stored parts give the server's resource id with Azure's canonical provider and type")
         void storedParts_giveCanonicalResourceId() {
-            // Arrange
-            BackupSource source = mapper.toEntity(organizationId, connectionId, "/r", server(), "Prod", null);
+            // Arrange: a source discovery has not matched to an asset keeps its own resource columns.
+            BackupSource source = mapper.toEntity(organizationId, connectionId, null, "Prod", null);
+            source.setResourceId("/r");
+            source.setSubscriptionId(subscriptionId);
+            source.setResourceGroup("prod");
+            source.setResourceName("prod-db");
 
             // Act
             AzureResourceId resource = mapper.toResourceId(source);
@@ -227,8 +223,7 @@ class BackupSourceMapperUnitTest {
         void storageAccount_carriesVaultNameAndContainerCount() {
             // Arrange
             BackupVault vault = vault();
-            BackupSource source = mapper.toStorageBlobEntity(vault, "/account", storageAccount(), "prodfilessa",
-                    "/instance");
+            BackupSource source = mapper.toStorageBlobEntity(vault, assetId, "prodfilessa", "/instance");
             source.setId(UUID.randomUUID());
             source.setStatus(BackupSourceStatus.HEALTHY);
             source.setStatusReason(BackupSourceStatusReason.RECENT_BACKUP);
@@ -239,8 +234,12 @@ class BackupSourceMapperUnitTest {
             containerCounts.put(source.getId(), 5L);
 
             // Act
+            ComplianceAsset asset = ComplianceAsset.builder().id(assetId).resourceName("prodfilessa").build();
+            Map<UUID, ComplianceAsset> assets = new HashMap<>();
+            assets.put(assetId, asset);
+            Map<UUID, ComplianceAssetSummaryResponse> assetSummaries = new HashMap<>();
             List<BackupSourceListResponse> rows = mapper.toListResponses(List.of(source), vaultNames,
-                    containerCounts);
+                    containerCounts, assets, assetSummaries);
 
             // Assert
             assertThat(rows).singleElement().satisfies(row -> {
@@ -259,13 +258,12 @@ class BackupSourceMapperUnitTest {
         @DisplayName("A storage account without a count row has zero containers")
         void storageAccountWithoutCountRow_hasZeroContainers() {
             // Arrange
-            BackupSource source = mapper.toStorageBlobEntity(vault(), "/account", storageAccount(), "prodfilessa",
-                    "/instance");
+            BackupSource source = mapper.toStorageBlobEntity(vault(), assetId, "prodfilessa", "/instance");
             source.setId(UUID.randomUUID());
 
             // Act
             List<BackupSourceListResponse> rows = mapper.toListResponses(List.of(source), new HashMap<>(),
-                    new HashMap<>());
+                    new HashMap<>(), new HashMap<>(), new HashMap<>());
 
             // Assert
             assertThat(rows.get(0).containerCount()).isEqualTo(0);
@@ -276,7 +274,7 @@ class BackupSourceMapperUnitTest {
         @DisplayName("A PostgreSQL row has no vault name and no container count")
         void postgresServer_hasNoVaultNameAndNoContainerCount() {
             // Arrange
-            BackupSource source = mapper.toEntity(organizationId, connectionId, "/r", server(), "Prod", null);
+            BackupSource source = mapper.toEntity(organizationId, connectionId, assetId, "Prod", null);
             source.setId(UUID.randomUUID());
             source.setLastError("AZR_UPS_006");
             source.setStatus(BackupSourceStatus.FAILING);
@@ -284,7 +282,7 @@ class BackupSourceMapperUnitTest {
 
             // Act
             List<BackupSourceListResponse> rows = mapper.toListResponses(List.of(source), new HashMap<>(),
-                    new HashMap<>());
+                    new HashMap<>(), new HashMap<>(), new HashMap<>());
 
             // Assert
             BackupSourceListResponse row = rows.get(0);
@@ -301,13 +299,14 @@ class BackupSourceMapperUnitTest {
             // Arrange
             List<BackupSource> sources = new ArrayList<>();
             for (String name : List.of("b", "a", "c")) {
-                BackupSource source = mapper.toEntity(organizationId, connectionId, "/" + name, server(), name, null);
+                BackupSource source = mapper.toEntity(organizationId, connectionId, UUID.randomUUID(), name, null);
                 source.setId(UUID.randomUUID());
                 sources.add(source);
             }
 
             // Act
-            List<BackupSourceListResponse> rows = mapper.toListResponses(sources, new HashMap<>(), new HashMap<>());
+            List<BackupSourceListResponse> rows = mapper.toListResponses(sources, new HashMap<>(), new HashMap<>(),
+                    new HashMap<>(), new HashMap<>());
 
             // Assert
             assertThat(rows).extracting(BackupSourceListResponse::name).containsExactly("b", "a", "c");
@@ -323,8 +322,7 @@ class BackupSourceMapperUnitTest {
         void storageAccount_carriesVaultAndContainers() {
             // Arrange
             BackupVault vault = vault();
-            BackupSource source = mapper.toStorageBlobEntity(vault, "/account", storageAccount(), "prodfilessa",
-                    "/instance");
+            BackupSource source = mapper.toStorageBlobEntity(vault, assetId, "prodfilessa", "/instance");
             source.setId(UUID.randomUUID());
             source.setVersioningEnabled(true);
             BackupSourceContainer container = BackupSourceContainer.builder().organizationId(organizationId)
@@ -333,7 +331,7 @@ class BackupSourceMapperUnitTest {
 
             // Act
             BackupSourceDetailResponse detail = mapper.toDetailResponse(source, "Production", "Prod subscription",
-                    vault, List.of(container));
+                    vault, List.of(container), null, null);
 
             // Assert
             assertThat(detail.connectionName()).isEqualTo("Production");
@@ -353,11 +351,12 @@ class BackupSourceMapperUnitTest {
         @DisplayName("A PostgreSQL detail has no vault, no containers and no container count")
         void postgresServer_hasNoVaultAndNoContainers() {
             // Arrange
-            BackupSource source = mapper.toEntity(organizationId, connectionId, "/r", server(), "Prod", null);
+            BackupSource source = mapper.toEntity(organizationId, connectionId, assetId, "Prod", null);
             source.setId(UUID.randomUUID());
 
             // Act
-            BackupSourceDetailResponse detail = mapper.toDetailResponse(source, "Production", null, null, List.of());
+            BackupSourceDetailResponse detail = mapper.toDetailResponse(source, "Production", null, null, List.of(), null,
+                    null);
 
             // Assert
             assertThat(detail.vaultName()).isNull();

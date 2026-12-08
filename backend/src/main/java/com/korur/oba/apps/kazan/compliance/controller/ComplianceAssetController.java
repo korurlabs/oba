@@ -299,7 +299,7 @@ public class ComplianceAssetController {
     @DeleteMapping("/{assetId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete asset", description = "Removes an asset and its control links; refused while a "
-            + "risk links to it, retire it instead. The number is never reused; organization admins only")
+            + "risk links to it or a backup source follows it, retire it instead. The number is never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -308,7 +308,8 @@ public class ComplianceAssetController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Asset not found or of another organization "
                     + "(KAZ_NOT_027)"),
-            @ApiResponse(responseCode = "409", description = "Risks link to the asset (KAZ_STA_026), or it was "
+            @ApiResponse(responseCode = "409", description = "Risks link to the asset (KAZ_STA_026), a backup "
+                    + "source follows it (KAZ_STA_038, with the source names in backupSourceNames), or it was "
                     + "discovered in Azure or GitHub (KAZ_STA_030)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

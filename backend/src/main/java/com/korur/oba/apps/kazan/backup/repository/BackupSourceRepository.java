@@ -116,11 +116,12 @@ public interface BackupSourceRepository
 
     /**
      * Purpose:
-     * Lists the resource ids of the organization's live sources.
+     * Lists the resource ids of the organization's live sources that discovery has not matched to an asset yet.
      *
      * Bigger picture:
      * Vault discovery adds no source for a storage account the organization already follows, for
-     * instance through a second vault; the caller compares the ids case ignored, as Azure does.
+     * instance through a second vault. A source with an asset is recognised by its asset instead, so only
+     * the unmatched ones count here; the caller compares the ids case ignored, as Azure does.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -129,8 +130,64 @@ public interface BackupSourceRepository
      * @param organizationId ID of the organization
      * @return the resource ids as entered
      */
-    @Query("SELECT s.resourceId FROM BackupSource s WHERE s.organizationId = :organizationId")
+    @Query("SELECT s.resourceId FROM BackupSource s WHERE s.organizationId = :organizationId "
+            + "AND s.assetId IS NULL AND s.resourceId IS NOT NULL")
     List<String> findResourceIdsByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists the assets the organization's live sources are read through.
+     *
+     * Bigger picture:
+     * Vault discovery adds no second source for an asset a live source already follows, for instance
+     * through another vault.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @return the asset IDs
+     */
+    @Query("SELECT s.assetId FROM BackupSource s WHERE s.organizationId = :organizationId AND s.assetId IS NOT NULL")
+    List<UUID> findAssetIdsByOrganizationId(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Checks whether a live source of the organization is read through the asset.
+     *
+     * Bigger picture:
+     * One live source per asset, which the unique index on the asset backs against a concurrent write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @param assetId        ID of the asset
+     * @return true when a live source uses the asset
+     */
+    boolean existsByOrganizationIdAndAssetId(UUID organizationId, UUID assetId);
+
+    /**
+     * Purpose:
+     * Lists the names of the organization's live sources read through the asset, by name.
+     *
+     * Bigger picture:
+     * An asset with a live source cannot be deleted, and the refusal names the sources to remove first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @param assetId        ID of the asset
+     * @return the source names
+     */
+    @Query("SELECT s.name FROM BackupSource s WHERE s.organizationId = :organizationId AND s.assetId = :assetId "
+            + "ORDER BY s.name")
+    List<String> findNamesByOrganizationIdAndAssetId(@Param("organizationId") UUID organizationId,
+                                                     @Param("assetId") UUID assetId);
 
     /**
      * Purpose:

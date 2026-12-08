@@ -39,7 +39,8 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
 
 
     /**
-     * Matches the name or the resource name, partial and case ignored. Null or blank means no search.
+     * Matches the name or the resource name, partial and case ignored; the resource name is the asset's when the
+     * source has one. Null or blank means no search.
      */
     @Schema(description = "Matches the name or the resource name, partial and case ignored", nullable = true,
             example = "prod")
@@ -64,6 +65,20 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
      */
     @Schema(description = "Filter by system", nullable = true, example = "AZURE_POSTGRESQL_FLEXIBLE")
     private BackupSystem system;
+
+    /**
+     * Filter by the compliance asset the source is read through, exact. Null means all assets.
+     */
+    @Schema(description = "Filter by compliance asset id, exact", nullable = true,
+            example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+    private UUID assetId;
+
+    /**
+     * True keeps the sources discovery has not matched to an asset yet, false those that have one. Null means both.
+     */
+    @Schema(description = "True keeps the sources without an asset, false those with one", nullable = true,
+            example = "true")
+    private Boolean assetMissing;
 
     @Override
     protected Class<?> getSortEntityClass() {

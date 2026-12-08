@@ -22,6 +22,7 @@ public final class BackupSourceConstant {
     public static final String FIELD_CONNECTION_ID = "connectionId";
     public static final String FIELD_SUBSCRIPTION_ID = "subscriptionId";
     public static final String FIELD_RESOURCE_ID = "resourceId";
+    public static final String FIELD_ASSET_ID = "assetId";
     public static final String FIELD_SYSTEM = "system";
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_NAME = "name";
@@ -94,10 +95,10 @@ public final class BackupSourceConstant {
     public static final String NAME_UNIQUE_CONSTRAINT = "backup_sources_organization_id_name_uk";
 
     /**
-     * Unique index on organization and lower-cased resource id, which backs the resource check
-     * against a concurrent write.
+     * Unique index on the asset of the live sources, which backs the asset check against a
+     * concurrent write: one live source per asset.
      */
-    public static final String RESOURCE_UNIQUE_CONSTRAINT = "backup_sources_organization_id_resource_id_uk";
+    public static final String ASSET_UNIQUE_CONSTRAINT = "backup_sources_asset_id_uk";
 
     // --- Search ---
 
@@ -110,6 +111,7 @@ public final class BackupSourceConstant {
 
     public static final String CONNECTION_ID_REQUIRED_MESSAGE = "Connection id is required";
     public static final String RESOURCE_ID_REQUIRED_MESSAGE = "Resource id is required";
+    public static final String ASSET_OR_RESOURCE_REQUIRED_MESSAGE = "Give either an asset id or a resource id";
     public static final String RESOURCE_ID_SIZE_MESSAGE = "Resource id must not exceed 1024 characters";
     public static final String NAME_SIZE_MESSAGE = "Name must not exceed 255 characters";
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";

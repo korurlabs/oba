@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultDiscoveryResult;
 import com.korur.oba.apps.kazan.backup.dto.derived.BackupVaultFollowed;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
@@ -54,11 +55,12 @@ public interface BackupVaultService {
      * @param instances      the backup instances Azure lists for the vault, of every datasource type
      * @param includeRemoved true when an admin adds the vault again, so storage accounts whose source was removed
      *                       come back; false for the hourly discovery, which never brings them back
-     * @return the IDs of the sources added, possibly none
+     * @return the IDs of the sources added, possibly none, and the storage accounts that got no source because
+     *         the organization's asset inventory does not hold them
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the vault is no longer followed
      */
-    List<UUID> recordDiscoveredInstances(UUID vaultId, List<AzureBackupInstancePayload> instances,
-                                         boolean includeRemoved);
+    BackupVaultDiscoveryResult recordDiscoveredInstances(UUID vaultId, List<AzureBackupInstancePayload> instances,
+                                                         boolean includeRemoved);
 
     /**
      * Stores on the vault that Azure refused its discovery, keeping its sources as they are.

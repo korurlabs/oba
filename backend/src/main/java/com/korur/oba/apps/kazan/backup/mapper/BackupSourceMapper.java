@@ -3,6 +3,7 @@ package com.korur.oba.apps.kazan.backup.mapper;
 // 1. Framework-level
 
 // 2. Third-party
+import org.mapstruct.Context;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -23,6 +24,8 @@ import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.entity.BackupSourceContainer;
 import com.korur.oba.apps.kazan.backup.entity.BackupVault;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
@@ -34,19 +37,21 @@ import com.korur.oba.connect.azure.dto.AzureStorageBlobBackupPayload;
  *
  * The organization comes from the checked request header or the followed vault, and the creator
  * from the signed-in user, never from a body. A new source is PENDING and not checked until its
- * first check.
+ * first check, and points to its asset instead of copying the Azure resource id. A response shows
+ * the resource fields of the asset when the source has one, and the source's own copies while
+ * discovery has not matched it, so they are filled either way.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR,
         uses = BackupSourceContainerMapper.class)
 public interface BackupSourceMapper {
 
     /**
-     * Builds a new, PENDING PostgreSQL source from the checked parts of a create request.
+     * Builds a new, PENDING PostgreSQL source from the checked parts of a create request. It keeps
+     * no Azure resource id of its own: every read goes through its asset.
      *
      * @param organizationId the organization of the request
      * @param connectionId   the checked connection
-     * @param resourceId     the resource id as entered, trimmed
-     * @param server         the parsed resource id
+     * @param assetId        the checked asset of the server
      * @param name           the display name, already defaulted to the server name
      * @param createdById    the signed-in user
      * @return the new source
@@ -56,10 +61,11 @@ public interface BackupSourceMapper {
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", source = "organizationId")
     @Mapping(target = "connectionId", source = "connectionId")
-    @Mapping(target = "resourceId", source = "resourceId")
-    @Mapping(target = "subscriptionId", source = "server.subscriptionId")
-    @Mapping(target = "resourceGroup", source = "server.resourceGroup")
-    @Mapping(target = "resourceName", source = "server.name")
+    @Mapping(target = "assetId", source = "assetId")
+    @Mapping(target = "resourceId", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
     @Mapping(target = "name", source = "name")
     @Mapping(target = "createdById", source = "createdById")
     @Mapping(target = "system", constant = BackupSourceConstant.DEFAULT_SYSTEM)
@@ -81,17 +87,16 @@ public interface BackupSourceMapper {
     @Mapping(target = "containerSoftDeleteDays", ignore = true)
     @Mapping(target = "scheduleTime", ignore = true)
     @Mapping(target = "schedulePeriod", ignore = true)
-    BackupSource toEntity(UUID organizationId, UUID connectionId, String resourceId, AzureResourceId server,
-                          String name, UUID createdById);
+    BackupSource toEntity(UUID organizationId, UUID connectionId, UUID assetId, String name, UUID createdById);
 
     /**
      * Builds a new, PENDING storage account source for a backup instance a vault backs up. It is
      * read through the vault's connection and belongs to the vault's organization; it has no
-     * creator, as the vault discovery adds it.
+     * creator, as the vault discovery adds it, and no Azure resource id of its own, as it points to
+     * the storage account's asset.
      *
      * @param vault            the followed vault that backs the storage account up
-     * @param resourceId       the resource id of the storage account as Azure reports it
-     * @param storageAccount   the parsed resource id of the storage account
+     * @param assetId          the asset of the storage account
      * @param name             the display name, unique in the organization
      * @param backupInstanceId the resource id of the vault's backup instance
      * @return the new source
@@ -102,10 +107,11 @@ public interface BackupSourceMapper {
     @Mapping(target = "organizationId", source = "vault.organizationId")
     @Mapping(target = "connectionId", source = "vault.connectionId")
     @Mapping(target = "vaultId", source = "vault.id")
-    @Mapping(target = "resourceId", source = "resourceId")
-    @Mapping(target = "subscriptionId", source = "storageAccount.subscriptionId")
-    @Mapping(target = "resourceGroup", source = "storageAccount.resourceGroup")
-    @Mapping(target = "resourceName", source = "storageAccount.name")
+    @Mapping(target = "assetId", source = "assetId")
+    @Mapping(target = "resourceId", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
     @Mapping(target = "name", source = "name")
     @Mapping(target = "backupInstanceId", source = "backupInstanceId")
     @Mapping(target = "createdById", ignore = true)
@@ -126,8 +132,7 @@ public interface BackupSourceMapper {
     @Mapping(target = "containerSoftDeleteDays", ignore = true)
     @Mapping(target = "scheduleTime", ignore = true)
     @Mapping(target = "schedulePeriod", ignore = true)
-    BackupSource toStorageBlobEntity(BackupVault vault, String resourceId, AzureResourceId storageAccount,
-                                     String name, String backupInstanceId);
+    BackupSource toStorageBlobEntity(BackupVault vault, UUID assetId, String name, String backupInstanceId);
 
     /**
      * Copies the backup settings Azure reports for a PostgreSQL server onto the source. A null
@@ -141,6 +146,7 @@ public interface BackupSourceMapper {
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "connectionId", ignore = true)
+    @Mapping(target = "assetId", ignore = true)
     @Mapping(target = "resourceId", ignore = true)
     @Mapping(target = "subscriptionId", ignore = true)
     @Mapping(target = "resourceGroup", ignore = true)
@@ -181,6 +187,7 @@ public interface BackupSourceMapper {
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "connectionId", ignore = true)
+    @Mapping(target = "assetId", ignore = true)
     @Mapping(target = "resourceId", ignore = true)
     @Mapping(target = "subscriptionId", ignore = true)
     @Mapping(target = "resourceGroup", ignore = true)
@@ -209,8 +216,8 @@ public interface BackupSourceMapper {
     void applyStorageBlobBackup(@MappingTarget BackupSource source, AzureStorageBlobBackupPayload read);
 
     /**
-     * The resource id of a PostgreSQL source's server, from its stored parts, for the Azure reads of
-     * a check.
+     * The resource id of a PostgreSQL source's server, from its own stored parts, for the Azure reads
+     * of a check of a source discovery has not matched to an asset yet.
      *
      * @param source the PostgreSQL source
      * @return the resource id
@@ -229,29 +236,44 @@ public interface BackupSourceMapper {
      * @param source         the source
      * @param vaultName      the name of the vault that backs it up, null for PostgreSQL
      * @param containerCount the number of its containers, null for PostgreSQL
+     * @param assetSummary   the summary of its asset, null while discovery has not matched it
+     * @param linkedAsset    its asset, whose resource name the row shows; null while not matched
      * @return the list response
      */
     @Mapping(target = "id", source = "source.id")
     @Mapping(target = "name", source = "source.name")
     @Mapping(target = "vaultName", source = "vaultName")
     @Mapping(target = "containerCount", source = "containerCount")
-    BackupSourceListResponse toListResponse(BackupSource source, String vaultName, Integer containerCount);
+    @Mapping(target = "resourceName", expression = "java(selectResourceName(source, linkedAsset))")
+    @Mapping(target = "assetId", source = "source.assetId")
+    @Mapping(target = "asset", source = "assetSummary")
+    @Mapping(target = "assetMissing", expression = "java(isAssetMissing(source))")
+    BackupSourceListResponse toListResponse(BackupSource source, String vaultName, Integer containerCount,
+                                            ComplianceAssetSummaryResponse assetSummary,
+                                            @Context ComplianceAsset linkedAsset);
 
     /**
-     * Maps a source to its detail, with its connection, its vault and its containers.
+     * Maps a source to its detail, with its connection, its vault, its containers and its asset.
      *
      * @param source           the source
      * @param connectionName   the name of its Azure connection, null when unknown
      * @param subscriptionName the name of its subscription, null when the connection no longer lists it
      * @param vault            the vault that backs it up, null for PostgreSQL
      * @param containers       its containers by name, empty for PostgreSQL
+     * @param assetSummary     the summary of its asset, null while discovery has not matched it
+     * @param linkedAsset      its asset, whose resource fields the detail shows; null while not matched
      * @return the detail response
      */
     @Mapping(target = "id", source = "source.id")
     @Mapping(target = "name", source = "source.name")
-    @Mapping(target = "resourceId", source = "source.resourceId")
-    @Mapping(target = "subscriptionId", source = "source.subscriptionId")
-    @Mapping(target = "resourceGroup", source = "source.resourceGroup")
+    @Mapping(target = "resourceId", expression = "java(selectResourceId(source, linkedAsset))")
+    @Mapping(target = "subscriptionId", expression = "java(selectSubscriptionId(source, linkedAsset))")
+    @Mapping(target = "resourceGroup", expression = "java(selectResourceGroup(source, linkedAsset))")
+    @Mapping(target = "resourceName", expression = "java(selectResourceName(source, linkedAsset))")
+    @Mapping(target = "assetId", source = "source.assetId")
+    @Mapping(target = "asset", source = "assetSummary")
+    @Mapping(target = "assetMissing", expression = "java(isAssetMissing(source))")
+    @Mapping(target = "vaultLastError", source = "vault.lastError")
     @Mapping(target = "connectionId", source = "source.connectionId")
     @Mapping(target = "lastError", source = "source.lastError")
     @Mapping(target = "createdById", source = "source.createdById")
@@ -264,7 +286,9 @@ public interface BackupSourceMapper {
     @Mapping(target = "containers", source = "containers")
     @Mapping(target = "containerCount", expression = "java(countContainersOfStorageAccount(source, containers))")
     BackupSourceDetailResponse toDetailResponse(BackupSource source, String connectionName, String subscriptionName,
-                                                BackupVault vault, List<BackupSourceContainer> containers);
+                                                BackupVault vault, List<BackupSourceContainer> containers,
+                                                ComplianceAssetSummaryResponse assetSummary,
+                                                @Context ComplianceAsset linkedAsset);
 
     /**
      * Maps a source to the summary another response embeds.
@@ -288,18 +312,110 @@ public interface BackupSourceMapper {
      * @param sources         the sources
      * @param vaultNames      the names of the vaults of the sources, by vault id
      * @param containerCounts the number of containers of each source that has any, by source id
+     * @param assets          the assets of the sources, by asset id
+     * @param assetSummaries  the summaries of those assets, by asset id
      * @return the list responses
      */
     default List<BackupSourceListResponse> toListResponses(List<BackupSource> sources, Map<UUID, String> vaultNames,
-                                                           Map<UUID, Long> containerCounts) {
+                                                           Map<UUID, Long> containerCounts,
+                                                           Map<UUID, ComplianceAsset> assets,
+                                                           Map<UUID, ComplianceAssetSummaryResponse> assetSummaries) {
         List<BackupSourceListResponse> rows = new ArrayList<>();
-        // Each source becomes one row, with its vault name and container count.
+        // Each source becomes one row, with its vault name, container count and asset.
         for (BackupSource source : sources) {
             String vaultName = selectVaultName(source, vaultNames);
             Integer containerCount = selectContainerCount(source, containerCounts);
-            rows.add(toListResponse(source, vaultName, containerCount));
+            ComplianceAsset linkedAsset = selectAssetOfTheSource(source, assets);
+            ComplianceAssetSummaryResponse assetSummary = selectAssetOfTheSource(source, assetSummaries);
+            rows.add(toListResponse(source, vaultName, containerCount, assetSummary, linkedAsset));
         }
         return rows;
+    }
+
+    /**
+     * The entry of a source's asset in a map by asset id.
+     *
+     * @param source        the source
+     * @param entriesByAsset the entries, by asset id
+     * @param <T>           the kind of entry
+     * @return the entry, or null while discovery has not matched the source
+     */
+    default <T> T selectAssetOfTheSource(BackupSource source, Map<UUID, T> entriesByAsset) {
+        // A source not matched yet has no asset.
+        if (source.getAssetId() == null) {
+            return null;
+        }
+        return entriesByAsset.get(source.getAssetId());
+    }
+
+    /**
+     * Whether discovery has not matched the source to an asset yet.
+     *
+     * @param source the source
+     * @return true while the source has no asset
+     */
+    default boolean isAssetMissing(BackupSource source) {
+        return source.getAssetId() == null;
+    }
+
+    /**
+     * The Azure resource id the source is read by: its asset's, else its own.
+     *
+     * @param source      the source
+     * @param linkedAsset its asset, or null
+     * @return the resource id
+     */
+    default String selectResourceId(BackupSource source, ComplianceAsset linkedAsset) {
+        // The asset is the one source of truth for the resource id.
+        if (linkedAsset != null) {
+            return linkedAsset.getExternalId();
+        }
+        return source.getResourceId();
+    }
+
+    /**
+     * The resource name of the source: its asset's, else its own.
+     *
+     * @param source      the source
+     * @param linkedAsset its asset, or null
+     * @return the resource name
+     */
+    default String selectResourceName(BackupSource source, ComplianceAsset linkedAsset) {
+        // The asset carries the name discovery last saw.
+        if (linkedAsset != null) {
+            return linkedAsset.getResourceName();
+        }
+        return source.getResourceName();
+    }
+
+    /**
+     * The subscription of the source's resource: its asset's, else its own.
+     *
+     * @param source      the source
+     * @param linkedAsset its asset, or null
+     * @return the subscription id
+     */
+    default UUID selectSubscriptionId(BackupSource source, ComplianceAsset linkedAsset) {
+        // The asset carries the subscription discovery last saw.
+        if (linkedAsset != null) {
+            return linkedAsset.getSubscriptionId();
+        }
+        return source.getSubscriptionId();
+    }
+
+    /**
+     * The resource group of the source's resource: its asset's, else its own.
+     *
+     * @param source      the source
+     * @param linkedAsset its asset, or null
+     * @return the resource group
+     */
+    default String selectResourceGroup(BackupSource source, ComplianceAsset linkedAsset) {
+        // The asset carries the resource group discovery last saw.
+        if (linkedAsset != null) {
+            return linkedAsset.getResourceGroup();
+        }
+        return source.getResourceGroup();
     }
 
     /**

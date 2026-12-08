@@ -77,6 +77,9 @@ class BackupVaultIT extends AbstractBackupSourceIT {
 
     /** Azure has the vault with one blob instance per account, each backed up an hour ago and fully covered. */
     private void azureHasVaultWithAccounts(String... accounts) {
+        for (String account : accounts) {
+            insertStorageAccountAsset(organizationId, accountId(account));
+        }
         List<AzureBackupInstancePayload> instances = new java.util.ArrayList<>();
         for (String account : accounts) {
             AzureBackupInstancePayload instance = new AzureBackupInstancePayload(instanceId(account), account,

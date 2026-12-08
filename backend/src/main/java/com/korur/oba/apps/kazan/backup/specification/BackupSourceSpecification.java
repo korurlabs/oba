@@ -6,6 +6,7 @@ import org.springframework.data.jpa.domain.Specification;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -85,11 +86,37 @@ public final class BackupSourceSpecification {
     }
 
     /**
-     * Matches the name or the resource name, case ignored. The wildcards of LIKE are escaped, so a
-     * search for "100%" matches only that text.
+     * Filters by the compliance asset the source is read through, exact.
+     * Returns no-op if assetId is null.
+     */
+    private static Specification<BackupSource> byAsset(UUID assetId) {
+        if (assetId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(BackupSourceConstant.FIELD_ASSET_ID), assetId);
+    }
+
+    /**
+     * Keeps the sources discovery has not matched to an asset yet when true, those with an asset when false.
+     * Returns no-op if assetMissing is null.
+     */
+    private static Specification<BackupSource> byAssetMissing(Boolean assetMissing) {
+        if (assetMissing == null) {
+            return noOp();
+        }
+        if (assetMissing) {
+            return (root, query, cb) -> cb.isNull(root.get(BackupSourceConstant.FIELD_ASSET_ID));
+        }
+        return (root, query, cb) -> cb.isNotNull(root.get(BackupSourceConstant.FIELD_ASSET_ID));
+    }
+
+    /**
+     * Matches the name, the resource name a source not matched yet keeps, or an asset whose resource name the
+     * caller found matching, case ignored. The wildcards of LIKE are escaped, so a search for "100%" matches only
+     * that text. The asset side is read by the compliance domain, which owns the asset's resource name.
      * Returns no-op if keyword is null or blank.
      */
-    private static Specification<BackupSource> bySearch(String keyword) {
+    private static Specification<BackupSource> bySearch(String keyword, Collection<UUID> assetsMatchingSearch) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -97,22 +124,33 @@ public final class BackupSourceSpecification {
                 .replaceAll(BackupSourceConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
                         BackupSourceConstant.LIKE_ESCAPED_REPLACEMENT);
         String pattern = BackupSourceConstant.LIKE_WILDCARD + escaped + BackupSourceConstant.LIKE_WILDCARD;
+        if (assetsMatchingSearch == null || assetsMatchingSearch.isEmpty()) {
+            return (root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_NAME)), pattern,
+                            BackupSourceConstant.LIKE_ESCAPE),
+                    cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_RESOURCE_NAME)), pattern,
+                            BackupSourceConstant.LIKE_ESCAPE));
+        }
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_NAME)), pattern,
                         BackupSourceConstant.LIKE_ESCAPE),
                 cb.like(cb.lower(root.get(BackupSourceConstant.FIELD_RESOURCE_NAME)), pattern,
-                        BackupSourceConstant.LIKE_ESCAPE));
+                        BackupSourceConstant.LIKE_ESCAPE),
+                root.get(BackupSourceConstant.FIELD_ASSET_ID).in(assetsMatchingSearch));
     }
 
     /**
      * Builds the composite specification of the source list: the sources of the organization,
-     * narrowed by the request's search, status, connection and system filters.
+     * narrowed by the request's search, status, connection, system, asset and missing asset filters.
      *
-     * @param organizationId the request's organization
-     * @param request        the query request containing filter criteria
+     * @param organizationId       the request's organization
+     * @param request              the query request containing filter criteria
+     * @param assetsMatchingSearch the organization's assets whose resource name matches the search; empty when
+     *                             there is no search or no match
      * @return combined specification with all applicable filters
      */
-    public static Specification<BackupSource> filterBy(UUID organizationId, BackupSourceQueryRequest request) {
+    public static Specification<BackupSource> filterBy(UUID organizationId, BackupSourceQueryRequest request,
+                                                       Collection<UUID> assetsMatchingSearch) {
         Specification<BackupSource> spec = byOrganization(organizationId);
         if (request == null) {
             return spec;
@@ -121,6 +159,8 @@ public final class BackupSourceSpecification {
                 .and(byStatus(request.getStatus()))
                 .and(byConnection(request.getConnectionId()))
                 .and(bySystem(request.getSystem()))
-                .and(bySearch(request.getSearch()));
+                .and(byAsset(request.getAssetId()))
+                .and(byAssetMissing(request.getAssetMissing()))
+                .and(bySearch(request.getSearch(), assetsMatchingSearch));
     }
 }

@@ -21,6 +21,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceAssetPartCountProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 
 /**
@@ -209,4 +210,48 @@ public interface ComplianceAssetRepository
             """)
     List<ComplianceAssetPartCountProjection> countPartsByAssetIds(@Param("organizationId") UUID organizationId,
                                                                   @Param("assetIds") Collection<UUID> assetIds);
+
+    /**
+     * Purpose:
+     * Finds the assets of the organization with one of these provider ids and one of these types.
+     *
+     * Bigger picture:
+     * A backup source is read in Azure through the asset of its resource, so the backup domain finds the asset of
+     * an Azure resource id here. The ids are compared as stored, lower case for Azure, and the unique key on
+     * organization, type and external id makes each match one asset; every status and review state is returned.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @param externalIds    the provider ids, lower case for Azure
+     * @param resourceTypes  the types to keep
+     * @return the matching assets
+     */
+    List<ComplianceAsset> findByOrganizationIdAndExternalIdInAndResourceTypeIn(
+            UUID organizationId, Collection<String> externalIds, Collection<ComplianceAssetResourceType> resourceTypes);
+
+    /**
+     * Purpose:
+     * Lists the IDs of the organization's assets whose provider resource name matches a LIKE pattern, case ignored.
+     *
+     * Bigger picture:
+     * The backup source search matches the resource name a source reads through its asset, so the backup domain
+     * asks for the matching asset IDs once per list. The caller escapes the wildcards of the search text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId ID of the organization
+     * @param pattern        the lower case LIKE pattern, wildcards of the search text escaped with a backslash
+     * @return the matching asset IDs
+     */
+    @Query("""
+            SELECT a.id FROM ComplianceAsset a
+            WHERE a.organizationId = :organizationId AND LOWER(a.resourceName) LIKE :pattern ESCAPE '\\'
+            """)
+    List<UUID> findIdsByOrganizationIdAndResourceNameLike(@Param("organizationId") UUID organizationId,
+                                                          @Param("pattern") String pattern);
 }

@@ -34,6 +34,8 @@ import com.korur.oba.apps.kazan.backup.entity.BackupVault;
 import com.korur.oba.apps.kazan.backup.enums.BackupRunStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatusReason;
+import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.helper.BackupSourceAssetLinker;
 import com.korur.oba.apps.kazan.backup.helper.BackupSourceHealthHelper;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapper;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceContainerMapper;
@@ -44,11 +46,11 @@ import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupVaultRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
 import com.korur.oba.connect.azure.dto.AzureBackupJobPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
-import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureStorageBlobBackupPayload;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -66,7 +68,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * without a live source. A run is inserted once per Azure backup or job name and source, so one Azure
  * no longer lists stays; only a run in progress takes a later state. The latest backup is the newest
  * completed run stored, which keeps it right after Azure's retention dropped older runs, and the
- * health follows from {@link BackupSourceHealthHelper}.
+ * health follows from {@link BackupSourceHealthHelper}. A new source points to the compliance asset of its
+ * resource, and each check links a source discovery had not matched once its asset exists.
  *
  * The organization ADMIN role is checked once per request by the access interceptor, and a source
  * of another organization reads as missing.
@@ -107,31 +110,65 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     // Checks the connection and the server id of a new source.
     private final AzureConnectionQueryService connectionQueryService;
 
+    // Links a checked source discovery had not matched to its asset.
+    private final BackupSourceAssetLinker assetLinker;
+
     // Records each write.
     private final LoggingService loggingService;
 
     // UTC clock that stamps each check.
     private final Clock clock;
 
+    /**
+     * Starts following the backups of a PostgreSQL server, named by its compliance asset.
+     *
+     * Step 1 - Find the asset:
+     * The request names the asset, or an older client the Azure resource id, which is resolved to the asset with
+     * that id; it must be an ACTIVE PostgreSQL server asset of the organization.
+     *
+     * Step 2 - Check the connection and the uniqueness:
+     * The connection must be the organization's, connected, and list the subscription of the asset's resource; no
+     * live source may follow the asset yet, and the name must be free.
+     *
+     * Step 3 - Store the source:
+     * It points to the asset and keeps no Azure resource id of its own; a concurrent create that took the asset or
+     * the name first answers the same conflict as the checks.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-08
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request
+     * @param request        the connection, the asset or legacy resource id, and the optional name
+     * @return the ID of the new source
+     */
     @Override
     @Transactional
     public UUID createSource(User user, UUID organizationId, BackupSourceRequest request) {
-        UUID connectionId = request.connectionId();
-        String resourceId = request.resourceId().strip();
-
-        AzureResourceId server =
-                connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, resourceId);
-        sourceValidator.ensureResourceIsNew(organizationId, resourceId);
-        String name = request.name() == null || request.name().isBlank() ? server.name() : request.name().strip();
+        // Record which organization asks to follow which asset, through which connection.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SOURCE_CREATING, organizationId, request.connectionId(),
+                request.assetId());
+        // The asset of the server: of the organization, ACTIVE and a PostgreSQL server.
+        ComplianceAsset asset =
+                sourceValidator.ensureAssetFollowable(organizationId, request, BackupSystem.AZURE_POSTGRESQL_FLEXIBLE);
+        // The connection is the organization's, connected, and lists the subscription of the asset's resource.
+        connectionQueryService.getReadablePostgresFlexibleServer(organizationId, request.connectionId(),
+                asset.getExternalId());
+        // No live source follows the asset yet.
+        sourceValidator.ensureAssetIsFree(organizationId, asset);
+        // The name given, or the server name when none was.
+        String name = selectSourceName(request, asset);
+        // No other source of the organization has the name.
         sourceValidator.ensureNameIsUnique(organizationId, name);
-
-        BackupSource source = sourceMapper.toEntity(organizationId, connectionId, resourceId, server, name,
+        // Build the source on the asset; it keeps no Azure id of its own.
+        BackupSource source = sourceMapper.toEntity(organizationId, request.connectionId(), asset.getId(), name,
                 user.getId());
+        // Write it at once, so a concurrent create of the same asset or name answers the same conflict.
         source = saveSource(source, organizationId);
-
+        // Record the new source.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SOURCE_CREATED, source.getId(), organizationId,
-                connectionId, source.getSystem());
-
+                request.connectionId(), source.getSystem(), source.getAssetId());
         return source.getId();
     }
 
@@ -215,6 +252,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         sourceRepository.findByIdForUpdate(sourceId);
         // A source removed while Azure was being read is refused, so nothing is stored for it.
         BackupSource source = sourceValidator.ensureSourceStillFollowed(sourceId);
+        // A source discovery had not matched points to its asset once discovery has found it.
+        assetLinker.linkWhenUnlinked(source);
         // The moment of this check, stamped on the source and on every run it stores.
         Instant checkedAt = Instant.now(clock);
         // A backup seen for the first time becomes a completed run.
@@ -272,6 +311,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         sourceRepository.findByIdForUpdate(sourceId);
         // A source removed while Azure was being read is refused, so nothing is stored for it.
         BackupSource source = sourceValidator.ensureSourceStillFollowed(sourceId);
+        // A source discovery had not matched points to its asset once discovery has found it.
+        assetLinker.linkWhenUnlinked(source);
         // The moment of this check, stamped on the source and on every run it stores.
         Instant checkedAt = Instant.now(clock);
         // The runs stored before for this source, by Azure job name, so each job Azure lists meets its run.
@@ -337,6 +378,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         sourceRepository.findByIdForUpdate(sourceId);
         // A source removed while Azure was being read is refused, so nothing is stored for it.
         BackupSource source = sourceValidator.ensureSourceStillFollowed(sourceId);
+        // A source discovery had not matched points to its asset once discovery has found it.
+        assetLinker.linkWhenUnlinked(source);
         // Mark the check failed with its error code, keeping what the last good check found.
         markSourceCheckFailed(source, errorCode, Instant.now(clock));
         // Store the source.
@@ -639,7 +682,30 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     }
 
     /**
-     * Writes a source at once, so a concurrent write that took the same resource or name after the
+     * Purpose:
+     * The display name of a new source.
+     *
+     * Bigger picture:
+     * An admin who gives no name sees the server under the name Azure knows it by.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param request the create request
+     * @param asset   the asset of the server
+     * @return the name, trimmed
+     */
+    private static String selectSourceName(BackupSourceRequest request, ComplianceAsset asset) {
+        // A blank name counts as none.
+        if (request.name() == null || request.name().isBlank()) {
+            return asset.getResourceName();
+        }
+        return request.name().strip();
+    }
+
+    /**
+     * Writes a source at once, so a concurrent write that took the same asset or name after the
      * checks is caught here and answered with the conflict the check gives. Every other integrity
      * failure goes up as it is.
      *
@@ -650,10 +716,10 @@ public class BackupSourceServiceImpl implements BackupSourceService {
             return sourceRepository.saveAndFlush(source);
         } catch (DataIntegrityViolationException exception) {
             String constraint = violatedConstraint(exception);
-            if (BackupSourceConstant.RESOURCE_UNIQUE_CONSTRAINT.equalsIgnoreCase(constraint)) {
+            if (BackupSourceConstant.ASSET_UNIQUE_CONSTRAINT.equalsIgnoreCase(constraint)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BackupSourceExceptionLogConstant.UNIQUE_RACE_LOST,
                         constraint, organizationId);
-                throw sourceValidator.resourceTaken(organizationId, source.getResourceId());
+                throw sourceValidator.assetTaken(organizationId, source.getAssetId());
             }
             if (BackupSourceConstant.NAME_UNIQUE_CONSTRAINT.equalsIgnoreCase(constraint)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BackupSourceExceptionLogConstant.UNIQUE_RACE_LOST,

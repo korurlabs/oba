@@ -84,7 +84,8 @@ class BackupSourceControllerUnitTest {
                 6, true, 7, 8, LocalTime.of(4, 0),
                 List.of(new BackupSourceContainerSummaryResponse(UUID.randomUUID(), "docs", true),
                         new BackupSourceContainerSummaryResponse(UUID.randomUUID(), "media", false)),
-                UUID.randomUUID(), Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2026-12-08T05:00:00Z"));
+                UUID.randomUUID(), Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2026-12-08T05:00:00Z"),
+                null, null, true, null);
     }
 
     @Nested
