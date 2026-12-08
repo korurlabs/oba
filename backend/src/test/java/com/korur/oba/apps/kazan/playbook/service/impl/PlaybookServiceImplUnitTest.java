@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -28,10 +29,13 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
+import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookStepRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.entity.PlaybookStep;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapper;
+import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperHelper;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperImpl;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
@@ -109,15 +113,16 @@ class PlaybookServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, loggingService);
-        service = new PlaybookServiceImpl(playbookRepository, new PlaybookMapperImpl(), validator,
+        PlaybookMapper mapper = new PlaybookMapperImpl();
+        service = new PlaybookServiceImpl(playbookRepository, mapper, new PlaybookMapperHelper(mapper), validator,
                 playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
                 vulnerabilityQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
-    private static List<PlaybookStep> oneStep() {
-        List<PlaybookStep> steps = new ArrayList<>();
-        steps.add(new PlaybookStep(" Isolate ", " Cut the host off ", null, " Host offline "));
+    private static List<PlaybookStepRequest> oneStep() {
+        List<PlaybookStepRequest> steps = new ArrayList<>();
+        steps.add(new PlaybookStepRequest(" Isolate ", " Cut the host off ", null, " Host offline "));
         return steps;
     }
 
@@ -128,7 +133,10 @@ class PlaybookServiceImplUnitTest {
 
     private Playbook aStoredPlaybookAtVersion(long version) {
         Playbook storedPlaybook = Playbook.builder().id(playbookId).organizationId(organizationId)
-                .number(1).key("KPBK-01").title("Old").steps(oneStep()).version(version).build();
+                .number(1).key("KPBK-01").title("Old").version(version).build();
+        PlaybookStep storedStep = PlaybookStep.builder().id(UUID.randomUUID()).position(0).title("Old")
+                .instructions("Old").expectedOutcome("Old").playbook(storedPlaybook).build();
+        storedPlaybook.getSteps().add(storedStep);
         when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
                 .thenReturn(Optional.of(storedPlaybook));
         return storedPlaybook;
@@ -166,8 +174,10 @@ class PlaybookServiceImplUnitTest {
             assertThat(playbook.getUpdatedById()).isEqualTo(admin.getId());
             assertThat(playbook.getTitle()).isEqualTo("Ransomware");
             assertThat(playbook.getDescription()).isNull();
-            assertThat(playbook.getSteps()).containsExactly(
-                    new PlaybookStep("Isolate", "Cut the host off", null, "Host offline"));
+            assertThat(playbook.getSteps())
+                    .extracting(PlaybookStep::getPosition, PlaybookStep::getTitle, PlaybookStep::getInstructions,
+                            PlaybookStep::getCommand, PlaybookStep::getExpectedOutcome, PlaybookStep::getPlaybook)
+                    .containsExactly(tuple(0, "Isolate", "Cut the host off", null, "Host offline", playbook));
         }
 
         @Test
@@ -221,9 +231,9 @@ class PlaybookServiceImplUnitTest {
             // Arrange: the playbook is stored at version 2 and the client read version 2.
             aStoredPlaybookAtVersion(2);
             theSaveAnswersTheSavedPlaybook();
-            List<PlaybookStep> newSteps = new ArrayList<>();
-            newSteps.add(new PlaybookStep("Notify", "Tell the officer", "mail officer", "Officer told"));
-            newSteps.add(new PlaybookStep("Restore", "Restore backups", null, "Service back"));
+            List<PlaybookStepRequest> newSteps = new ArrayList<>();
+            newSteps.add(new PlaybookStepRequest("Notify", "Tell the officer", "mail officer", "Officer told"));
+            newSteps.add(new PlaybookStepRequest("Restore", "Restore backups", null, "Service back"));
             PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", "Why", newSteps, 2);
 
             // Act: an admin saves the edit.
@@ -235,7 +245,11 @@ class PlaybookServiceImplUnitTest {
             Playbook playbook = saved.getValue();
             assertThat(playbook.getTitle()).isEqualTo("New");
             assertThat(playbook.getDescription()).isEqualTo("Why");
-            assertThat(playbook.getSteps()).containsExactlyElementsOf(newSteps);
+            assertThat(playbook.getSteps())
+                    .extracting(PlaybookStep::getId, PlaybookStep::getPosition, PlaybookStep::getTitle,
+                            PlaybookStep::getCommand, PlaybookStep::getPlaybook)
+                    .containsExactly(tuple(null, 0, "Notify", "mail officer", playbook),
+                            tuple(null, 1, "Restore", null, playbook));
             assertThat(playbook.getUpdatedById()).isEqualTo(admin.getId());
             assertThat(playbook.getKey()).isEqualTo("KPBK-01");
         }

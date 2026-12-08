@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 
 /**
  * Purpose:
@@ -29,7 +28,7 @@ import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
  * @param number             the number the key is built from
  * @param title              the title
  * @param description        the description in Markdown, or null
- * @param steps              the steps in the order the agent works them
+ * @param steps              the steps in the order the agent works them, each with its ID
  * @param updatedById        the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName  the last name of the last editor, or null
@@ -63,7 +62,7 @@ public record PlaybookDetailResponse(
 
         // The steps in order; never empty.
         @Schema(description = "Steps in the order the agent works them")
-        List<PlaybookStep> steps,
+        List<PlaybookStepResponse> steps,
 
         // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true,

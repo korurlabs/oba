@@ -16,13 +16,11 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_190 and V1_2_191 (playbooks and the drill fields of a ticket) on the schema the
- * application runs on: the DRILL ticket check, the drill field checks, the one live successor per ticket, the
- * ticket risk and control join tables, and the playbook foreign keys.
+ * Proves the constraints of V1_2_190 and V1_2_191 (playbooks, their steps and the drill fields of a ticket) on the
+ * schema the application runs on: the playbook step table, the DRILL ticket check, the drill field checks, the one
+ * live successor per ticket, the ticket risk and control join tables, and the playbook foreign keys.
  */
 class TicketDrillMigrationIT extends ObaIntegrationTest {
-
-    private static final String STEPS = "[{\"title\":\"t\",\"instructions\":\"i\",\"expectedOutcome\":\"e\"}]";
 
     private UUID organizationId;
     private UUID userId;
@@ -33,7 +31,7 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     void seed() {
         organizationId = insertOrganization();
         userId = insertUser();
-        playbookId = insertPlaybook(organizationId, 1, STEPS);
+        playbookId = insertPlaybook(organizationId, 1);
         boardId = insertBoard(organizationId);
     }
 
@@ -72,8 +70,64 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void playbookWithoutStepsIsRefused() {
-        assertThrows(DataIntegrityViolationException.class, () -> insertPlaybook(organizationId, 2, "[]"));
+    void playbookStepsAreRowsNotAColumn() {
+        Integer stepsColumns = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kazan' AND table_name = 'playbooks' AND column_name = 'steps'",
+                Integer.class);
+        insertStep(playbookId, 0, "first", null);
+        insertStep(playbookId, 1, "second", "echo ok");
+
+        Integer steps = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM kazan.playbook_steps WHERE playbook_id = ?", Integer.class, playbookId);
+
+        assertEquals(0, stepsColumns);
+        assertEquals(2, steps);
+    }
+
+    @Test
+    void secondStepAtTheSamePositionOfAPlaybookIsRefused() {
+        UUID otherPlaybookId = insertPlaybook(organizationId, 2);
+        insertStep(playbookId, 0, "first", null);
+        insertStep(otherPlaybookId, 0, "first", null);
+
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "again", null));
+    }
+
+    @Test
+    void stepPositionsAreCheckedAtCommitSoStepsCanTradePlaces() {
+        insertStep(playbookId, 0, "first", null);
+        insertStep(playbookId, 1, "second", null);
+
+        jdbcTemplate.update("UPDATE kazan.playbook_steps SET position = 1 - position WHERE playbook_id = ?", playbookId);
+
+        String firstTitle = jdbcTemplate.queryForObject(
+                "SELECT title FROM kazan.playbook_steps WHERE playbook_id = ? AND position = 0", String.class, playbookId);
+        assertEquals("second", firstTitle);
+    }
+
+    @Test
+    void stepWithABlankTextOrANegativePositionIsRefused() {
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "  ", null));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "title", "  "));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, -1, "title", null));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', ' ', 'expected')",
+                playbookId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', 'instructions', '')",
+                playbookId));
+    }
+
+    @Test
+    void hardDeletingAPlaybookDeletesItsSteps() {
+        UUID unusedPlaybookId = insertPlaybook(organizationId, 2);
+        insertStep(unusedPlaybookId, 0, "first", null);
+
+        jdbcTemplate.update("DELETE FROM kazan.playbooks WHERE id = ?", unusedPlaybookId);
+
+        Integer steps = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM kazan.playbook_steps WHERE playbook_id = ?", Integer.class, unusedPlaybookId);
+        assertEquals(0, steps);
     }
 
     @Test
@@ -183,7 +237,7 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     @Test
     void vulnerabilityPlaybookOfAnotherOrganizationIsRefused() {
         UUID otherOrganizationId = insertOrganization();
-        UUID otherPlaybookId = insertPlaybook(otherOrganizationId, 1, STEPS);
+        UUID otherPlaybookId = insertPlaybook(otherOrganizationId, 1);
         UUID vulnerabilityId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.vulnerabilities (id, organization_id, number, key, title, impact_score)
@@ -240,13 +294,20 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    private UUID insertPlaybook(UUID organization, int number, String steps) {
+    private UUID insertPlaybook(UUID organization, int number) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.playbooks (id, organization_id, number, key, title, steps)
-                VALUES (?, ?, ?, ?, 'playbook', ?::jsonb)
-                """, id, organization, number, "KPBK-" + number, steps);
+                INSERT INTO kazan.playbooks (id, organization_id, number, key, title)
+                VALUES (?, ?, ?, ?, 'playbook')
+                """, id, organization, number, "KPBK-" + number);
         return id;
+    }
+
+    private void insertStep(UUID playbook, int position, String title, String command) {
+        jdbcTemplate.update("""
+                INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, command, expected_outcome)
+                VALUES (?, ?, ?, 'instructions', ?, 'expected')
+                """, playbook, position, title, command);
     }
 
     private UUID insertBoard(UUID organization) {

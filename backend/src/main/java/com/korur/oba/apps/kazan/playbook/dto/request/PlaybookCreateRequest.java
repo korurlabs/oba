@@ -14,7 +14,6 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 
 /**
  * Purpose:
@@ -54,6 +53,6 @@ public record PlaybookCreateRequest(
         @NotNull(message = PlaybookConstant.STEPS_REQUIRED_MESSAGE)
         @Size(min = PlaybookConstant.STEPS_MIN_SIZE, max = PlaybookConstant.STEPS_MAX_SIZE,
                 message = PlaybookConstant.STEPS_SIZE_MESSAGE)
-        List<@NotNull(message = PlaybookConstant.STEP_REQUIRED_MESSAGE) @Valid PlaybookStep> steps
+        List<@NotNull(message = PlaybookConstant.STEP_REQUIRED_MESSAGE) @Valid PlaybookStepRequest> steps
 ) {
 }

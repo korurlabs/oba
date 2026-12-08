@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 
 /**
  * Purpose:
@@ -57,12 +56,12 @@ class PlaybookCreateRequestValidationUnitTest {
         factory.close();
     }
 
-    private static PlaybookStep aCompleteStep() {
-        return new PlaybookStep("Isolate", "Cut the host off", null, "Host offline");
+    private static PlaybookStepRequest aCompleteStep() {
+        return new PlaybookStepRequest("Isolate", "Cut the host off", null, "Host offline");
     }
 
-    private static List<PlaybookStep> stepsOfCount(int count) {
-        List<PlaybookStep> steps = new ArrayList<>();
+    private static List<PlaybookStepRequest> stepsOfCount(int count) {
+        List<PlaybookStepRequest> steps = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             steps.add(aCompleteStep());
         }
@@ -154,8 +153,8 @@ class PlaybookCreateRequestValidationUnitTest {
     @DisplayName("A step without title, instructions or expected outcome is refused on each of them")
     void incompleteStep_isRefusedOnEachMissingText() {
         // Arrange: a step with blank required texts.
-        List<PlaybookStep> steps = new ArrayList<>();
-        steps.add(new PlaybookStep(" ", "", null, null));
+        List<PlaybookStepRequest> steps = new ArrayList<>();
+        steps.add(new PlaybookStepRequest(" ", "", null, null));
         PlaybookCreateRequest request = new PlaybookCreateRequest("Ransomware", null, steps);
 
         // Act: the request is checked.
@@ -170,8 +169,8 @@ class PlaybookCreateRequestValidationUnitTest {
     @DisplayName("A blank command is refused while a missing one is accepted")
     void blankCommand_isRefused() {
         // Arrange: a step whose command is only spaces.
-        List<PlaybookStep> steps = new ArrayList<>();
-        steps.add(new PlaybookStep("Isolate", "Cut the host off", "   ", "Host offline"));
+        List<PlaybookStepRequest> steps = new ArrayList<>();
+        steps.add(new PlaybookStepRequest("Isolate", "Cut the host off", "   ", "Host offline"));
         PlaybookCreateRequest request = new PlaybookCreateRequest("Ransomware", null, steps);
 
         // Act: the request is checked.
@@ -185,7 +184,7 @@ class PlaybookCreateRequestValidationUnitTest {
     @DisplayName("A null entry in the steps is refused")
     void nullStep_isRefused() {
         // Arrange: the step list holds a null.
-        List<PlaybookStep> steps = new ArrayList<>();
+        List<PlaybookStepRequest> steps = new ArrayList<>();
         steps.add(null);
         PlaybookCreateRequest request = new PlaybookCreateRequest("Ransomware", null, steps);
 

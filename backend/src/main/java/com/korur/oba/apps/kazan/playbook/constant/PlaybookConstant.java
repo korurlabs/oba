@@ -99,7 +99,7 @@ public final class PlaybookConstant {
     // Longest description, Markdown.
     public static final int DESCRIPTION_MAX_LENGTH = 20000;
 
-    // Fewest steps; a playbook without steps gives the agent nothing to perform, and the column check agrees.
+    // Fewest steps; a playbook without steps gives the agent nothing to perform.
     public static final int STEPS_MIN_SIZE = 1;
 
     // Most steps, which bounds what an agent works through in one drill.

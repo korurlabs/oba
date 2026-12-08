@@ -14,14 +14,13 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
-import com.korur.oba.apps.kazan.playbook.dto.embedded.PlaybookStep;
 
 /**
  * Purpose:
  * The full new state of a playbook, with the version the client read.
  *
  * Bigger picture:
- * Bound by the playbook update endpoint. A full update: the fields carry the rules of a create, a null description clears it, and the steps replace the stored list. A stale version is refused with 409.
+ * Bound by the playbook update endpoint. A full update: the fields carry the rules of a create, a null description clears it, and the steps replace the stored list as a whole, step IDs are not read. A stale version is refused with 409.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,7 +54,7 @@ public record PlaybookUpdateRequest(
         @NotNull(message = PlaybookConstant.STEPS_REQUIRED_MESSAGE)
         @Size(min = PlaybookConstant.STEPS_MIN_SIZE, max = PlaybookConstant.STEPS_MAX_SIZE,
                 message = PlaybookConstant.STEPS_SIZE_MESSAGE)
-        List<@NotNull(message = PlaybookConstant.STEP_REQUIRED_MESSAGE) @Valid PlaybookStep> steps,
+        List<@NotNull(message = PlaybookConstant.STEP_REQUIRED_MESSAGE) @Valid PlaybookStepRequest> steps,
 
         // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
         @Schema(description = "The playbook version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
