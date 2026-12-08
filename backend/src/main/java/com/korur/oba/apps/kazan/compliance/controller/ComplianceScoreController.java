@@ -38,9 +38,19 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for an organization's compliance score and its trend. Members and
- * above may read them, guests may not; the score changes only through the
- * control endpoints.
+ * Purpose:
+ * Serves an organization's compliance score and its trend over the last days.
+ *
+ * Bigger picture:
+ * Read-only entry point of the compliance overview. Members and above may read the
+ * score, guests may not; the score changes only through the control endpoints of
+ * {@link ComplianceControlController}. Both reads go to
+ * {@link ComplianceScoreQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -48,13 +58,30 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance score", description = "Live compliance score of the organization")
 public class ComplianceScoreController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceScoreController.class);
 
+    // Reads the stored score and builds the trend.
     private final ComplianceScoreQueryService complianceScoreQueryService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
-     * Returns the current score, its level and the category breakdown.
+     * Purpose:
+     * Returns the current score, its level and the breakdown per category.
+     *
+     * Bigger picture:
+     * The headline number of the compliance overview; 0 and UNKNOWN before the first
+     * scorable control. The work is done by
+     * {@link ComplianceScoreQueryService#getCurrent}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
+     * @param organizationId the organization whose score is read
+     * @return the current score, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -81,7 +108,21 @@ public class ComplianceScoreController {
     }
 
     /**
-     * Returns the score per business day of the window, oldest first.
+     * Purpose:
+     * Returns the score per business day of the window, oldest first, ending with today.
+     *
+     * Bigger picture:
+     * Feeds the trend chart of the compliance overview; a window outside 1 to 365 days
+     * is clamped, not refused. The work is done by
+     * {@link ComplianceScoreQueryService#getTrend}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
+     * @param organizationId the organization whose score is read
+     * @param query the window length in days
+     * @return one point per business day, wrapped in the standard response
      */
     @GetMapping("/trend")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
