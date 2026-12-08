@@ -69,6 +69,7 @@ func PrintDetails(out io.Writer, t client.TicketDetail) {
 		}
 		line("Labels:  ", strings.Join(names, ", "))
 	}
+	printDrill(line, t)
 	if t.RCA != nil {
 		line("RCA:", text(*t.RCA))
 	}
@@ -97,4 +98,65 @@ func creatorName(t client.Ticket) string {
 		return cell(t.CreatedBySystemActor.Name) + " (System)"
 	}
 	return ""
+}
+
+// printDrill writes the drill of a DRILL ticket and the risks and controls it proves: the drill
+// type, the playbook by key and title (by id when it was deleted), the interval, and the previous
+// and next drill tickets of its series. A ticket without a drill writes nothing.
+func printDrill(line func(label, value string), t client.TicketDetail) {
+	if d := t.Drill; d != nil {
+		line("Drill Type:", cell(d.Type))
+		line("Playbook:", playbookLabel(*d))
+		if d.IntervalMonths != nil {
+			line("Interval:", fmt.Sprintf("every %d months", *d.IntervalMonths))
+		} else {
+			line("Interval:", "one-off")
+		}
+		if key := ticketLink(d.PreviousTicketKey, d.PreviousTicketID); key != "" {
+			line("Previous Drill:", key)
+		}
+		if key := ticketLink(d.NextTicketKey, d.NextTicketID); key != "" {
+			line("Next Drill:", key)
+		}
+	}
+	if len(t.Risks) > 0 {
+		line("Risks:   ", links(t.Risks))
+	}
+	if len(t.Controls) > 0 {
+		line("Controls:", links(t.Controls))
+	}
+}
+
+// playbookLabel names the playbook of a drill by its key and title, which 'oba kazan playbook get'
+// takes, or by its id when the playbook was deleted.
+func playbookLabel(d client.TicketDrill) string {
+	if d.PlaybookKey == nil {
+		return d.PlaybookID + " (deleted)"
+	}
+	title := ""
+	if d.PlaybookTitle != nil {
+		title = " " + cell(*d.PlaybookTitle)
+	}
+	return cell(*d.PlaybookKey) + title
+}
+
+// ticketLink names a linked ticket by its key, else by its id when the ticket is gone; empty when
+// there is no link.
+func ticketLink(key, id *string) string {
+	if key != nil {
+		return cell(*key)
+	}
+	if id != nil {
+		return *id + " (deleted)"
+	}
+	return ""
+}
+
+// links writes risks or controls as "KEY title", comma separated.
+func links(list []client.TicketComplianceLink) string {
+	parts := make([]string, len(list))
+	for i, l := range list {
+		parts[i] = cell(l.Key) + " " + cell(l.Title)
+	}
+	return strings.Join(parts, ", ")
 }

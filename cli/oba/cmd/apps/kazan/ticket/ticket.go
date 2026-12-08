@@ -93,3 +93,24 @@ func warnRetiredType(cmd *cobra.Command, retired bool) {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: type TASK is now FEATURE")
 	}
 }
+
+// addDrillFlags adds the drill flags that create and update share.
+func addDrillFlags(cmd *cobra.Command, drillType, playbook *string, intervalMonths *int, risks, controls *string) {
+	f := cmd.Flags()
+	f.StringVar(drillType, "drill-type", "", "drill type of a DRILL ticket: "+strings.Join(ticket.DrillTypes, ", "))
+	f.StringVar(playbook, "playbook", "", "playbook key, such as KPBK-01, or id, that a DRILL ticket follows")
+	f.IntVar(intervalMonths, "interval-months", 0, "months from completion to the next drill ticket, 1 to 36; 0 for a one-off drill")
+	f.StringVar(risks, "risk", "", "compliance risk keys or ids a DRILL ticket proves (comma separated)")
+	f.StringVar(controls, "control", "", "compliance control keys or ids a DRILL ticket proves (comma separated)")
+}
+
+// drillInput is the drill flags as given; a flag that was not given stays nil.
+func drillInput(cmd *cobra.Command, drillType, playbook string, intervalMonths int, risks, controls string) ticket.DrillInput {
+	return ticket.DrillInput{
+		Type:           changed(cmd, "drill-type", drillType),
+		Playbook:       changed(cmd, "playbook", playbook),
+		IntervalMonths: changedInt(cmd, "interval-months", intervalMonths),
+		Risks:          changed(cmd, "risk", risks),
+		Controls:       changed(cmd, "control", controls),
+	}
+}

@@ -15,7 +15,7 @@ import (
 // that a typo never reaches the API as a 400 or as a filter that silently matches nothing.
 var (
 	Statuses     = []string{"TODO", "IN_PROGRESS", "WAITING_FOR_THIRD_PARTY", "IN_REVIEW", "DONE"}
-	Types        = []string{"BUG", "FEATURE", "TECH_DEBT", "IMPROVEMENT", typeIncident, "PROBLEM", "REFACTOR"}
+	Types        = []string{"BUG", "FEATURE", "TECH_DEBT", "IMPROVEMENT", typeIncident, "PROBLEM", "REFACTOR", typeDrill}
 	Priorities   = []string{"LOWEST", "LOW", "MEDIUM", "HIGH", "HIGHEST", "P1", "P2", "P3"}
 	MissionRanks = []string{"XS", "S", "M", "L", "XL", "XXL"}
 	sortOrders   = []string{"ASC", "DESC"}

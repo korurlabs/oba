@@ -942,6 +942,39 @@ oba kazan vulnerability get KVE-03                          # with the risks it 
 - `list` prints `KEY  TITLE  IMPACT  STATUS  UPDATED`, the highest impact score first, or `No vulnerabilities found.`. `--risk` takes a compliance risk key (`KRSK-07`, read through the exact `key` filter of the risk list) or its id and sends the risk's id as `riskId`, so the list holds only the vulnerabilities linked to that risk. A key that matches no risk exits 2 before the list is read; a bare number or an empty value is refused before any call. It combines with `--status`, `--severity` and `--search`. `--json` prints the array.
 - `get <KVE-key>` prints the vulnerability as labelled lines; under `Risks:` each linked risk gets one line with its key and title, and the label is left out when no risk links to it. `--json` prints the vulnerability with its `risks` (`id`, `key`, `title`, `level`).
 
+## Kazan playbooks
+
+```sh
+oba kazan playbook list --search restore
+oba kazan playbook get KPBK-01                              # every step in full
+oba kazan playbook create < playbook.json                   # owner or admin
+oba kazan playbook update KPBK-01 <<'EOF'
+{"description": null}
+EOF
+oba kazan playbook delete KPBK-01 --yes                     # owner or admin
+```
+
+- A playbook belongs to the organization, not to a board, and is named by its whole key (`KPBK-01`, case ignored), read through the exact `key` filter of `GET /kazan/playbooks`, never `search`. A key that matches nothing exits 2 (`KAZ_NOT_031`), several matches are refused with their ids, and a bare number is refused before any call with the padded key it most likely means.
+- `list` prints `KEY  TITLE  STEPS  UPDATED` by key, or `No playbooks found.`; `--search` matches part of the key or the title and only lists. `--json` prints the array.
+- `get <key>` prints the playbook, its description and each step in full: title, instructions, shell command (when the step has one) and expected outcome, line breaks kept and nothing shortened. This is where the agent working a drill ticket reads its steps. `--json` prints the detail as the API sends it, with `steps` and `version`.
+- `create` and `update` take one JSON object on stdin, as `oba kazan vulnerability create` does; `--help` lists the fields of the playbook and of a step from the live API. A key the API does not know, at the top or in any step, is refused before any call. `update` reads the playbook, lays the given keys over it (`steps`, when given, is the whole new list; `null` clears the description) and sends every field with the version it read; when every key already has its value nothing is sent. A change by someone else in between is refused with `KAZ_STA_036`.
+- `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_037` while an open drill ticket or a vulnerability uses the playbook, and the error lists their keys under `ticketKeys` and `vulnerabilityKeys`.
+
+## Kazan drill tickets
+
+```sh
+oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO --mission-rank S \
+  --drill-type BACKUP_RESTORE --playbook KPBK-03 --interval-months 6 --risk KRSK-07 --control KCTL-52
+oba kazan ticket update OPS-42 --interval-months 0          # one-off from now on
+oba kazan ticket update OPS-42 --risk ""                    # unlink every risk
+```
+
+- A `DRILL` ticket carries a drill type (`CHAOS_ENGINEERING`, `BACKUP_RESTORE`, `DISASTER_RECOVERY`, `SECURITY_INCIDENT`), the playbook it follows, an optional interval of 1 to 36 months (the next drill ticket opens that long after completion), and the compliance risks and controls it proves (at most 20 each).
+- `--playbook` takes a playbook key or id, `--risk` and `--control` comma-separated keys or ids (a control also by its exact name). Each key resolves to exactly one item of the organization through the exact `key` filter; one that matches nothing exits 2 before anything is written, and an item named twice is sent once.
+- `create` with `--type DRILL` needs `--drill-type` and `--playbook`; the drill flags on any other type are refused before any call. The description is what you write: the server adds nothing, and the agent reads the steps with `oba kazan playbook get`.
+- `update` sends the drill as a whole, as the API replaces it: a drill flag not given keeps the ticket's current value, read from the ticket first, and `--interval-months 0` makes the drill one-off. A ticket without a drill needs both `--drill-type` and `--playbook`. `--risk` and `--control` replace the stored links; an empty value unlinks them all, and without the flag they are kept. A type other than `DRILL` clears the drill, risks and controls on the server.
+- `get` prints `Drill Type`, `Playbook` (key and title, or the id with `(deleted)`), `Interval` (`every 6 months` or `one-off`), `Previous Drill` and `Next Drill` when the series has them, and the `Risks` and `Controls` as key and title. `--json` prints `drill`, `risks` and `controls` as the API sends them.
+
 ## Kazan comments in a cloud run
 
 Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. In a cloud run (a Claude Code session on the web) the VM holds no credential: they send no `Authorization` header and rely on the egress proxy of the cloud environment, which adds the agent's token to every request to the API host. They ignore `OBA_TOKEN` with a warning, read the agent's organization from `GET /users/me`, call `OBA_API_URL`, else `https://api.korur.com`, only over https or to a loopback address, and follow no redirect: a 3xx answer is itself the refusal, with exit 1. A 401 names the network secret to fix in the environment's settings. On a laptop they sign in as every other command does.

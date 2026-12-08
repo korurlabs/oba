@@ -13,6 +13,11 @@ const updateHelp = `Changes only the fields whose flags are given; every other f
 detaches the ticket from its milestone and --parent "" from its parent ticket. The sprint or
 backlog is changed with 'oba kazan ticket move'.
 
+On a DRILL ticket --drill-type, --playbook and --interval-months change the drill; a flag not given
+keeps its value, and --interval-months 0 makes the drill one-off. --risk and --control replace the
+risks and controls it proves (keys or ids, comma separated); --risk "" unlinks every risk. A type
+other than DRILL clears the drill, risks and controls.
+
 ` + ticketRefHelp + `
 
   oba kazan ticket update OPS-42 --status IN_REVIEW --reviewer b@example.com`
@@ -20,7 +25,8 @@ backlog is changed with 'oba kazan ticket move'.
 func newUpdateCmd() *cobra.Command {
 	var title, description, typ, status, priority, rank, project, milestone, assignee, reviewer, label string
 	var dueDate, rca, lessons, parent, sprintRetired, backlogRetired string
-	var storyPoints, percentage int
+	var drillType, playbook, risks, controls string
+	var storyPoints, percentage, intervalMonths int
 	cmd := &cobra.Command{
 		Use:   "update <ticket>",
 		Short: "Change the given fields of a ticket",
@@ -48,6 +54,7 @@ func newUpdateCmd() *cobra.Command {
 				Parent:         changed(cmd, "parent", parent),
 				StoryPoints:    changedInt(cmd, "story-points", storyPoints),
 				Percentage:     changedInt(cmd, "percentage", percentage),
+				Drill:          drillInput(cmd, drillType, playbook, intervalMonths, risks, controls),
 			}
 			return runUpdate(cmd, args, in)
 		},
@@ -70,6 +77,7 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&parent, "parent", "", `parent ticket key or id on the ticket's board ("" detaches the ticket from its parent)`)
 	f.StringVar(&rca, "rca", "", "root cause analysis")
 	f.StringVar(&lessons, "lessons-learned", "", "lessons learned")
+	addDrillFlags(cmd, &drillType, &playbook, &intervalMonths, &risks, &controls)
 	f.StringVar(&sprintRetired, "sprint", "", "removed: use 'oba kazan ticket move'")
 	f.StringVar(&backlogRetired, "backlog", "", "removed: use 'oba kazan ticket move'")
 	_ = f.MarkHidden("sprint")

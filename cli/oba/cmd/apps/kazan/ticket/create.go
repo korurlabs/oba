@@ -21,15 +21,26 @@ its parent's sprint or backlog.
 --title, --type, --priority, --status and --mission-rank are required. Each --attach adds a local
 file to the new ticket; the files are checked before the ticket is created.
 
+A DRILL ticket needs --drill-type and --playbook (a playbook key, such as KPBK-01, or its id);
+--interval-months (1 to 36) makes the drill recurring, and --risk and --control name the
+compliance risks and controls it proves, by key or id, comma separated. Each key resolves to
+exactly one item of the organization, or the command exits 2 before anything is created. These
+flags are refused on any other type. The description is what you write; the agent working the
+ticket reads the steps with 'oba kazan playbook get'.
+
 With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
 "attachmentError" when the ticket was created but its files could not be attached.
 
   oba kazan ticket create --title "Login crash" --type BUG --priority HIGH --status TODO \
-    --mission-rank S --attach ./screenshot.png --attach ./server.log`
+    --mission-rank S --attach ./screenshot.png --attach ./server.log
+  oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO \
+    --mission-rank S --drill-type BACKUP_RESTORE --playbook KPBK-03 --interval-months 6 \
+    --risk KRSK-07 --control KCTL-52`
 
 func newCreateCmd() *cobra.Command {
 	var in ticket.CreateInput
-	var storyPoints int
+	var storyPoints, intervalMonths int
+	var drillType, playbook, risks, controls string
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a ticket",
@@ -37,6 +48,7 @@ func newCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in.StoryPoints = changedInt(cmd, "story-points", storyPoints)
+			in.Drill = drillInput(cmd, drillType, playbook, intervalMonths, risks, controls)
 			return runCreate(cmd, in)
 		},
 	}
@@ -59,6 +71,7 @@ func newCreateCmd() *cobra.Command {
 	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")
 	f.StringVar(&in.RCA, "rca", "", "root cause analysis")
 	f.StringVar(&in.LessonsLearned, "lessons-learned", "", "lessons learned")
+	addDrillFlags(cmd, &drillType, &playbook, &intervalMonths, &risks, &controls)
 	f.StringArrayVarP(&in.Attach, "attach", "a", nil, "attach a local file to the new ticket; repeat for more files (12 MB together at most)")
 	return cmd
 }
