@@ -15,11 +15,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.keysequence.dto.response.KeySequencePrefixResponse;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.mapper.KeySequenceMapper;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
@@ -115,6 +117,33 @@ class KeySequenceQueryServiceImplUnitTest {
 
             // Assert: the default prefix of the kind is used.
             assertThat(prefix).isEqualTo(defaultPrefix);
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the prefixes of every kind")
+    class ListPrefixes {
+
+        @Test
+        @DisplayName("The list holds every kind in enum order, a saved prefix for its kind and the default for the rest")
+        void listPrefixes_everyKindInEnumOrder_savedOrDefault() {
+            // Arrange: only the policy kind has a saved prefix.
+            when(keySequenceRepository.findPrefixByOrganizationIdAndKind(org.mockito.ArgumentMatchers.eq(organizationId),
+                    org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
+            when(keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, KeySequenceKind.POLICY))
+                    .thenReturn(Optional.of("POLX"));
+            when(keySequenceMapper.toPrefixResponse(org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> new KeySequencePrefixResponse(
+                            call.getArgument(0), call.getArgument(1)));
+
+            // Act
+            List<KeySequencePrefixResponse> prefixes = service.listPrefixes(organizationId);
+
+            // Assert
+            assertThat(prefixes).extracting(KeySequencePrefixResponse::kind)
+                    .containsExactly(KeySequenceKind.values());
+            assertThat(prefixes).extracting(KeySequencePrefixResponse::prefix)
+                    .containsExactly("KCTL", "KAST", "KRSK", "KEVD", "POLX", "KVE");
         }
     }
 }

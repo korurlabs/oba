@@ -304,7 +304,7 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
             Tenant tenant = newTenant();
             createPolicy(tenant, "One");
             ResultActions second = postAsAdmin(tenant, POLICIES, policyBody("Two", "[]"));
-            putAsAdmin(tenant, SETTINGS, "{\"controlKeyPrefix\":\"KCTL\",\"policyKeyPrefix\":\"POLX\"}")
+            putAsAdmin(tenant, keySequences(tenant), prefixBody("POLICY", "POLX"))
                     .andExpect(status().isOk());
 
             // Act: the admin creates a third policy.

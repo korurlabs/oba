@@ -36,7 +36,6 @@ import com.korur.oba.support.AbstractTenantIT;
 class ComplianceControlKeyIT extends AbstractTenantIT {
 
     private static final String CONTROLS = "/kazan/compliance/controls";
-    private static final String SETTINGS = "/kazan/compliance/settings";
 
     private static String body(String name) {
         return "{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5}".formatted(name);
@@ -52,8 +51,9 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     private void setPrefix(Tenant tenant, String prefix) throws Exception {
-        mockMvc.perform(in(tenant, put(SETTINGS), jwtOf(tenant.admin().getUser()),
-                "{\"controlKeyPrefix\":\"" + prefix + "\"}")).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/key-sequences"),
+                jwtOf(tenant.admin().getUser()),
+                "{\"prefixes\":[{\"kind\":\"CONTROL\",\"prefix\":\"" + prefix + "\"}]}")).andExpect(status().isOk());
     }
 
     private List<String> listKeys(Tenant tenant) throws Exception {

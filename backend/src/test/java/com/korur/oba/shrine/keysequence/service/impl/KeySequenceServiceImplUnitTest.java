@@ -8,22 +8,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.dto.request.KeySequencePrefixRequest;
+import com.korur.oba.shrine.keysequence.dto.request.KeySequencePrefixesUpdateRequest;
+import com.korur.oba.shrine.keysequence.dto.response.KeySequencePrefixResponse;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
@@ -147,6 +153,54 @@ class KeySequenceServiceImplUnitTest {
             // Assert: the vulnerability prefix is now SEC, and no number was handed out.
             assertThat(savedPrefix).isEqualTo("SEC");
             verify(keySequenceRepository, never()).incrementAndGetCounter(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Saving several key prefixes in one update")
+    class UpdatePrefixes {
+
+        @Test
+        @DisplayName("An update checks the kinds first, saves every entry and answers the list the read returns")
+        void severalEntries_areValidatedSavedAndAnsweredWithTheRead() {
+            // Arrange
+            KeySequencePrefixesUpdateRequest request = new KeySequencePrefixesUpdateRequest(List.of(
+                    new KeySequencePrefixRequest(KeySequenceKind.CONTROL, "ISMS"),
+                    new KeySequencePrefixRequest(KeySequenceKind.POLICY, "POLX")));
+            when(keySequenceRepository.findPrefixByOrganizationIdAndKind(any(), any())).thenReturn(Optional.empty());
+            when(keySequenceRepository.upsertPrefix(organizationId, "CONTROL", "ISMS")).thenReturn("ISMS");
+            when(keySequenceRepository.upsertPrefix(organizationId, "POLICY", "POLX")).thenReturn("POLX");
+            List<KeySequencePrefixResponse> readBack = List.of(new KeySequencePrefixResponse(KeySequenceKind.CONTROL, "ISMS"));
+            when(keySequenceQueryService.listPrefixes(organizationId)).thenReturn(readBack);
+
+            // Act
+            List<KeySequencePrefixResponse> answer = service.updatePrefixes(user, organizationId, request);
+
+            // Assert
+            assertThat(answer).isSameAs(readBack);
+            InOrder order = inOrder(keySequenceValidator, keySequenceRepository, keySequenceQueryService);
+            order.verify(keySequenceValidator).ensureKindsUnique(organizationId, request);
+            order.verify(keySequenceRepository).upsertPrefix(organizationId, "CONTROL", "ISMS");
+            order.verify(keySequenceRepository).upsertPrefix(organizationId, "POLICY", "POLX");
+            order.verify(keySequenceQueryService).listPrefixes(organizationId);
+        }
+
+        @Test
+        @DisplayName("An update with a kind given twice is refused by the validator and saves nothing")
+        void duplicateKind_savesNothing() {
+            // Arrange
+            KeySequencePrefixesUpdateRequest request = new KeySequencePrefixesUpdateRequest(List.of(
+                    new KeySequencePrefixRequest(KeySequenceKind.CONTROL, "ISMS"),
+                    new KeySequencePrefixRequest(KeySequenceKind.CONTROL, "CTRL")));
+            org.mockito.Mockito.doThrow(new com.korur.oba.dojo.exception.internal.business.ValidationException(
+                    com.korur.oba.shrine.keysequence.exception.ExceptionDomainKeySequenceError.VAL_KIND_DUPLICATE))
+                    .when(keySequenceValidator).ensureKindsUnique(organizationId, request);
+
+            // Act and assert
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                    () -> service.updatePrefixes(user, organizationId, request))
+                    .isInstanceOf(com.korur.oba.dojo.exception.internal.business.ValidationException.class);
+            verify(keySequenceRepository, never()).upsertPrefix(any(), any(), any());
         }
     }
 }
