@@ -16,8 +16,9 @@ import lombok.Setter;
 // 4. Internal
 
 /**
- * What an incident ticket that an external monitoring source opened carries. Null on every other ticket:
- * Hibernate loads an embedded value whose columns are all null as null.
+ * What an incident ticket carries: the key of the monitoring source that opened it, and the review that
+ * documents its cause before it closes. Null on a ticket that holds none of them: Hibernate loads an embedded
+ * value whose columns are all null as null.
  */
 @Embeddable
 @Getter
@@ -33,4 +34,18 @@ public class TicketIncident {
      */
     @Column(name = "incident_key", length = 64, nullable = true)
     private String incidentKey;
+
+    /**
+     * The root cause analysis: what caused the incident and why it happened. An incident moves to DONE only
+     * with this text written, so every closed incident documents its cause.
+     */
+    @Column(name = "rca", columnDefinition = "TEXT", nullable = true)
+    private String rca;
+
+    /**
+     * The lessons learned: what the team changes so the incident does not happen again. Required with the root
+     * cause analysis before an incident moves to DONE.
+     */
+    @Column(name = "lessons_learned", columnDefinition = "TEXT", nullable = true)
+    private String lessonsLearned;
 }

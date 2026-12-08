@@ -95,16 +95,6 @@ public class Ticket extends SoftDeleteBaseEntity {
     @Column(name = "weight", nullable = true)
     private Integer weight;
 
-    // Root Cause Analysis
-    // This explains the root cause of the issue and why it happened.
-    @Column(name = "rca", columnDefinition = "TEXT", nullable = true)
-    private String rca;
-
-    // Lessons Learned
-    // "What will we change to prevent this from happening again?"
-    @Column(name = "lessons_learned", columnDefinition = "TEXT", nullable = true)
-    private String lessonsLearned;
-
     @Column(name = "due_date", nullable = true)
     private Instant dueDate;
 
@@ -143,7 +133,8 @@ public class Ticket extends SoftDeleteBaseEntity {
 
     // -------------Embedded-----------//
 
-    // Null unless an external monitoring source opened the ticket as an incident.
+    // The incident key and the incident review (root cause analysis, lessons learned). Loaded as null while all
+    // of them are null, so a reader treats null as none of them written.
     @Embedded
     private TicketIncident incident;
 

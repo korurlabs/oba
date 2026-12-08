@@ -33,14 +33,14 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * the outcome that passes it.
  *
  * Bigger picture:
- * A drill rehearses a playbook against a risk, and a vulnerability may name the
+ * A drill ticket names the playbook its agent performs, and a vulnerability may name the
  * playbook that answers it. Number and key come from the organization's playbook
  * key sequence and prefix ({@code KeySequenceKind.PLAYBOOK}), as for risks, and stay unique within
  * the organization with deleted rows included, so neither is ever handed out twice.
- * The steps are a JSONB list, not a child table: a drill run copies them at Start, so a
- * later edit never changes a run, and a playbook has no step history of its own.
+ * The steps are a JSONB list, not a child table: the agent reads them from the playbook
+ * when it works a drill ticket, and a playbook has no step history of its own.
  * A playbook is soft deleted, as a compliance risk is, and a delete is refused
- * while a drill or a vulnerability still names it.
+ * while a drill ticket that is not DONE or a vulnerability still names it.
  *
  * The version is Hibernate's optimistic lock. Every update names the version it read,
  * and the write is refused with 409 when the stored version differs, so two admins who

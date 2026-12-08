@@ -37,7 +37,7 @@ public final class PlaybookExceptionLogConstant {
     public static final String VERSION_OUTDATED = "Refused a change of playbook {} in organization {}: version {} "
             + "sent, {} stored";
 
-    // Logged when a delete is refused because drills or vulnerabilities still use the playbook.
-    public static final String PLAYBOOK_IN_USE = "Playbook in use: playbookId={}, organizationId={}, drillKeys={}, "
+    // Logged when a delete is refused because open drill tickets or vulnerabilities still use the playbook.
+    public static final String PLAYBOOK_IN_USE = "Playbook in use: playbookId={}, organizationId={}, ticketKeys={}, "
             + "vulnerabilityKeys={}";
 }

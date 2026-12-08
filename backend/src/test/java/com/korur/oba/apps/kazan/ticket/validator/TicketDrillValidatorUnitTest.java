@@ -16,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -30,14 +32,12 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -205,30 +205,26 @@ class TicketDrillValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A live playbook of the organization is returned")
-        void livePlaybook_returnsIt() {
+        @DisplayName("A live playbook of the organization passes without loading the playbook")
+        void livePlaybook_passes() {
             // Arrange: the playbook is live in the organization.
             TicketDrillRequest drill = drill();
-            Playbook playbook = Playbook.builder().key("KPBK-01").title("Restore").build();
             when(playbookQueryService.getKeysByIds(organizationId, List.of(drill.playbookId())))
                     .thenReturn(Map.of(drill.playbookId(), "KPBK-01"));
-            when(playbookQueryService.getEntityById(organizationId, drill.playbookId())).thenReturn(playbook);
 
-            // Act
-            Playbook result = ticketDrillValidator.ensurePlaybookUsable(organizationId, drill);
-
-            // Assert
-            assertThat(result).isSameAs(playbook);
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensurePlaybookUsable(organizationId, drill))
+                    .doesNotThrowAnyException();
+            verify(playbookQueryService, never()).getEntityById(any(), any());
         }
 
         @Test
         @DisplayName("A write without drill details names no playbook and reads none")
-        void noDrill_returnsNull() {
+        void noDrill_readsNoPlaybook() {
             // Act
-            Playbook result = ticketDrillValidator.ensurePlaybookUsable(organizationId, null);
+            ticketDrillValidator.ensurePlaybookUsable(organizationId, null);
 
             // Assert
-            assertThat(result).isNull();
             verifyNoInteractions(playbookQueryService);
         }
     }
@@ -320,36 +316,6 @@ class TicketDrillValidatorUnitTest {
 
             // Assert
             assertThat(result).containsExactly(control);
-        }
-    }
-
-    @Nested
-    @DisplayName("Checking the description with the playbook section")
-    class EnsureDescriptionFits {
-
-        @Test
-        @DisplayName("A description over the limit is refused with the description's validation error")
-        void overLimit_throwsValidation() {
-            // Arrange: one character over the limit.
-            String description = "x".repeat(TicketConstant.DESCRIPTION_MAX_LENGTH + 1);
-
-            // Act and Assert
-            assertThatThrownBy(() -> ticketDrillValidator.ensureDescriptionFits(description))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ExceptionValidationError.VALIDATION.getCode());
-                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_DESCRIPTION,
-                                TicketConstant.DESCRIPTION_MAX_LENGTH);
-                    });
-        }
-
-        @Test
-        @DisplayName("A description at the limit passes")
-        void atLimit_passes() {
-            // Arrange
-            String description = "x".repeat(TicketConstant.DESCRIPTION_MAX_LENGTH);
-
-            // Act and Assert
-            assertThatCode(() -> ticketDrillValidator.ensureDescriptionFits(description)).doesNotThrowAnyException();
         }
     }
 }

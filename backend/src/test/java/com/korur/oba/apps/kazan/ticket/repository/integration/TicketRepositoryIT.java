@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -323,5 +324,26 @@ class TicketRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the open, live drills of the organization, oldest first.
         assertEquals(List.of("ITEST-OLDER", "ITEST-NEWER"), keys);
+    }
+
+    @Test
+    void findById_incidentReviewColumns_loadIntoIncidentDetails() {
+        // Arrange: an incident whose review is written and a feature with no incident details at all.
+        UUID board = insertBoard();
+        UUID user = insertUser();
+        UUID incident = insertTicket(board, user, "INCIDENT");
+        jdbc.update("UPDATE kazan.tickets SET rca = ?, lessons_learned = ? WHERE id = ?",
+                "Disk full", "Alert at 80 percent", incident);
+        UUID feature = insertTicket(board, user, "FEATURE");
+
+        // Act
+        Ticket loadedIncident = ticketRepository.findById(incident).orElseThrow();
+        Ticket loadedFeature = ticketRepository.findById(feature).orElseThrow();
+
+        // Assert: the review columns are the incident details, and a ticket without any has none.
+        assertEquals("Disk full", loadedIncident.getIncident().getRca());
+        assertEquals("Alert at 80 percent", loadedIncident.getIncident().getLessonsLearned());
+        assertNull(loadedIncident.getIncident().getIncidentKey());
+        assertNull(loadedFeature.getIncident());
     }
 }

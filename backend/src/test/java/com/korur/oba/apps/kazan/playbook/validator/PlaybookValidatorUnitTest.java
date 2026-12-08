@@ -32,11 +32,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the playbook rules: a lookup never leaks another organization's playbook, an update must be based on the
- * stored version, and a playbook that drills or vulnerabilities use cannot be deleted.
+ * stored version, and a playbook that open drill tickets or vulnerabilities use cannot be deleted.
  *
  * Bigger picture:
- * A playbook is the written answer to an incident that drills rehearse and vulnerabilities point at; the validator
- * keeps these rules in one place, so the playbook services only orchestrate.
+ * A playbook is the written answer to an incident that drill tickets perform and vulnerabilities point at; the
+ * validator keeps these rules in one place, so the playbook services only orchestrate.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -151,7 +151,7 @@ class PlaybookValidatorUnitTest {
         @Test
         @DisplayName("A playbook nothing uses can be deleted")
         void unusedPlaybook_isDeletable() {
-            // Arrange: no drill and no vulnerability names the playbook.
+            // Arrange: no drill ticket and no vulnerability names the playbook.
             Playbook storedPlaybook = storedPlaybookAtVersion(0);
 
             // Act and Assert: the delete is not refused.
@@ -166,7 +166,7 @@ class PlaybookValidatorUnitTest {
             Playbook storedPlaybook = storedPlaybookAtVersion(0);
             List<String> vulnerabilityKeys = List.of("KVE-01", "KVE-04");
 
-            // Act and Assert: the delete is refused with 409 naming both vulnerabilities and no drill.
+            // Act and Assert: the delete is refused with 409 naming both vulnerabilities and no drill ticket.
             assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, new ArrayList<>(), vulnerabilityKeys))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> {
@@ -174,22 +174,22 @@ class PlaybookValidatorUnitTest {
                         assertThat(conflict.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
                         assertThat(conflict.getErrorValues()).containsEntry("vulnerabilityKeys", vulnerabilityKeys)
-                                .containsEntry("drillKeys", List.of());
+                                .containsEntry("ticketKeys", List.of());
                     });
         }
 
         @Test
-        @DisplayName("A playbook drills rehearse is refused with their keys")
-        void playbookRehearsedByDrills_isRefusedWithTheirKeys() {
-            // Arrange: one drill rehearses the playbook.
+        @DisplayName("A playbook open drill tickets use is refused with their ticket keys")
+        void playbookUsedByOpenDrillTickets_isRefusedWithTheirKeys() {
+            // Arrange: one open drill ticket uses the playbook.
             Playbook storedPlaybook = storedPlaybookAtVersion(0);
-            List<String> drillKeys = List.of("KDRL-02");
+            List<String> ticketKeys = List.of("OPS-02");
 
-            // Act and Assert: the delete is refused with 409 naming the drill.
-            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, drillKeys, new ArrayList<>()))
+            // Act and Assert: the delete is refused with 409 naming the drill ticket.
+            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, ticketKeys, new ArrayList<>()))
                     .isInstanceOf(ConflictException.class)
                     .satisfies(exception -> assertThat(((ApplicationException) exception).getErrorValues())
-                            .containsEntry("drillKeys", drillKeys));
+                            .containsEntry("ticketKeys", ticketKeys));
         }
     }
 }

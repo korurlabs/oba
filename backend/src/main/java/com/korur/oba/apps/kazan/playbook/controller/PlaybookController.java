@@ -51,7 +51,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * The playbook endpoints: list, read, create, update and delete the step-by-step guides an agent performs in a drill.
+ * The playbook endpoints: list, read, create, update and delete the step-by-step guides an agent performs on a
+ * drill ticket.
  *
  * Bigger picture:
  * Members and above read, admins write, as for the risk register; guests are refused by the access interceptor. The
@@ -66,7 +67,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kazan/playbooks")
-@Tag(name = "Playbooks", description = "Step-by-step guides an agent performs in a drill")
+@Tag(name = "Playbooks", description = "Step-by-step guides an agent performs on a drill ticket")
 public class PlaybookController {
 
     // Tags every log line of this controller with its class.
@@ -233,7 +234,8 @@ public class PlaybookController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update playbook", description = "Replaces the title, description and steps of a "
             + "playbook with the rules of a create; a null description clears it. The body carries the version "
-            + "read. Drill runs already started keep their own copy of the steps; organization admins only")
+            + "read. An agent reads the steps when it works a drill ticket, so the edit reaches every drill "
+            + "ticket not yet worked; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -267,7 +269,7 @@ public class PlaybookController {
 
     /**
      * Purpose:
-     * Soft deletes a playbook no drill and no vulnerability uses.
+     * Soft deletes a playbook that no open drill ticket and no vulnerability uses.
      *
      * Bigger picture:
      * The number and key are never reused; organization admins only.
@@ -284,7 +286,8 @@ public class PlaybookController {
     @DeleteMapping("/{playbookId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete playbook", description = "Soft deletes a playbook: it is no longer returned, and "
-            + "its number and key are never reused. Refused while a drill or a live vulnerability uses it; "
+            + "its number and key are never reused. Refused while a drill ticket that is not DONE or a live "
+            + "vulnerability uses it; "
             + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Deleted"),
@@ -294,8 +297,8 @@ public class PlaybookController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Playbook not found, deleted or of another "
                     + "organization (KAZ_NOT_031)"),
-            @ApiResponse(responseCode = "409", description = "Drills or vulnerabilities use the playbook "
-                    + "(KAZ_STA_037, error values drillKeys and vulnerabilityKeys name them)"),
+            @ApiResponse(responseCode = "409", description = "Open drill tickets or vulnerabilities use the "
+                    + "playbook (KAZ_STA_037, error values ticketKeys and vulnerabilityKeys name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deletePlaybook(

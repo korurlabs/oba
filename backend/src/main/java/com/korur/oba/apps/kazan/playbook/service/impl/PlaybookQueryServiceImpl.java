@@ -42,7 +42,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  *
  * Bigger picture:
  * Read-only transactions. Depends on no service of another domain except the user lookup, so the vulnerability and
- * drill services can depend on it without a cycle.
+ * ticket services can depend on it without a cycle.
  *
  * @docType STANDARD
  * @author Merthan Tukus

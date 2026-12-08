@@ -21,7 +21,7 @@ import com.korur.oba.apps.kazan.playbook.entity.Playbook;
  * Reads the playbooks of an organization for the playbook screens and for other domains.
  *
  * Bigger picture:
- * The read side of the playbooks. Other domains, such as vulnerabilities and drills, reach playbooks only through
+ * The read side of the playbooks. Other domains, such as vulnerabilities and tickets, reach playbooks only through
  * this service, never through the repository. It depends on no other domain's service, so those domains may depend
  * on it.
  *
@@ -87,7 +87,7 @@ public interface PlaybookQueryService {
      * Returns the live playbook entity of the organization, or refuses with 404.
      *
      * Bigger picture:
-     * For services of other features that need the steps of a playbook, such as the Start of a drill run.
+     * For services of other features that show a playbook, such as the drill details of a ticket.
      *
      * @docType STANDARD
      * @author Merthan Tukus

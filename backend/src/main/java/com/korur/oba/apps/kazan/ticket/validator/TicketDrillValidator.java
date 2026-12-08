@@ -20,14 +20,12 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -93,23 +91,22 @@ public class TicketDrillValidator {
     }
 
     /**
-     * Returns the playbook the drill follows, or refuses one that is no live playbook of the organization.
+     * Refuses a playbook that is no live playbook of the organization, so a drill always follows one.
      *
      * @param organizationId the organization of the ticket
      * @param drill          the drill details the write sends; null needs no check
-     * @return the playbook, or null when the write sends no drill details
      * @throws ValidationException 422 KAZ_VAL_081 naming the playbook ID
      */
-    public Playbook ensurePlaybookUsable(UUID organizationId, TicketDrillRequest drill) {
+    public void ensurePlaybookUsable(UUID organizationId, TicketDrillRequest drill) {
         // A write without drill details names no playbook.
         if (drill == null || drill.playbookId() == null) {
-            return null;
+            return;
         }
         Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId,
                 List.of(drill.playbookId()));
         // The playbook is a live playbook of the organization, so the drill may follow it.
         if (livePlaybooks.containsKey(drill.playbookId())) {
-            return playbookQueryService.getEntityById(organizationId, drill.playbookId());
+            return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_DRILL_PLAYBOOK_NOT_FOUND,
                 drill.playbookId(), organizationId);
@@ -173,25 +170,6 @@ public class TicketDrillValidator {
                 TicketExceptionLogConstant.TICKET_DRILL_CONTROLS_NOT_FOUND, wanted, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_DRILL_CONTROL_NOT_FOUND,
                 Map.of(TicketConstant.FIELD_CONTROL_IDS, new ArrayList<>(wanted)));
-    }
-
-    /**
-     * Refuses a description that the playbook section of a new DRILL ticket makes longer than a ticket
-     * description may be, with the same validation error as a description sent too long.
-     *
-     * @param description the description with the playbook section added
-     * @throws ValidationException 422 GEN_VAL_001 naming the description and its limit
-     */
-    public void ensureDescriptionFits(String description) {
-        // A description within the limit is stored as it is.
-        if (description == null || description.length() <= TicketConstant.DESCRIPTION_MAX_LENGTH) {
-            return;
-        }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                TicketExceptionLogConstant.TICKET_DESCRIPTION_TOO_LONG_WITH_PLAYBOOK, description.length(),
-                TicketConstant.DESCRIPTION_MAX_LENGTH);
-        throw new ValidationException(ExceptionValidationError.VALIDATION,
-                Map.of(TicketConstant.FIELD_DESCRIPTION, TicketConstant.DESCRIPTION_MAX_LENGTH));
     }
 
     /**

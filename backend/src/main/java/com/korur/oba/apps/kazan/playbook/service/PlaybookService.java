@@ -52,7 +52,8 @@ public interface PlaybookService {
      * Replaces the title, description and steps of a playbook, based on the version the client read.
      *
      * Bigger picture:
-     * A drill run copies the steps at Start, so an update never changes a run.
+     * An agent reads the steps when it works a drill ticket, so an update reaches every drill ticket not yet
+     * worked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -69,7 +70,7 @@ public interface PlaybookService {
 
     /**
      * Purpose:
-     * Soft deletes a playbook that no drill and no vulnerability uses.
+     * Soft deletes a playbook that no open drill ticket and no vulnerability uses.
      *
      * Bigger picture:
      * The number and key are never reused; a playbook in use is refused with 409 naming the users.

@@ -85,10 +85,4 @@ public final class TicketExceptionLogConstant {
      */
     public static final String TICKET_DRILL_CONTROLS_NOT_FOUND =
             "Drill controls not found: controlIds={}, organizationId={}";
-
-    /**
-     * Log message for a description that the playbook section of a DRILL ticket makes too long.
-     */
-    public static final String TICKET_DESCRIPTION_TOO_LONG_WITH_PLAYBOOK =
-            "Description too long with the playbook section: length={}, maxLength={}";
 }

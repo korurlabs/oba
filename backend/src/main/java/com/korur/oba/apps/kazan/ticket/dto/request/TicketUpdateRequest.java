@@ -106,8 +106,7 @@ public record TicketUpdateRequest(
         @Schema(description = "Label ids", nullable = true)
         List<UUID> labelIds,
 
-        // Drill details; sent only with type DRILL, which needs them. Null keeps them; the playbook is not added to
-        // the description again.
+        // Drill details; sent only with type DRILL, which needs them. Null keeps them.
         @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
         @Valid
         TicketDrillRequest drill,

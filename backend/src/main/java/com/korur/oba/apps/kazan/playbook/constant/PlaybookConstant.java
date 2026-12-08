@@ -77,8 +77,8 @@ public final class PlaybookConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the keys of the drills that still use a playbook an admin tries to delete.
-    public static final String FIELD_DRILL_KEYS = "drillKeys";
+    // Names the keys of the open drill tickets that still use a playbook an admin tries to delete.
+    public static final String FIELD_TICKET_KEYS = "ticketKeys";
 
     // Names the keys of the vulnerabilities that still use a playbook an admin tries to delete.
     public static final String FIELD_VULNERABILITY_KEYS = "vulnerabilityKeys";
@@ -99,10 +99,10 @@ public final class PlaybookConstant {
     // Longest description, Markdown.
     public static final int DESCRIPTION_MAX_LENGTH = 20000;
 
-    // Fewest steps; a playbook without steps has nothing to run, and the column check agrees.
+    // Fewest steps; a playbook without steps gives the agent nothing to perform, and the column check agrees.
     public static final int STEPS_MIN_SIZE = 1;
 
-    // Most steps, which bounds the snapshot a drill run stores.
+    // Most steps, which bounds what an agent works through in one drill.
     public static final int STEPS_MAX_SIZE = 50;
 
     // Longest step title.

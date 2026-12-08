@@ -38,7 +38,6 @@ import com.korur.oba.apps.kazan.label.entity.Label;
 import com.korur.oba.apps.kazan.label.validator.LabelValidator;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
@@ -76,7 +75,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
-import com.korur.oba.apps.kazan.ticket.helper.TicketDrillRenderer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -144,7 +142,6 @@ public class TicketServiceImpl implements TicketService {
     private final TicketMapper ticketMapper;
     private final TicketQueryService ticketQueryService;
     private final TicketDrillValidator ticketDrillValidator;
-    private final TicketDrillRenderer ticketDrillRenderer;
     private final TicketHelper ticketHelper;
     private final TicketStatusNormalizer ticketStatusNormalizer;
     private final TicketTypeNormalizer ticketTypeNormalizer;
@@ -170,7 +167,7 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureDrillDetailsMatchType(request.type(), request.drill(), request.riskIds(),
                 request.controlIds(), null);
         // The drill follows a live playbook of this organization.
-        Playbook drillPlaybook = ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
         // The risks and controls the drill proves are live ones of this organization.
         List<ComplianceRisk> drillRisks = ticketDrillValidator.ensureRisksExist(organizationId, request.riskIds());
         List<ComplianceControl> drillControls = ticketDrillValidator.ensureControlsExist(organizationId,
@@ -299,11 +296,6 @@ public class TicketServiceImpl implements TicketService {
 
         // A DRILL ticket carries its drill details and the risks and controls it proves.
         setCreatedDrill(ticket, request.drill(), drillRisks, drillControls);
-        // A DRILL ticket's description ends with its playbook's steps, written once, now, within the length limit.
-        String description = buildDescriptionWithPlaybook(ticket.getDescription(), drillPlaybook, drillRisks,
-                drillControls);
-        ticketDrillValidator.ensureDescriptionFits(description);
-        ticket.setDescription(description);
 
         // The persist cascades to the labels, assignees and reviewers added above, so
         // each gets its id now. A child added after it would only be persisted at the
@@ -369,7 +361,7 @@ public class TicketServiceImpl implements TicketService {
         ticketTypeNormalizer.normalizeType(ticket);
 
         // The drill details follow the type before anything flushes the ticket, because the database checks
-        // that a DRILL ticket has them and every other ticket has none. The playbook is not written again.
+        // that a DRILL ticket has them and every other ticket has none.
         applyUpdatedDrill(ticket, request, drillRisks, drillControls);
 
         // Users already on the ticket are read before the lists are replaced. An update sends
@@ -860,18 +852,6 @@ public class TicketServiceImpl implements TicketService {
         ticket.setDrill(ticketMapper.toDrill(drill));
         ticket.getRisks().addAll(risks);
         ticket.getControls().addAll(controls);
-    }
-
-    /**
-     * The description of a new ticket: for a DRILL ticket with its playbook's section after what the person
-     * wrote, for any other ticket as it was sent.
-     */
-    private String buildDescriptionWithPlaybook(String description, Playbook playbook, List<ComplianceRisk> risks,
-                                                List<ComplianceControl> controls) {
-        if (playbook == null) {
-            return description;
-        }
-        return ticketDrillRenderer.appendPlaybookSection(description, playbook, risks, controls);
     }
 
     /**

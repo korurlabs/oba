@@ -110,8 +110,7 @@ public record TicketCreateRequest(
         @Schema(description = "Label ids", nullable = true)
         List<UUID> labelIds,
 
-        // Drill details; sent only with type DRILL, which needs them. The playbook's steps are added to the
-        // description.
+        // Drill details; sent only with type DRILL, which needs them.
         @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
         @Valid
         TicketDrillRequest drill,

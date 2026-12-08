@@ -75,7 +75,7 @@ public class PlaybookServiceImpl implements PlaybookService {
     // Reads the playbook key prefix in force for the organization.
     private final KeySequenceQueryService keySequenceQueryService;
 
-    // Names the open drill tickets that still rehearse a playbook an admin tries to delete.
+    // Names the open drill tickets that still use a playbook an admin tries to delete.
     private final TicketQueryService ticketQueryService;
 
     // Names the vulnerabilities that still use a playbook an admin tries to delete.
@@ -135,12 +135,12 @@ public class PlaybookServiceImpl implements PlaybookService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DELETING, playbookId, user.getId(), organizationId);
         // Load the playbook of this organization, so another organization's playbook reads as missing.
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
-        // Find the open drill tickets that rehearse the playbook; a DONE drill is history and does not count.
-        List<String> drillKeys = ticketQueryService.getOpenDrillKeysByPlaybookId(organizationId, playbookId);
+        // Find the open drill tickets that use the playbook; a DONE drill ticket is history and does not count.
+        List<String> ticketKeys = ticketQueryService.getOpenDrillKeysByPlaybookId(organizationId, playbookId);
         // Find the live vulnerabilities that name the playbook as their answer.
         List<String> vulnerabilityKeys = vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId);
         // Refuse while anything still uses the playbook, naming what does.
-        playbookValidator.ensureDeletable(playbook, drillKeys, vulnerabilityKeys);
+        playbookValidator.ensureDeletable(playbook, ticketKeys, vulnerabilityKeys);
         // Mark the playbook as deleted; the row, number and key stay, so a key is never handed out twice.
         playbookRepository.deleteByIdWithoutRelations(playbook.getId());
         // Record that the playbook is gone.

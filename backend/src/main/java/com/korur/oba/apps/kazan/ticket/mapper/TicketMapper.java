@@ -57,7 +57,8 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
 public interface TicketMapper {
 
     /**
-     * Maps a ticket creation request to a new entity.
+     * Maps a ticket creation request to a new entity. The root cause analysis and lessons learned go into the
+     * incident details; the incident key is set only for a ticket a monitoring source opens.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -80,7 +81,9 @@ public interface TicketMapper {
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "percentage", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "incident", ignore = true)
+    @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(source = "rca", target = "incident.rca")
+    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "risks", ignore = true)
     @Mapping(target = "controls", ignore = true)
@@ -147,6 +150,8 @@ public interface TicketMapper {
     @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticket.ticketLabels", target = "labels")
     @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
+    @Mapping(source = "ticket.incident.rca", target = "rca")
+    @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
     @Mapping(source = "drill", target = "drill")
     @Mapping(source = "risks", target = "risks")
     @Mapping(source = "controls", target = "controls")
@@ -209,7 +214,8 @@ public interface TicketMapper {
      * Updates an existing ticket entity from an update request.
      * <p>
      * Relational fields (sprint, backlog, project, milestone) referenced by ID in the request
-     * are ignored here and must be resolved manually in the service layer.
+     * are ignored here and must be resolved manually in the service layer. The root cause analysis and lessons
+     * learned update the incident details and leave the incident key as it is.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -231,7 +237,9 @@ public interface TicketMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdBySystemActor", ignore = true)
     @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "incident", ignore = true)
+    @Mapping(target = "incident.incidentKey", ignore = true)
+    @Mapping(source = "rca", target = "incident.rca")
+    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "risks", ignore = true)
     @Mapping(target = "controls", ignore = true)

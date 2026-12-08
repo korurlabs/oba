@@ -169,11 +169,6 @@ public final class TicketConstant {
     public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
 
     /**
-     * Field name constant for the description of a ticket.
-     */
-    public static final String FIELD_DESCRIPTION = "description";
-
-    /**
      * Field name constant for the drill details of a ticket.
      */
     public static final String FIELD_DRILL = "drill";
@@ -194,11 +189,6 @@ public final class TicketConstant {
     public static final String FIELD_PLAYBOOK_ID = "playbookId";
 
     /**
-     * Longest description a ticket may hold, the playbook section added to a DRILL ticket included.
-     */
-    public static final int DESCRIPTION_MAX_LENGTH = 10000;
-
-    /**
      * Fewest months between a drill's completion and the next drill.
      */
     public static final int DRILL_INTERVAL_MONTHS_MIN = 1;
@@ -210,8 +200,7 @@ public final class TicketConstant {
     public static final int DRILL_INTERVAL_MONTHS_MAX = 36;
 
     /**
-     * Most risks, and most controls, one DRILL ticket may prove, so its description and its evidence stay
-     * readable.
+     * Most risks, and most controls, one DRILL ticket may prove, so its detail and its evidence stay readable.
      */
     public static final int DRILL_LINKS_MAX = 20;
 

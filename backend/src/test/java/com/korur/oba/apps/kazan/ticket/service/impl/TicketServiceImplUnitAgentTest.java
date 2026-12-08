@@ -68,7 +68,6 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
-import com.korur.oba.apps.kazan.ticket.helper.TicketDrillRenderer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -154,7 +153,6 @@ class TicketServiceImplUnitAgentTest {
                 ticketMapper,
                 mock(TicketQueryService.class),
                 mock(TicketDrillValidator.class),
-                mock(TicketDrillRenderer.class),
                 ticketHelper,
                 new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),

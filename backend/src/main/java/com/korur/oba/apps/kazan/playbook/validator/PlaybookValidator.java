@@ -28,12 +28,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Holds the checks of the playbook writes and reads: the playbook exists in the organization, an update is based on
- * the stored version, and a delete leaves no drill or vulnerability without its playbook.
+ * the stored version, and a delete leaves no open drill ticket or vulnerability without its playbook.
  *
  * Bigger picture:
- * Called by the playbook command and query services as one step each. The delete check takes the keys of the drills
- * and vulnerabilities that use the playbook from the command service, which reads them through their own domains, so
- * this validator reads only playbooks and never depends on another domain.
+ * Called by the playbook command and query services as one step each. The delete check takes the keys of the open
+ * drill tickets and vulnerabilities that use the playbook from the command service, which reads them through their
+ * own domains, so this validator reads only playbooks and never depends on another domain.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -113,30 +113,32 @@ public class PlaybookValidator {
 
     /**
      * Purpose:
-     * Refuses the delete of a playbook that drills or vulnerabilities still use, with 409 naming their keys.
+     * Refuses the delete of a playbook that open drill tickets or vulnerabilities still use, with 409 naming their
+     * keys.
      *
      * Bigger picture:
-     * A drill rehearses its playbook and a vulnerability names the playbook that answers it; deleting the playbook
-     * would leave them pointing at nothing. The keys tell the admin what to change first.
+     * A drill ticket that is not DONE has its agent read the playbook's steps, and a vulnerability names the playbook
+     * that answers it; deleting the playbook would leave them pointing at nothing. The keys tell the admin what to
+     * change first.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
      * @updated 2026-12-08
      * @param playbook          the playbook to delete
-     * @param drillKeys         the keys of the live drills that use it, by drill number
+     * @param ticketKeys        the keys of the live drill tickets that are not DONE and use it, oldest first
      * @param vulnerabilityKeys the keys of the live vulnerabilities that name it, by vulnerability number
-     * @throws ConflictException if any drill or vulnerability uses the playbook
+     * @throws ConflictException if any open drill ticket or vulnerability uses the playbook
      */
-    public void ensureDeletable(Playbook playbook, List<String> drillKeys, List<String> vulnerabilityKeys) {
+    public void ensureDeletable(Playbook playbook, List<String> ticketKeys, List<String> vulnerabilityKeys) {
         // Nothing names the playbook any more, so it can go.
-        if (drillKeys.isEmpty() && vulnerabilityKeys.isEmpty()) {
+        if (ticketKeys.isEmpty() && vulnerabilityKeys.isEmpty()) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.PLAYBOOK_IN_USE,
-                playbook.getId(), playbook.getOrganizationId(), drillKeys, vulnerabilityKeys);
+                playbook.getId(), playbook.getOrganizationId(), ticketKeys, vulnerabilityKeys);
         Map<String, Object> errorValues = new HashMap<>();
-        errorValues.put(PlaybookConstant.FIELD_DRILL_KEYS, drillKeys);
+        errorValues.put(PlaybookConstant.FIELD_TICKET_KEYS, ticketKeys);
         errorValues.put(PlaybookConstant.FIELD_VULNERABILITY_KEYS, vulnerabilityKeys);
         throw new ConflictException(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE, errorValues);
     }

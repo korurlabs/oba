@@ -33,7 +33,7 @@ public record TicketDrillRequest(
         @NotNull(message = TicketConstant.DRILL_TYPE_REQUIRED_MESSAGE)
         TicketDrillType type,
 
-        // The playbook the drill follows; its steps are added to the description when the ticket is created.
+        // The playbook the drill follows; the agent reads its steps from the playbook itself.
         @Schema(description = "Playbook id", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
         @NotNull(message = TicketConstant.DRILL_PLAYBOOK_REQUIRED_MESSAGE)

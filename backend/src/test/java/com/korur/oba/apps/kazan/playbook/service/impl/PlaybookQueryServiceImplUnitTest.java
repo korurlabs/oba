@@ -45,7 +45,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * asked, one playbook by ID that never leaks another organization's, and the last editor's name on a detail.
  *
  * Bigger picture:
- * Vulnerabilities show and check the playbook they name through these reads, and drills will build on them, so a
+ * Vulnerabilities and drill tickets show and check the playbook they name through these reads, so a
  * foreign or deleted playbook must never come back.
  *
  * @docType STANDARD

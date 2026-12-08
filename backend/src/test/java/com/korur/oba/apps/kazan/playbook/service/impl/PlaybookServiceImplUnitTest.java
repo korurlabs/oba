@@ -296,12 +296,12 @@ class PlaybookServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A playbook open drill tickets rehearse is refused with their keys and stays")
-        void playbookRehearsedByOpenDrillTickets_isRefusedAndStays() {
-            // Arrange: two open drill tickets rehearse the playbook and no vulnerability names it.
+        @DisplayName("A playbook open drill tickets use is refused with their keys and stays")
+        void playbookUsedByOpenDrillTickets_isRefusedAndStays() {
+            // Arrange: two open drill tickets use the playbook and no vulnerability names it.
             aStoredPlaybookAtVersion(0);
-            List<String> drillKeys = List.of("KZN-302", "OPS-15");
-            when(ticketQueryService.getOpenDrillKeysByPlaybookId(organizationId, playbookId)).thenReturn(drillKeys);
+            List<String> ticketKeys = List.of("KZN-302", "OPS-15");
+            when(ticketQueryService.getOpenDrillKeysByPlaybookId(organizationId, playbookId)).thenReturn(ticketKeys);
             when(vulnerabilityQueryService.getKeysByPlaybookId(organizationId, playbookId))
                     .thenReturn(new ArrayList<>());
 
@@ -312,7 +312,7 @@ class PlaybookServiceImplUnitTest {
                         ApplicationException conflict = (ApplicationException) exception;
                         assertThat(conflict.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
-                        assertThat(conflict.getErrorValues()).containsEntry("drillKeys", drillKeys);
+                        assertThat(conflict.getErrorValues()).containsEntry("ticketKeys", ticketKeys);
                     });
             verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }

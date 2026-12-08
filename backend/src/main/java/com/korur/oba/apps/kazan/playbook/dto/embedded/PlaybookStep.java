@@ -21,8 +21,8 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  * Bigger picture:
  * Stored as an element of the JSONB list {@code kazan.playbooks.steps}, whose order is the order the agent
  * works the steps in, and sent and returned as is by the playbook endpoints. The same record is the element of the
- * create and update requests, so its constraints are the stored limits. Every step is performed by the agent; a
- * drill run copies the steps at Start, so a later edit never changes a run.
+ * create and update requests, so its constraints are the stored limits. Every step is performed by the agent, which
+ * reads the steps from the playbook when it works a drill ticket, so an edit reaches every drill not yet worked.
  *
  * @docType STANDARD
  * @author Merthan Tukus
