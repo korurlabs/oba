@@ -21,14 +21,44 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * An Azure Backup vault an organization follows, read through one of its Azure connections.
+ * An Azure Backup vault that an organization follows, read through one of its Azure connections.
+ *
+ * A backup vault is its own Azure resource type (Microsoft.DataProtection/backupVaults). It is not
+ * a storage account and holds no files of its own: it is the place where Azure Backup keeps the
+ * copies it makes of other resources. Each resource it protects is a backup instance inside the
+ * vault, and one vault can protect several storage accounts.
+ *
+ * Example:
+ * A company keeps its scanned documents in the storage account contosodocs, with the containers
+ * invoices and contracts. It protects that account, and a second account contosomedia, with one
+ * vault:
+ *
+ * - vault: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-backup/providers/Microsoft.DataProtection/backupVaults/contoso-backup-vault
+ * - instance 1: .../backupVaults/contoso-backup-vault/backupInstances/contosodocs-contosodocs-00000000-0000-0000-0000-000000000001,
+ *   protecting /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-storage/providers/Microsoft.Storage/storageAccounts/contosodocs
+ * - instance 2: .../backupVaults/contoso-backup-vault/backupInstances/contosomedia-contosomedia-00000000-0000-0000-0000-000000000002,
+ *   protecting .../providers/Microsoft.Storage/storageAccounts/contosomedia
+ *
+ * Following the vault stores one row here (name contoso-backup-vault, resource group rg-backup,
+ * subscription 00000000-0000-0000-0000-000000000000) and creates two {@link BackupSource} rows,
+ * one per protected account: contosodocs and contosomedia. A third account the company protects
+ * later is found by the hourly discovery and becomes a third source.
+ *
+ * The vault copy is different from the recovery a storage account has built in. The vault copy is
+ * made on the policy's schedule (for example daily at 04:00 UTC, kept 90 days) and lives off-site in
+ * the vault, so it survives the deletion of the whole account. Point-in-time restore, versioning
+ * and soft delete live inside the account itself and only help while the account exists.
  *
  * Bigger picture:
- * The vault is not a source: each storage account it backs up is a {@link BackupSource} of its
- * own. The vault row lets the hourly job discover new backup instances, so it exists only while
- * it has a live source and is deleted with its last one; deleting it keeps its sources. The
- * resource id is kept as entered (trimmed) and unique in the organization case ignored, as Azure
- * treats resource ids.
+ * The vault is never a source itself: what Kazan checks and shows is each protected account. The
+ * vault row is there so the hourly discovery job can find new backup instances, so it exists only
+ * while it has a live source and is deleted with its last one; deleting it keeps its sources. The resource id is kept as entered (trimmed) and is
+ * unique in the organization with case ignored, because Azure compares resource ids without case.
+ *
+ * @see BackupSource
+ * @see "Azure Blob backup overview: https://learn.microsoft.com/en-us/azure/backup/blob-backup-overview"
+ * @see "Backup Vaults - Get, api-version 2026-07-01: https://learn.microsoft.com/en-us/rest/api/dataprotection/backup-vaults/get?view=rest-dataprotection-2026-07-01"
+ * @see "Backup Instances - List, api-version 2026-07-01: https://learn.microsoft.com/en-us/rest/api/dataprotection/backup-instances/list?view=rest-dataprotection-2026-07-01"
  *
  * @docType STANDARD
  * @author Merthan Tukus
