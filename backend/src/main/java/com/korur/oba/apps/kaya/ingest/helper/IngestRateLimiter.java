@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -34,15 +36,32 @@ public class IngestRateLimiter {
      * Charges one batch to the token.
      *
      * @param tokenId the token that sent the batch
-     * @return true when the batch is within the budget, false when the token exhausted it
+     * @return empty when the batch is within the budget; when the token exhausted it, how long until its
+     *         window ends and the budget is whole again
      */
-    public boolean tryCharge(UUID tokenId) {
+    public Optional<Duration> tryCharge(UUID tokenId) {
         Instant now = Instant.now(clock);
         if (windows.size() > IngestConstant.RATE_TABLE_PRUNE_SIZE) {
             windows.values().removeIf(window -> window.expired(now));
         }
-        IngestRateWindowInternal charged = windows.compute(tokenId, (id, window) ->
-                window == null || window.expired(now) ? new IngestRateWindowInternal(now, 1) : new IngestRateWindowInternal(window.start(), window.count() + 1));
-        return charged.count() <= IngestConstant.BATCHES_PER_MINUTE;
+        // Charged atomically per token, so two batches sent at once cannot both take the last place.
+        IngestRateWindowInternal charged = windows.compute(tokenId, (id, window) -> {
+            if (window == null || window.expired(now)) {
+                return new IngestRateWindowInternal(now, 1);
+            }
+            return new IngestRateWindowInternal(window.start(), window.count() + 1);
+        });
+        return waitWhenOverTheBudget(charged, now);
+    }
+
+    /**
+     * The wait a token over its budget is told, so its recorder retries once the window ends.
+     */
+    private static Optional<Duration> waitWhenOverTheBudget(IngestRateWindowInternal charged, Instant now) {
+        // Within the budget the batch goes through and no wait is named.
+        if (charged.count() <= IngestConstant.BATCHES_PER_MINUTE) {
+            return Optional.empty();
+        }
+        return Optional.of(charged.remaining(now));
     }
 }

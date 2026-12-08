@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -48,8 +47,8 @@ import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
  * holds every permit of their organization. The user is asked first and the organization next, as the
  * budgets are charged, so the surplus reads of one member never hold a permit their colleagues need,
  * and those of one organization never hold a permit of the instance another organization needs; both
- * are answered 429, which names who is over the cap. A user or an organization keeps its entry in its table only
- * while one of its reads runs, so a table never holds more entries than requests in this method.
+ * are answered 429 with Retry-After, and the log names who is over the cap. A user or an
+ * organization keeps its entry in its table only while one of its reads runs, so a table never holds more entries than requests in this method.
  * Like the budgets, the caps are per instance.
  *
  * The reads of the web app share every cap with those of the machine tokens instead of holding caps
@@ -109,14 +108,13 @@ public class LessonDeliveryBulkhead {
         if (!userReads.tryAcquire(userId)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_USER_BUSY,
                     userId, organizationId, LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX);
-            throw busy(LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX, LessonConstant.POLICY_USER_READS_AT_ONCE);
+            throw busy();
         }
         try {
             if (!organizationReads.tryAcquire(organizationId)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_ORGANIZATION_BUSY,
                         userId, organizationId, LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX);
-                throw busy(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX,
-                        LessonConstant.POLICY_ORGANIZATION_READS_AT_ONCE);
+                throw busy();
             }
             try {
                 if (!instanceReads.tryAcquire()) {
@@ -148,9 +146,8 @@ public class LessonDeliveryBulkhead {
         return userReads.holders();
     }
 
-    private static TooManyRequestsException busy(int limit, String policy) {
+    private static TooManyRequestsException busy() {
         return new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                Map.of(LessonConstant.FIELD_LIMIT, limit, LessonConstant.FIELD_POLICY, policy),
                 LessonConstant.DELIVERY_BUSY_RETRY_AFTER);
     }
 

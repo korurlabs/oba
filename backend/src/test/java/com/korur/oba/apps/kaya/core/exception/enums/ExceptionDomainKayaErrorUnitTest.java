@@ -19,7 +19,7 @@ class ExceptionDomainKayaErrorUnitTest {
     @Test
     void secRateLimited_namesNoSingleLimitThatRefused() {
         // KAY_SEC_004 answers the budgets of a token, a user and an organization, the caps on reads at
-        // once and the ingest budget; errorValues.limit and errorValues.policy name which one refused.
+        // once and the ingest budget; only the server log names which one refused.
         String message = ExceptionDomainKayaError.SEC_RATE_LIMITED.getMessage().toLowerCase(Locale.ROOT);
 
         for (String limit : List.of("token", "machine", "user", "organization", "lesson", "batch")) {

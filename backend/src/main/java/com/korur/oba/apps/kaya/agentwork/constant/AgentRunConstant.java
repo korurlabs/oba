@@ -263,7 +263,6 @@ public final class AgentRunConstant {
     public static final String FIELD_TICKET_ID = "ticketId";
     public static final String FIELD_BOARD_ID = "boardId";
     public static final String FIELD_STATE = "state";
-    public static final String FIELD_PLAN_RUNS_PER_DAY = "planRunsPerDay";
     public static final String FIELD_KIND = "kind";
     public static final String FIELD_REPOSITORY = "repository";
     public static final String FIELD_PULL_REQUEST_URL = "pullRequestUrl";

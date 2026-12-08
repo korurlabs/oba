@@ -14,7 +14,6 @@ import org.springframework.data.domain.Page;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -38,6 +37,7 @@ import com.korur.oba.apps.kaya.lesson.service.LessonService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,9 +107,7 @@ class LessonControllerUnitTest {
     }
 
     private static TooManyRequestsException overTheUserReadBudget() {
-        return new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.DELIVERY_USER_READS_PER_MINUTE,
-                        LessonConstant.FIELD_POLICY, LessonConstant.POLICY_USER_READS_PER_MINUTE), Duration.ofSeconds(30));
+        return new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, Duration.ofSeconds(30));
     }
 
     /** The CLI reads of colleagues in the same organization that fill the organization's cap. */
@@ -168,13 +166,13 @@ class LessonControllerUnitTest {
         }
 
         @Test
-        void getLessons_memberAtTheirCapWithTheCli_refuses429NamingTheMember() {
+        void getLessons_memberAtTheirCapWithTheCli_refuses429WithoutDetails() {
             TooManyRequestsException refusal = assertThrows(TooManyRequestsException.class,
                     () -> whileReading(theMemberAtTheirCap(),
                             () -> controller.getLessons(user, organizationId, new LessonQueryRequest())));
 
             assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
-            assertEquals(LessonConstant.POLICY_USER_READS_AT_ONCE, refusal.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(refusal.getErrorValues());
             verifyChargedButNotRead();
         }
 
@@ -235,12 +233,11 @@ class LessonControllerUnitTest {
         }
 
         @Test
-        void getFilters_organizationAtItsCapWithTheCli_refuses429NamingTheOrganization() {
+        void getFilters_organizationAtItsCapWithTheCli_refuses429WithoutDetails() {
             TooManyRequestsException refusal = assertThrows(TooManyRequestsException.class,
                     () -> whileReading(theOrganizationAtItsCap(), () -> controller.getFilters(user, organizationId)));
 
-            assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_AT_ONCE,
-                    refusal.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(refusal.getErrorValues());
             verifyChargedButNotRead();
         }
 
@@ -280,7 +277,7 @@ class LessonControllerUnitTest {
         @Test
         void createLesson_memberOverTheBudget_writesNothing() {
             TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
-                    Map.of(LessonConstant.FIELD_LIMIT, LessonConstant.USER_LESSONS_PER_MINUTE), Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             doThrow(refusal).when(lessonService).admitCreate(user);
 
             assertSame(refusal, assertThrows(TooManyRequestsException.class,
