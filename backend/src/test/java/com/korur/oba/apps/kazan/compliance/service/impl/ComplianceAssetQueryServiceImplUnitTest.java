@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +45,13 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryRes
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
@@ -132,7 +136,7 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 sourceRepository, new ComplianceAssetMissingRule(), Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceRiskLevelCalculator(new LoggingService()), new ComplianceLinkGrouper(),
                 new ComplianceUserLookup(userQueryService), new SortResolver(new LoggingService()), new LoggingService(),
-                assetValidator);
+                assetValidator, new ComplianceAssetInventoryRule());
     }
 
     /**
@@ -586,6 +590,168 @@ class ComplianceAssetQueryServiceImplUnitTest {
             // Assert: the row has no parent, and the parent query did not run.
             assertThat(responses).hasSize(1);
             assertThat(responses.get(0).partOf()).isNull();
+            verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading asset summaries for another domain")
+    class GetAssetSummariesByIds {
+
+        @Test
+        @DisplayName("Each asset of the organization is summarized with its criticality, keyed by ID in number order")
+        void assetsOfTheOrganization_areSummarizedByIdInNumberOrder() {
+            // Arrange: two assets the query returns in number order, the first one rated HIGH, the second unrated.
+            ComplianceAsset first = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").name("Cluster")
+                    .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
+                    .availability(ComplianceAssetLevel.HIGH).build();
+            ComplianceAsset second = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-02").name("Wiki")
+                    .build();
+            List<UUID> wanted = List.of(second.getId(), first.getId());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(List.of(first, second));
+
+            // Act: another domain asks for the summaries.
+            Map<UUID, ComplianceAssetSummaryResponse> summaries = service.getAssetSummariesByIds(organizationId,
+                    wanted);
+
+            // Assert: the keys follow the asset number, and each summary carries key, name and criticality.
+            assertThat(summaries.keySet()).containsExactly(first.getId(), second.getId());
+            assertThat(summaries.get(first.getId())).isEqualTo(new ComplianceAssetSummaryResponse(first.getId(),
+                    "KAST-01", "Cluster", ComplianceAssetLevel.HIGH));
+            assertThat(summaries.get(second.getId()).criticality()).isNull();
+        }
+
+        @Test
+        @DisplayName("A retired asset is still summarized, so a link made earlier keeps showing")
+        void retiredAsset_isStillSummarized() {
+            // Arrange: a retired asset of the organization.
+            ComplianceAsset retired = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-05").name("Old")
+                    .status(ComplianceAssetStatus.RETIRED).build();
+            List<UUID> wanted = List.of(retired.getId());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(List.of(retired));
+
+            // Act: another domain asks for its summary.
+            Map<UUID, ComplianceAssetSummaryResponse> summaries = service.getAssetSummariesByIds(organizationId,
+                    wanted);
+
+            // Assert: the retired asset is in the answer.
+            assertThat(summaries).containsOnlyKeys(retired.getId());
+        }
+
+        @Test
+        @DisplayName("An ID of another organization reads as absent")
+        void foreignAsset_isAbsentFromTheAnswer() {
+            // Arrange: the organization-scoped query finds nothing for the ID.
+            List<UUID> wanted = List.of(UUID.randomUUID());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(new ArrayList<>());
+
+            // Act: another domain asks for the summary.
+            Map<UUID, ComplianceAssetSummaryResponse> summaries = service.getAssetSummariesByIds(organizationId,
+                    wanted);
+
+            // Assert: nothing is returned for it.
+            assertThat(summaries).isEmpty();
+        }
+
+        @Test
+        @DisplayName("No IDs answer empty without a query")
+        void noIds_answerEmptyWithoutAQuery() {
+            // Arrange: an empty ID list.
+            // Act: another domain asks for no summaries.
+            Map<UUID, ComplianceAssetSummaryResponse> summaries = service.getAssetSummariesByIds(organizationId,
+                    List.of());
+
+            // Assert: the answer is empty and the database was not asked.
+            assertThat(summaries).isEmpty();
+            verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the assets another domain may link")
+    class GetLinkableEntitiesByIds {
+
+        @Test
+        @DisplayName("A hand-made active asset and an IN_SCOPE active find are linkable, in number order")
+        void manualAndInScopeActiveAssets_areLinkable() {
+            // Arrange: a manual asset and an in-scope Azure find, both active.
+            ComplianceAsset manual = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-01").build();
+            ComplianceAsset inScopeFind = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-02")
+                    .source(ComplianceAssetSource.AZURE).discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE)
+                    .build();
+            List<UUID> wanted = List.of(manual.getId(), inScopeFind.getId());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(List.of(manual, inScopeFind));
+
+            // Act: another domain asks which may be linked.
+            List<ComplianceAsset> linkable = service.getLinkableEntitiesByIds(organizationId, wanted);
+
+            // Assert: both come back in the order of the query.
+            assertThat(linkable).containsExactly(manual, inScopeFind);
+        }
+
+        @Test
+        @DisplayName("A find that is not IN_SCOPE is left out because it is outside the inventory")
+        void findNotInScope_isLeftOut() {
+            // Arrange: a find still waiting for its review.
+            ComplianceAsset unreviewed = ComplianceAsset.builder().id(UUID.randomUUID())
+                    .source(ComplianceAssetSource.AZURE).discoveryStatus(ComplianceAssetDiscoveryStatus.NEW)
+                    .build();
+            List<UUID> wanted = List.of(unreviewed.getId());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(List.of(unreviewed));
+
+            // Act: another domain asks which may be linked.
+            List<ComplianceAsset> linkable = service.getLinkableEntitiesByIds(organizationId, wanted);
+
+            // Assert: nothing is linkable.
+            assertThat(linkable).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A retired asset is left out because a new link cannot expose an unused asset")
+        void retiredAsset_isLeftOut() {
+            // Arrange: a retired hand-made asset.
+            ComplianceAsset retired = ComplianceAsset.builder().id(UUID.randomUUID()).key("KAST-09")
+                    .status(ComplianceAssetStatus.RETIRED).build();
+            List<UUID> wanted = List.of(retired.getId());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(List.of(retired));
+
+            // Act: another domain asks which may be linked.
+            List<ComplianceAsset> linkable = service.getLinkableEntitiesByIds(organizationId, wanted);
+
+            // Assert: nothing is linkable.
+            assertThat(linkable).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An ID of another organization is not linkable")
+        void foreignAsset_isNotLinkable() {
+            // Arrange: the organization-scoped query finds nothing for the ID.
+            List<UUID> wanted = List.of(UUID.randomUUID());
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted))
+                    .thenReturn(new ArrayList<>());
+
+            // Act: another domain asks which may be linked.
+            List<ComplianceAsset> linkable = service.getLinkableEntitiesByIds(organizationId, wanted);
+
+            // Assert: nothing is linkable.
+            assertThat(linkable).isEmpty();
+        }
+
+        @Test
+        @DisplayName("No IDs answer empty without a query")
+        void noIds_answerEmptyWithoutAQuery() {
+            // Arrange: an empty ID list.
+            // Act: another domain asks which may be linked.
+            List<ComplianceAsset> linkable = service.getLinkableEntitiesByIds(organizationId, List.of());
+
+            // Assert: the answer is empty and the database was not asked.
+            assertThat(linkable).isEmpty();
             verify(assetRepository, never()).findByOrganizationIdAndIdInOrderByNumberAsc(any(), anyCollection());
         }
     }

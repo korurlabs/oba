@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Add Drill Enum Values
--- V1_2_190__Kazan_Add_Drill_Enum_Values.sql
+-- V1_2_191__Kazan_Add_Drill_Enum_Values.sql
 --
 -- Adds the enum values that disaster drills write:
 --
@@ -13,7 +13,7 @@
 -- An agent run has no drill kind: a drill ticket runs the standard plan and build runs.
 --
 -- Alone in their file: a new enum value cannot be used in the transaction that
--- adds it, and V1_2_191 uses the ticket type and evidence type values in check
+-- adds it, and V1_2_192 uses the ticket type and evidence type values in check
 -- constraints.
 
 ALTER TYPE kazan_ticket_type_enum ADD VALUE IF NOT EXISTS 'DRILL';

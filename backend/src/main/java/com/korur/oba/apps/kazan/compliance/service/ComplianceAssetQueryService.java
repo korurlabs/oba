@@ -6,13 +6,16 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 
 /**
@@ -109,4 +112,45 @@ public interface ComplianceAssetQueryService {
      *         no asset with the ID
      */
     ComplianceAssetDetailResponse getAsset(UUID organizationId, UUID assetId);
+
+    /**
+     * Purpose:
+     * Reads the summaries of these assets of the organization, with the criticality of the moment, keyed by asset
+     * ID.
+     *
+     * Bigger picture:
+     * Lets a domain that links to assets, such as vulnerabilities, show each linked asset without reading the
+     * compliance tables itself, and with one query for a whole page. Criticality stays derived here, in the
+     * compliance domain. An ID of another organization, or of no asset, has no entry.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds the asset IDs, possibly empty
+     * @return the summary of each asset found, by asset ID, in asset number order
+     */
+    Map<UUID, ComplianceAssetSummaryResponse> getAssetSummariesByIds(UUID organizationId,
+                                                                    Collection<UUID> assetIds);
+
+    /**
+     * Purpose:
+     * Finds the assets among these IDs that another domain may link: assets of the organization that are in the
+     * inventory and active, by number.
+     *
+     * Bigger picture:
+     * A vulnerability may expose only an asset an auditor can find in the inventory, so a find waiting for
+     * review, a part of another asset, an ignored find and a retired asset are left out, as are assets of other
+     * organizations. The caller compares the result with what it asked for and refuses the rest.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds the asset IDs, possibly empty
+     * @return the linkable assets, by number
+     */
+    List<ComplianceAsset> getLinkableEntitiesByIds(UUID organizationId, Collection<UUID> assetIds);
 }

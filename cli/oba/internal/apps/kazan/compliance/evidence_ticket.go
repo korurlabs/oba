@@ -99,7 +99,7 @@ func (e *drillTicketError) Unwrap() error {
 	return e.err
 }
 
-// explainDrillTicket turns the API's KAZ_VAL_086 into a message that names ticket, the key or id
+// explainDrillTicket turns the API's KAZ_VAL_087 into a message that names ticket, the key or id
 // the user gave, and says what DRILL evidence needs; any other error is returned as it is.
 func explainDrillTicket(err error, ticket string) error {
 	var apiErr *client.APIError

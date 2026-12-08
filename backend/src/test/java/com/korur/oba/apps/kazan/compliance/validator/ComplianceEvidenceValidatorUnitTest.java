@@ -851,7 +851,7 @@ class ComplianceEvidenceValidatorUnitTest {
 
         /**
          * Purpose:
-         * Pins that a visible ticket of another type is refused with KAZ_VAL_086 naming DRILL and the ticket.
+         * Pins that a visible ticket of another type is refused with KAZ_VAL_087 naming DRILL and the ticket.
          *
          * Bigger picture:
          * A bug or a task proves no drill, even when the admin can see it.
@@ -862,7 +862,7 @@ class ComplianceEvidenceValidatorUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("A visible ticket that is no DRILL ticket is refused with KAZ_VAL_086")
+        @DisplayName("A visible ticket that is no DRILL ticket is refused with KAZ_VAL_087")
         void visibleTicketOfAnotherType_isRefused() {
             // Arrange: the admin can see the ticket, but it is a task.
             Ticket ticket = Ticket.builder().id(sourceId).type(TicketType.TASK).build();
@@ -875,7 +875,7 @@ class ComplianceEvidenceValidatorUnitTest {
 
         /**
          * Purpose:
-         * Pins that a ticket the admin cannot see gets the same KAZ_VAL_086 as a visible ticket of another type.
+         * Pins that a ticket the admin cannot see gets the same KAZ_VAL_087 as a visible ticket of another type.
          *
          * Bigger picture:
          * The lookup answers nothing for an unknown, deleted, foreign or hidden ticket, and the one answer keeps a
@@ -887,7 +887,7 @@ class ComplianceEvidenceValidatorUnitTest {
          * @updated 2026-12-08
          */
         @Test
-        @DisplayName("A ticket the admin cannot see is refused with the same KAZ_VAL_086")
+        @DisplayName("A ticket the admin cannot see is refused with the same KAZ_VAL_087")
         void ticketTheAdminCannotSee_isRefusedTheSameWay() {
             // Arrange: the lookup finds nothing the admin may see.
             when(ticketQueryService.getAccessibleTickets(userId, organizationId, List.of(sourceId)))
@@ -898,7 +898,7 @@ class ComplianceEvidenceValidatorUnitTest {
         }
 
         /**
-         * Asserts that citing the source ticket is refused with KAZ_VAL_086, naming DRILL and the ticket.
+         * Asserts that citing the source ticket is refused with KAZ_VAL_087, naming DRILL and the ticket.
          */
         private void assertRefusedAsNoDrillTicket() {
             assertThatThrownBy(() -> validator.ensureDrillTicket(userId, organizationId, sourceId))

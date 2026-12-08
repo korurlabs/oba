@@ -483,7 +483,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
      * Purpose:
      * Pins the create of DRILL evidence: a drill ticket the admin can see is accepted and stored as a DRILL item that
      * cites the ticket, while a ticket of another type and a drill ticket of another organization answer 422
-     * KAZ_VAL_086 and take no number.
+     * KAZ_VAL_087 and take no number.
      *
      * Bigger picture:
      * A drill is proven by evidence a person records after running it, so only a drill ticket of the organization
@@ -549,7 +549,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         }
 
         @Test
-        @DisplayName("A ticket that is no drill and a drill ticket of another organization are refused with KAZ_VAL_086 and take no number")
+        @DisplayName("A ticket that is no drill and a drill ticket of another organization are refused with KAZ_VAL_087 and take no number")
         void nonDrillOrForeignTicket_isRefusedAndTakesNoNumber() throws Exception {
             // Arrange
             // A feature ticket the admin can see.
@@ -559,17 +559,17 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
             // A drill ticket of another organization.
             UUID foreignDrillTicketId = createDrillTicketOnTheAdminsBoard(newTenant());
 
-            // Act and Assert: the feature ticket answers 422 KAZ_VAL_086 naming DRILL and the ticket.
+            // Act and Assert: the feature ticket answers 422 KAZ_VAL_087 naming DRILL and the ticket.
             postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", featureTicketId))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_086"))
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_087"))
                     .andExpect(jsonPath("$.error.errorValues.type").value("DRILL"))
                     .andExpect(jsonPath("$.error.errorValues.sourceId").value(featureTicketId.toString()));
 
             // Act and Assert: the foreign drill ticket gets the same answer.
             postAsAdmin(tenant, EVIDENCE, evidenceBody("DRILL", "ticketId", foreignDrillTicketId))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_086"))
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_087"))
                     .andExpect(jsonPath("$.error.errorValues.type").value("DRILL"))
                     .andExpect(jsonPath("$.error.errorValues.sourceId").value(foreignDrillTicketId.toString()));
 

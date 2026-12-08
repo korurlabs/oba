@@ -12,7 +12,9 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +36,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
@@ -115,6 +119,9 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
 
     // Scopes the single read of an asset to the organization of the request.
     private final ComplianceAssetValidator assetValidator;
+
+    // Decides which assets belong to the inventory, the ones another domain may link.
+    private final ComplianceAssetInventoryRule inventoryRule;
 
     /**
      * Purpose:
@@ -262,6 +269,144 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_ROWS_BUILT,
                 organizationId, assetRows.size());
         return assetRows;
+    }
+
+    /**
+     * Purpose:
+     * Reads the summaries of these assets of the organization, with the criticality of the moment, keyed by asset
+     * ID in asset number order.
+     *
+     * Bigger picture:
+     * Serves the domains that link to assets, such as vulnerabilities, with one query for a whole page. Every
+     * asset of the organization is summarized, a retired one or a find set back for review included, so a link
+     * made earlier keeps showing what it points at.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds the asset IDs, possibly empty
+     * @return the summary of each asset found, by asset ID
+     */
+    @Override
+    public Map<UUID, ComplianceAssetSummaryResponse> getAssetSummariesByIds(UUID organizationId,
+                                                                           Collection<UUID> assetIds) {
+        // Record how many asset summaries another domain asks for and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_SUMMARIES_READING,
+                organizationId, assetIds.size());
+        // Read the organization's assets among the IDs; an ID of another organization reads as absent.
+        List<ComplianceAsset> assetsOfTheOrganization = findAssetsOfTheOrganization(organizationId, assetIds);
+        // Summarize each asset with its criticality of the moment, keyed by its ID.
+        Map<UUID, ComplianceAssetSummaryResponse> assetSummaries = buildAssetSummaries(assetsOfTheOrganization);
+        // Record how many of the requested assets exist, so a link that shows nothing can be traced.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.ASSET_SUMMARIES_READ,
+                organizationId, assetSummaries.size());
+        return assetSummaries;
+    }
+
+    /**
+     * Purpose:
+     * Finds the assets among these IDs that another domain may link: assets of the organization that are in the
+     * inventory and active, by number.
+     *
+     * Bigger picture:
+     * {@link ComplianceAssetInventoryRule} decides the inventory, the same rule the risk and control links use, so
+     * every link points at an asset an auditor finds in the inventory. A retired asset is left out, since a new
+     * weakness cannot expose an asset that is no longer in use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds the asset IDs, possibly empty
+     * @return the linkable assets, by number
+     */
+    @Override
+    public List<ComplianceAsset> getLinkableEntitiesByIds(UUID organizationId, Collection<UUID> assetIds) {
+        // Record how many assets another domain wants to link and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.LINKABLE_ASSETS_FINDING,
+                organizationId, assetIds.size());
+        // Read the organization's assets among the IDs; an ID of another organization reads as absent.
+        List<ComplianceAsset> assetsOfTheOrganization = findAssetsOfTheOrganization(organizationId, assetIds);
+        // Keep only the active assets of the inventory.
+        List<ComplianceAsset> linkableAssets = selectActiveInventoryAssets(assetsOfTheOrganization);
+        // Record how many of them may be linked, so a refused link can be traced to the others.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ComplianceAssetServiceLogConstant.LINKABLE_ASSETS_FOUND,
+                organizationId, linkableAssets.size());
+        return linkableAssets;
+    }
+
+    /**
+     * Purpose:
+     * Reads the organization's assets among these IDs, by number.
+     *
+     * Bigger picture:
+     * An empty list answers without a query, since an IN clause needs at least one value.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @param assetIds the asset IDs
+     * @return the assets found, by number
+     */
+    private List<ComplianceAsset> findAssetsOfTheOrganization(UUID organizationId, Collection<UUID> assetIds) {
+        // Without IDs there is nothing to look up, so no query runs.
+        if (assetIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, assetIds);
+    }
+
+    /**
+     * Purpose:
+     * Summarizes each asset with its criticality of the moment, keyed by asset ID in the order given.
+     *
+     * Bigger picture:
+     * The caller groups the summaries by its own links, so the map keeps the asset number order of the query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param assets the assets, by number
+     * @return the summaries by asset ID
+     */
+    private Map<UUID, ComplianceAssetSummaryResponse> buildAssetSummaries(List<ComplianceAsset> assets) {
+        Map<UUID, ComplianceAssetSummaryResponse> assetSummaries = new LinkedHashMap<>();
+        // Each asset is shown with its key, name and the criticality its three levels give today.
+        for (ComplianceAsset asset : assets) {
+            assetSummaries.put(asset.getId(), assetMapper.toAssetSummary(asset, deriveCriticalityOfTheMoment(asset)));
+        }
+        return assetSummaries;
+    }
+
+    /**
+     * Purpose:
+     * Picks the assets that are in the inventory and active, keeping their order.
+     *
+     * Bigger picture:
+     * Only such an asset carries a key, an owner and C/I/A and is still in use, so only it may be newly linked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param assets the assets, by number
+     * @return the active inventory assets among them
+     */
+    private List<ComplianceAsset> selectActiveInventoryAssets(List<ComplianceAsset> assets) {
+        List<ComplianceAsset> activeInventoryAssets = new ArrayList<>();
+        // An asset outside the inventory or retired cannot be newly linked, so it is left out.
+        for (ComplianceAsset asset : assets) {
+            if (inventoryRule.isInTheInventory(asset) && asset.getStatus() == ComplianceAssetStatus.ACTIVE) {
+                activeInventoryAssets.add(asset);
+            }
+        }
+        return activeInventoryAssets;
     }
 
     /**

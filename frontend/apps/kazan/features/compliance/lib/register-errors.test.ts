@@ -37,7 +37,7 @@ describe("asset and evidence error keys", () => {
   });
 
   test("a refused drill ticket is named, apart from a source of the wrong shape", () => {
-    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_086" }))).toBe(
+    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_087" }))).toBe(
       "drillTicketInvalid"
     );
     expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_074" }))).toBe(

@@ -106,7 +106,7 @@ know is refused before anything is sent. Dates are YYYY-MM-DD. Type PULL_REQUEST
 needs the id of that pull request share or backup run in pullRequestId or backupRunId. TICKET
 and DRILL need the ticket in ticketId, by id or by key (such as OPS-42, resolved through the exact
 key filter to exactly one ticket on a board you can read, else exit 2); DRILL takes only a ticket
-of type DRILL, and the API refuses any other with KAZ_VAL_086. FILE takes no source, its files
+of type DRILL, and the API refuses any other with KAZ_VAL_087. FILE takes no source, its files
 are attachments. Link the item to controls with evidence link. Only an owner or admin may create
 one.
 
@@ -168,7 +168,7 @@ field back, since the API replaces them all; its control links too, unless contr
 which then replaces them ([] unlinks all). null clears the description and validUntil; title, type and
 collectedAt cannot be cleared. A new type clears the stored source id unless one is given, so
 give the id that goes with it. ticketId takes a ticket id or key, such as OPS-42, resolved to
-exactly one ticket; DRILL takes only a ticket of type DRILL (else KAZ_VAL_086). A key the API does not know is refused before anything is sent,
+exactly one ticket; DRILL takes only a ticket of type DRILL (else KAZ_VAL_087). A key the API does not know is refused before anything is sent,
 and when every key already has its value nothing is sent.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the

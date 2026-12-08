@@ -16,7 +16,7 @@ const (
 	idDrillTicket   = "0b9d4c1e-0000-4000-8000-000000000442"
 	idFeatureTicket = "0b9d4c1e-0000-4000-8000-000000000443"
 	drillTicketJSON = `{"data":{"id":"` + idDrillTicket + `","key":"OPS-42","title":"Restore drill December","type":"DRILL"}}`
-	drillRefusal    = `{"success":false,"error":{"code":"KAZ_VAL_086",` +
+	drillRefusal    = `{"success":false,"error":{"code":"KAZ_VAL_087",` +
 		`"message":"Drill evidence must cite a Drill ticket of this organization.",` +
 		`"errorValues":{"type":"DRILL","sourceId":"` + idFeatureTicket + `"}}}`
 	kevd09JSON = `{"id":"` + idKEVD09 + `","key":"KEVD-09","number":9,"title":"Restore drill December","description":null,` +
@@ -110,7 +110,7 @@ func TestEvidenceCreateDrillRefusalNamesTheTicketAndTheRule(t *testing.T) {
 	for _, s := range []string{
 		"ticket " + idFeatureTicket + " cannot be cited as DRILL evidence: DRILL evidence cites a ticket of type DRILL",
 		"any other ticket is cited with type TICKET",
-		"KAZ_VAL_086: Drill evidence must cite a Drill ticket of this organization.",
+		"KAZ_VAL_087: Drill evidence must cite a Drill ticket of this organization.",
 		"sourceId: " + idFeatureTicket,
 	} {
 		if !strings.Contains(err.Error(), s) {
@@ -157,7 +157,7 @@ func TestEvidenceUpdateDrillRefusalNamesTheTicketKeyGiven(t *testing.T) {
 	_, _, err := runCLI(t, `{"version": 6, "type": "DRILL", "ticketId": "OPS-43"}`, "kazan", "compliance", "evidence",
 		"update", "KEVD-03")
 	if err == nil || !strings.Contains(err.Error(), "ticket OPS-43 cannot be cited as DRILL evidence") ||
-		!strings.Contains(err.Error(), "KAZ_VAL_086") {
+		!strings.Contains(err.Error(), "KAZ_VAL_087") {
 		t.Fatalf("err = %v", err)
 	}
 }

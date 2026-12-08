@@ -161,7 +161,7 @@ export const EVIDENCE_ERROR_CODES = {
    * see in this organization (422). Missing, hidden and other ticket types
    * get the same answer, so a hidden ticket does not leak.
    */
-  drillTicketInvalid: "KAZ_VAL_086",
+  drillTicketInvalid: "KAZ_VAL_087",
   /** Someone changed the evidence after this copy was read (409); nothing was written. */
   stale: "KAZ_STA_034",
   /** The member is not an organization admin (403). */
