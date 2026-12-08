@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -67,6 +68,25 @@ public interface ComplianceAssetQueryService {
      * @return the detail response
      */
     ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset);
+
+    /**
+     * Purpose:
+     * Builds the list rows of several assets of the organization, in their order, with their risks,
+     * controls, editors and parents, for the answer of a write that changes many assets at once.
+     *
+     * Bigger picture:
+     * Lets a bulk write such as a discovery review answer with rows of the list's shape, and reads the
+     * links of all assets in one query each, so the answer costs the same queries as one list page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param assets the assets, in the order of the answer
+     * @return one row per asset; empty for no assets
+     */
+    List<ComplianceAssetListResponse> toListResponses(UUID organizationId, List<ComplianceAsset> assets);
 
     /**
      * Purpose:

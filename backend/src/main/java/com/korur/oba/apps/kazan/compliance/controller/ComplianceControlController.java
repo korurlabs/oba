@@ -268,7 +268,8 @@ public class ComplianceControlController {
                     + "carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
                     + "requirement or asset list, a requirement ID that names no requirement (KAZ_VAL_068, error "
-                    + "values name the IDs), or an asset of no or another organization (KAZ_VAL_072)"),
+                    + "values name the IDs), an asset of no or another organization (KAZ_VAL_072), or an asset outside "
+                    + "the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> updateControl(

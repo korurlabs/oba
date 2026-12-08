@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -19,6 +20,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
@@ -51,7 +53,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Service
 @RequiredArgsConstructor
@@ -228,11 +230,56 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         // Load the asset of this organization and refuse the delete while a risk still names it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
         assetValidator.ensureDeletable(asset);
+        // Send the discovered parts of the asset back to review, so none points at a row that is about to go.
+        resetParts(organizationId, asset);
         // Remove the row; the control links go with it through their ON DELETE CASCADE.
         assetRepository.delete(asset);
         assetRepository.flush();
         // Record that the asset is gone.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_DELETED, assetId, organizationId);
+    }
+
+    /**
+     * Purpose:
+     * Sets the discovered assets that are part of the asset back to NEW, clearing the
+     * part-of and the review.
+     *
+     * Bigger picture:
+     * Runs before the delete of a keyed asset, so its parts wait for a new review rather
+     * than point at a row that is about to go. This is a consequence of the delete, not a
+     * client edit of the parts, so no version of theirs is checked; Hibernate still bumps
+     * each part's version, so a client holding an older one is refused later.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param organizationId the organization of the request
+     * @param asset the asset about to be deleted
+     */
+    private void resetParts(UUID organizationId, ComplianceAsset asset) {
+        // Read the finds that name the asset as the asset they are part of.
+        List<ComplianceAsset> parts = assetRepository.findByOrganizationIdAndPartOfId(organizationId, asset.getId());
+
+        // No find is part of the asset, so there is nothing to reset and nothing to log.
+        if (parts.isEmpty()) {
+            return;
+        }
+
+        // Goal: no find points at a deleted parent. Each part goes back to NEW without parent or reviewer, so the
+        // next review decides again where it belongs.
+        for (ComplianceAsset part : parts) {
+            part.setDiscoveryStatus(ComplianceAssetDiscoveryStatus.NEW);
+            part.setPartOfId(null);
+            part.setReviewNote(null);
+            part.setReviewedById(null);
+            part.setReviewedAt(null);
+        }
+        // Store every reset part at once, before the parent row goes.
+        assetRepository.saveAllAndFlush(parts);
+        // Record how many parts went back to review.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSET_PARTS_RESET, asset.getId(), organizationId,
+                parts.size());
     }
 
     /**

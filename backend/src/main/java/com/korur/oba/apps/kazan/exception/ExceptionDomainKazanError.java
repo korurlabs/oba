@@ -121,6 +121,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A link may only point at controls of its own organization.
     VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE("KAZ_VAL_077", "An asset in scope needs an owner role, confidentiality, integrity and availability.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID("KAZ_VAL_078", "Link the assets to a keyed, active asset that is not itself part of another asset and not one of the assets being linked.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED("KAZ_VAL_079", "Give a reason for ignoring the assets.", ExceptionCategory.VAL),
+
+    // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
+    VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -161,6 +167,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // An evidence ID that matches no live evidence of the organization.
     NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND("KAZ_NOT_029", "Every asset of a review must be a discovered asset of this organization.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -200,6 +207,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
+    STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

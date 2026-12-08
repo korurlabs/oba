@@ -37,8 +37,8 @@ import com.korur.oba.connect.oidc.service.OidcAssertionService;
  * organization's connection answers 404. The yes/no reads for background jobs also take the
  * organization, so another organization's connection reads as not connected and not listed. The
  * check before a server is bound to a connection and the name lookup for other domains' lists take
- * the organization as well; only
- * {@link #listCheckableConnectionIds} spans every organization, for the daily check.
+ * the organization as well; only {@link #listCheckableConnectionIds} and
+ * {@link #listOrganizationIdsWithConnectedConnection} span every organization, for the daily jobs.
  */
 @Service
 @RequiredArgsConstructor
@@ -132,6 +132,16 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
     @Override
     public List<UUID> listCheckableConnectionIds() {
         return connectionRepository.findIdsByStatusIn(CHECKABLE_STATUSES);
+    }
+
+    @Override
+    public List<UUID> listConnectedConnectionIds(UUID organizationId) {
+        return connectionRepository.findIdsByOrganizationIdAndStatus(organizationId, AzureConnectionStatus.CONNECTED);
+    }
+
+    @Override
+    public List<UUID> listOrganizationIdsWithConnectedConnection() {
+        return connectionRepository.findOrganizationIdsByStatus(AzureConnectionStatus.CONNECTED);
     }
 
     private AzureConnectionResponse toResponse(AzureConnection connection) {

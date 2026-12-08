@@ -10,7 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,7 +26,10 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -33,8 +38,9 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Pins what the asset mapper stores and builds: texts copied as sent, the fields only the service may set left unset,
- * the criticality the caller passes placed in the response, the linked risks and controls, and the editor fields when
- * no editor is known.
+ * the criticality the caller passes placed in the response, the linked risks and controls, the editor fields when
+ * no editor is known, the provider, parent and reviewer fields of a discovered find, and the ratings an IN_SCOPE
+ * review copies.
  *
  * Bigger picture:
  * The asset register shows these responses to members and auditors, so a padded name, an empty string where none was
@@ -192,7 +198,7 @@ class ComplianceAssetMapperUnitTest {
         }
 
         @Test
-        @DisplayName("The id, organization, number, key, editors and version stay unset, because only the service may choose them")
+        @DisplayName("The id, organization, number, key, editors and version stay unset and the source is MANUAL, because only the service or a sync may choose them")
         void fullRequest_leavesTheFieldsOfTheServiceUnset() {
             // Arrange: a request with every text filled.
             ComplianceAssetCreateRequest createRequest = anAssetCreateRequest("n", "Azure", "d");
@@ -203,8 +209,10 @@ class ComplianceAssetMapperUnitTest {
             // Assert: none of the fields the service sets were filled from the request.
             assertThat(newAsset.getId()).isNull();
             assertThat(newAsset.getOrganizationId()).isNull();
-            assertThat(newAsset.getNumber()).isZero();
+            assertThat(newAsset.getNumber()).isNull();
             assertThat(newAsset.getKey()).isNull();
+            assertThat(newAsset.getSource()).isEqualTo(ComplianceAssetSource.MANUAL);
+            assertThat(newAsset.getDiscoveryStatus()).isNull();
             assertThat(newAsset.getCreatedById()).isNull();
             assertThat(newAsset.getUpdatedById()).isNull();
             assertThat(newAsset.getVersion()).isZero();
@@ -255,9 +263,9 @@ class ComplianceAssetMapperUnitTest {
                     ComplianceRiskLevel.CRITICAL);
 
             // Act: the detail of the asset is built.
-            ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor,
-                    ComplianceAssetLevel.HIGH, List.of(criticalRisk),
-                    List.of(aPassingControlLink(asset.getId(), controlId)));
+            ComplianceAssetDetailResponse assetDetail = assetMapper.toDetailResponse(asset, editor, null,
+                    null, ComplianceAssetLevel.HIGH, List.of(criticalRisk),
+                    List.of(aPassingControlLink(asset.getId(), controlId)), false, 2, 1);
 
             // Assert: the criticality, the risk, the control, the editor and the version are all shown.
             assertThat(assetDetail.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
@@ -272,6 +280,9 @@ class ComplianceAssetMapperUnitTest {
             assertThat(assetDetail.updatedByFirstName()).isEqualTo("Ada");
             assertThat(assetDetail.updatedByLastName()).isEqualTo("Lovelace");
             assertThat(assetDetail.version()).isEqualTo(4);
+            assertThat(assetDetail.missing()).isFalse();
+            assertThat(assetDetail.partCount()).isEqualTo(2);
+            assertThat(assetDetail.missingPartCount()).isEqualTo(1);
         }
     }
 
@@ -287,14 +298,97 @@ class ComplianceAssetMapperUnitTest {
                     .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
 
             // Act: the register row of the asset is built.
-            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, ComplianceAssetLevel.MEDIUM,
-                    List.of(), List.of());
+            ComplianceAssetListResponse assetRow = assetMapper.toListResponse(asset, null, null, null,
+                    ComplianceAssetLevel.MEDIUM, List.of(), List.of(), false, 0, 0);
 
             // Assert: the criticality is shown and the editor fields are empty.
             assertThat(assetRow.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
             assertThat(assetRow.updatedById()).isNull();
             assertThat(assetRow.updatedByFirstName()).isNull();
             assertThat(assetRow.updatedByLastName()).isNull();
+        }
+
+        @Test
+        @DisplayName("A LINKED find shows where it comes from, its parent, whether it is missing, its reviewer and version, and no key, number or criticality")
+        void discoveredLinkedFind_carriesProviderFieldsParentMissingReviewerAndVersion() {
+            // Arrange: a GitHub find reviewed by Grace as part of KAST-03, at version 5.
+            Instant seenAt = Instant.parse("2026-12-06T05:00:00Z");
+            User reviewer = anEditor("Grace", "Hopper");
+            ComplianceAssetSummaryResponse parent = new ComplianceAssetSummaryResponse(UUID.randomUUID(), "KAST-03",
+                    "Oba", ComplianceAssetLevel.HIGH);
+            ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).name("oba-docs")
+                    .category(ComplianceAssetCategory.SOFTWARE).status(ComplianceAssetStatus.ACTIVE)
+                    .source(ComplianceAssetSource.GITHUB).discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED)
+                    .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY).externalId("102")
+                    .resourceName("example-org/oba-docs").tags(Map.of("docs", "")).detail("public")
+                    .firstSeenAt(seenAt).lastSeenAt(seenAt).partOfId(parent.id()).reviewedAt(seenAt)
+                    .reviewedById(reviewer.getId()).version(5).build();
+
+            // Act: the register row of the missing find is built without editor or criticality.
+            ComplianceAssetListResponse findRow = assetMapper.toListResponse(asset, null, reviewer, parent, null,
+                    List.of(), List.of(), true, 0, 0);
+
+            // Assert: the provider fields, the parent, the reviewer and the version are shown, the inventory fields
+            // stay empty.
+            assertThat(findRow.key()).isNull();
+            assertThat(findRow.number()).isNull();
+            assertThat(findRow.criticality()).isNull();
+            assertThat(findRow.source()).isEqualTo(ComplianceAssetSource.GITHUB);
+            assertThat(findRow.discoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.LINKED);
+            assertThat(findRow.resourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
+            assertThat(findRow.externalId()).isEqualTo("102");
+            assertThat(findRow.resourceName()).isEqualTo("example-org/oba-docs");
+            assertThat(findRow.tags()).isEqualTo(Map.of("docs", ""));
+            assertThat(findRow.detail()).isEqualTo("public");
+            assertThat(findRow.lastSeenAt()).isEqualTo(seenAt);
+            assertThat(findRow.partOf()).isEqualTo(parent);
+            assertThat(findRow.missing()).isTrue();
+            assertThat(findRow.partCount()).isZero();
+            assertThat(findRow.reviewedById()).isEqualTo(reviewer.getId());
+            assertThat(findRow.reviewedByFirstName()).isEqualTo("Grace");
+            assertThat(findRow.reviewedAt()).isEqualTo(seenAt);
+            assertThat(findRow.version()).isEqualTo(5);
+        }
+    }
+
+    @Nested
+    @DisplayName("Copying the ratings of an IN_SCOPE review onto a find")
+    class ApplyInScope {
+
+        @Test
+        @DisplayName("Only the values the review sends are copied, so a find that was in scope before keeps its ratings and the review never touches the provider fields")
+        void someValuesNull_copiesTheGivenAndKeepsTheRest() {
+            // Arrange: a find with a CTO owner, low ratings and a resource name from the sync.
+            ComplianceAsset asset = ComplianceAsset.builder().ownerRole("CTO")
+                    .confidentiality(ComplianceAssetLevel.LOW).integrity(ComplianceAssetLevel.LOW)
+                    .availability(ComplianceAssetLevel.LOW).resourceName("example-aks").build();
+
+            // Act: a review sends only the confidentiality and the availability.
+            assetMapper.applyInScope(asset, null, ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.MEDIUM);
+
+            // Assert: the sent values replace the old ones, the others and the resource name stay.
+            assertThat(asset.getOwnerRole()).isEqualTo("CTO");
+            assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
+            assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.LOW);
+            assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.MEDIUM);
+            assertThat(asset.getResourceName()).isEqualTo("example-aks");
+        }
+
+        @Test
+        @DisplayName("A review with every value gives a new find its owner and ratings, on which its risks are scored")
+        void allValues_copiesThemAll() {
+            // Arrange: a new find without owner or ratings.
+            ComplianceAsset asset = ComplianceAsset.builder().build();
+
+            // Act: a review sends the owner role and all three ratings.
+            assetMapper.applyInScope(asset, "Lead Engineer", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                    ComplianceAssetLevel.LOW);
+
+            // Assert: every value is copied.
+            assertThat(asset.getOwnerRole()).isEqualTo("Lead Engineer");
+            assertThat(asset.getConfidentiality()).isEqualTo(ComplianceAssetLevel.HIGH);
+            assertThat(asset.getIntegrity()).isEqualTo(ComplianceAssetLevel.MEDIUM);
+            assertThat(asset.getAvailability()).isEqualTo(ComplianceAssetLevel.LOW);
         }
     }
 

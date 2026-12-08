@@ -40,11 +40,21 @@ public final class ComplianceAssetServiceLogConstant {
     // Logged after an asset and its control links are removed.
     public static final String ASSET_DELETED = "Asset deleted: id={}, organizationId={}";
 
+    // Logged after the parts of a deleted asset are sent back to review.
+    public static final String ASSET_PARTS_RESET = "Parts of a deleted asset set back to NEW: id={}, "
+            + "organizationId={}, parts={}";
+
     // Logged when a page of the asset inventory is asked for.
     public static final String ASSETS_LISTING = "Listing assets: organizationId={}, page={}, amount={}";
 
     // Logged after a page of the asset inventory is read, with its size and the total that matched.
     public static final String ASSETS_LISTED = "Assets listed: organizationId={}, count={}, total={}";
+
+    // Logged when a bulk write asks for list rows of several assets.
+    public static final String ASSET_ROWS_BUILDING = "Building asset rows: organizationId={}, assets={}";
+
+    // Logged after the list rows of several assets are put together.
+    public static final String ASSET_ROWS_BUILT = "Asset rows built: organizationId={}, count={}";
 
     // Logged when an admin starts to create an asset.
     public static final String ASSET_CREATING = "Creating asset: userId={}, organizationId={}";
@@ -54,6 +64,10 @@ public final class ComplianceAssetServiceLogConstant {
 
     // Logged when an admin starts to delete an asset.
     public static final String ASSET_DELETING = "Deleting asset: id={}, userId={}, organizationId={}";
+
+    // Logged when an admin starts to review discovered assets, with how many and the status they move to.
+    public static final String ASSETS_REVIEWING = "Reviewing discovered assets: userId={}, organizationId={}, "
+            + "assets={}, status={}";
 
     // Logged when one asset is asked for.
     public static final String ASSET_READING = "Reading asset: id={}, organizationId={}";

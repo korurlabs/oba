@@ -35,7 +35,7 @@ class GithubPayloadMapperUnitTest {
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
     private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
-        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false);
+        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false, false, null, null);
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"),
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
@@ -53,7 +53,7 @@ class GithubPayloadMapperUnitTest {
         @Test
         void repository_mapsIdNameAndPrivacy() {
             // Arrange
-            GithubApiRepository repository = new GithubApiRepository(812345678L, FULL_NAME, true);
+            GithubApiRepository repository = new GithubApiRepository(812345678L, FULL_NAME, true, false, null, null);
 
             // Act
             GithubRepositoryPayload result = mapper.toRepositoryPayload(repository);
@@ -65,8 +65,9 @@ class GithubPayloadMapperUnitTest {
         @Test
         void repositories_mapEveryEntryInOrder() {
             // Arrange
-            List<GithubApiRepository> repositories = List.of(new GithubApiRepository(2L, "senseylabs/b", false),
-                    new GithubApiRepository(1L, "senseylabs/a", true));
+            List<GithubApiRepository> repositories = List.of(
+                    new GithubApiRepository(2L, "example-org/b", false, false, null, null),
+                    new GithubApiRepository(1L, "example-org/a", true, false, null, null));
 
             // Act
             List<GithubRepositoryPayload> result = mapper.toRepositoryPayloads(repositories);

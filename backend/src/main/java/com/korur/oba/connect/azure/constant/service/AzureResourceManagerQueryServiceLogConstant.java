@@ -12,6 +12,8 @@ public final class AzureResourceManagerQueryServiceLogConstant {
 
     public static final String LISTING_SUBSCRIPTIONS = "Listing the Azure subscriptions of connection {}";
     public static final String CONNECTION_NOT_FOUND = "Azure connection {} not found for a Resource Manager read";
+    public static final String LISTING_RESOURCE_INVENTORY =
+            "Listing the subscriptions and resources visible through Azure connection {} of organization {}";
     public static final String READING_POSTGRES_SERVER_WITH_BACKUPS =
             "Reading a PostgreSQL flexible server and its backups through Azure connection {} of organization {}";
     public static final String POSTGRES_SERVER_NOT_FOUND =

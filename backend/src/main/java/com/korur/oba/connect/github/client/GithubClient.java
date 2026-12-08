@@ -41,6 +41,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilter;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryMetadataPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
@@ -69,6 +70,7 @@ import com.korur.oba.connect.github.helper.GithubSearchQuery;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -196,6 +198,80 @@ public class GithubClient {
             cachedRepositories = new CachedRepositories(loaded,
                     clock.instant().plus(GithubConstant.REPOSITORY_CACHE_TTL));
             return loaded;
+        }
+    }
+
+    /**
+     * Lists the repositories the installation can read with their archived flag, topics and owner,
+     * for an inventory. Not cached, and read with a token narrowed to metadata. The list is
+     * complete or the call throws: when the installation reads more repositories than the page
+     * limit holds, it fails instead of returning a cut list. A repository GitHub lists without an
+     * owner is left out with a warn line.
+     *
+     * @return the repositories, sorted by full name ignoring case
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         UPS_GITHUB_REPOSITORY_LIST_TRUNCATED when the list would be cut
+     */
+    public List<GithubRepositoryMetadataPayload> listRepositoryMetadata() {
+        ensureConfigured(OPERATION_LIST_REPOSITORY_METADATA);
+        List<GithubRepositoryMetadataPayload> repositories = new ArrayList<>();
+        int read = 0;
+        int total = 0;
+        boolean complete = false;
+        // Read page after page until GitHub has sent every repository or the page limit is reached.
+        for (int page = GithubConstant.FIRST_PAGE; page <= GithubConstant.REPOSITORIES_MAX_PAGES && !complete;
+             page++) {
+            int requestedPage = page;
+            GithubApiRepositoryList list = execute(OPERATION_LIST_REPOSITORY_METADATA, GithubTokenScope.METADATA,
+                    token -> restClient.get()
+                            .uri(builder -> builder.path(GithubConstant.PATH_INSTALLATION_REPOSITORIES)
+                                    .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.REPOSITORIES_PER_PAGE)
+                                    .queryParam(GithubConstant.PARAM_PAGE, requestedPage)
+                                    .build())
+                            .headers(bearer(token))
+                            .retrieve()
+                            .body(GithubApiRepositoryList.class));
+            // An empty answer means there is nothing more to read.
+            if (list == null || list.repositories() == null) {
+                complete = true;
+            } else {
+                // Keep the page and stop once it was the last: a short page or every repository read.
+                List<GithubApiRepository> pageItems = list.repositories();
+                read += pageItems.size();
+                total = list.totalCount();
+                addRepositoryMetadata(pageItems, repositories);
+                complete = pageItems.size() < GithubConstant.REPOSITORIES_PER_PAGE || read >= total;
+            }
+        }
+        // A list still open at the page limit would be cut, so the call fails instead of returning it.
+        if (!complete) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, REPOSITORY_LIST_TRUNCATED, total, read);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_REPOSITORY_LIST_TRUNCATED);
+        }
+        repositories.sort(Comparator.comparing(GithubRepositoryMetadataPayload::fullName,
+                String.CASE_INSENSITIVE_ORDER));
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, REPOSITORY_METADATA_LOADED, repositories.size());
+        return List.copyOf(repositories);
+    }
+
+    private void addRepositoryMetadata(List<GithubApiRepository> pageItems,
+                                       List<GithubRepositoryMetadataPayload> repositories) {
+        // Look at every repository of the page.
+        for (GithubApiRepository item : pageItems) {
+            // A repository without an owner cannot name its organization, so it is left out with a warning.
+            if (item == null || item.owner() == null || item.owner().login() == null) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, REPOSITORY_OWNER_ABSENT);
+                // Go on with the next repository; this one cannot become a find.
+                continue;
+            }
+            List<String> topics = new ArrayList<>();
+            // A repository without topics keeps an empty list, so the caller never gets null.
+            if (item.topics() != null) {
+                topics.addAll(item.topics());
+            }
+            repositories.add(new GithubRepositoryMetadataPayload(item.id(), item.fullName(), item.privateRepository(),
+                    Boolean.TRUE.equals(item.archived()), List.copyOf(topics), item.owner().id(),
+                    item.owner().login(), item.owner().type()));
         }
     }
 

@@ -80,11 +80,14 @@ public final class ComplianceAssetConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the asset list of a link replace that holds a foreign asset.
+    // Names the asset list of a link replace or a review that holds an asset it may not name.
     public static final String FIELD_ASSET_IDS = "assetIds";
 
     // Lists the keys of the risks that keep an asset from being deleted.
     public static final String FIELD_RISK_KEYS = "riskKeys";
+
+    // Names the parent a LINKED review refused.
+    public static final String FIELD_PART_OF_ASSET_ID = "partOfAssetId";
 
     // The name of sortBy that sorts by number, since the text of a key puts KAST-100 before KAST-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
