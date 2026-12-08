@@ -70,7 +70,7 @@ class ComplianceRiskControlsMigrationIT extends ObaIntegrationTest {
         otherOrganizationId = insertOrganization();
         frameworkId = UUID.randomUUID();
         jdbc.update("INSERT INTO kazan.compliance_frameworks (id, key, name, version, publisher) "
-                + "VALUES (?, ?, 'Test framework', '1', 'Test')", frameworkId, "fw-" + frameworkId);
+                + "VALUES (?, ?, 'Test framework', '1', 'Test')", frameworkId, "TEST-FW");
         controlNumber = 0;
         riskNumber = 0;
         requirementNumber = 0;
@@ -101,16 +101,17 @@ class ComplianceRiskControlsMigrationIT extends ObaIntegrationTest {
         requirementNumber++;
         jdbc.update("INSERT INTO kazan.compliance_requirements (id, framework_id, key, code, title, description, "
                 + "guidance) VALUES (?, ?, ?, ?, 'Requirement', 'd', 'g')", id, frameworkId,
-                "req-" + id, "R" + requirementNumber);
+                "TEST-FW/R" + requirementNumber, "R" + requirementNumber);
         return id;
     }
 
     private UUID control(UUID organization, UUID... requirements) {
         UUID id = UUID.randomUUID();
         controlNumber++;
+        int number = numberIn(organization, controlNumber);
         jdbc.update("INSERT INTO kazan.compliance_controls (id, organization_id, name, expected, weight, number, "
-                + "key) VALUES (?, ?, ?, 'expected', 10, ?, ?)", id, organization, "Control " + id,
-                controlNumber + 1000 * (organization.equals(organizationId) ? 0 : 1), "KCTL-" + id);
+                + "key) VALUES (?, ?, ?, 'expected', 10, ?, ?)", id, organization, "Control " + id, number,
+                "KCTL-" + number);
         for (UUID requirement : requirements) {
             jdbc.update("INSERT INTO kazan.compliance_control_requirements (control_id, requirement_id) "
                     + "VALUES (?, ?)", id, requirement);
@@ -121,15 +122,26 @@ class ComplianceRiskControlsMigrationIT extends ObaIntegrationTest {
     private UUID risk(UUID organization, boolean deleted, UUID... requirements) {
         UUID id = UUID.randomUUID();
         riskNumber++;
+        int number = numberIn(organization, riskNumber);
         jdbc.update("INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_role, "
                 + "likelihood, impact, treatment, status, approval, deleted) VALUES (?, ?, ?, ?, 'Risk', 'CISO', 3, "
-                + "3, 'REDUCTION', 'OPEN', 'DRAFT', ?)", id, organization,
-                riskNumber + 1000 * (organization.equals(organizationId) ? 0 : 1), "KRSK-" + id, deleted);
+                + "3, 'REDUCTION', 'OPEN', 'DRAFT', ?)", id, organization, number, "KRSK-" + number, deleted);
         for (UUID requirement : requirements) {
             jdbc.update("INSERT INTO kazan.compliance_risk_requirements (risk_id, requirement_id) VALUES (?, ?)",
                     id, requirement);
         }
         return id;
+    }
+
+    /*
+     * Keys are short like the real ones (the key columns hold 32 characters), and the other organization counts
+     * from 1001 so the two never share a number.
+     */
+    private int numberIn(UUID organization, int sequence) {
+        if (organization.equals(organizationId)) {
+            return sequence;
+        }
+        return sequence + 1000;
     }
 
     private List<UUID> controlsOf(UUID risk) {
