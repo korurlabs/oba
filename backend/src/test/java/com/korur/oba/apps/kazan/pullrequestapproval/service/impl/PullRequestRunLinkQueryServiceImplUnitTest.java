@@ -52,7 +52,7 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
 
     private AgentTicketView ticket(UUID ticketId, boolean deleted) {
         return new AgentTicketView(ticketId, "ACME-241", "title", null, AgentTicketStage.IN_REVIEW, deleted,
-                UUID.randomUUID(), organizationId);
+                UUID.randomUUID(), organizationId, false);
     }
 
     /** Agent work reports the given owners of the runs on the pull request of the ticket. */

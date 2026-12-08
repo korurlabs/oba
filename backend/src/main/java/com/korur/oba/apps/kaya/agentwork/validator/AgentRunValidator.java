@@ -239,18 +239,6 @@ public class AgentRunValidator {
     }
 
     /**
-     * @param run the DRILL run whose drill run is gone, no longer RUNNING or assigned to another agent
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run and its drill run, logged
-     */
-    public ConflictException drillRunClosed(AgentRun run) {
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DRILL_RUN_CLOSED,
-                run.getId(), run.getDrillRunId());
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_TICKET_CLOSED,
-                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
-                        AgentRunConstant.FIELD_DRILL_RUN_ID, String.valueOf(run.getDrillRunId())));
-    }
-
-    /**
      * Ensures the run's ticket is still there: the lock of its row found it.
      *
      * @param live whether the ticket's row was found and locked
@@ -459,7 +447,7 @@ public class AgentRunValidator {
 
     /**
      * Ensures a build or fix run to retry still has the plan a person approved: work after a plan is built on
-     * that plan, never on one that lost its approval. A plan run needs no plan.
+     * that plan, never on one that lost its approval. A plan run and a DRILL run need no plan.
      *
      * @param last         the ticket's newest run
      * @param approvedPlan the run's plan while it is approved; empty when the run has none or it lost its approval
@@ -467,7 +455,8 @@ public class AgentRunValidator {
      * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensurePlanStillApproved(AgentRun last, Optional<AgentPlanVersionView> approvedPlan, UUID ticketId) {
-        if (last.getKind() == AgentRunKind.PLAN || approvedPlan.isPresent()) {
+        boolean needsNoPlan = last.getKind() == AgentRunKind.PLAN || last.getKind() == AgentRunKind.DRILL;
+        if (needsNoPlan || approvedPlan.isPresent()) {
             return;
         }
         throw nothingToRetry(ticketId);
@@ -504,29 +493,6 @@ public class AgentRunValidator {
                 ticketId, agentUserId);
         throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_AGENT_NOT_STARTABLE,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
-                        AgentRunConstant.FIELD_AGENT_USER_ID, agentUserId.toString()));
-    }
-
-    /**
-     * Ensures the agent a drill run is assigned to can be fired: an ACTIVE ROUTINE agent of the organization
-     * with a routine and an owner who is an ACTIVE person and member. The refusal rolls the drill run's Start
-     * back, so no drill run waits for an agent that never comes.
-     *
-     * @param ownerUserId the owner whose session the agent runs in; empty when the agent cannot fire
-     * @param drillRunId  the drill run
-     * @param agentUserId the agent
-     * @return the owner
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_NOT_STARTABLE}
-     *         naming the drill run and the agent
-     */
-    public UUID ensureDrillAgentStartable(Optional<UUID> ownerUserId, UUID drillRunId, UUID agentUserId) {
-        if (ownerUserId.isPresent()) {
-            return ownerUserId.get();
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DRILL_AGENT_NOT_STARTABLE,
-                drillRunId, agentUserId);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_AGENT_NOT_STARTABLE,
-                Map.of(AgentRunConstant.FIELD_DRILL_RUN_ID, drillRunId.toString(),
                         AgentRunConstant.FIELD_AGENT_USER_ID, agentUserId.toString()));
     }
 

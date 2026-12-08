@@ -33,13 +33,4 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  *                       instead of planning and building, and its finish moves the ticket to DONE
  */
 public record AgentTicketView(UUID id, String key, String title, String description, AgentTicketStage stage,
-                              boolean deleted, UUID boardId, UUID organizationId, boolean drill) {
-
-    /**
-     * A view of a ticket that runs no drill, the work most agent runs do.
-     */
-    public AgentTicketView(UUID id, String key, String title, String description, AgentTicketStage stage,
-                           boolean deleted, UUID boardId, UUID organizationId) {
-        this(id, key, title, description, stage, deleted, boardId, organizationId, false);
-    }
-}
+                              boolean deleted, UUID boardId, UUID organizationId, boolean drill) {}

@@ -20,8 +20,9 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * failed write refuses the run change, and a rolled-back change leaves nothing on the ticket.
  *
  * The move comes before the comment. It happens only while the ticket is in one of the allowed stages, so a
- * person's later move is never undone, and it never targets DONE, which stays a person's decision. A ticket
- * that is gone gets neither, and an agent that left the organization writes no comment.
+ * person's later move is never undone. It targets DONE only for the finish of a DRILL run, whose drill ticket
+ * the agent closes itself; every other DONE stays a person's decision. A ticket that is gone gets neither, and
+ * an agent that left the organization writes no comment.
  *
  * @param organizationId    organization of the run
  * @param ticketId          the run's ticket

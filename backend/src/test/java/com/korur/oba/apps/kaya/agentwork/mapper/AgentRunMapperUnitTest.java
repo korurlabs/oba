@@ -157,7 +157,7 @@ class AgentRunMapperUnitTest {
         User agent = userNamed("Builder", null);
         AgentRun run = run(agent.getId());
         AgentTicketView ticket = new AgentTicketView(run.getTicketId(), "KZN-311", "Title", null,
-                AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), run.getOrganizationId());
+                AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), run.getOrganizationId(), false);
 
         AgentRunListResponse response = agentRunMapper.toListResponse(run, "Builder", ticket,
                 new AgentRunSession("kaya-session", true), "https://github.com/acme/app/pull/7");

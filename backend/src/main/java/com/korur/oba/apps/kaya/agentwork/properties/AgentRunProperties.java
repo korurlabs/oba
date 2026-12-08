@@ -67,8 +67,8 @@ public class AgentRunProperties {
     private Duration fixDeadline = Duration.ofHours(3);
 
     /**
-     * How long a DRILL run may run before it counts as stalled: the whole drill run, every playbook step
-     * included, since a drill run is never resumed.
+     * How long a DRILL run may run before it counts as stalled: the whole drill, every playbook step
+     * included, since a drill ticket is worked in one session.
      */
     private Duration drillDeadline = Duration.ofHours(4);
 

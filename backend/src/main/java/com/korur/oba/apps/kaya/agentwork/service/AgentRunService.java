@@ -25,8 +25,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 /**
  * Write operations on agent runs: queueing, firing, starting and ending them.
  *
- * Only a person starts an agent, on a ticket in TODO or by starting a compliance drill run, which a DRILL
- * run executes without a ticket. A ticket has at most one QUEUED or
+ * Only a person starts an agent, and only on a ticket in TODO. A ticket has at most one QUEUED or
  * RUNNING run, which the database holds with a partial unique index, and at most three PLAN runs a
  * day. A run is fired only after the transaction that stored it commits, and every change of its
  * state is a conditional update, so two transitions that race never both apply.
@@ -34,18 +33,18 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 public interface AgentRunService {
 
     /**
-     * Queues a PLAN run for an agent a person assigned to a ticket, in the transaction of the
+     * Queues the first run for an agent a person assigned to a ticket, in the transaction of the
      * assignment, and asks for it to be fired once that transaction commits. A refusal therefore rolls
-     * the assignment back.
+     * the assignment back. The run is a DRILL run on a drill ticket and a PLAN run on every other ticket.
      *
      * The checks run in order, and a skip is logged:
      * - the change was made by a person, else a skip;
      * - the user is an ACTIVE ROUTINE agent of the organization with a routine and an owner who is an
      *   ACTIVE person and member, else a skip (a person assignee is the usual case);
      * - the ticket belongs to the organization and is in TODO, else a skip;
-     * - the ticket has no APPROVED plan, else a skip;
+     * - a PLAN run only: the ticket has no APPROVED plan, else a skip;
      * - the ticket has no QUEUED or RUNNING run, else 409;
-     * - the ticket created fewer PLAN runs in the last 24 hours than it may, else 429.
+     * - a PLAN run only: the ticket created fewer PLAN runs in the last 24 hours than it may, else 429.
      *
      * @param organizationId the organization of the ticket's board
      * @param ticketId       the ticket
@@ -58,33 +57,6 @@ public interface AgentRunService {
      *         ticket used its PLAN runs of the day
      */
     Optional<AgentRun> enqueuePlan(UUID organizationId, UUID ticketId, UUID agentUserId, UserKind actorKind);
-
-    /**
-     * Queues the DRILL run that executes a compliance drill run a person started, in the transaction of the
-     * Start, and asks for it to be fired once that transaction commits. A refusal therefore rolls the Start
-     * back. The run has no ticket; it names the drill run, and the database holds at most one agent run per
-     * drill run.
-     *
-     * @param organizationId the organization of the drill run
-     * @param drillRunId     the drill run, stored in the same transaction
-     * @param agentUserId    the agent the drill run is assigned to
-     * @return the QUEUED run
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         VAL_AGENT_RUN_AGENT_NOT_STARTABLE when the user is not an ACTIVE ROUTINE agent of the
-     *         organization with a routine and an owner who is an ACTIVE person and member
-     */
-    AgentRun enqueueDrill(UUID organizationId, UUID drillRunId, UUID agentUserId);
-
-    /**
-     * Cancels the open DRILL run of a drill run, in the caller's transaction: a person cancelled the drill
-     * run. The drill run row is locked before the run row, as every end of a DRILL run does. A drill run
-     * without an open agent run changes nothing.
-     *
-     * @param organizationId the drill run's organization
-     * @param drillRunId     the drill run
-     * @param reason         the reason code the run records
-     */
-    void cancelDrillRuns(UUID organizationId, UUID drillRunId, String reason);
 
     /**
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next
@@ -173,7 +145,8 @@ public interface AgentRunService {
     /**
      * Ends the agent's RUNNING run as SUCCEEDED for its session, which frees one of the agent's slots, so
      * its next queued run is fired after the commit. The ticket keeps its status: the pull request's CI
-     * moves it on.
+     * moves it on. A DRILL run is the exception: its drill ticket moves to DONE in the agent's name, after
+     * the run ended, so the ticket's DONE does not cancel the run that closes it.
      *
      * A PLAN run must have submitted a plan. A BUILD run reports the pull request it opened, which must be
      * a GitHub pull request in the repository of the approved plan, and no other run reports one. The pull
@@ -226,7 +199,7 @@ public interface AgentRunService {
 
     /**
      * Queues the ticket's newest run again for a person, when it FAILED, TIMED_OUT or was CANCELLED: the
-     * same kind for the same agent, and a run after the plan on the same APPROVED plan. A PLAN retry counts
+     * same kind for the same agent, and a build or fix run on the same APPROVED plan. A PLAN retry counts
      * against the ticket's PLAN runs of the day. The run is fired after the commit.
      *
      * @param user           the person; an agent is refused
@@ -317,12 +290,14 @@ public interface AgentRunService {
     boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
-     * Queues a PLAN run for a person who pressed Start on the ticket's runs in Kaya.
+     * Queues the first run for a person who pressed Start on the ticket's runs in Kaya: a DRILL run on a
+     * drill ticket, a PLAN run on every other ticket.
      *
      * @param user           the person, never an agent; an ADMIN or OWNER, or the agent's owner
      * @param organizationId the organization
      * @param boardId        the board of the ticket
-     * @param ticketId       the ticket, in TODO and without an approved plan or an open run
+     * @param ticketId       the ticket, in TODO and without an open run; a ticket to plan also without an
+     *                       approved plan
      * @param agentUserId    an assigned agent that can be started
      * @return the QUEUED run
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the person is

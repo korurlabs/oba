@@ -7,7 +7,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +31,6 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunDrillReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
@@ -48,10 +46,7 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
-import com.korur.oba.shrine.agent.enums.AgentDrillSessionEnd;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
-import com.korur.oba.shrine.agent.event.AgentDrillRunSessionEndedEvent;
-import com.korur.oba.shrine.agent.service.AgentDrillRunReader;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -83,7 +78,6 @@ class AgentRunSweepServiceImplUnitTest {
     private static final UUID TICKET_ID = UUID.randomUUID();
     private static final UUID AGENT_USER_ID = UUID.randomUUID();
     private static final int MAX_FIRES_PER_RUN = 2;
-    private static final UUID DRILL_RUN_ID = UUID.randomUUID();
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -111,8 +105,6 @@ class AgentRunSweepServiceImplUnitTest {
     private AgentPlanVersionRepository agentPlanVersionRepository;
     @Mock
     private AgentRunService agentRunService;
-    @Mock
-    private AgentDrillRunReader agentDrillRunReader;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -124,8 +116,7 @@ class AgentRunSweepServiceImplUnitTest {
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketReader, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanVersionRepository, agentRunService, agentDrillRunReader,
-                new AgentRunDrillReporter(agentDrillRunReader, applicationEventPublisher, loggingService));
+                agentPlanVersionRepository, agentRunService);
     }
 
     @Nested
@@ -247,39 +238,6 @@ class AgentRunSweepServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("recoverFires: DRILL runs whose fires are lost")
-    class RecoverFiresOfDrillRuns {
-
-        @Test
-        @DisplayName("A DRILL run whose fires are used up fails as lost after its drill run is locked, and the end is reported instead of a ticket comment")
-        void drillRunFiresUsedUp_failsAsLostAndReportsTheEnd() {
-            // Arrange
-            AgentRun run = asDrillRun(run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD,
-                    AgentRunState.QUEUED));
-            run.setFireStatus(RoutineFireStatus.FIRED);
-            run.setFireCount(MAX_FIRES_PER_RUN);
-            run.setFiredAt(minutesAgo(16));
-            when(agentRunRepository.findAllByStateAndFiredAtBeforeOrderByFiredAtAsc(eq(AgentRunState.QUEUED), any()))
-                    .thenReturn(List.of(run));
-            when(agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
-                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(1);
-
-            // Act
-            int recovered = service.recoverFires();
-
-            // Assert
-            assertEquals(1, recovered);
-            InOrder order = inOrder(agentDrillRunReader, agentRunRepository);
-            order.verify(agentDrillRunReader).lock(ORGANIZATION_ID, DRILL_RUN_ID);
-            order.verify(agentRunRepository).end(run.getId(), AgentRunState.FAILED,
-                    AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.QUEUED_STATES, AT);
-            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(ORGANIZATION_ID,
-                    DRILL_RUN_ID, AgentDrillSessionEnd.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST, null));
-            verifyNoInteractions(agentRunTicketReporter);
-        }
-    }
-
-    @Nested
     class EndOverdueRuns {
 
         /**
@@ -321,27 +279,6 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(0, service.endOverdueRuns());
 
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
-        }
-
-        @Test
-        @DisplayName("A DRILL run past its deadline times out and reports the end to its drill run instead of a ticket")
-        void drillRunPastItsDeadline_timesOutAndReportsTheEnd() {
-            // Arrange
-            AgentRun run = asDrillRun(overdueRun());
-            when(agentRunRepository.end(run.getId(), AgentRunState.TIMED_OUT,
-                    AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT))
-                    .thenReturn(1);
-
-            // Act
-            int ended = service.endOverdueRuns();
-
-            // Assert
-            assertEquals(1, ended);
-            verify(agentDrillRunReader).lock(ORGANIZATION_ID, DRILL_RUN_ID);
-            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(ORGANIZATION_ID,
-                    DRILL_RUN_ID, AgentDrillSessionEnd.TIMED_OUT, AgentPullRequestConstant.REASON_DEADLINE_PASSED,
-                    null));
-            verifyNoInteractions(agentRunTicketReporter);
         }
 
         private AgentRun overdueRun() {
@@ -410,39 +347,6 @@ class AgentRunSweepServiceImplUnitTest {
             verify(agentRunRepository, never()).end(any(), any(), anyString(), any(), any(), any());
         }
 
-        @Test
-        @DisplayName("An open DRILL run whose drill run is no longer live is cancelled with DRILL_RUN_CLOSED and reported")
-        void drillRunNotLive_cancelsTheRunAndReportsTheEnd() {
-            // Arrange
-            AgentRun run = asDrillRun(openRun());
-            when(agentDrillRunReader.isLive(ORGANIZATION_ID, DRILL_RUN_ID, AGENT_USER_ID)).thenReturn(false);
-            stubEnd(run, AgentRunConstant.REASON_DRILL_RUN_CLOSED);
-
-            // Act
-            int cancelled = service.cancelOrphanRuns();
-
-            // Assert
-            assertEquals(1, cancelled);
-            verify(agentTicketReader, never()).findLive(any(), any());
-            verify(applicationEventPublisher).publishEvent(new AgentDrillRunSessionEndedEvent(ORGANIZATION_ID,
-                    DRILL_RUN_ID, AgentDrillSessionEnd.CANCELLED, AgentRunConstant.REASON_DRILL_RUN_CLOSED, null));
-        }
-
-        @Test
-        @DisplayName("An open DRILL run whose drill run is live is left alone")
-        void drillRunLive_leavesTheRunAlone() {
-            // Arrange
-            asDrillRun(openRun());
-            when(agentDrillRunReader.isLive(ORGANIZATION_ID, DRILL_RUN_ID, AGENT_USER_ID)).thenReturn(true);
-
-            // Act
-            int cancelled = service.cancelOrphanRuns();
-
-            // Assert
-            assertEquals(0, cancelled);
-            verify(agentRunRepository, never()).end(any(), any(), anyString(), any(), any(), any());
-        }
-
         private AgentRun openRun() {
             AgentRun run = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.RUNNING);
             when(agentRunRepository.findAllByStateIn(AgentRunConstant.OPEN_STATES)).thenReturn(List.of(run));
@@ -456,7 +360,7 @@ class AgentRunSweepServiceImplUnitTest {
 
         private AgentTicketView ticket(AgentTicketStage stage) {
             return new AgentTicketView(TICKET_ID, "KZN-311", "Title", null, stage, false, UUID.randomUUID(),
-                    ORGANIZATION_ID);
+                    ORGANIZATION_ID, false);
         }
     }
 
@@ -513,16 +417,6 @@ class AgentRunSweepServiceImplUnitTest {
             when(agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED, AgentRunKind.BUILD,
                     AgentRunConstant.OPEN_STATES)).thenReturn(List.of(plans));
         }
-    }
-
-    /**
-     * Turns a ticket run into a DRILL run: it names the drill run and has no ticket.
-     */
-    private static AgentRun asDrillRun(AgentRun run) {
-        run.setKind(AgentRunKind.DRILL);
-        run.setTicketId(null);
-        run.setDrillRunId(DRILL_RUN_ID);
-        return run;
     }
 
     private static Instant minutesAgo(long minutes) {

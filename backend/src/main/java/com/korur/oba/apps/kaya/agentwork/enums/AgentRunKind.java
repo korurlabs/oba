@@ -1,9 +1,9 @@
 package com.korur.oba.apps.kaya.agentwork.enums;
 
 /**
- * What an agent run does. On a ticket a plan comes first, and every other
- * ticket kind works from the approved plan; a DRILL run executes a compliance
- * drill run and has no ticket.
+ * What an agent run does on its ticket. A plan comes first and every other
+ * code kind works from the approved plan; a DRILL run executes the drill
+ * ticket a compliance drill's Start opened, with no plan and no pull request.
  */
 public enum AgentRunKind {
 
@@ -19,6 +19,6 @@ public enum AgentRunKind {
     // Fixes the checks that failed on the pull request.
     CI_FIX,
 
-    // Executes the steps of a compliance drill run and completes it.
+    // Executes a drill ticket: works its steps, comments the results and closes the ticket.
     DRILL
 }

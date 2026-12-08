@@ -47,7 +47,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
-import com.korur.oba.shrine.agent.service.AgentDrillRunReader;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -75,7 +74,6 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
-    private final AgentDrillRunReader agentDrillRunReader;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -122,10 +120,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     /**
      * A plan run serves every earlier version of the ticket with all feedback people gave on it, so a replan
-     * answers the requested changes and the line comments. Every other run serves the approved plan, its
-     * repository and the run's branch.
-     *
-     * A DRILL run is served its drill run and drill instead of a ticket.
+     * answers the requested changes and the line comments. A DRILL run serves its drill ticket alone: it plans
+     * nothing and pushes nothing. Every other run serves the approved plan, its repository and the run's branch.
      *
      * Every run is served the path of its kind's workflow; its start checked that the repository's current
      * signed release delivers that file.
@@ -133,16 +129,13 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
-        if (run.getKind() == AgentRunKind.DRILL) {
-            return drillBriefOf(agent, run);
-        }
         AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
         boolean planRun = run.getKind() == AgentRunKind.PLAN;
+        boolean buildsOnPlan = !planRun && run.getKind() != AgentRunKind.DRILL;
 
-        AgentPlanVersionView approvedPlan = planRun ? null : agentRunValidator.ensurePlanOfRun(
-                Optional.ofNullable(run.getPlanId()).flatMap(agentPlanReader::find), run);
+        AgentPlanVersionView approvedPlan = findApprovedPlanToBuildOn(run, buildsOnPlan);
         List<AgentPlanVersionRef> earlierPlans = planRun
                 ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
@@ -157,39 +150,33 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()),
                 agentRunMapper.toTicketRef(ticket, run),
                 approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
-                planRun ? null : branchOf(ticket),
+                findBranchToPushTo(ticket, buildsOnPlan),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
-                earlierPlans,
-                null,
-                null);
+                earlierPlans);
     }
 
     /**
-     * The brief of a DRILL run: its drill run and drill, with no ticket, repository, branch or plan. A drill
-     * run that is no longer RUNNING or assigned to the agent refuses the brief, so the session stops.
+     * The approved plan a build or fix run works from; null for a run that builds on no plan.
      */
-    private AgentRunBriefResponse drillBriefOf(User agent, AgentRun run) {
-        if (!agentDrillRunReader.isLive(run.getOrganizationId(), run.getDrillRunId(), agent.getId())) {
-            throw agentRunValidator.drillRunClosed(run);
+    private AgentPlanVersionView findApprovedPlanToBuildOn(AgentRun run, boolean buildsOnPlan) {
+        if (!buildsOnPlan) {
+            return null;
         }
-        UUID drillId = agentDrillRunReader.findDrillId(run.getOrganizationId(), run.getDrillRunId())
-                .orElseThrow(() -> agentRunValidator.drillRunClosed(run));
-        User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
-        return new AgentRunBriefResponse(
-                run.getId(),
-                run.getKind(),
-                run.getDeadlineAt(),
-                agent.getId(),
-                agentRunMapper.toDisplayName(agent),
-                agentRunMapper.toDisplayName(owner),
-                AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()),
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                run.getDrillRunId(),
-                drillId);
+        Optional<AgentPlanVersionView> plan = Optional.empty();
+        if (run.getPlanId() != null) {
+            plan = agentPlanReader.find(run.getPlanId());
+        }
+        return agentRunValidator.ensurePlanOfRun(plan, run);
+    }
+
+    /**
+     * The ticket branch a build or fix run pushes to; null for a run that pushes nothing.
+     */
+    private static String findBranchToPushTo(AgentTicketView ticket, boolean buildsOnPlan) {
+        if (!buildsOnPlan) {
+            return null;
+        }
+        return branchOf(ticket);
     }
 
     @Override
