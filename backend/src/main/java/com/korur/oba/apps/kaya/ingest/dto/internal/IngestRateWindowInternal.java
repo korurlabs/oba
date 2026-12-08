@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.ingest.dto.internal;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.time.Instant;
 
 // 4. Internal
@@ -27,6 +28,20 @@ public record IngestRateWindowInternal(Instant start, int count) {
      * @return true once {@link IngestConstant#RATE_WINDOW_SECONDS} have passed since the start
      */
     public boolean expired(Instant now) {
-        return !now.isBefore(start.plusSeconds(IngestConstant.RATE_WINDOW_SECONDS));
+        return !now.isBefore(end());
+    }
+
+    /**
+     * Tells how long until the window ends and its token starts a fresh one.
+     *
+     * @param now the current time
+     * @return the time left in the window
+     */
+    public Duration remaining(Instant now) {
+        return Duration.between(now, end());
+    }
+
+    private Instant end() {
+        return start.plusSeconds(IngestConstant.RATE_WINDOW_SECONDS);
     }
 }

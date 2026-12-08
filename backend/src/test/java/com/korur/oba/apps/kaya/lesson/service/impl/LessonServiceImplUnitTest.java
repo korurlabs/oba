@@ -136,9 +136,7 @@ class LessonServiceImplUnitTest {
             // Assert
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_PROPOSALS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_LIMIT));
-            assertEquals(LessonConstant.POLICY_TOKEN_LESSONS_PER_MINUTE,
-                    exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(42), exception.getRetryAfter());
             // A lesson the token may not add costs its user's other machines nothing.
             verify(lessonDeliveryRateLimiter, never()).tryChargeUserLesson(any());
@@ -146,7 +144,7 @@ class LessonServiceImplUnitTest {
         }
 
         @Test
-        void admitCreateFromCheckout_userOverTheBudget_throwsTooManyRequestsWithTheUsersLimit() {
+        void admitCreateFromCheckout_userOverTheBudget_throwsTooManyRequestsWithoutDetails() {
             // Arrange: the user's other tokens or the web app used up the budget this token still has.
             when(lessonDeliveryRateLimiter.tryChargeProposal(principal.tokenId())).thenReturn(Optional.empty());
             when(lessonDeliveryRateLimiter.tryChargeUserLesson(principal.userId())).thenReturn(Optional.of(Duration.ofSeconds(25)));
@@ -157,9 +155,7 @@ class LessonServiceImplUnitTest {
 
             // Assert
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.USER_LESSONS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_LIMIT));
-            assertEquals(LessonConstant.POLICY_USER_LESSONS_PER_MINUTE,
-                    exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(25), exception.getRetryAfter());
             verifyNoInteractions(lessonQueryService, repositoryQueryService, lessonRepository);
         }
@@ -226,9 +222,7 @@ class LessonServiceImplUnitTest {
             // Assert
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
             assertEquals("KAY_SEC_004", exception.getErrorCode());
-            assertEquals(LessonConstant.USER_LESSONS_PER_MINUTE, exception.getErrorValues().get(LessonConstant.FIELD_LIMIT));
-            assertEquals(LessonConstant.POLICY_USER_LESSONS_PER_MINUTE,
-                    exception.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(25), exception.getRetryAfter());
             verifyNoInteractions(lessonQueryService, repositoryQueryService, lessonRepository);
         }

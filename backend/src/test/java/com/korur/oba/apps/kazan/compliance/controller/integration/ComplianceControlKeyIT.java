@@ -180,11 +180,13 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         String id = read(create(tenant, "before"), "$.data.id");
 
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(tenant.admin().getUser()), body("after")))
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"after\",\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[],\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KCTL-01"))
                 .andExpect(jsonPath("$.data.number").value(1))
-                .andExpect(jsonPath("$.data.name").value("after"));
+                .andExpect(jsonPath("$.data.name").value("after"))
+                .andExpect(jsonPath("$.data.version").value(1));
     }
 
     @Test
@@ -299,7 +301,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         String id = read(mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-20"),
                 jwtOf(tenant.member().getUser()), null)).andReturn(), "$.data[0].id");
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(tenant.admin().getUser()),
-                "{\"status\":\"IN_PROGRESS\"}")).andExpect(status().isOk());
+                "{\"status\":\"IN_PROGRESS\",\"version\":0}")).andExpect(status().isOk());
 
         assertThat(listKeys(tenant, "?search=KCTL-2&status=IN_PROGRESS")).containsExactly("KCTL-20");
         assertThat(listKeys(tenant, "?search=KCTL-2&status=NOT_STARTED")).containsExactlyInAnyOrder("KCTL-21",

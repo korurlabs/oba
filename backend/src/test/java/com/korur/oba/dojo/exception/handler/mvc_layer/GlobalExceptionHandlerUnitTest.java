@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 // 3. Java SDK
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -36,6 +35,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,7 +48,7 @@ class GlobalExceptionHandlerUnitTest {
 
     private ResponseEntity<CustomResponse<Void>> tooManyRequests(Duration retryAfter) {
         return new GlobalExceptionHandler(loggingService).handleApplicationException(
-                new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, Map.of(), retryAfter));
+                new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS, retryAfter));
     }
 
     @Nested
@@ -60,6 +60,15 @@ class GlobalExceptionHandlerUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getStatusCode());
             assertEquals("60", response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
+        }
+
+        @Test
+        void rateLimit_namesTheWaitOnlyInTheHeaderAndNoDetailsInTheBody() {
+            ResponseEntity<CustomResponse<Void>> response = tooManyRequests(Duration.ofSeconds(30));
+
+            assertEquals("30", response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
+            assertEquals(ExceptionApiError.TOO_MANY_REQUESTS.getCode(), response.getBody().error().code());
+            assertNull(response.getBody().error().errorValues());
         }
 
         @Test

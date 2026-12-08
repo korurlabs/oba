@@ -26,6 +26,7 @@ import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -101,7 +102,7 @@ class LessonDeliveryBulkheadUnitTest {
         }
 
         @Test
-        void run_overTheCapOfTheUserInAnotherOrganization_refuses429NamingTheUser() {
+        void run_overTheCapOfTheUserInAnotherOrganization_refuses429WithTheWaitOnly() {
             LessonDeliveryBulkhead bulkhead = bulkhead();
             UUID userId = UUID.randomUUID();
 
@@ -112,9 +113,7 @@ class LessonDeliveryBulkheadUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, refusal.getStatusCode());
             assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX,
-                    refusal.getErrorValues().get(LessonConstant.FIELD_LIMIT));
-            assertEquals(LessonConstant.POLICY_USER_READS_AT_ONCE, refusal.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(refusal.getErrorValues());
             assertEquals(LessonConstant.DELIVERY_BUSY_RETRY_AFTER, refusal.getRetryAfter());
         }
 
@@ -188,12 +187,11 @@ class LessonDeliveryBulkheadUnitTest {
 
             runNested(bulkhead, fillTheOrganization(organizationId), () -> {
                 for (int attempt = 0; attempt <= LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX; attempt++) {
-                    // Each refusal must name the organization: a permit of the user kept by an earlier
-                    // refusal would make a later one name the user.
+                    // Each attempt is refused by the organization; a permit of the user kept by an earlier
+                    // refusal would still be held once every read has ended.
                     TooManyRequestsException refusal = assertThrows(TooManyRequestsException.class,
                             () -> bulkhead.run(machineOf(organizationId, userId), () -> ANSWER));
-                    assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_AT_ONCE,
-                            refusal.getErrorValues().get(LessonConstant.FIELD_POLICY));
+                    assertNull(refusal.getErrorValues());
                 }
                 return ANSWER;
             });
@@ -229,7 +227,7 @@ class LessonDeliveryBulkheadUnitTest {
         }
 
         @Test
-        void run_overTheCapOfTheOrganization_refuses429WithTheLimit() {
+        void run_overTheCapOfTheOrganization_refuses429WithTheWaitOnly() {
             LessonDeliveryBulkhead bulkhead = bulkhead();
             UUID organizationId = UUID.randomUUID();
 
@@ -239,10 +237,7 @@ class LessonDeliveryBulkheadUnitTest {
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, refusal.getStatusCode());
             assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
-            assertEquals(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX,
-                    refusal.getErrorValues().get(LessonConstant.FIELD_LIMIT));
-            assertEquals(LessonConstant.POLICY_ORGANIZATION_READS_AT_ONCE,
-                    refusal.getErrorValues().get(LessonConstant.FIELD_POLICY));
+            assertNull(refusal.getErrorValues());
             assertEquals(LessonConstant.DELIVERY_BUSY_RETRY_AFTER, refusal.getRetryAfter());
         }
 

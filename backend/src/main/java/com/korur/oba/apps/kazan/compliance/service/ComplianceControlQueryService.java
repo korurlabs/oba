@@ -10,22 +10,84 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
+ * Purpose:
  * Read service of an organization's controls.
+ *
+ * Bigger picture:
+ * Feeds the Controls page and the CLI control list, where admins see what the
+ * organization does to meet its requirements and how each control scored. Writes go
+ * through {@link ComplianceControlService}; the implementation is
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public interface ComplianceControlQueryService {
 
     /**
-     * Lists the organization's controls in display order: category in declaration
-     * order with uncategorized controls last, then number. The list
-     * is not paged, because an organization has tens of controls.
+     * Purpose:
+     * Lists the organization's controls that match the query.
      *
+     * Bigger picture:
+     * The default display order is category in declaration order with uncategorized
+     * controls last, then number; the request's sortBy and sortDirection can change it.
+     * The list is not paged, because an organization has tens of controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
-     * @param query          the optional status and key filters and search
-     * @return the matching controls
+     * @param query          the optional status and key filters, search and sort
+     * @return the matching controls, as {@link ComplianceControlListResponse} rows
      */
-    List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+    List<ComplianceControlListResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+
+    /**
+     * Purpose:
+     * Reads one control of the organization with its version and requirement IDs.
+     *
+     * Bigger picture:
+     * Feeds the edit screen of a control, which sends the version and the requirement
+     * IDs of the {@link ComplianceControlDetailResponse} back with its update. A control
+     * of another organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param controlId      the control
+     * @return the control's detail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     */
+    ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId);
+
+    /**
+     * Purpose:
+     * Builds the detail of a control the caller already loaded and checked.
+     *
+     * Bigger picture:
+     * Every write of {@link ComplianceControlService} answers with this detail, so a write
+     * and {@link #getControl} return the same fields and the requirement IDs in the same
+     * order. The control must belong to the request's organization; this method does not
+     * check it again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control, with its requirement set still loadable in this transaction
+     * @return the control's {@link ComplianceControlDetailResponse}
+     */
+    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control);
 
 }

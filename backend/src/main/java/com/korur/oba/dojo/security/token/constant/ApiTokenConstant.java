@@ -43,7 +43,6 @@ public final class ApiTokenConstant {
 
     // --- Field names of error values and log details ---
     public static final String FIELD_LIMIT_BYTES = "limitBytes";
-    public static final String FIELD_LIMIT = "limit";
 
     // --- Startup failures ---
     public static final String DUPLICATE_KIND_HANDLER = "Two API token kind handlers for kind ";

@@ -26,13 +26,20 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventTyp
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity recording a past value of an organization's {@link ComplianceScore}, the
- * source of the trend chart.
+ * Purpose:
+ * Records a past value of an organization's {@link ComplianceScore}, the source of
+ * the trend chart.
  *
+ * Bigger picture:
  * Append only: a row is inserted when a control change moves the percentage or
- * the level, and is never updated or deleted by the application. It
- * keeps no link to a control, so the history survives deleting one. Every column
- * is therefore fixed after insert.
+ * the level, and is never updated or deleted by the application. It keeps no link
+ * to a control, so the history survives deleting one. Every column is therefore
+ * fixed after insert.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_score_snapshots", schema = "kazan")
@@ -45,17 +52,15 @@ public class ComplianceScoreSnapshot extends BaseEntity {
 
     // -------------Atts-----------//
 
+    // Organization whose score history the row belongs to.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
+    // The score percentage right after the change, from 0 to 100.
     @Column(name = "score_percentage", nullable = false, updatable = false)
     private int scorePercentage;
 
-    /**
-     * User whose change caused the snapshot. Null for a system change, and
-     * cleared by the database when the user is deleted, so the history
-     * outlives its author.
-     */
+    // User whose change caused the snapshot; null for a system change or once the user is deleted.
     @Column(name = "performed_by_id", nullable = true, updatable = false)
     private UUID performedById;
 
@@ -65,11 +70,13 @@ public class ComplianceScoreSnapshot extends BaseEntity {
 
     // -------------Enums-----------//
 
+    // The risk band right after the change.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "score_level", nullable = false, updatable = false)
     private ComplianceScoreLevel scoreLevel;
 
+    // Kind of control change that moved the score.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "event_type", nullable = false, updatable = false)

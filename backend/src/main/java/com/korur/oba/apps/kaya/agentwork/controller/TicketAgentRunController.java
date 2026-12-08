@@ -90,7 +90,7 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
                     + "started (KAY_AGW_011)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
-                    + "(GEN_API_004)"),
+                    + "(GEN_API_004); Retry-After gives the seconds until the oldest of them leaves the window"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentRunResponse>> retryRun(

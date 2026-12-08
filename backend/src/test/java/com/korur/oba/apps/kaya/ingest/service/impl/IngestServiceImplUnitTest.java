@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -53,6 +54,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -138,7 +140,7 @@ class IngestServiceImplUnitTest {
      * batch is applied with the given conflict user, so any other user or conflict fails the test.
      */
     private IngestBatchResponse stubAcceptedBatch(IngestBatchRequest request, UUID conflictUserId) {
-        when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(true);
+        when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(Optional.empty());
         when(repositoryService.connectRepository(principal.organizationId(), REMOTE_URL, REPOSITORY_NAME))
                 .thenReturn(repository);
         when(sessionIngestService.openSession(principal.organizationId(), repository.getId(), principal.userId(),
@@ -263,7 +265,7 @@ class IngestServiceImplUnitTest {
         @Test
         void machineRetiredAfterItsTokenWasChecked_refusesTheBatchAndRecordsNothingOnTheMachine() {
             IngestBatchRequest request = batch(null);
-            when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(true);
+            when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(Optional.empty());
             when(repositoryService.connectRepository(principal.organizationId(), REMOTE_URL, REPOSITORY_NAME))
                     .thenReturn(repository);
             when(sessionIngestService.openSession(principal.organizationId(), repository.getId(), principal.userId(),
@@ -290,9 +292,15 @@ class IngestServiceImplUnitTest {
             IngestBatchRequest request = new IngestBatchRequest(SESSION_ID, received.repository(), received.machine(),
                     received.summary(), received.events(),
                     List.of(new IngestHandoffRequest("export/screen.png", "\uFFFDPNG\u0000\u0000", NOW)), null, null);
-            when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(false);
+            Duration waitForTheNextWindow = Duration.ofSeconds(42);
+            when(ingestRateLimiter.tryCharge(principal.tokenId())).thenReturn(Optional.of(waitForTheNextWindow));
 
-            assertThrows(TooManyRequestsException.class, () -> service.ingestBatch(principal, request));
+            TooManyRequestsException refusal = assertThrows(TooManyRequestsException.class,
+                    () -> service.ingestBatch(principal, request));
+
+            // The recorder learns only how long to wait, never the budget.
+            assertEquals(waitForTheNextWindow, refusal.getRetryAfter());
+            assertNull(refusal.getErrorValues());
 
             verify(loggingService, never()).warn(any(), any(), eq(IngestTextSanitizerLogConstant.HANDOFF_SKIPPED),
                     any(Object[].class));

@@ -109,13 +109,11 @@ public class LessonDeliveryController {
                     + "missing or too long, search too long, since unreadable, page or amount out of range, etag "
                     + "malformed or missing from page 2 on without search"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 600 lesson reads (pages "
-                    + "and 304s) of the token in a minute (errorValues.limit 600, errorValues.policy "
-                    + "token-reads-per-minute), more than 1200 of its user, all tokens and the web app together (errorValues.limit "
-                    + "1200, errorValues.policy user-reads-per-minute), more than 3000 of its organization, all tokens "
-                    + "and the web app together (errorValues.limit 3000, errorValues.policy organization-reads-per-minute), or lesson reads already running on this instance, 2 of its user in "
-                    + "all their organizations together (errorValues.limit 2, errorValues.policy user-reads-at-once) "
-                    + "or 3 of its organization (errorValues.limit 3, errorValues.policy organization-reads-at-once); "
-                    + "Retry-After gives the seconds until the budget's window ends, or 1 for reads that run at once"),
+                    + "and 304s) of the token in a minute, more than 1200 of its user, all tokens and the web app "
+                    + "together, more than 3000 of its organization, all tokens and the web app together, or lesson "
+                    + "reads already running on this instance, 2 of its user in all their organizations together or 3 "
+                    + "of its organization; the body carries no errorValues, and Retry-After gives the seconds until "
+                    + "the budget's window ends, or 1 for reads that run at once"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),
             @ApiResponse(responseCode = "503", description = "GEN_UPS_004: the read ran past its time limit of 5 "
                     + "seconds, with Retry-After 5; GEN_UPS_005: this instance already runs 4 lesson reads, with "
@@ -167,9 +165,8 @@ public class LessonDeliveryController {
                     + "organization; GEN_VAL_001: a field missing or out of range, claudeSessionId not a session id, or "
                     + "only some of source, url and excerpt"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons added by the token in a "
-                    + "minute (errorValues.limit 60, errorValues.policy token-lessons-per-minute), or more than 60 by its "
-                    + "user, all tokens and the web app together (errorValues.limit 60, errorValues.policy "
-                    + "user-lessons-per-minute); Retry-After gives the seconds until the window ends"),
+                    + "minute, or more than 60 by its user, all tokens and the web app together; the body carries no "
+                    + "errorValues, and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonDeliveryCreatedResponse>> addLesson(
@@ -240,9 +237,8 @@ public class LessonDeliveryController {
                     + "on neither github.com nor the ticket host of a repository of the organization; GEN_VAL_001: a field "
                     + "missing or out of range, claudeSessionId not a session id"),
             @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons and recurrences added by "
-                    + "the token in a minute (errorValues.limit 60, errorValues.policy token-lessons-per-minute), or more "
-                    + "than 60 by its user, all tokens and the web app together (errorValues.limit 60, errorValues.policy "
-                    + "user-lessons-per-minute); Retry-After gives the seconds until the window ends"),
+                    + "the token in a minute, or more than 60 by its user, all tokens and the web app together; the body "
+                    + "carries no errorValues, and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonEvidenceCreatedResponse>> addEvidence(
