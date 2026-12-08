@@ -546,13 +546,14 @@ export function TicketFormFields({
   // ── Control options ────────────────────────────────────────────────
   // The compliance control the ticket implements. A guest may not read
   // compliance: the server sends a guest no control and refuses the control
-  // list, so the field is left out for a guest and the list is never asked.
+  // list, so the field is left out for a guest and the list is asked only
+  // once the user is known, never while a guest's role is still loading.
   // The ticket's current control stays listed even if the list has not
   // loaded yet, so the select never blanks a linked ticket.
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
-  const controlsQuery = useControls(undefined, { enabled: !complianceClosed });
+  const controlsQuery = useControls(undefined, { enabled: Boolean(me) && !complianceClosed });
   const currentControl = ticket?.control ?? null;
   const controlOptions = useMemo<SelectOption[]>(() => {
     const byId = new Map<string, SelectOption>();
