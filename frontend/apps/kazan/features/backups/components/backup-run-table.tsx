@@ -3,13 +3,24 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
-import { useBackupRunColumns } from "../hooks/use-backup-run-columns";
-import type { BackupRun, BackupSortDirection } from "../schemas";
+import { useBackupRunColumns, type BackupRunColumnsVariant } from "../hooks/use-backup-run-columns";
+import type {
+  BackupRunListResponse,
+  BackupSortDirection,
+  BackupSourceListResponse,
+} from "../schemas";
+
+const NO_SOURCES: ReadonlyMap<string, BackupSourceListResponse> = new Map();
 
 interface BackupRunTableProps {
-  runs: BackupRun[];
-  /** Source names by id, for the source column. */
-  sourceNames: ReadonlyMap<string, string>;
+  runs: BackupRunListResponse[];
+  /**
+   * `all` (the default) lists the runs of every source; `source` lists those
+   * of one source, on that source's own page.
+   */
+  variant?: BackupRunColumnsVariant;
+  /** The sources by id, for what each run backed up and where it went; read by `all` only. */
+  sources?: ReadonlyMap<string, BackupSourceListResponse>;
   isLoading: boolean;
   pagination: SenseyTablePaginationConfig;
   sortBy: string;
@@ -25,7 +36,8 @@ interface BackupRunTableProps {
  */
 export function BackupRunTable({
   runs,
-  sourceNames,
+  variant = "all",
+  sources = NO_SOURCES,
   isLoading,
   pagination,
   sortBy,
@@ -33,7 +45,7 @@ export function BackupRunTable({
   onSortChange,
   emptyMessage,
 }: BackupRunTableProps) {
-  const columns = useBackupRunColumns({ sourceNames });
+  const columns = useBackupRunColumns({ variant, sources });
   const sorting = useMemo(
     (): SortingState => [{ id: sortBy, desc: sortDirection === "desc" }],
     [sortBy, sortDirection]
@@ -51,7 +63,7 @@ export function BackupRunTable({
   );
 
   return (
-    <SenseyTable<BackupRun>
+    <SenseyTable<BackupRunListResponse>
       columns={columns}
       data={runs}
       pagination={pagination}

@@ -12,14 +12,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useDeleteBackupSource } from "../hooks/use-backups";
-import type { BackupSource } from "../schemas";
+import type { BackupSourceListResponse } from "../schemas";
 
 interface BackupSourceDeleteDialogProps {
   /** The source to delete; kept after closing so the closing animation still names it. */
-  source?: BackupSource;
+  source?: BackupSourceListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDeleted?: (source: BackupSource) => void;
+  onDeleted?: (source: BackupSourceListResponse) => void;
 }
 
 /**

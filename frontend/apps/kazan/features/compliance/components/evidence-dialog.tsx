@@ -23,6 +23,7 @@ import { AttachmentSection, StorageEntityType } from "@oba/shared/features/attac
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
+import { BackupRunStatus } from "@/features/backups/schemas";
 import { useControls } from "../hooks/use-controls";
 import {
   useCreateEvidence,
@@ -117,15 +118,20 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
   );
 }
 
-/** The backup run picker: the latest runs of the organization's backup sources. */
+/**
+ * The backup run picker: the latest completed runs of the organization's
+ * backup sources, the only runs that prove a backup exists. A run in
+ * progress or failed is refused by the server as evidence.
+ */
 function BackupRunSourceField({ control, evidence, disabled }: SourceFieldProps) {
   const t = useTranslations("compliance.evidence");
   const { formatDateTime } = useDateFormat();
   const query = useBackupRuns({
     page: 1,
     amount: BACKUP_RUN_PICKER_AMOUNT,
-    sortBy: "completedAt",
+    sortBy: "startedAt",
     sortDirection: SortDirection.desc,
+    status: BackupRunStatus.COMPLETED,
   });
   const currentRunId = evidence?.backupRunId ?? null;
   const currentRunName = evidence?.backupRunName ?? null;
@@ -143,7 +149,7 @@ function BackupRunSourceField({ control, evidence, disabled }: SourceFieldProps)
     for (const run of query.data?.data ?? []) {
       byId.set(run.id, {
         value: run.id,
-        label: `${run.externalName} · ${formatDateTime(run.completedAt)}`,
+        label: `${run.externalName} · ${formatDateTime(run.finishedAt ?? run.startedAt)}`,
       });
     }
     return [...byId.values()];

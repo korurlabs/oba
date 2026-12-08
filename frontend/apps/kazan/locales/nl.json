@@ -1030,7 +1030,7 @@
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
     "disasterDrills": "Rampoefeningen",
-    "backupRuns": "Back-upruns",
+    "backupRuns": "Back-ups",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
     "complianceScore": "Compliancescore",
@@ -1547,106 +1547,244 @@
     "emptyDescription": "Rampoefeningen die je plant en uitvoert verschijnen hier."
   },
   "backupRuns": {
-    "title": "Back-upruns",
-    "description": "De back-ups van je Azure PostgreSQL-servers: of ze recent zijn, en elke back-up die Azure maakte.",
+    "title": "Back-ups",
+    "description": "Elke back-up die Azure bewaart voor je databases en bestandsopslag: is hij recent, is hij gelukt en wat valt eronder.",
     "noAccess": {
       "title": "Geen toegang tot back-ups",
-      "description": "Gasten van {organization} kunnen de back-ups niet zien. Vraag een eigenaar of beheerder om een ledenrol."
+      "description": "Gasten van {organization} kunnen de back-ups niet zien. Vraag een eigenaar of beheerder om een lidrol."
     },
+    "notKnown": "Nog niet bekend",
+    "on": "Aan",
+    "off": "Uit",
+    "yes": "Ja",
+    "no": "Nee",
     "statuses": {
-      "PENDING": "In afwachting",
-      "HEALTHY": "Gezond",
-      "STALE": "Verouderd",
-      "FAILING": "Mislukt"
+      "PENDING": "Nog niet gecontroleerd",
+      "HEALTHY": "In orde",
+      "NEEDS_ATTENTION": "Vraagt aandacht",
+      "NO_BACKUPS": "Nog geen back-ups",
+      "FAILING": "Controle mislukt"
     },
-    "kinds": {
-      "FULL": "Volledig",
-      "ON_DEMAND": "Op aanvraag",
-      "OTHER": "Overig"
+    "reasons": {
+      "NOT_CHECKED": "Kazan heeft Azure nog niet gecontroleerd",
+      "RECENT_BACKUP": "Back-up gemaakt in de laatste 26 uur",
+      "NO_BACKUPS": "Er is nog geen back-up voltooid",
+      "LAST_RUN_FAILED": "De laatste kopie is mislukt",
+      "LAST_BACKUP_TOO_OLD": "De laatste geslaagde back-up is ouder dan 26 uur",
+      "PROTECTION_OFF": "Een beschermingslaag staat uit",
+      "CONTAINER_NOT_COVERED": "Een container zit niet in de kluiskopie",
+      "CHECK_FAILED": "Kazan kon Azure niet controleren"
+    },
+    "types": {
+      "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL-database",
+      "AZURE_STORAGE_BLOB": "Bestandsopslag"
+    },
+    "runStatuses": {
+      "IN_PROGRESS": "Bezig",
+      "COMPLETED": "Voltooid",
+      "FAILED": "Mislukt"
+    },
+    "startedBy": {
+      "SCHEDULED": "Dagelijks schema",
+      "MANUAL": "Handmatig gestart"
+    },
+    "runErrors": {
+      "unknown": "Azure meldt dat deze kopie is mislukt. Zoek de code hieronder op in Azure."
     },
     "sources": {
       "title": "Bronnen",
       "columns": {
         "name": "Naam",
         "status": "Status",
-        "lastBackup": "Laatste back-up",
-        "earliestRestore": "Vroegste herstelpunt",
-        "retention": "Bewaartermijn",
-        "geoRedundant": "Geo-redundant",
-        "lastSynced": "Laatst gesynchroniseerd",
+        "lastBackup": "Laatste geslaagde back-up",
+        "protection": "Bescherming",
+        "lastChecked": "Gecontroleerd bij Azure",
         "actions": "Acties"
       },
+      "typeWithContainers": "{type} · {count, plural, one {# container} other {# containers}}",
+      "protection": {
+        "postgres": "Dagelijks · {days, plural, one {# dag} other {# dagen}} bewaard",
+        "storageBlob": "{period, select, P1D {Dagelijkse kopie} P1W {Wekelijkse kopie} P7D {Wekelijkse kopie} other {Geplande kopie}} · {days, plural, one {# dag} other {# dagen}} bewaard"
+      },
       "never": "Nooit",
-      "retentionDays": "{count, plural, one {# dag} other {# dagen}}",
-      "yes": "Ja",
-      "no": "Nee",
-      "sync": "Nu synchroniseren",
+      "sync": "Nu bij Azure controleren",
       "delete": "Verwijderen",
       "deleteTitle": "Back-upbron verwijderen?",
-      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd, worden uit Kazan verwijderd. De back-ups in Azure blijven ongewijzigd.",
+      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd worden uit Kazan verwijderd. De back-ups in Azure blijven onaangeroerd.",
       "emptyTitle": "Nog geen back-upbronnen",
-      "emptyAdmin": "Voeg een Azure PostgreSQL-server toe om te zien of de back-ups recent zijn.",
-      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers toevoegen waarvan Kazan de back-ups bijhoudt."
+      "emptyAdmin": "Voeg een PostgreSQL-server of een back-upkluis toe om te zien of de back-ups recent zijn.",
+      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers en back-upkluizen toevoegen waarvan Kazan de back-ups volgt."
     },
     "runs": {
-      "title": "Runs",
+      "title": "Recente runs",
       "columns": {
-        "completedAt": "Voltooid",
-        "source": "Bron",
-        "kind": "Soort",
-        "name": "Naam back-up"
+        "started": "Gestart",
+        "source": "Wat is geback-upt",
+        "copiedTo": "Gekopieerd naar",
+        "startedBy": "Gestart door",
+        "status": "Status",
+        "finished": "Klaar",
+        "duration": "Duur",
+        "azureJob": "Azure-taak"
+      },
+      "copiedTo": {
+        "vault": "Back-upkluis",
+        "azureStorage": "Azure-back-upopslag",
+        "azureStorageDetail": "Door Azure beheerd voor de server"
+      },
+      "duration": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{hours} u {minutes} min"
       },
       "unknownSource": "Verwijderde bron",
       "emptyTitle": "Nog geen back-upruns",
-      "emptyDescription": "Back-ups verschijnen hier nadat een bron is gesynchroniseerd.",
-      "emptyFiltered": "Geen back-upruns die aan deze filters voldoen",
+      "emptyDescription": "Runs verschijnen hier nadat Kazan een bron bij Azure heeft gecontroleerd.",
+      "emptyFiltered": "Geen back-upruns voor deze filters",
+      "emptySource": "Azure heeft nog geen run van deze bron gemeld.",
       "clearFilters": "Filters wissen",
       "filterSource": "Filteren op bron",
-      "filterKind": "Filteren op soort",
+      "filterStartedBy": "Filteren op wie de run startte",
       "allSources": "Alle bronnen",
-      "allKinds": "Alle soorten"
+      "allStartedBy": "Schema en handmatig"
+    },
+    "detail": {
+      "breadcrumb": "Back-ups",
+      "back": "Terug naar Back-ups",
+      "location": "{subscription} / {resourceGroup}",
+      "lastBackup": "laatste geslaagde back-up {time}",
+      "noBackupYet": "nog geen geslaagde back-up",
+      "checked": "gecontroleerd bij Azure {time}",
+      "notChecked": "nog niet bij Azure gecontroleerd",
+      "remove": "Verwijderen",
+      "notFoundTitle": "Back-upbron niet gevonden",
+      "notFoundDescription": "Hij is verwijderd, of hij hoort bij een andere organisatie."
+    },
+    "protection": {
+      "title": "Bescherming",
+      "storageBlob": {
+        "intro": "Twee lagen houden deze bestanden veilig. Elke laag dekt een ander soort probleem.",
+        "offsite": {
+          "title": "1. Kopie elders",
+          "description": "Beschermt tegen het verlies van het hele opslagaccount: verwijderd, kapot of aangevallen."
+        },
+        "vaultCopy": {
+          "title": "Dagelijkse kopie naar de back-upkluis",
+          "description": "Een volledige kopie van {count, plural, one {de # container} other {alle # containers}} wordt bewaard in {vault}, los van het opslagaccount.",
+          "descriptionNoCount": "Een volledige kopie van de containers wordt bewaard in {vault}, los van het opslagaccount.",
+          "schedule": "{period, select, P1D {Elke dag} P1W {Elke week} P7D {Elke week} other {Volgens schema}} gemaakt om {time} UTC; elke kopie wordt {days, plural, one {# dag} other {# dagen}} bewaard.",
+          "scheduleUnknown": "Kazan heeft het schema van de kluis nog niet gelezen."
+        },
+        "builtIn": {
+          "title": "2. Ingebouwd herstel",
+          "description": "Beschermt tegen vergissingen, zoals een bestand dat per ongeluk is verwijderd of overschreven. Het zit in het opslagaccount zelf, dus het helpt niet als het account zelf verloren gaat."
+        },
+        "pointInTime": {
+          "title": "Herstel naar een tijdstip",
+          "description": "Zet de containers terug naar hoe ze waren op elk moment in de laatste {days, plural, one {# dag} other {# dagen}}.",
+          "descriptionOff": "Zou de containers terugzetten naar hoe ze op een eerder moment waren."
+        },
+        "versioning": {
+          "title": "Bestandsversies",
+          "description": "Elke wijziging bewaart de vorige versie, zodat een overschreven bestand terug kan worden gehaald."
+        },
+        "recycleBin": {
+          "title": "Prullenbak",
+          "both": "Verwijderde bestanden zijn {fileDays, plural, one {# dag} other {# dagen}} te herstellen, verwijderde containers {containerDays, plural, one {# dag} other {# dagen}}.",
+          "filesOnly": "Verwijderde bestanden zijn {fileDays, plural, one {# dag} other {# dagen}} te herstellen. Verwijderde containers worden niet bewaard.",
+          "containersOnly": "Verwijderde containers zijn {containerDays, plural, one {# dag} other {# dagen}} te herstellen. Verwijderde bestanden worden niet bewaard.",
+          "off": "Zou verwijderde bestanden en containers een tijd bewaren, zodat ze te herstellen zijn."
+        }
+      },
+      "postgres": {
+        "intro": "Azure maakt zelf back-ups van de server en bewaart ze in opslag die het voor de server beheert.",
+        "pointInTime": {
+          "title": "Herstel naar een tijdstip",
+          "description": "Zet de server terug naar elk moment in de laatste {days, plural, one {# dag} other {# dagen}}.",
+          "descriptionUnknown": "Zet de server terug naar een eerder moment, binnen de periode die Azure bewaart."
+        },
+        "geoRedundancy": {
+          "title": "Kopie in een tweede regio",
+          "description": "Azure bewaart een kopie van de back-ups in een gekoppelde regio, zodat de server te herstellen is als zijn eigen regio uitvalt."
+        }
+      }
+    },
+    "containers": {
+      "title": "Containers",
+      "columns": {
+        "name": "Container",
+        "inVaultCopy": "In de kluiskopie"
+      },
+      "note": "Een container die niet in de kluiskopie zit, toont \"Nee\" en zet de bron op Vraagt aandacht.",
+      "empty": "Azure vond bij de laatste controle geen containers."
+    },
+    "explainer": {
+      "storageBlob": "Elke run is één kopie van {count, plural, one {de # container} other {de # containers}} in <b>{source}</b> naar de back-upkluis <b>{vault}</b>.",
+      "schedule": "Azure start hem {period, select, P1D {elke dag} P1W {elke week} P7D {elke week} other {volgens schema}} om {time} UTC en bewaart elke kopie {days, plural, one {# dag} other {# dagen}}.",
+      "restoreVault": "Bestanden herstellen uit een kopie gaat in de Azure-portal, vanuit de kluis.",
+      "postgres": "Elke run is één back-up die Azure van <b>{source}</b> maakte. Azure meldt alleen wanneer een back-up klaar was, dus Gestart is gelijk aan Klaar en de duur is niet bekend. Herstellen gaat in de Azure-portal, vanuit de server.",
+      "startedBy": "\"Gestart door\" zegt of het dagelijkse schema de run startte of iemand hem handmatig in Azure startte."
     },
     "add": {
       "open": "Bron toevoegen",
       "title": "Back-upbron toevoegen",
-      "description": "Houd de back-ups bij van een Azure Database for PostgreSQL flexible server.",
+      "description": "Volg de back-ups van een PostgreSQL-server, of van elk opslagaccount dat een back-upkluis beschermt.",
+      "target": "Wat wil je volgen?",
+      "targets": {
+        "POSTGRES": "PostgreSQL-server",
+        "VAULT": "Back-upkluis (bestandsopslag)"
+      },
+      "targetHints": {
+        "POSTGRES": "Eén Azure Database for PostgreSQL flexible server.",
+        "VAULT": "Elk opslagaccount waarvan de kluis back-ups maakt, wordt een bron. Accounts die later aan de kluis worden toegevoegd, verschijnen bij de controle van elk uur."
+      },
       "connection": "Azure-verbinding",
       "resourceId": "Resource-ID",
-      "resourceIdHint": "Open de server in de Azure-portal en kopieer de resource-ID van de pagina Eigenschappen, of via \"JSON-weergave\" op de pagina Overzicht.",
+      "resourceIdHint": "Open de server in de Azure-portal en kopieer de Resource-ID van de pagina Eigenschappen, of uit \"JSON-weergave\" op de pagina Overzicht.",
+      "vaultResourceIdHint": "Open de back-upkluis in de Azure-portal en kopieer de Resource-ID van de pagina Eigenschappen, of uit \"JSON-weergave\" op de pagina Overzicht.",
       "name": "Weergavenaam",
       "nameHint": "Optioneel. Zonder naam wordt de naam van de server gebruikt.",
       "submit": "Bron toevoegen",
+      "submitVault": "Kluis toevoegen",
       "submitting": "Toevoegen…",
-      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder richt die eerst in Ulak in.",
+      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder stelt er eerst een in in Ulak.",
       "openAzureConnections": "Azure-verbindingen openen",
-      "subscriptionNotListed": "\"{connection}\" vermeldde dit abonnement niet bij de laatste controle. Kazan kan de server mogelijk niet lezen."
+      "subscriptionNotListed": "\"{connection}\" heeft dit abonnement bij de laatste controle niet vermeld. Kazan kan de resource mogelijk niet lezen."
     },
     "errors": {
       "connectionRequired": "Kies een Azure-verbinding.",
-      "resourceIdRequired": "Vul de resource-ID van de server in.",
-      "resourceIdFormat": "Dit is geen resource-ID van een PostgreSQL flexible server. Die ziet eruit als /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "resourceIdRequired": "Voer de resource-ID in.",
+      "resourceIdFormat": "Dit is niet de resource-ID van een PostgreSQL flexible server. Die ziet eruit als /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "vaultResourceIdFormat": "Dit is niet de resource-ID van een back-upkluis. Die ziet eruit als /subscriptions/…/resourceGroups/…/providers/Microsoft.DataProtection/backupVaults/….",
       "nameTooLong": "De naam is te lang.",
       "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan back-upbronnen wijzigen.",
       "connectionNotFound": "Deze Azure-verbinding bestaat niet meer.",
-      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Controleer deze eerst in Ulak.",
-      "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer op het abonnement heeft.",
+      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Verifieer hem eerst in Ulak.",
+      "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer heeft op het abonnement.",
       "tokenRefused": "Entra ID weigerde de aanmelding van de verbinding. Controleer de federatieve referentie.",
       "azureUnreachable": "Azure was niet bereikbaar of gaf een onleesbaar antwoord. Probeer het later opnieuw.",
       "azureRateLimited": "Azure beperkt het aantal verzoeken. Wacht een minuut en probeer het opnieuw.",
-      "duplicate": "Je organisatie houdt de back-ups van deze server al bij.",
-      "invalidResourceId": "Vul de resource-ID in van een Azure Database for PostgreSQL flexible server.",
+      "duplicate": "Je organisatie volgt de back-ups van deze server al.",
+      "invalidResourceId": "Voer de resource-ID in van een Azure Database for PostgreSQL flexible server.",
+      "notBackupVault": "Deze resource is geen Azure Backup-kluis. Voer de resource-ID van een back-upkluis in.",
       "sourceNotFound": "Deze back-upbron bestaat niet meer.",
-      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze server niet lezen. Geef de identiteit daar de rol Lezer en controleer de verbinding in Ulak.",
+      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze resource niet lezen. Geef de identiteit daar de rol Lezer en verifieer de verbinding in Ulak.",
       "nameDuplicate": "Een andere back-upbron heeft al deze naam.",
-      "serverNotFound": "Azure kent deze PostgreSQL-server niet, of de verbinding kan hem niet zien."
+      "serverNotFound": "Azure heeft zo'n PostgreSQL-server niet, of de verbinding kan hem niet zien.",
+      "vaultNotFound": "Azure heeft zo'n back-upkluis niet, of de verbinding kan hem niet zien.",
+      "instanceNotFound": "De back-upkluis maakt geen back-ups meer van dit opslagaccount.",
+      "vaultNoLongerFollowed": "De laatste bron van de kluis werd verwijderd terwijl de kluis werd toegevoegd. Voeg de kluis opnieuw toe.",
+      "runNotCompleted": "Alleen een voltooide back-uprun kan als bewijs dienen."
     },
     "toast": {
       "created": "\"{name}\" toegevoegd",
-      "synced": "\"{name}\" gesynchroniseerd: {status}",
-      "syncError": "Kon de back-upbron niet synchroniseren",
+      "synced": "\"{name}\" gecontroleerd bij Azure: {status}",
+      "syncError": "Azure kon niet worden gecontroleerd",
       "deleted": "Back-upbron verwijderd",
-      "deleteError": "Kon de back-upbron niet verwijderen",
-      "saveError": "Kon de back-upbron niet toevoegen"
+      "deleteError": "De back-upbron kon niet worden verwijderd",
+      "saveError": "De back-upbron kon niet worden toegevoegd",
+      "vaultAdded": "{count, plural, one {# bron} other {# bronnen}} toegevoegd uit {vault}",
+      "vaultAddedNone": "{vault} wordt gevolgd. Hij maakt nu geen back-up van een nieuw opslagaccount; nieuwe verschijnen bij de volgende controle van het uur."
     }
   },
   "chaosEngineering": {
