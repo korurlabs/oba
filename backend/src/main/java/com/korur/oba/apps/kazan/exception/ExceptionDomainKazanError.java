@@ -122,6 +122,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A link may only point at controls of its own organization.
     VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
 
+    // A vulnerability may only name a live playbook of its own organization.
+    VAL_COMPLIANCE_PLAYBOOK_NOT_FOUND("KAZ_VAL_081", "The playbook must be a playbook of this organization.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -162,6 +165,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // An evidence ID that matches no live evidence of the organization.
     NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
 
+    // A playbook ID that matches no live playbook of the organization.
+    NOT_COMPLIANCE_PLAYBOOK_FOUND("KAZ_NOT_030", "Compliance playbook not found.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),
@@ -197,6 +203,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance playbook names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_PLAYBOOK_VERSION_OUTDATED("KAZ_STA_035", "The playbook was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Deleting a playbook would leave the drills that rehearse it and the vulnerabilities it answers without their guide.
+    STA_COMPLIANCE_PLAYBOOK_IN_USE("KAZ_STA_036", "Drills or vulnerabilities use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

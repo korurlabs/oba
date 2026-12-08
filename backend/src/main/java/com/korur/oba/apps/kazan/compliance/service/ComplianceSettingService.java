@@ -102,6 +102,23 @@ public interface ComplianceSettingService {
 
     /**
      * Purpose:
+     * Hands out the next playbook number of the organization, from 1, as {@link #nextControlNumber} does for controls.
+     *
+     * Bigger picture:
+     * Called by the playbook create inside its transaction. A deleted playbook keeps its number, so a key cited in a
+     * drill run or an audit never points at another playbook.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    int nextPlaybookNumber(UUID organizationId);
+
+    /**
+     * Purpose:
      * Sets the key prefix of new controls, and of new risks, assets and evidence when given. Existing items keep their
      * keys, and the numbering goes on.
      *

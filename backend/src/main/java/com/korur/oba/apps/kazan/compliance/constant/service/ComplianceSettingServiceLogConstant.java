@@ -44,6 +44,18 @@ public final class ComplianceSettingServiceLogConstant {
     // Logged when the counter hands out the next evidence number.
     public static final String EVIDENCE_NUMBER_ISSUED = "Evidence number issued: organizationId={}, number={}";
 
+    // Logged when the counter hands out the next playbook number.
+    public static final String PLAYBOOK_NUMBER_ISSUED = "Playbook number issued: organizationId={}, number={}";
+
+    // Logged when a create asks the counter for the next playbook number.
+    public static final String PLAYBOOK_NUMBER_ISSUING = "Issuing playbook number: organizationId={}";
+
+    // Logged when a create asks for the playbook key prefix.
+    public static final String PLAYBOOK_KEY_PREFIX_READING = "Reading playbook key prefix: organizationId={}";
+
+    // Logged after the playbook key prefix is read.
+    public static final String PLAYBOOK_KEY_PREFIX_READ = "Playbook key prefix read: organizationId={}, prefix={}";
+
     // Logged when the risk key prefix changes, with the old and new prefix.
     public static final String RISK_KEY_PREFIX_CHANGED = "Risk key prefix changed: organizationId={}, "
             + "oldPrefix={}, newPrefix={}";

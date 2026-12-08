@@ -261,4 +261,35 @@ class ComplianceSettingQueryServiceImplUnitTest {
             assertThat(evidenceKeyPrefix).isEqualTo("EVD");
         }
     }
+
+    @Nested
+    @DisplayName("Reading the playbook key prefix")
+    class GetPlaybookKeyPrefix {
+
+        @Test
+        @DisplayName("Without saved settings a new playbook is keyed with KPBK")
+        void noSavedSettings_answersKpbk() {
+            // Arrange: the organization never saved its settings.
+            anOrganizationWithoutSavedSettings();
+
+            // Act: a playbook create asks for the prefix.
+            String playbookKeyPrefix = service.getPlaybookKeyPrefix(organizationId);
+
+            // Assert: the default prefix comes back.
+            assertThat(playbookKeyPrefix).isEqualTo("KPBK");
+        }
+
+        @Test
+        @DisplayName("A saved settings row keeps KPBK, which no screen changes")
+        void savedSettings_answersKpbk() {
+            // Arrange: the organization saved its other prefixes.
+            anOrganizationWithSavedPrefixes();
+
+            // Act: a playbook create asks for the prefix.
+            String playbookKeyPrefix = service.getPlaybookKeyPrefix(organizationId);
+
+            // Assert: the playbook prefix is still the default.
+            assertThat(playbookKeyPrefix).isEqualTo("KPBK");
+        }
+    }
 }

@@ -46,7 +46,10 @@ public final class ComplianceSettingConstant {
     // Evidence key prefix of an organization that has set none, the column default.
     public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
 
-    // Counter of all four key kinds for an organization without a settings row, so its first key gets number 1.
+    // Playbook key prefix of an organization that has set none, the column default.
+    public static final String DEFAULT_PLAYBOOK_KEY_PREFIX = "KPBK";
+
+    // Counter of every key kind for an organization without a settings row, so its first key gets number 1.
     public static final int DEFAULT_KEY_COUNTER = 0;
 
     // Shape of every key prefix (controls, risks, assets, evidence), the same as the column checks: 2 to 10

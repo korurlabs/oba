@@ -180,6 +180,35 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
     }
 
     /**
+     * Purpose:
+     * Hands out the next playbook number of the organization, from 1, through the atomic counter upsert, which
+     * creates the settings row with the default prefixes when the organization has none.
+     *
+     * Bigger picture:
+     * Runs only inside the caller's transaction ({@link Propagation#MANDATORY}), so the row lock of the upsert orders
+     * concurrent creates and a failed create rolls the number back. Numbers are never reused, so a key cited in a
+     * drill run never points at another playbook.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int nextPlaybookNumber(UUID organizationId) {
+        // Record which organization's playbook counter a create asks.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_NUMBER_ISSUING, organizationId);
+        // Raise the counter in one atomic upsert, whose row lock makes a concurrent create wait for this one.
+        int number = settingRepository.incrementAndGetPlaybookKeyCounter(organizationId);
+        // Record the number handed out, so a gap in the keys can be traced to a create that rolled back.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_NUMBER_ISSUED, organizationId, number);
+        return number;
+    }
+
+    /**
      * Saves the key prefixes of an organization and answers the prefixes now in force.
      *
      * Step 1 - Save the control prefix:

@@ -178,6 +178,24 @@ class ComplianceSettingServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Numbering a new playbook")
+    class NextPlaybookNumber {
+
+        @Test
+        @DisplayName("A new playbook takes its number from the playbook counter, not from another register")
+        void playbookCounterUpsert_givesTheNextNumber() {
+            // Arrange: the playbook counter upsert answers 2.
+            when(settingRepository.incrementAndGetPlaybookKeyCounter(organizationId)).thenReturn(2);
+
+            // Act: a playbook create asks for its number.
+            int playbookNumber = service.nextPlaybookNumber(organizationId);
+
+            // Assert: the number comes from the playbook counter.
+            assertThat(playbookNumber).isEqualTo(2);
+        }
+    }
+
+    @Nested
     @DisplayName("Saving the settings screen")
     class UpdateComplianceSetting {
 

@@ -109,4 +109,21 @@ public interface ComplianceSettingQueryService {
      * @return the prefix, the default one when the organization has no settings row
      */
     String getEvidenceKeyPrefix(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new playbooks of the organization.
+     *
+     * Bigger picture:
+     * Read by the playbook create, which joins the prefix and the next number into the key inside the same
+     * transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
+    String getPlaybookKeyPrefix(UUID organizationId);
 }

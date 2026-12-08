@@ -29,7 +29,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 /**
  * Purpose:
  * Holds the compliance settings of one organization: the key prefixes of new
- * controls, risks, assets and evidence and the counters their numbers come from.
+ * controls, risks, assets, evidence and playbooks and the counters their numbers come from.
  *
  * Bigger picture:
  * Named for the whole compliance area, so later settings of the area join the same
@@ -108,6 +108,17 @@ public class ComplianceSetting {
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
     private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
+
+    // Prefix of the keys of new playbooks; existing keys keep theirs, and the database checks the shape.
+    @Builder.Default
+    @Column(name = "playbook_key_prefix", length = 10, nullable = false)
+    private String playbookKeyPrefix = ComplianceSettingConstant.DEFAULT_PLAYBOOK_KEY_PREFIX;
+
+    // Last playbook number handed out; read-only here, only the repository's atomic upsert raises it.
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    @Column(name = "playbook_key_counter", nullable = false, insertable = false, updatable = false)
+    private int playbookKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
     // Moment the row was created, set by the auditing listener.
     @CreatedDate
