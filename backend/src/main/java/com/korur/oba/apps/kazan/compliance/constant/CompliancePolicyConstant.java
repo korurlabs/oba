@@ -152,4 +152,44 @@ public final class CompliancePolicyConstant {
     // The owner role filter cannot be longer than any owner role.
     public static final String OWNER_ROLE_FILTER_SIZE_MESSAGE = "Owner role filter must be at most "
             + OWNER_ROLE_MAX_LENGTH + " characters";
+
+    // A policy without a title cannot be found in the register.
+    public static final String TITLE_REQUIRED_MESSAGE = "Title is required";
+
+    // The title fits its column.
+    public static final String TITLE_SIZE_MESSAGE = "Title must not exceed " + TITLE_MAX_LENGTH + " characters";
+
+    // Every policy has a role that answers for it.
+    public static final String OWNER_ROLE_REQUIRED_MESSAGE = "Owner role is required";
+
+    // The owner role fits its column.
+    public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH
+            + " characters";
+
+    // A policy is its text, so an empty one commits the organization to nothing.
+    public static final String BODY_REQUIRED_MESSAGE = "Policy text is required";
+
+    // The text stays within the column check.
+    public static final String BODY_SIZE_MESSAGE = "Policy text must not exceed " + BODY_MAX_LENGTH + " characters";
+
+    // The review interval stays within the column check.
+    public static final String REVIEW_INTERVAL_RANGE_MESSAGE = "Review interval must be between "
+            + MIN_REVIEW_INTERVAL_MONTHS + " and " + MAX_REVIEW_INTERVAL_MONTHS + " months";
+
+    // The control list is a full replace, so a missing list would be ambiguous.
+    public static final String CONTROL_IDS_REQUIRED_MESSAGE = "Control IDs are required; send an empty list to "
+            + "unlink all";
+
+    // One write links a bounded number of controls.
+    public static final String CONTROL_IDS_SIZE_MESSAGE = "At most " + CONTROL_IDS_MAX_SIZE + " controls";
+
+    // A null entry in the control list names no control.
+    public static final String CONTROL_ID_REQUIRED_MESSAGE = "A control ID must not be null";
+
+    // A retired policy records why it was withdrawn.
+    public static final String RETIRED_REASON_REQUIRED_MESSAGE = "Reason is required";
+
+    // The reason fits its column.
+    public static final String RETIRED_REASON_SIZE_MESSAGE = "Reason must not exceed " + RETIRED_REASON_MAX_LENGTH
+            + " characters";
 }
