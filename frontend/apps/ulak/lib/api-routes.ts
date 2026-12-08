@@ -55,7 +55,7 @@ export const API_ROUTES = {
     detail: (connectionId: string) => `/azure/connections/${connectionId}`,
     verify: (connectionId: string) => `/azure/connections/${connectionId}/verify`,
   },
-  /** Kazan's app settings of the organization in `X-Organization-ID`. */
-  kazanVulnerabilitySettings: "/kazan/vulnerability-settings",
-  kazanComplianceSettings: "/kazan/compliance/settings",
+  organizationKeySequences: {
+    list: (orgId: string) => `/organizations/${orgId}/key-sequences`,
+  },
 } as const;

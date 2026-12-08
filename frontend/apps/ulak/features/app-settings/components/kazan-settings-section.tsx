@@ -4,31 +4,21 @@ import { useMemo } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
-import { isApiError } from "@oba/shared/api/axios";
 import { ObaForm, TextField } from "@oba/shared/features/form";
 import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useCanOpenApp } from "../hooks/use-can-open-app";
-import {
-  useComplianceSettings,
-  useKazanSettings,
-  useUpdateComplianceSettings,
-  useUpdateKazanSettings,
-} from "../hooks/use-kazan-settings";
+import { useKeyPrefixes, useUpdateKeyPrefixes } from "../hooks/use-key-prefixes";
 import { ACCESS_HREF } from "../lib/app-catalog";
+import { prefixOf } from "../lib/key-prefixes";
 import {
-  APP_ACCESS_DENIED,
-  CONTROL_KEY_PREFIX_PATTERN,
-  createComplianceSettingsFormSchema,
-  createKazanSettingsFormSchema,
-  createPolicyKeySettingsFormSchema,
-  POLICY_KEY_PREFIX_PATTERN,
-  VULNERABILITY_KEY_PREFIX_PATTERN,
-  type ComplianceSettingsFormValues,
-  type KazanSettingsFormValues,
-  type PolicyKeySettingsFormValues,
+  createKeyPrefixFormSchema,
+  KEY_PREFIX_PATTERN,
+  KeySequenceKind,
+  type KeyPrefixFormValues,
+  type KeySequencePrefix,
 } from "../schemas";
 
 interface KazanSettingsSectionProps {
@@ -36,22 +26,62 @@ interface KazanSettingsSectionProps {
   canEdit: boolean;
 }
 
+/** The message keys of one prefix card, under `appSettings.kazan`. */
+interface KeyPrefixTexts {
+  title: string;
+  label: string;
+  rule: string;
+  invalid: string;
+  existingKeys: string;
+}
+
+/** The prefixes Kazan shows, in the order of their cards. */
+const KAZAN_KEY_PREFIX_CARDS: readonly { kind: KeySequenceKind; texts: KeyPrefixTexts }[] = [
+  {
+    kind: KeySequenceKind.VULNERABILITY,
+    texts: {
+      title: "keysTitle",
+      label: "vulnerabilityKeyPrefix",
+      rule: "vulnerabilityKeyPrefixRule",
+      invalid: "vulnerabilityKeyPrefixInvalid",
+      existingKeys: "existingKeys",
+    },
+  },
+  {
+    kind: KeySequenceKind.CONTROL,
+    texts: {
+      title: "controlKeysTitle",
+      label: "controlKeyPrefix",
+      rule: "controlKeyPrefixRule",
+      invalid: "controlKeyPrefixInvalid",
+      existingKeys: "controlExistingKeys",
+    },
+  },
+  {
+    kind: KeySequenceKind.POLICY,
+    texts: {
+      title: "policyKeysTitle",
+      label: "policyKeyPrefix",
+      rule: "policyKeyPrefixRule",
+      invalid: "policyKeyPrefixInvalid",
+      existingKeys: "policyExistingKeys",
+    },
+  },
+];
+
 /**
- * Kazan's settings of the organization: the vulnerability, control and policy
- * key prefixes, each in its own card with its own save, so that changing one
- * prefix never resends a half-edited value of another. The Kazan API checks
- * the viewer's own access, so a viewer who cannot open Kazan, or whom the API
- * refuses for it, is sent to the Access page and gets no form.
+ * Kazan's key prefixes of the organization: the vulnerability, control and
+ * policy prefixes, each in its own card with its own save, so that changing
+ * one prefix sends only that prefix and never a half-edited value of another.
+ * They are shown only to a viewer who can open Kazan; anyone else is sent to
+ * the Access page and gets no form.
  */
 export function KazanSettingsSection({ organizationId, canEdit }: KazanSettingsSectionProps) {
   const t = useTranslations("appSettings");
   const canOpenKazan = useCanOpenApp(organizationId, "KAZAN");
-  const { data, isPending, isError, error, refetch } = useKazanSettings(
-    organizationId,
-    canOpenKazan
-  );
+  const { data, isPending, isError, refetch } = useKeyPrefixes(organizationId, canOpenKazan);
 
-  if (!canOpenKazan || isApiError(error, APP_ACCESS_DENIED)) {
+  if (!canOpenKazan) {
     return (
       <EmptyState
         title={t("noAccess.title")}
@@ -69,34 +99,44 @@ export function KazanSettingsSection({ organizationId, canEdit }: KazanSettingsS
 
   return (
     <div className="flex flex-col gap-6">
-      <VulnerabilityKeysForm
-        organizationId={organizationId}
-        savedPrefix={data?.data?.vulnerabilityKeyPrefix ?? ""}
-        canEdit={canEdit}
-      />
-      <ControlKeysCard organizationId={organizationId} canEdit={canEdit} />
-      <PolicyKeysCard organizationId={organizationId} canEdit={canEdit} />
+      {KAZAN_KEY_PREFIX_CARDS.map(({ kind, texts }) => (
+        <KeyPrefixCard
+          key={kind}
+          organizationId={organizationId}
+          kind={kind}
+          texts={texts}
+          prefixes={data?.data}
+          canEdit={canEdit}
+        />
+      ))}
     </div>
   );
 }
 
-function VulnerabilityKeysForm({
+function KeyPrefixCard({
   organizationId,
-  savedPrefix,
+  kind,
+  texts,
+  prefixes,
   canEdit,
 }: {
   organizationId: string;
-  savedPrefix: string;
+  kind: KeySequenceKind;
+  texts: KeyPrefixTexts;
+  prefixes: KeySequencePrefix[] | undefined;
   canEdit: boolean;
 }) {
   const t = useTranslations("appSettings.kazan");
-  const schema = useMemo(() => createKazanSettingsFormSchema(t), [t]);
-  const updateSettings = useUpdateKazanSettings(organizationId);
+  const invalidMessage = t(texts.invalid);
+  const schema = useMemo(() => createKeyPrefixFormSchema(invalidMessage), [invalidMessage]);
+  // Each card has its own mutation, so only the card being saved reads Saving...
+  const updatePrefixes = useUpdateKeyPrefixes(organizationId);
+  const savedPrefix = prefixOf(prefixes, kind);
 
   return (
     <Card className="max-w-2xl">
       <CardHeader>
-        <CardTitle>{t("keysTitle")}</CardTitle>
+        <CardTitle>{t(texts.title)}</CardTitle>
       </CardHeader>
       <CardContent>
         <ObaForm
@@ -104,21 +144,19 @@ function VulnerabilityKeysForm({
           mode="onChange"
           // The saved prefix comes from the cache, so a save resets the field to
           // it and a failed save leaves the typed value in place.
-          values={{ vulnerabilityKeyPrefix: savedPrefix }}
-          onSubmit={(values: KazanSettingsFormValues) =>
-            updateSettings.mutate({ vulnerabilityKeyPrefix: values.vulnerabilityKeyPrefix })
+          values={{ prefix: savedPrefix }}
+          onSubmit={(values: KeyPrefixFormValues) =>
+            updatePrefixes.mutate({ prefixes: [{ kind, prefix: values.prefix }] })
           }
           className="flex flex-col gap-6"
         >
           <KeyPrefixFields
-            name="vulnerabilityKeyPrefix"
-            pattern={VULNERABILITY_KEY_PREFIX_PATTERN}
-            label={t("vulnerabilityKeyPrefix")}
-            rule={t("vulnerabilityKeyPrefixRule")}
-            existingKeys={t("existingKeys")}
+            label={t(texts.label)}
+            rule={t(texts.rule)}
+            existingKeys={t(texts.existingKeys)}
             savedPrefix={savedPrefix}
             canEdit={canEdit}
-            isPending={updateSettings.isPending}
+            isPending={updatePrefixes.isPending}
           />
         </ObaForm>
       </CardContent>
@@ -126,120 +164,7 @@ function VulnerabilityKeysForm({
   );
 }
 
-/**
- * The control key prefix, read from the compliance settings. Its loading and
- * load failure stay inside this card, so the vulnerability key prefix above
- * remains usable.
- */
-function ControlKeysCard({
-  organizationId,
-  canEdit,
-}: {
-  organizationId: string;
-  canEdit: boolean;
-}) {
-  const tSettings = useTranslations("appSettings");
-  const t = useTranslations("appSettings.kazan");
-  const schema = useMemo(() => createComplianceSettingsFormSchema(t), [t]);
-  const { data, isPending, isError, refetch } = useComplianceSettings(organizationId, true);
-  const updateSettings = useUpdateComplianceSettings(organizationId);
-  const savedPrefix = data?.data?.controlKeyPrefix ?? "";
-
-  return (
-    <Card className="max-w-2xl">
-      <CardHeader>
-        <CardTitle>{t("controlKeysTitle")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isPending ? (
-          <TableLoading label={tSettings("loadingSettings")} />
-        ) : isError && !data ? (
-          <OrganizationLoadError onRetry={() => void refetch()} />
-        ) : (
-          <ObaForm
-            schema={schema}
-            mode="onChange"
-            values={{ controlKeyPrefix: savedPrefix }}
-            onSubmit={(values: ComplianceSettingsFormValues) =>
-              updateSettings.mutate({ controlKeyPrefix: values.controlKeyPrefix })
-            }
-            className="flex flex-col gap-6"
-          >
-            <KeyPrefixFields
-              name="controlKeyPrefix"
-              pattern={CONTROL_KEY_PREFIX_PATTERN}
-              label={t("controlKeyPrefix")}
-              rule={t("controlKeyPrefixRule")}
-              existingKeys={t("controlExistingKeys")}
-              savedPrefix={savedPrefix}
-              canEdit={canEdit}
-              isPending={updateSettings.isPending}
-            />
-          </ObaForm>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-/**
- * The policy key prefix, kept in the compliance settings with the control key
- * prefix. The backend requires the control key prefix on every save, so the
- * saved one is sent unchanged with the policy prefix. Loading and load failure
- * stay inside this card, as for the control keys.
- */
-function PolicyKeysCard({ organizationId, canEdit }: { organizationId: string; canEdit: boolean }) {
-  const tSettings = useTranslations("appSettings");
-  const t = useTranslations("appSettings.kazan");
-  const schema = useMemo(() => createPolicyKeySettingsFormSchema(t), [t]);
-  const { data, isPending, isError, refetch } = useComplianceSettings(organizationId, true);
-  const updateSettings = useUpdateComplianceSettings(organizationId);
-  const savedControlPrefix = data?.data?.controlKeyPrefix ?? "";
-  const savedPrefix = data?.data?.policyKeyPrefix ?? "";
-
-  return (
-    <Card className="max-w-2xl">
-      <CardHeader>
-        <CardTitle>{t("policyKeysTitle")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isPending ? (
-          <TableLoading label={tSettings("loadingSettings")} />
-        ) : isError && !data ? (
-          <OrganizationLoadError onRetry={() => void refetch()} />
-        ) : (
-          <ObaForm
-            schema={schema}
-            mode="onChange"
-            values={{ policyKeyPrefix: savedPrefix }}
-            onSubmit={(values: PolicyKeySettingsFormValues) =>
-              updateSettings.mutate({
-                controlKeyPrefix: savedControlPrefix,
-                policyKeyPrefix: values.policyKeyPrefix,
-              })
-            }
-            className="flex flex-col gap-6"
-          >
-            <KeyPrefixFields
-              name="policyKeyPrefix"
-              pattern={POLICY_KEY_PREFIX_PATTERN}
-              label={t("policyKeyPrefix")}
-              rule={t("policyKeyPrefixRule")}
-              existingKeys={t("policyExistingKeys")}
-              savedPrefix={savedPrefix}
-              canEdit={canEdit}
-              isPending={updateSettings.isPending}
-            />
-          </ObaForm>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 function KeyPrefixFields({
-  name,
-  pattern,
   label,
   rule,
   existingKeys,
@@ -247,8 +172,6 @@ function KeyPrefixFields({
   canEdit,
   isPending,
 }: {
-  name: "vulnerabilityKeyPrefix" | "controlKeyPrefix" | "policyKeyPrefix";
-  pattern: RegExp;
   label: string;
   rule: string;
   existingKeys: string;
@@ -258,13 +181,13 @@ function KeyPrefixFields({
 }) {
   const t = useTranslations("appSettings.kazan");
   const tOrganization = useTranslations("organization");
-  const { control } = useFormContext<Record<typeof name, string>>();
-  const typed = useWatch({ control, name }) ?? "";
+  const { control } = useFormContext<KeyPrefixFormValues>();
+  const typed = useWatch({ control, name: "prefix" }) ?? "";
 
   // The form saves the prefix trimmed and in capitals, so it is compared and
   // shown the same way; an invalid prefix falls back to the one in force.
   const prefix = typed.trim().toUpperCase();
-  const isValid = pattern.test(prefix);
+  const isValid = KEY_PREFIX_PATTERN.test(prefix);
   const isChanged = prefix !== savedPrefix;
   const examplePrefix = isValid ? prefix : savedPrefix;
 
@@ -272,7 +195,7 @@ function KeyPrefixFields({
     <>
       <div className="flex flex-col gap-3">
         <TextField
-          name={name}
+          name="prefix"
           label={label}
           description={rule}
           control={control}
