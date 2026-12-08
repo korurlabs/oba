@@ -299,6 +299,28 @@ describe("KazanMenu", () => {
     });
   });
 
+  describe("the Disaster Drills row", () => {
+    for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
+      test(`shows for a ${role} of the organization`, () => {
+        meRole = role;
+        expect(markup()).toContain('href="/disaster-drills"');
+      });
+    }
+
+    test("is left out for a GUEST, who may not see the drill register", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).not.toContain('href="/disaster-drills"');
+      expect(html).not.toContain(`<span>${sidebar.disasterDrills}</span>`);
+      expect(html).toContain('href="/incidents"');
+    });
+
+    test("shows while the role in the organization is not known", () => {
+      meRole = undefined;
+      expect(markup()).toContain('href="/disaster-drills"');
+    });
+  });
+
   describe("the Playbooks row", () => {
     test("sits right under Disaster Drills", () => {
       const html = markup();
@@ -322,7 +344,7 @@ describe("KazanMenu", () => {
       const html = markup();
       expect(html).not.toContain('href="/playbooks"');
       expect(html).not.toContain(`<span>${sidebar.playbooks}</span>`);
-      expect(html).toContain('href="/disaster-drills"');
+      expect(html).toContain('href="/incidents"');
     });
 
     test("shows while the role in the organization is not known", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Loader2, Siren, Ticket } from "lucide-react";
+import { LifeBuoy, Loader2, Siren, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AllTicketsToolbar } from "@/features/all-tickets/components/all-tickets-toolbar";
 import { AllTicketsList } from "@/features/all-tickets/components/all-tickets-list";
@@ -22,6 +22,7 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
   const t = useTranslations();
   const page = useAllTicketsPage(variant);
   const isIncidents = variant === "incidents";
+  const isDrills = variant === "drills";
 
   // Column visibility/order persisted via user preferences under the page's key
   const { boardPrefs } = page;
@@ -32,7 +33,7 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
     setColumnOrder,
   } = boardPrefs;
 
-  const columnToggleItems = useTicketColumnToggleItems();
+  const columnToggleItems = useTicketColumnToggleItems({ showDrillType: isDrills });
 
   return (
     <div className="flex h-full flex-col">
@@ -55,15 +56,23 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
             <p className="text-muted-foreground mt-3 text-sm">{t("common.loading")}</p>
           </div>
         ) : page.tickets.length === 0 && page.activeFilterCount === 0 ? (
-          <EmptyState
-            Icon={isIncidents ? Siren : Ticket}
-            title={isIncidents ? t("incidentsPage.emptyTitle") : t("ticket.noTickets")}
-            description={
-              isIncidents
-                ? t("incidentsPage.emptyDescription")
-                : t("allTicketsPage.emptyDescription")
-            }
-          />
+          isDrills ? (
+            <EmptyState
+              Icon={LifeBuoy}
+              title={t("disasterDrills.emptyTitle")}
+              description={t("disasterDrills.emptyDescription")}
+            />
+          ) : (
+            <EmptyState
+              Icon={isIncidents ? Siren : Ticket}
+              title={isIncidents ? t("incidentsPage.emptyTitle") : t("ticket.noTickets")}
+              description={
+                isIncidents
+                  ? t("incidentsPage.emptyDescription")
+                  : t("allTicketsPage.emptyDescription")
+              }
+            />
+          )
         ) : page.tickets.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <p className="text-muted-foreground text-sm">{t("filters.noResults")}</p>
@@ -83,6 +92,7 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
             onColumnVisibilityChange={setColumnVisibility}
             columnOrder={columnOrder}
             onColumnOrderChange={setColumnOrder}
+            showDrillType={isDrills}
           />
         ) : (
           <AllTicketsKanban

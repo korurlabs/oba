@@ -216,7 +216,8 @@
       "IMPROVEMENT": "Improvement",
       "INCIDENT": "Incident",
       "PROBLEM": "Problem",
-      "REFACTOR": "Refactor"
+      "REFACTOR": "Refactor",
+      "DRILL": "Drill"
     },
     "priority": {
       "LOWEST": "Lowest",
@@ -324,6 +325,7 @@
       "reviewer": "Reviewer",
       "key": "Key",
       "type": "Type",
+      "drillType": "Drill type",
       "title": "Title",
       "priority": "Priority",
       "assignee": "Assignee",
@@ -415,6 +417,35 @@
       "subTicketsMoveDesc": "They stay sub-tickets of this ticket and get new {prefix} keys, with their own sub-tickets.",
       "subTicketsDetach": "Leave them on {board} without a parent",
       "subTicketsDetachDesc": "They become standalone tickets on the current board and keep their keys, sprint and own sub-tickets. One in the backlog becomes To Do."
+    },
+    "drill": {
+      "section": "Drill",
+      "type": "Drill type",
+      "typePlaceholder": "Choose a drill type",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Choose a playbook",
+      "interval": "Repeat every (months)",
+      "intervalPlaceholder": "One-off",
+      "intervalHint": "When this drill is done, the next drill ticket is due this many months later. Leave it empty for a one-off drill.",
+      "risks": "Risks",
+      "risksPlaceholder": "Choose the risks it proves",
+      "controls": "Controls",
+      "controlsPlaceholder": "Choose the controls it proves",
+      "previousTicket": "Previous drill",
+      "nextTicket": "Next drill",
+      "deletedPlaybook": "Deleted playbook",
+      "listsLoadError": "The playbooks, risks or controls could not be loaded. Reload the page to try again.",
+      "intervalRange": "Enter a whole number of months from 1 to 36.",
+      "typeRequired": "Choose a drill type.",
+      "playbookRequired": "Choose a playbook.",
+      "tooManyRisks": "A drill proves at most 20 risks.",
+      "tooManyControls": "A drill proves at most 20 controls.",
+      "types": {
+        "CHAOS_ENGINEERING": "Chaos engineering",
+        "BACKUP_RESTORE": "Backup restore",
+        "DISASTER_RECOVERY": "Disaster recovery",
+        "SECURITY_INCIDENT": "Security incident"
+      }
     }
   },
   "sprint": {
@@ -1544,9 +1575,13 @@
   },
   "disasterDrills": {
     "title": "Disaster Drills",
-    "description": "The planned exercises that prove your work can be recovered after an outage, with their scenario, date and outcome.",
+    "description": "The drill tickets of your boards: the planned exercises that prove a playbook recovers your work, and the controls they prove.",
     "emptyTitle": "No disaster drills yet",
-    "emptyDescription": "Disaster drills you plan and run will appear here."
+    "emptyDescription": "Create a ticket of type Drill on a board, and it appears here.",
+    "noAccess": {
+      "title": "Disaster drills are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its disaster drills. An owner or admin of the organization can make you a member in Ulak."
+    }
   },
   "playbooks": {
     "title": "Playbooks",

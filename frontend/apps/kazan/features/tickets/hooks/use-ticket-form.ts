@@ -14,6 +14,11 @@ import { useTranslations } from "next-intl";
 import type { TicketUser } from "@/types/ticket";
 import type { TicketListResponse, TicketDetailResponse, TicketFormValues } from "@/features/tickets/schemas";
 import { ticketFormSchema, TICKET_BACKLOG_SPRINT_VALUE, TICKET_NO_MILESTONE_VALUE } from "../schemas";
+import {
+  EMPTY_TICKET_DRILL_FORM_VALUES,
+  ticketDrillFormValues,
+  ticketDrillRequestFields,
+} from "../lib/ticket-drill-form";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -714,6 +719,7 @@ export function useTicketForm({
         milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
         parentId: ticket.parentTicketId ?? "none",
         sprintId: currentPlacement,
+        ...ticketDrillFormValues(ticket),
       };
     }
     return {
@@ -737,6 +743,7 @@ export function useTicketForm({
       // backlog for the backlog page and the all-tickets page (neither of
       // which carries a `t_sprint`). The user can change it before saving.
       sprintId: sprintId ?? TICKET_BACKLOG_SPRINT_VALUE,
+      ...EMPTY_TICKET_DRILL_FORM_VALUES,
     };
   }, [ticket, mode, initialStatus, activeParentId, currentPlacement, sprintId]);
 
@@ -1314,6 +1321,7 @@ export function useTicketForm({
               data.milestoneId && data.milestoneId !== TICKET_NO_MILESTONE_VALUE
                 ? data.milestoneId
                 : undefined,
+            ...ticketDrillRequestFields(data),
           },
           batched: true,
         });
@@ -1684,6 +1692,7 @@ export function useTicketForm({
             projectId: data.projectId,
             milestoneId: submittedMilestoneId,
             clearMilestone,
+            ...ticketDrillRequestFields(data),
           },
           batched: true,
         });

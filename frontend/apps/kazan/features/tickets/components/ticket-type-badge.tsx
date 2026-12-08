@@ -5,7 +5,10 @@
  * broken, graded by urgency so a reader scanning a board finds the worst
  * first: an INCIDENT is live damage and gets a solid red chip, a BUG a red
  * outline, and a PROBLEM (a root cause still being found) only a faint red
- * tint. Every other type is plain information and stays calm.
+ * tint. A DRILL is a planned exercise of the organization's recovery, which a
+ * reader must find as quickly as an incident, so it gets a solid chip too, in
+ * amber: rehearsed trouble, not live damage. Every other type is plain
+ * information and stays calm.
  *
  * An unknown type, such as one added on the server before this client knows
  * it, renders as a neutral chip with its own name, so the card still shows.
@@ -22,6 +25,7 @@ interface TicketTypeBadgeProps {
 
 const INCIDENT_CLASS = 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500';
 const BUG_CLASS = 'border-red-600/40 text-red-700 dark:border-red-400/50 dark:text-red-400';
+const DRILL_CLASS = 'border-amber-500 bg-amber-500 text-black dark:border-amber-400 dark:bg-amber-400';
 const PROBLEM_CLASS = 'border-red-600/20 text-red-900/70 dark:border-red-400/25 dark:text-red-300/80';
 
 const typeConfig: Record<TicketType, { label: string; className?: string }> = {
@@ -32,6 +36,7 @@ const typeConfig: Record<TicketType, { label: string; className?: string }> = {
   INCIDENT: { label: 'INCIDENT', className: INCIDENT_CLASS },
   PROBLEM: { label: 'PROBLEM', className: PROBLEM_CLASS },
   REFACTOR: { label: 'REFACTOR' },
+  DRILL: { label: 'DRILL', className: DRILL_CLASS },
 };
 
 export function TicketTypeBadge({

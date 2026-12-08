@@ -231,7 +231,8 @@
       "IMPROVEMENT": "İyileştirme",
       "INCIDENT": "Olay",
       "PROBLEM": "Problem",
-      "REFACTOR": "Yeniden düzenleme"
+      "REFACTOR": "Yeniden düzenleme",
+      "DRILL": "Tatbikat"
     },
     "priority": {
       "LOWEST": "En Düşük",
@@ -324,6 +325,7 @@
       "reviewer": "İnceleyen",
       "key": "Anahtar",
       "type": "Tür",
+      "drillType": "Tatbikat türü",
       "title": "Başlık",
       "priority": "Öncelik",
       "assignee": "Atanan",
@@ -415,6 +417,35 @@
       "subTicketsMoveDesc": "Bu biletin alt biletleri olarak kalır ve kendi alt biletleriyle birlikte yeni {prefix} anahtarları alır.",
       "subTicketsDetach": "Onları üst bilet olmadan {board} panosunda bırak",
       "subTicketsDetachDesc": "Mevcut panoda bağımsız bilet olurlar; anahtarlarını, sprintlerini ve kendi alt biletlerini korurlar. Backlog'dakiler To Do olur."
+    },
+    "drill": {
+      "section": "Tatbikat",
+      "type": "Tatbikat türü",
+      "typePlaceholder": "Bir tatbikat türü seçin",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Bir playbook seçin",
+      "interval": "Tekrar (ay)",
+      "intervalPlaceholder": "Tek seferlik",
+      "intervalHint": "Bu tatbikat bittiğinde sonraki tatbikat biletinin son tarihi bu kadar ay sonradır. Tek seferlik bir tatbikat için boş bırakın.",
+      "risks": "Riskler",
+      "risksPlaceholder": "Kanıtladığı riskleri seçin",
+      "controls": "Kontroller",
+      "controlsPlaceholder": "Kanıtladığı kontrolleri seçin",
+      "previousTicket": "Önceki tatbikat",
+      "nextTicket": "Sonraki tatbikat",
+      "deletedPlaybook": "Silinmiş playbook",
+      "listsLoadError": "Playbook'lar, riskler veya kontroller yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+      "intervalRange": "1 ile 36 arasında tam bir ay sayısı girin.",
+      "typeRequired": "Bir tatbikat türü seçin.",
+      "playbookRequired": "Bir playbook seçin.",
+      "tooManyRisks": "Bir tatbikat en fazla 20 risk kanıtlar.",
+      "tooManyControls": "Bir tatbikat en fazla 20 kontrol kanıtlar.",
+      "types": {
+        "CHAOS_ENGINEERING": "Kaos mühendisliği",
+        "BACKUP_RESTORE": "Yedekten geri yükleme",
+        "DISASTER_RECOVERY": "Felaket kurtarma",
+        "SECURITY_INCIDENT": "Güvenlik olayı"
+      }
     }
   },
   "sprint": {
@@ -1544,9 +1575,13 @@
   },
   "disasterDrills": {
     "title": "Afet Tatbikatları",
-    "description": "Bir kesintiden sonra işinizin kurtarılabildiğini kanıtlayan planlı tatbikatlar; senaryoları, tarihleri ve sonuçlarıyla.",
+    "description": "Panolarınızdaki tatbikat biletleri: bir playbook'un işinizi kurtardığını kanıtlayan planlı tatbikatlar ve kanıtladıkları kontroller.",
     "emptyTitle": "Henüz afet tatbikatı yok",
-    "emptyDescription": "Planladığınız ve yaptığınız afet tatbikatları burada görünecek."
+    "emptyDescription": "Bir panoda Tatbikat türünde bir bilet oluşturun, burada görünür.",
+    "noAccess": {
+      "title": "Afet tatbikatları organizasyon üyeleri içindir",
+      "description": "{organization} içinde misafirsiniz ve misafirler afet tatbikatlarını görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+    }
   },
   "playbooks": {
     "title": "Playbook'lar",

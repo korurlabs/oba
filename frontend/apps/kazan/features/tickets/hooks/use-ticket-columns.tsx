@@ -42,6 +42,12 @@ interface UseTicketColumnsOptions {
   sprints?: Array<{ id: string; name: string; status: string }>;
   currentSprintId?: string;
   onBulkAction?: () => void;
+  /**
+   * Adds the Drill type column after Type. Only the disaster drill register
+   * sets it: its rows are all DRILL tickets, and only the cross-board list
+   * sends their drill type.
+   */
+  showDrillType?: boolean;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────
@@ -75,6 +81,22 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
         cell: ({ row }) => <TicketTypeBadge type={row.original.type} />,
         sortingFn: "alphanumeric",
       },
+      ...(options?.showDrillType
+        ? [
+            {
+              id: "drillType",
+              accessorFn: (row: TicketListResponse) => row.drillType ?? "",
+              header: t("ticket.table.drillType"),
+              cell: ({ row }: { row: Row<TicketListResponse> }) =>
+                row.original.drillType ? (
+                  <span className="text-foreground text-xs whitespace-nowrap">
+                    {t(`ticket.drill.types.${row.original.drillType}`)}
+                  </span>
+                ) : null,
+              sortingFn: "alphanumeric",
+            } satisfies ColumnDef<TicketListResponse, unknown>,
+          ]
+        : []),
       {
         accessorKey: "title",
         header: t("ticket.table.title"),
@@ -353,6 +375,6 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
         ]
         : []),
     ],
-    [t, formatDate, hasActions, options?.boardId, options?.onMoveToSprint, options?.onMoveToBacklog, options?.onDelete, options?.onEdit, options?.onCopyLink, options?.sprints, options?.currentSprintId, options?.onBulkAction]
+    [t, formatDate, hasActions, options?.boardId, options?.onMoveToSprint, options?.onMoveToBacklog, options?.onDelete, options?.onEdit, options?.onCopyLink, options?.sprints, options?.currentSprintId, options?.onBulkAction, options?.showDrillType]
   );
 };

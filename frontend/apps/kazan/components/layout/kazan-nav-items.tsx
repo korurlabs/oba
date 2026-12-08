@@ -18,6 +18,7 @@ import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realt
 import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { isBackupsClosed } from "@/features/backups/lib/backup-access";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
+import { isDisasterDrillsClosed } from "@/features/disaster-drills/lib/disaster-drill-access";
 import { isPlaybooksClosed } from "@/features/playbooks/lib/playbook-access";
 import { PLAYBOOKS_PATH } from "@/features/playbooks/lib/playbook-routes";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
@@ -42,7 +43,8 @@ export interface KazanNavGroups {
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
  * Vulnerabilities, Playbooks, Backup Runs and Compliance rows are left out for a
- * guest of the organization, whom the API refuses all four; Playbooks follows
+ * guest of the organization, whom the API refuses all four, and so is Disaster
+ * Drills, whose drills name the systems to recover; Playbooks follows
  * Disaster Drills, whose drills run them. Each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
@@ -56,6 +58,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
   const backupsClosed = isBackupsClosed(me, me?.defaultOrganizationId);
   const playbooksClosed = isPlaybooksClosed(me, me?.defaultOrganizationId);
+  const disasterDrillsClosed = isDisasterDrillsClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
   const operations: KazanNavRow[] = [
@@ -78,10 +81,16 @@ export function useKazanNavGroups(): KazanNavGroups {
             ),
           },
         ]),
-    {
-      id: "disasterDrills",
-      node: <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />,
-    },
+    ...(disasterDrillsClosed
+      ? []
+      : [
+          {
+            id: "disasterDrills",
+            node: (
+              <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />
+            ),
+          },
+        ]),
     ...(playbooksClosed
       ? []
       : [

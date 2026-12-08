@@ -231,7 +231,8 @@
       "IMPROVEMENT": "Verbetering",
       "INCIDENT": "Incident",
       "PROBLEM": "Probleem",
-      "REFACTOR": "Refactor"
+      "REFACTOR": "Refactor",
+      "DRILL": "Oefening"
     },
     "priority": {
       "LOWEST": "Laagste",
@@ -324,6 +325,7 @@
       "reviewer": "Reviewer",
       "key": "Sleutel",
       "type": "Type",
+      "drillType": "Soort oefening",
       "title": "Titel",
       "priority": "Prioriteit",
       "assignee": "Toegewezen",
@@ -415,6 +417,35 @@
       "subTicketsMoveDesc": "Ze blijven subtickets van dit ticket en krijgen nieuwe {prefix}-sleutels, samen met hun eigen subtickets.",
       "subTicketsDetach": "Op {board} laten zonder bovenliggend ticket",
       "subTicketsDetachDesc": "Ze worden losse tickets op het huidige bord en houden hun sleutels, sprint en eigen subtickets. Een ticket in de backlog wordt To Do."
+    },
+    "drill": {
+      "section": "Oefening",
+      "type": "Soort oefening",
+      "typePlaceholder": "Kies een soort oefening",
+      "playbook": "Playbook",
+      "playbookPlaceholder": "Kies een playbook",
+      "interval": "Herhalen elke (maanden)",
+      "intervalPlaceholder": "Eenmalig",
+      "intervalHint": "Als deze oefening klaar is, is het volgende oefenticket zoveel maanden later aan de beurt. Laat het leeg voor een eenmalige oefening.",
+      "risks": "Risico's",
+      "risksPlaceholder": "Kies de risico's die ze aantoont",
+      "controls": "Beheersmaatregelen",
+      "controlsPlaceholder": "Kies de beheersmaatregelen die ze aantoont",
+      "previousTicket": "Vorige oefening",
+      "nextTicket": "Volgende oefening",
+      "deletedPlaybook": "Verwijderd playbook",
+      "listsLoadError": "De playbooks, risico's of beheersmaatregelen konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
+      "intervalRange": "Vul een heel aantal maanden in, van 1 tot 36.",
+      "typeRequired": "Kies een soort oefening.",
+      "playbookRequired": "Kies een playbook.",
+      "tooManyRisks": "Een oefening toont hoogstens 20 risico's aan.",
+      "tooManyControls": "Een oefening toont hoogstens 20 beheersmaatregelen aan.",
+      "types": {
+        "CHAOS_ENGINEERING": "Chaos engineering",
+        "BACKUP_RESTORE": "Back-up terugzetten",
+        "DISASTER_RECOVERY": "Herstel na een ramp",
+        "SECURITY_INCIDENT": "Beveiligingsincident"
+      }
     }
   },
   "sprint": {
@@ -1544,9 +1575,13 @@
   },
   "disasterDrills": {
     "title": "Rampoefeningen",
-    "description": "De geplande oefeningen die bewijzen dat je werk na een storing te herstellen is, met hun scenario, datum en uitkomst.",
+    "description": "De oefentickets van je borden: de geplande oefeningen die aantonen dat een playbook je werk herstelt, en de beheersmaatregelen die ze aantonen.",
     "emptyTitle": "Nog geen rampoefeningen",
-    "emptyDescription": "Rampoefeningen die je plant en uitvoert verschijnen hier."
+    "emptyDescription": "Maak op een bord een ticket van het type Oefening, en het verschijnt hier.",
+    "noAccess": {
+      "title": "Rampoefeningen zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de rampoefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
   },
   "playbooks": {
     "title": "Playbooks",
