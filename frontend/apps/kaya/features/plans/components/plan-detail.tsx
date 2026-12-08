@@ -307,8 +307,8 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
       </TabsContent>
       <TabsContent value="document" className="flex flex-col gap-2">
         <p className="text-muted-foreground text-sm">
-          Click a line number to comment on it; Shift-click, or Shift and the arrow keys, select a
-          range.
+          Click the number beside a block to select it and comment on it; Shift-click, or Shift and
+          the arrow keys, select several blocks.
         </p>
         {body((source: string) => (
           <PlanDocument

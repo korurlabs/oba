@@ -9,6 +9,9 @@
  * plans and rules on pages that render through this reader, so every word of
  * the source stays in the result: what the reader does not understand is
  * shown as the text it is, never left out.
+ *
+ * Each block and list item names the source lines it was read from, so a
+ * reader can point at a block and still mean the lines of the plan.
  */
 
 export type InlinePart =
@@ -17,16 +20,20 @@ export type InlinePart =
 
 export type TableAlign = "left" | "center" | "right" | null;
 
-/** One list item; an ordered item keeps the number it was written with. */
-export type ListItem = { text: string; depth: number; number?: number };
+/** The first and last source line of a block, counted from 1; blank lines around it are left out. */
+export type SourceLines = { start: number; end: number };
 
-export type MarkdownBlock =
+/** One list item; an ordered item keeps the number it was written with. */
+export type ListItem = { text: string; depth: number; number?: number; lines: SourceLines };
+
+export type MarkdownBlock = (
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; items: ListItem[] }
   | { kind: "code"; info: string; text: string }
   | { kind: "quote"; blocks: MarkdownBlock[] }
-  | { kind: "table"; header: string[]; align: TableAlign[]; rows: string[][] };
+  | { kind: "table"; header: string[]; align: TableAlign[]; rows: string[][] }
+) & { lines: SourceLines };
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
@@ -88,15 +95,26 @@ function opensTable(line: string, next: string | undefined): boolean {
 /**
  * Splits Markdown into blocks. An unclosed fence runs to the end of the text.
  * Quotes nest up to four levels; deeper `>` lines are text of the fourth.
+ * `firstLine` is the source line number of the text's first line.
  */
-export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[] {
+export function parseMarkdown(markdown: string, quoteDepth = 0, firstLine = 1): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const span = (from: number, to: number): SourceLines => ({
+    start: firstLine + from,
+    end: firstLine + to,
+  });
   let paragraph: string[] = [];
+  let paragraphStart = 0;
 
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      blocks.push({ kind: "paragraph", text: paragraph.join("\n") });
+      blocks.push({
+        kind: "paragraph",
+        text: paragraph.join("\n"),
+        // Every line that does not continue a paragraph ends it, so its lines follow each other.
+        lines: span(paragraphStart, paragraphStart + paragraph.length - 1),
+      });
       paragraph = [];
     }
   };
@@ -107,14 +125,23 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
     if (fence) {
       flushParagraph();
       const marker = fence[1] ?? "```";
+      const open = at;
       const body: string[] = [];
       at += 1;
       while (at < lines.length && !closesFence(lines[at] ?? "", marker)) {
         body.push(lines[at] ?? "");
         at += 1;
       }
+      let last = Math.min(at, lines.length - 1);
+      // An unclosed fence ends at its last written line, not on the blank lines after it.
+      while (at === lines.length && last > open && (lines[last] ?? "").trim() === "") last -= 1;
       // The whole info string stays, not only its first word: the renderer shows it as the label.
-      blocks.push({ kind: "code", info: (fence[2] ?? "").trim(), text: body.join("\n") });
+      blocks.push({
+        kind: "code",
+        info: (fence[2] ?? "").trim(),
+        text: body.join("\n"),
+        lines: span(open, last),
+      });
       continue;
     }
     if (line.trim() === "") {
@@ -128,11 +155,13 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
         kind: "heading",
         level: (heading[1] ?? "#").length,
         text: (heading[2] ?? "").trim(),
+        lines: span(at, at),
       });
       continue;
     }
     if (quoteDepth < MAX_QUOTE_DEPTH && QUOTE.test(line)) {
       flushParagraph();
+      const open = at;
       const quoted: string[] = [];
       while (at < lines.length) {
         const match = QUOTE.exec(lines[at] ?? "");
@@ -141,10 +170,16 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
         at += 1;
       }
       at -= 1;
-      blocks.push({ kind: "quote", blocks: parseMarkdown(quoted.join("\n"), quoteDepth + 1) });
+      blocks.push({
+        kind: "quote",
+        // Each quoted line is one source line, so the inner blocks count on from the quote's first line.
+        blocks: parseMarkdown(quoted.join("\n"), quoteDepth + 1, firstLine + open),
+        lines: span(open, at),
+      });
       continue;
     }
     if (paragraph.length === 0 && opensTable(line, lines[at + 1])) {
+      const open = at;
       const header = tableCells(line);
       const align = tableCells(lines[at + 1] ?? "").map(alignOf);
       const rows: string[][] = [];
@@ -161,7 +196,13 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
       );
       const pad = (cells: string[]): string[] =>
         Array.from({ length: width }, (_cell: unknown, index: number) => cells[index] ?? "");
-      blocks.push({ kind: "table", header: pad(header), align, rows: rows.map(pad) });
+      blocks.push({
+        kind: "table",
+        header: pad(header),
+        align,
+        rows: rows.map(pad),
+        lines: span(open, at),
+      });
       continue;
     }
     const item = LIST_ITEM.exec(line);
@@ -171,13 +212,19 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
       const depth = Math.floor((item[1] ?? "").replace(/\t/g, "  ").length / INDENT_PER_LEVEL);
       const last = blocks[blocks.length - 1];
       const entry: ListItem = ordered
-        ? { text: item[3] ?? "", depth, number: Number.parseInt(item[2] ?? "", 10) }
-        : { text: item[3] ?? "", depth };
+        ? {
+            text: item[3] ?? "",
+            depth,
+            number: Number.parseInt(item[2] ?? "", 10),
+            lines: span(at, at),
+          }
+        : { text: item[3] ?? "", depth, lines: span(at, at) };
       // A list holds one kind of item, so a nested item of the other kind keeps its own marker.
       if (last?.kind === "list" && last.ordered === ordered) {
         last.items.push(entry);
+        last.lines.end = entry.lines.end;
       } else {
-        blocks.push({ kind: "list", ordered, items: [entry] });
+        blocks.push({ kind: "list", ordered, items: [entry], lines: span(at, at) });
       }
       continue;
     }
@@ -187,9 +234,12 @@ export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[]
       const lastItem = last.items[last.items.length - 1];
       if (lastItem !== undefined) {
         lastItem.text = `${lastItem.text} ${line.trim()}`;
+        lastItem.lines.end = firstLine + at;
+        last.lines.end = firstLine + at;
         continue;
       }
     }
+    if (paragraph.length === 0) paragraphStart = at;
     paragraph.push(line.trim());
   }
   flushParagraph();
