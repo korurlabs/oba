@@ -264,6 +264,10 @@ func TestFlush_aParkedSessionEndsTheFlushAtOnce(t *testing.T) {
 	}
 }
 
+// TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged checks that a plan text counts
+// as sent only after a flush delivered that exact snapshot to Kaya: not without a snapshot, queued
+// but unsent before the flush, sent after it, unsent for a different text, and unsent again for a
+// newer snapshot of the same text that Kaya has not acknowledged.
 func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 1, false)
@@ -296,6 +300,9 @@ func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testin
 	check("a newer snapshot", "# Plan v1\n", true, false)
 }
 
+// TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt checks that a flush waits for the session's
+// lock while the record hook is halfway, with the event appended and the plan not yet written, so
+// Kaya gets one batch holding the event and its plan, and the plan then counts as sent.
 func TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 0, false)

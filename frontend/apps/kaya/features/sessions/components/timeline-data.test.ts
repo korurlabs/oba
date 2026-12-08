@@ -148,6 +148,7 @@ describe("refused tool calls", () => {
     ...(agentId === undefined ? {} : { agent_id: agentId }),
   });
 
+  /** A call the permission check refused becomes a refused timeline item with its tool and reason, at the top level for the session and under the agent item for a subagent. */
   test("a refused call shows its tool and reason, under the subagent that made it", () => {
     const events: RunEvent[] = [
       refused("2026-10-20T09:00:00Z"),
@@ -174,6 +175,7 @@ describe("refused tool calls", () => {
     expect(agent.children.map((item) => item.kind)).toEqual(["refused"]);
   });
 
+  /** A refused call whose event has no reason still becomes a refused item, with a null reason. */
   test("a refused call without a recorded reason keeps a null reason", () => {
     const items = buildTimeline(
       deriveActivity([{ ...refused("2026-10-20T09:00:00Z"), reason: undefined }])

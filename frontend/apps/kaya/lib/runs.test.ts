@@ -66,6 +66,7 @@ describe("parseEventRecords", () => {
     ]);
   });
 
+  /** A PermissionDenied record is parsed as an event, keeps its reason, and is not reported as a problem. */
   test("reads a refused tool call as an event, not as a problem", () => {
     const parsed = parseEventRecords([
       {

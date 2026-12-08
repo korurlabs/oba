@@ -46,6 +46,10 @@ func TestRenderManaged_holdsOnlyTheHooksAndTheStatusLine(t *testing.T) {
 	}
 }
 
+// TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout checks that the managed drop-in
+// registers every Kaya hook under its event with the expected matcher, command, timeout and status
+// message, among them the plan gate before and after ExitPlanMode and the recorder for
+// PermissionDenied.
 func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing.T) {
 	const oba = "/opt/homebrew/bin/oba"
 	parsed, _ := renderDropIn(t, oba)

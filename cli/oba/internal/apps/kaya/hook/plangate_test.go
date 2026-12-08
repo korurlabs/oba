@@ -29,10 +29,11 @@ const (
 // gateKaya serves the plan endpoints the gate calls: the session's plans, the plan feedback with
 // its acknowledgement, and the approval given in the terminal.
 type gateKaya struct {
-	mu         sync.Mutex
-	plans      []client.SessionPlan
-	feedback   []client.PlanFeedback
-	status     []int // answered to the next calls in turn, before the plans; 200 once used up
+	mu       sync.Mutex
+	plans    []client.SessionPlan
+	feedback []client.PlanFeedback
+	// status is answered to the next calls in turn, before the plans; 200 once the list is used up.
+	status     []int
 	calls      []string
 	acks       []map[string]any
 	approvals  []map[string]any
@@ -216,6 +217,10 @@ func assertFailedOpen(t *testing.T, out, state, reason string) {
 	}
 }
 
+// TestPlanGate_firstCallSendsThePlanThenDeniesWithTheLinkOfItsVersion checks that on the first
+// ExitPlanMode call the gate flushes the plan to Kaya, waits until Kaya shows it, then denies the
+// call with the link of the plan version, tells the user the same link, and keeps the plan for the
+// next call.
 func TestPlanGate_firstCallSendsThePlanThenDeniesWithTheLinkOfItsVersion(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewOpen)}}
 	var checks int
@@ -243,6 +248,9 @@ func TestPlanGate_firstCallSendsThePlanThenDeniesWithTheLinkOfItsVersion(t *test
 	}
 }
 
+// TestPlanGate_aPlanNotInKayaInTimeFailsOpenWithoutAnOlderLink checks that when the plan is queued
+// but never delivered to Kaya within the time bound, the gate allows the call with a notice that
+// the plan did not show in Kaya, and asks Kaya for no plans and no feedback, so no older link is shown.
 func TestPlanGate_aPlanNotInKayaInTimeFailsOpenWithoutAnOlderLink(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(1, client.ReviewOpen)}}
 	repo, state, _ := gateEnv(t, kaya, func() (bool, bool) { return true, false })
@@ -256,6 +264,9 @@ func TestPlanGate_aPlanNotInKayaInTimeFailsOpenWithoutAnOlderLink(t *testing.T) 
 	}
 }
 
+// TestPlanGate_failsOpenWhenKayaCannotBeAsked checks that the gate allows the call with a notice
+// and a log line when Kaya cannot be asked: a refused token, Kaya offline, no session plan in Kaya,
+// or a flush that fails.
 func TestPlanGate_failsOpenWhenKayaCannotBeAsked(t *testing.T) {
 	for name, tc := range map[string]struct {
 		prepare func(t *testing.T, kaya *gateKaya)
@@ -295,6 +306,10 @@ func TestPlanGate_failsOpenWhenKayaCannotBeAsked(t *testing.T) {
 	}
 }
 
+// TestPlanGate_failsOpenWithoutAPlanOrOutsideTheRepositoryList checks that the gate allows the call
+// with a notice when the call carries no plan, the plan is longer than Kaya records, the session id
+// is not valid, or the checkout is not on Kaya's repository list, and asks Kaya nothing in the last
+// case.
 func TestPlanGate_failsOpenWithoutAPlanOrOutsideTheRepositoryList(t *testing.T) {
 	t.Run("no plan", func(t *testing.T) {
 		kaya := &gateKaya{}
@@ -328,6 +343,10 @@ func TestPlanGate_failsOpenWithoutAPlanOrOutsideTheRepositoryList(t *testing.T) 
 	})
 }
 
+// TestPlanGate_nextCallAllowsAnApprovalWithTheInputUnchangedAndTheReviewersText checks that after a
+// reviewer approved the shown version, the next call is allowed with the tool input unchanged and
+// the reviewers' text of that version as context, without feedback on other versions, the feedback
+// is acknowledged, and the plan is marked approved so the terminal approval is not posted again.
 func TestPlanGate_nextCallAllowsAnApprovalWithTheInputUnchangedAndTheReviewersText(t *testing.T) {
 	kaya := &gateKaya{
 		plans: []client.SessionPlan{sessionPlan(2, client.ReviewApproved)},
@@ -371,6 +390,8 @@ func TestPlanGate_nextCallAllowsAnApprovalWithTheInputUnchangedAndTheReviewersTe
 	}
 }
 
+// TestPlanGate_nextCallTakesTheReviewStateWithoutFeedback checks that an approved plan without any
+// feedback still allows the next call with the tool input.
 func TestPlanGate_nextCallTakesTheReviewStateWithoutFeedback(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewApproved)}}
 	repo, state, _ := gateEnv(t, kaya, sentPlan)
@@ -385,6 +406,10 @@ func TestPlanGate_nextCallTakesTheReviewStateWithoutFeedback(t *testing.T) {
 
 func mustOut(stdout, _ string) string { return stdout }
 
+// TestPlanGate_nextCallDeniesWithTheReviewersText checks that the next call is denied with the
+// reviewers' text and the instruction to revise and call ExitPlanMode again, and each feedback is
+// acknowledged, for requested changes, for a comment only, and for requested changes without text,
+// which gets a default sentence.
 func TestPlanGate_nextCallDeniesWithTheReviewersText(t *testing.T) {
 	for name, tc := range map[string]struct {
 		feedback []client.PlanFeedback
@@ -425,6 +450,9 @@ func TestPlanGate_nextCallDeniesWithTheReviewersText(t *testing.T) {
 	}
 }
 
+// TestPlanGate_aWindowWithoutVerdictAsksWithTheLink checks that when the waiting window ends with
+// no verdict, while Kaya answers 503 once and polling goes on, the gate asks the user in the
+// terminal and names the link.
 func TestPlanGate_aWindowWithoutVerdictAsksWithTheLink(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewOpen)}, status: []int{http.StatusServiceUnavailable}}
 	repo, state, _ := gateEnv(t, kaya, sentPlan)
@@ -444,6 +472,8 @@ func TestPlanGate_aWindowWithoutVerdictAsksWithTheLink(t *testing.T) {
 	}
 }
 
+// TestPlanGate_aTransientErrorIsTriedAgain checks that a transient 502 from Kaya while waiting is
+// retried, and the approval that follows allows the call.
 func TestPlanGate_aTransientErrorIsTriedAgain(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewApproved)}, status: []int{http.StatusBadGateway}}
 	repo, state, _ := gateEnv(t, kaya, sentPlan)
@@ -456,6 +486,9 @@ func TestPlanGate_aTransientErrorIsTriedAgain(t *testing.T) {
 	}
 }
 
+// TestPlanGate_waitingFailsOpenWhenTheVersionCanGetNoVerdict checks that while waiting, the gate
+// allows the call with a notice that names the cause when the version can get no verdict: a refused
+// token, a newer version in Kaya, or a closed plan.
 func TestPlanGate_waitingFailsOpenWhenTheVersionCanGetNoVerdict(t *testing.T) {
 	for name, tc := range map[string]struct {
 		kaya   *gateKaya
@@ -483,6 +516,8 @@ func TestPlanGate_waitingFailsOpenWhenTheVersionCanGetNoVerdict(t *testing.T) {
 	}
 }
 
+// TestPlanGate_aCloudRunIsNeverGated checks that a cloud run is never gated: for each cloud mode,
+// both the PreToolUse and the PostToolUse hook print nothing and do not ask Kaya or flush.
 func TestPlanGate_aCloudRunIsNeverGated(t *testing.T) {
 	for mode, setCloud := range cloudModes {
 		for _, event := range []string{"PreToolUse", "PostToolUse"} {
@@ -504,6 +539,10 @@ func TestPlanGate_aCloudRunIsNeverGated(t *testing.T) {
 	}
 }
 
+// TestPlanGate_afterExitPlanModeRecordsTheTerminalApproval checks that after ExitPlanMode succeeded
+// in the terminal, the PostToolUse hook posts the approval of the shown plan version to Kaya and
+// marks it, also for a plan the gate never showed, and does nothing when Kaya already approved the
+// plan, the call failed, or there is no tool response.
 func TestPlanGate_afterExitPlanModeRecordsTheTerminalApproval(t *testing.T) {
 	response := map[string]any{"plan": gatePlan, "isAgent": false, "filePath": "/tmp/plans/plan.md"}
 	t.Run("of a shown plan", func(t *testing.T) {
@@ -556,6 +595,10 @@ func TestPlanGate_afterExitPlanModeRecordsTheTerminalApproval(t *testing.T) {
 	}
 }
 
+// TestPlanGate_aRefusedTerminalApprovalIsLoggedAndToldAndBlocksNothing checks that when Kaya
+// refuses the terminal approval with a conflict, the hook blocks nothing, prints only a
+// systemMessage that tells the user Kaya did not record the approval, logs the refusal with its
+// error code, and leaves the plan unapproved.
 func TestPlanGate_aRefusedTerminalApprovalIsLoggedAndToldAndBlocksNothing(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewChangesRequested)}, approveSay: http.StatusConflict}
 	repo, state, _ := gateEnv(t, kaya, sentPlan)
@@ -582,6 +625,9 @@ func TestPlanGate_aRefusedTerminalApprovalIsLoggedAndToldAndBlocksNothing(t *tes
 	}
 }
 
+// TestPlanGate_aTerminalApprovalKayaRecordedIsNotToldAsMissedWhenItsMarkIsNotSaved checks that when
+// Kaya recorded the terminal approval but the gate cannot save its own approved mark, the user is
+// not told the approval was missed, and the unsaved mark is logged.
 func TestPlanGate_aTerminalApprovalKayaRecordedIsNotToldAsMissedWhenItsMarkIsNotSaved(t *testing.T) {
 	kaya := &gateKaya{plans: []client.SessionPlan{sessionPlan(2, client.ReviewOpen)}}
 	repo, state, _ := gateEnv(t, kaya, sentPlan)
@@ -603,6 +649,10 @@ func TestPlanGate_aTerminalApprovalKayaRecordedIsNotToldAsMissedWhenItsMarkIsNot
 	}
 }
 
+// TestPlanGate_anAcknowledgementThatDoesNotReachKaya checks that when the acknowledgement of the
+// feedback is refused after the verdict was read, the gate still allows the call: in a checkout
+// Kaya delivers to, the ids wait in the acks file for oba kaya watch, and in a checkout not cut
+// over the failure is logged and no acks file is written.
 func TestPlanGate_anAcknowledgementThatDoesNotReachKaya(t *testing.T) {
 	setup := func(t *testing.T) (kaya *gateKaya, repo, state string) {
 		t.Helper()

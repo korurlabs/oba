@@ -156,6 +156,7 @@ describe("responses as built", () => {
     expect(detail.canApprove).toBe(true);
   });
 
+  /** The CLOSED review state is accepted in a plan list row and in the list query. */
   test("a plan closed when its session ended parses, in a row and as a list filter", () => {
     expect(planListResponseSchema.parse({ ...LIST_ROW, reviewState: "CLOSED" }).reviewState).toBe(
       "CLOSED"

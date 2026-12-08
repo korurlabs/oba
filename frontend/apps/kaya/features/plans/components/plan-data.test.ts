@@ -78,6 +78,7 @@ describe("filters and names", () => {
     expect(hasActiveFilter({ ...DEFAULTS, userId: "a-1" })).toBe(true);
   });
 
+  /** A closed plan, one whose session ended before anyone decided, gets the neutral Closed badge, and Closed works as a list filter that counts as an active filter. */
   test("a closed plan reads as ended, in the neutral badge, apart from the open ones", () => {
     expect(REVIEW_BADGES.CLOSED).toEqual({ label: "Closed", variant: "muted" });
     expect(toPlanQuery({ ...DEFAULTS, reviewState: "CLOSED" }).reviewState).toBe("CLOSED");

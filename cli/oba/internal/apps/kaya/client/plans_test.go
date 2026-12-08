@@ -76,6 +76,10 @@ func TestPlanFeedback_refusalIsAnAPIError(t *testing.T) {
 	}
 }
 
+// TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval checks that SessionPlans asks
+// Kaya for the plans of one session, with the session id as the only query parameter, and that
+// ApproveFromSession posts the session id and the version number to the plan's approval endpoint
+// and returns the approved plan.
 func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testing.T) {
 	var query map[string][]string
 	var approvalPath string

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Timeline } from "./timeline";
 
 describe("Timeline", () => {
+  /** A refused item renders the tool name, a refused badge and the reason. */
   test("a refused tool call reads as the tool, a refused badge and the reason", () => {
     const html = renderToStaticMarkup(
       <Timeline

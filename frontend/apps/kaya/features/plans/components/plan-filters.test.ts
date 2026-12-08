@@ -36,6 +36,7 @@ describe("the plan list's Review filter", () => {
     ]);
   });
 
+  /** Choosing Closed in the Review filter asks for the closed plans only. */
   test("Closed asks for the plans no one decided before their session ended", () => {
     const changes: Partial<PlanFilterParams>[] = [];
     review(DEFAULTS, changes).onChange("CLOSED");

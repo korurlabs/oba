@@ -338,7 +338,7 @@ func (g *gate) answer(ctx context.Context, entry gatedPlan, v verdict, input map
 	var err error
 	if v.decision == client.DecisionApprove {
 		if saveErr := g.save(gatedPlan{PlanID: entry.PlanID, PlanURL: entry.PlanURL, Version: entry.Version, Approved: true}); saveErr != nil {
-			// The approval still holds; after the call the gate reports it to Kaya once more,
+			// rule-10-no-op -- reason: the approval still holds; after the call the gate reports it to Kaya once more,
 			// which Kaya takes as a repeat.
 			logProblem(stderr, saveErr.Error())
 		}
@@ -371,7 +371,7 @@ func (g *gate) answer(ctx context.Context, entry gatedPlan, v verdict, input map
 	ackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), feedbackTimeout)
 	defer cancel()
 	if _, err := g.api.AckFeedback(ackCtx, g.sessionID, ids); err != nil {
-		// A checkout not cut over has no watcher to post the ids later, and there only this gate reads
+		// rule-10-no-op -- reason: a checkout not cut over has no watcher to post the ids later, and there only this gate reads
 		// the feedback again: on the same version, where it gives the same verdict.
 		logProblem(stderr, "the plan feedback given to the session was not acknowledged in Kaya: "+err.Error())
 	}
@@ -413,7 +413,7 @@ func terminalApproval(ctx context.Context, in hookInput, stderr io.Writer) error
 	}
 	entry.Approved = true
 	if err := g.save(entry); err != nil {
-		// Kaya holds the approval; without the mark the next call of the plan reports it once
+		// rule-10-no-op -- reason: Kaya holds the approval; without the mark the next call of the plan reports it once
 		// more, which Kaya takes as a repeat.
 		logProblem(stderr, err.Error())
 	}
