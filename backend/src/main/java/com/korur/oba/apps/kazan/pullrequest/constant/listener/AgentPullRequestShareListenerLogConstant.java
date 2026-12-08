@@ -21,9 +21,4 @@ public final class AgentPullRequestShareListenerLogConstant {
                     + "ticketId={}, agentUserId={}";
     public static final String AGENT_SHARE_FAILED =
             "Agent pull request share failed, reported on the ticket: ticketId={}, repository={}, number={}";
-    public static final String AGENT_SHARE_NOT_HANDLED =
-            "Agent pull request share could not run or report its failure: ticketId={}, repository={}, number={}";
-    public static final String AGENT_SHARES_NOT_MARKED_MERGED =
-            "Shares of a merged agent pull request could not be marked MERGED: organizationId={}, repository={}, "
-                    + "number={}";
 }

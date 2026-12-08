@@ -66,15 +66,17 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * It runs after the finish commits and on the routine executor, as the other listeners of agent work do: the
  * share reads GitHub, which the finish must not wait for, and the link and the run's end have happened, so a
- * failed share has nothing to roll back. A share that fails is logged at error and reported on the ticket in a
- * comment of the agent, so the team learns that it must share the pull request by hand. A ticket deleted since
- * gets no share and no comment; the skip is logged.
+ * failed share has nothing to roll back. A share refused by one of its checks, or failed at GitHub, is logged at
+ * error and reported on the ticket in a comment of the agent, so the team learns that it must share the pull
+ * request by hand. A ticket deleted since gets no share and no comment; the skip is logged.
  *
  * Once agent work records the pull request as merged into its repository's default branch, it publishes the
  * {@link AgentPullRequestMergedEvent}, and this listener marks every share of that pull request MERGED through
- * {@link PullRequestShareService#markMerged}, after the merge commits and on the same executor. A failure is
- * logged at error and nothing else: the shares belong to the channel, not to one ticket, so there is no ticket
- * to report it on.
+ * {@link PullRequestShareService#markMerged}, after the merge commits and on the same executor.
+ *
+ * Any other error leaves the listener. Spring's handler for an async method that returns nothing,
+ * {@link org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler}, logs it at error with its stack
+ * trace; the committed finish or merge is not undone.
  */
 @Component
 @RequiredArgsConstructor
@@ -108,8 +110,10 @@ public class AgentPullRequestShareListener {
     private final LoggingService loggingService;
 
     /**
-     * Shares the linked pull request, or reports on the ticket why it could not. An agent that may no longer
-     * share, and a ticket deleted since the link, are skipped: logged at warn, with nothing written.
+     * Shares the linked pull request, or reports on the ticket why a check of the share or GitHub stopped it. An
+     * agent that may no longer share, and a ticket deleted since the link, are skipped: logged at warn, with
+     * nothing written. Any other error leaves the listener, Spring's async handler logs it at error, and the
+     * committed finish is not undone.
      *
      * @param event the committed link of an agent's pull request to its run's ticket
      */
@@ -131,40 +135,28 @@ public class AgentPullRequestShareListener {
                     event.repositoryFullName(), event.number(), shared);
         } catch (ForbiddenException agentMayNotShare) {
             // rule-10-no-op -- reason: an agent that may no longer share writes nothing in Kazan, as a refused
-            // person could not; the validator logged why, and an async listener has no caller to rethrow to.
+            // person could not; this is an expected outcome and the validator logged why.
             loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_SKIPPED_AGENT_MAY_NOT_SHARE,
                     event.ticketId(), event.agentUserId());
         } catch (NotFoundException ticketGone) {
-            // rule-10-no-op -- reason: a ticket deleted since the link has no share to make and no comment to
-            // take; an async listener has no caller to rethrow to.
+            // rule-10-no-op -- reason: a ticket deleted since the link is an expected outcome; it has no share to
+            // make and no comment to take.
             loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_SKIPPED_TICKET_GONE, event.ticketId(),
-                    event.repositoryFullName(), event.number());
-        } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the finish has
-            // committed, an async listener has no caller to rethrow to, and the failure could not be put on
-            // the ticket either.
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_NOT_HANDLED, failure, event.ticketId(),
                     event.repositoryFullName(), event.number());
         }
     }
 
     /**
-     * Marks the shares of the merged pull request MERGED.
+     * Marks the shares of the merged pull request MERGED. An error leaves the listener, Spring's async handler
+     * logs it at error, the committed merge is not undone, and the shares stay as they were for a person to edit.
      *
      * @param event the committed merge of an agent's pull request
      */
     @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAgentPullRequestMerged(AgentPullRequestMergedEvent event) {
-        try {
-            // The work is in, so no share of the pull request asks for a review any longer.
-            pullRequestShareService.markMerged(event.organizationId(), event.repositoryFullName(), event.number());
-        } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the merge has committed,
-            // an async listener has no caller to rethrow to, and the shares stay as they were for a person to edit.
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARES_NOT_MARKED_MERGED, failure,
-                    event.organizationId(), event.repositoryFullName(), event.number());
-        }
+        // The work is in, so no share of the pull request asks for a review any longer.
+        pullRequestShareService.markMerged(event.organizationId(), event.repositoryFullName(), event.number());
     }
 
     /**
@@ -179,10 +171,12 @@ public class AgentPullRequestShareListener {
     }
 
     /**
-     * Makes the share; when it fails, logs the failure and tells the ticket in the agent's name. The share is its
-     * own failure boundary within the caller's: a refused share may itself be a not-found or forbidden refusal,
-     * and it must reach the ticket instead of passing for a skipped agent or ticket. A failing comment goes up to
-     * the caller, which logs it.
+     * Makes the share; when a check of the share refuses it or a GitHub call fails, logs the failure and tells the
+     * ticket in the agent's name. Both throw an {@link ApplicationException}: the share's checks throw its
+     * subtypes, and the GitHub client turns every failed call into one. The share is its own failure boundary
+     * within the caller's: a failed share may itself be a not-found or forbidden refusal, and it must reach the
+     * ticket instead of passing for a skipped agent or ticket. Any other error, and a failing comment, go up to
+     * the caller.
      *
      * @return true when the pull request was shared; false when its failure was reported on the ticket
      */
@@ -190,13 +184,13 @@ public class AgentPullRequestShareListener {
         try {
             sharePullRequestForReview(event, agent, ticket);
             return true;
-        } catch (RuntimeException failure) {
-            // Logged at error for the alerting, and put on the ticket so the team shares the pull request by hand.
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_FAILED, failure, event.ticketId(),
+        } catch (ApplicationException shareFailure) {
+            // Logged at error with its cause, and put on the ticket so the team shares the pull request by hand.
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_FAILED, shareFailure, event.ticketId(),
                     event.repositoryFullName(), event.number());
             commentService.createAgentComment(agent, ticket.ticket(), String.format(
                     PullRequestShareConstant.COMMENT_AGENT_SHARE_FAILED, event.repositoryFullName(), event.number(),
-                    buildFailureReason(failure)));
+                    buildFailureReason(shareFailure)));
             return false;
         }
     }
@@ -305,16 +299,11 @@ public class AgentPullRequestShareListener {
     }
 
     /**
-     * The reason a comment gives for a failed share: a refusal's message and code, which say what to fix, or
-     * a plain sentence for anything else, whose details stay in the server log.
+     * The reason a comment gives for a failed share: the error's message and code, which say what to fix.
      */
-    private static String buildFailureReason(RuntimeException failure) {
-        // A refusal says what to fix; any other failure keeps its details out of the ticket.
-        if (failure instanceof ApplicationException refusal) {
-            return String.format(PullRequestShareConstant.AGENT_SHARE_FAILURE_REASON, refusal.getErrorMessage(),
-                    refusal.getErrorCode());
-        }
-        return PullRequestShareConstant.AGENT_SHARE_FAILURE_UNEXPECTED;
+    private static String buildFailureReason(ApplicationException shareFailure) {
+        return String.format(PullRequestShareConstant.AGENT_SHARE_FAILURE_REASON, shareFailure.getErrorMessage(),
+                shareFailure.getErrorCode());
     }
 
     /**

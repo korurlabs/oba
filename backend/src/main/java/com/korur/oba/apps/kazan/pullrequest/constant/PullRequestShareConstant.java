@@ -237,10 +237,4 @@ public final class PullRequestShareConstant {
      * Reason of a refusal in that comment: the error's message and code.
      */
     public static final String AGENT_SHARE_FAILURE_REASON = "%s (%s)";
-
-    /**
-     * Reason in that comment when the failure was not a refusal; its details
-     * stay in the server log, never on the ticket.
-     */
-    public static final String AGENT_SHARE_FAILURE_UNEXPECTED = "an unexpected error occurred";
 }

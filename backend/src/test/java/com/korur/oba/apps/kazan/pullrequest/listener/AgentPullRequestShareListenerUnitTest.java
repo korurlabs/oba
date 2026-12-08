@@ -13,7 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -52,6 +52,8 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.connect.github.exception.GithubRateLimitedException;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -62,8 +64,9 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Covers the share Kazan makes for an agent's linked pull request: the request it sends as the agent, the
- * reviewers it asks and leaves out, the comment that reports a failed share on the ticket, and the skip when the
- * agent may no longer share or the ticket is gone; and the marking of the shares once the pull request merged.
+ * reviewers it asks and leaves out, the comment that reports a refused or failed share on the ticket, the skip when
+ * the agent may no longer share or the ticket is gone, and the unexpected errors that leave the listener; and the
+ * marking of the shares once the pull request merged.
  */
 @ExtendWith(MockitoExtension.class)
 class AgentPullRequestShareListenerUnitTest {
@@ -239,19 +242,60 @@ class AgentPullRequestShareListenerUnitTest {
         }
 
         @Test
-        @DisplayName("An unexpected failure is reported on the ticket without its details")
-        void unexpectedFailure_isReportedOnTheTicketWithoutItsDetails() {
+        @DisplayName("A share that fails at GitHub is reported on the ticket in the agent's name, with the error's "
+                + "message and code")
+        void shareFailsAtGithub_isReportedOnTheTicketWithTheReason() {
             // Arrange
-            // The share fails for a reason that is no refusal.
+            // GitHub is limiting the App's requests, so the share cannot read the pull request.
             when(pullRequestShareService.createShare(eq(agent), eq(organizationId), any()))
-                    .thenThrow(new IllegalStateException("connection reset"));
+                    .thenThrow(new GithubRateLimitedException(ExceptionDomainGithubError.UPS_GITHUB_RATE_LIMITED));
 
             // Act: the agent's run links its pull request.
             listener.onAgentPullRequestLinked(event);
 
-            // Assert: the agent comments a plain sentence on the ticket.
+            // Assert: the agent comments GitHub's limit on the ticket.
             verify(commentService).createAgentComment(agent, ticket, "The pull request acme/fabrikam#42 could not be "
-                    + "shared in the pull requests channel: an unexpected error occurred");
+                    + "shared in the pull requests channel: GitHub is limiting requests from the GitHub App. Wait a "
+                    + "minute and try again. (GHB_UPS_003)");
+        }
+
+        @Test
+        @DisplayName("An unexpected error of the share leaves the listener, and nothing is commented on the ticket")
+        void unexpectedShareError_leavesTheListenerWithoutAComment() {
+            // Arrange
+            // The share fails for a reason that is neither a refusal nor a GitHub failure.
+            when(pullRequestShareService.createShare(eq(agent), eq(organizationId), any()))
+                    .thenThrow(new IllegalStateException("connection reset"));
+
+            // Act: the agent's run links its pull request.
+            IllegalStateException escaped = assertThrows(IllegalStateException.class,
+                    () -> listener.onAgentPullRequestLinked(event));
+
+            // Assert
+            // The error leaves the listener as it was thrown.
+            assertThat(escaped).hasMessage("connection reset");
+            // Nothing is commented on the ticket.
+            verifyNoInteractions(commentService);
+        }
+
+        @Test
+        @DisplayName("An unexpected error while reading the ticket leaves the listener, with no share and no comment")
+        void unexpectedTicketReadError_leavesTheListenerWithoutAShareOrComment() {
+            // Arrange
+            // Reading the ticket fails for a reason other than the ticket being gone.
+            when(ticketQueryService.getEntityById(ticket.getId()))
+                    .thenThrow(new IllegalStateException("database unavailable"));
+
+            // Act: the agent's run links its pull request.
+            IllegalStateException escaped = assertThrows(IllegalStateException.class,
+                    () -> listener.onAgentPullRequestLinked(event));
+
+            // Assert
+            // The error leaves the listener as it was thrown.
+            assertThat(escaped).hasMessage("database unavailable");
+            // No share is made and nothing is commented.
+            verifyNoInteractions(pullRequestShareService);
+            verifyNoInteractions(commentService);
         }
 
         @Test
@@ -308,19 +352,19 @@ class AgentPullRequestShareListenerUnitTest {
         }
 
         @Test
-        @DisplayName("A failure to mark the shares does not escape, since the merge has committed and nobody waits "
-                + "for the listener")
-        void markingFails_nothingEscapes() {
+        @DisplayName("A failure to mark the shares leaves the listener, for Spring's async handler to log")
+        void markingFails_theErrorLeavesTheListener() {
             // Arrange: marking the shares fails.
             doThrow(new IllegalStateException("database unavailable"))
                     .when(pullRequestShareService).markMerged(organizationId, REPOSITORY, NUMBER);
 
             // Act: the agent's pull request is merged.
-            Throwable escaped = catchThrowable(() -> listener.onAgentPullRequestMerged(
-                    new AgentPullRequestMergedEvent(organizationId, REPOSITORY, NUMBER)));
+            IllegalStateException escaped = assertThrows(IllegalStateException.class,
+                    () -> listener.onAgentPullRequestMerged(
+                            new AgentPullRequestMergedEvent(organizationId, REPOSITORY, NUMBER)));
 
-            // Assert: nothing escapes the listener.
-            assertThat(escaped).isNull();
+            // Assert: the error leaves the listener as it was thrown.
+            assertThat(escaped).hasMessage("database unavailable");
         }
     }
 }
