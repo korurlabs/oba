@@ -40,10 +40,11 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -99,11 +100,11 @@ class ComplianceEvidenceServiceImplUnitTest {
 
     // Issues the next evidence number.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService settingService;
 
     // Reads the evidence key prefix.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService settingQueryService;
 
     // Records each write.
     @Mock
@@ -247,8 +248,8 @@ class ComplianceEvidenceServiceImplUnitTest {
             ComplianceEvidenceCreateRequest pullRequestEvidenceRequest =
                     aCreateRequest(ComplianceEvidenceType.PULL_REQUEST, sourceId, null, null);
             when(evidenceValidator.ensurePullRequestShare(organizationId, sourceId)).thenReturn(share);
-            when(settingService.nextEvidenceNumber(organizationId)).thenReturn(9);
-            when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.EVIDENCE)).thenReturn(9);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
 
             // Act: the admin records the pull request as evidence.
             service.createEvidence(user, organizationId, pullRequestEvidenceRequest);
@@ -273,7 +274,7 @@ class ComplianceEvidenceServiceImplUnitTest {
                     sourceId, null, null);
             writeOrder.verify(evidenceValidator).validateValidity(COLLECTED, null);
             writeOrder.verify(evidenceValidator).ensurePullRequestShare(organizationId, sourceId);
-            writeOrder.verify(settingService).nextEvidenceNumber(organizationId);
+            writeOrder.verify(settingService).nextNumber(organizationId, KeySequenceKind.EVIDENCE);
             writeOrder.verify(evidenceRepository).saveAndFlush(evidence);
             writeOrder.verify(evidenceQueryService).toDetailResponse(user, organizationId, evidence);
         }
@@ -296,7 +297,7 @@ class ComplianceEvidenceServiceImplUnitTest {
             // Arrange: the caller may see the ticket, and the key prefix is EVD.
             Ticket ticket = Ticket.builder().id(sourceId).build();
             when(evidenceValidator.ensureTicket(user.getId(), organizationId, sourceId)).thenReturn(ticket);
-            when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
 
             // Act: the admin records the ticket as evidence.
             service.createEvidence(user, organizationId,
@@ -322,7 +323,7 @@ class ComplianceEvidenceServiceImplUnitTest {
         @DisplayName("A file item cites no source and looks none up")
         void fileEvidence_looksUpNoSource() {
             // Arrange: the key prefix is EVD.
-            when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
 
             // Act: the admin records a file item.
             service.createEvidence(user, organizationId, aCreateRequest(ComplianceEvidenceType.FILE, null, null, null));
@@ -367,7 +368,7 @@ class ComplianceEvidenceServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class);
 
             // Assert: no number was issued and nothing was saved.
-            verify(settingService, never()).nextEvidenceNumber(organizationId);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.EVIDENCE);
             verify(evidenceRepository, never()).saveAndFlush(any());
         }
 
@@ -388,7 +389,7 @@ class ComplianceEvidenceServiceImplUnitTest {
         @DisplayName("A padded title is stripped and a blank description is stored as none")
         void paddedTitleAndBlankDescription_stripsAndClears() {
             // Arrange: the key prefix is EVD.
-            when(settingQueryService.getEvidenceKeyPrefix(organizationId)).thenReturn("EVD");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE)).thenReturn("EVD");
 
             // Act: the admin records a file item with a padded title and a blank description.
             service.createEvidence(user, organizationId, new ComplianceEvidenceCreateRequest("  Audit logs  ", "   ",

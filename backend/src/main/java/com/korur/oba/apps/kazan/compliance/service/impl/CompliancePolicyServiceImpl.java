@@ -26,9 +26,10 @@ import com.korur.oba.apps.kazan.compliance.mapper.CompliancePolicyMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePolicyRepository;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePolicyQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePolicyService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.CompliancePolicyValidator;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -42,7 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * A create checks the request and the controls first, then takes the next number from
- * the organization's policy counter, whose upsert holds the settings row lock until
+ * the organization's policy counter, whose upsert holds the key sequence row lock until
  * the transaction ends, and reads the prefix after that lock. Number and key are set
  * before the policy is first flushed; a create that fails rolls its number back. A
  * policy has no lifecycle: one
@@ -77,11 +78,11 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
     // Builds the answer of a write in the same shape as a policy read.
     private final CompliancePolicyQueryService policyQueryService;
 
-    // Hands out the next policy number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next policy number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the policy key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -97,7 +98,7 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's policy counter, whose upsert holds the
-     * settings row lock until the transaction ends, so two creates at once never get the
+     * key sequence row lock until the transaction ends, so two creates at once never get the
      * same number. The prefix is read after that lock and the key is formatted with
      * Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
@@ -134,10 +135,10 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
                 organizationId, policy, request.controlIds());
 
         // 2. Take the next number and build the key
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextPolicyNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.POLICY);
         // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
-        String prefix = settingQueryService.getPolicyKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.POLICY);
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, CompliancePolicyConstant.KEY_FORMAT, prefix, number);
 

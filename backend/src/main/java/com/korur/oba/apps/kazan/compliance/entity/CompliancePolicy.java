@@ -37,7 +37,8 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * in force from its creation; a policy that is no longer in force is soft deleted.
  *
  * Number and key come from the organization's policy counter and prefix in
- * {@link ComplianceSetting}, as for risks, and stay unique within the organization with
+ * {@link com.korur.oba.apps.kazan.keysequence.entity.KeySequence}, as for risks, and stay unique
+ * within the organization with
  * deleted rows included, so neither is ever handed out twice. The policy owns its
  * many-to-many links to controls; a control has no inverse side, and the policies of a
  * control are read through the policy list filtered by control. A policy is soft

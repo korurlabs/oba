@@ -2,15 +2,15 @@ package com.korur.oba.apps.kazan.compliance.constant;
 
 /**
  * Purpose:
- * Holds the defaults, the prefix rules and the validation messages of an
- * organization's compliance settings. They repeat the column defaults and the check
- * constraints of kazan.compliance_settings, so the code and the table agree.
+ * Holds the prefix rule and the validation messages of an organization's compliance
+ * settings. The rule repeats the check constraint on the prefix of kazan.key_sequences,
+ * so the request and the table agree.
  *
  * Bigger picture:
- * Read by {@link com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting}, the
- * settings request and the settings services, which number controls, risks, assets,
- * evidence and policies under these prefixes. Final with a private constructor, since it only
- * holds constants.
+ * Read by the settings request, which an admin sends to change the prefixes of controls,
+ * risks, assets, evidence and policies. The default prefixes live with the key kinds in
+ * {@link com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind}. Final with a private
+ * constructor, since it only holds constants.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -33,24 +33,6 @@ public final class ComplianceSettingConstant {
      */
     private ComplianceSettingConstant() {
     }
-
-    // Control key prefix of an organization that has set none; an organization without a settings row reads it too.
-    public static final String DEFAULT_CONTROL_KEY_PREFIX = "KCTL";
-
-    // Risk key prefix of an organization that has set none, the column default.
-    public static final String DEFAULT_RISK_KEY_PREFIX = "KRSK";
-
-    // Asset key prefix of an organization that has set none, the column default.
-    public static final String DEFAULT_ASSET_KEY_PREFIX = "KAST";
-
-    // Evidence key prefix of an organization that has set none, the column default.
-    public static final String DEFAULT_EVIDENCE_KEY_PREFIX = "KEVD";
-
-    // Policy key prefix of an organization that has set none, the column default.
-    public static final String DEFAULT_POLICY_KEY_PREFIX = "KPOL";
-
-    // Counter of every key kind for an organization without a settings row, so its first key gets number 1.
-    public static final int DEFAULT_KEY_COUNTER = 0;
 
     // Shape of every key prefix (controls, risks, assets, evidence, policies), the same as the column checks: 2 to 10
     // upper-case letters and digits, starting with a letter, without a hyphen so a key splits at its one hyphen.

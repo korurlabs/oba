@@ -31,10 +31,11 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetReviewService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetReviewValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -68,10 +69,10 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
     private final ComplianceAssetRepository assetRepository;
 
     // Raises the asset key counter of the organization.
-    private final ComplianceSettingService settingService;
+    private final KeySequenceService keySequenceService;
 
     // Reads the asset key prefix of the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Copies the owner role and C/I/A of an IN_SCOPE review onto each find.
     private final ComplianceAssetMapper assetMapper;
@@ -288,7 +289,7 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
      * Bigger picture:
      * Every in-scope asset is citable by a key. Raising the key counter flushes the assets changed so far, so this
      * runs before the review changes any find, and an IN_SCOPE row is never flushed without its key. The prefix is
-     * read once, after the first number: from then on this transaction holds the settings row lock, so a prefix
+     * read once, after the first number: from then on this transaction holds the key sequence row lock, so a prefix
      * change waits for the review and every key of the review carries the same prefix.
      *
      * @docType STANDARD
@@ -313,11 +314,11 @@ public class ComplianceAssetReviewServiceImpl implements ComplianceAssetReviewSe
             if (find.getKey() != null) {
                 continue;
             }
-            // Take the next number under the settings row lock, so no other key gets the same one.
-            int number = settingService.nextAssetNumber(organizationId);
+            // Take the next number under the key sequence row lock, so no other key gets the same one.
+            int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.ASSET);
             // The first number took the row lock, so the prefix read now stays in force for the whole review.
             if (prefix == null) {
-                prefix = settingQueryService.getAssetKeyPrefix(organizationId);
+                prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.ASSET);
             }
             issueKey(organizationId, find, prefix, number);
         }

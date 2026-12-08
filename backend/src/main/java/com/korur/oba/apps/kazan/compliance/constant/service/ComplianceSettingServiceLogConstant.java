@@ -3,12 +3,13 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
 /**
  * Purpose:
  * Holds the log messages that {@link
- * com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl} writes when it issues a number or
- * changes a key prefix.
+ * com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl} and its query service write when
+ * the key prefixes are saved or read.
  *
  * Bigger picture:
- * Numbers and prefixes make up the keys that audit records cite, so every issued number and every prefix change is
- * logged with the organization. Final with a private constructor, since it only holds constants.
+ * Prefixes make up the keys that audit records cite, so every settings change is logged with the user, the
+ * organization and the prefixes in force. Each single prefix change is logged by the key sequence service. Final
+ * with a private constructor, since it only holds constants.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -32,56 +33,6 @@ public final class ComplianceSettingServiceLogConstant {
     private ComplianceSettingServiceLogConstant() {
     }
 
-    // Logged when the counter hands out the next control number.
-    public static final String CONTROL_NUMBER_ISSUED = "Control number issued: organizationId={}, number={}";
-
-    // Logged when the counter hands out the next risk number.
-    public static final String RISK_NUMBER_ISSUED = "Risk number issued: organizationId={}, number={}";
-
-    // Logged when the counter hands out the next asset number.
-    public static final String ASSET_NUMBER_ISSUED = "Asset number issued: organizationId={}, number={}";
-
-    // Logged when the counter hands out the next evidence number.
-    public static final String EVIDENCE_NUMBER_ISSUED = "Evidence number issued: organizationId={}, number={}";
-
-    // Logged when the counter hands out the next policy number.
-    public static final String POLICY_NUMBER_ISSUED = "Policy number issued: organizationId={}, number={}";
-
-    // Logged when the risk key prefix changes, with the old and new prefix.
-    public static final String RISK_KEY_PREFIX_CHANGED = "Risk key prefix changed: organizationId={}, "
-            + "oldPrefix={}, newPrefix={}";
-
-    // Logged when the asset key prefix changes, with the old and new prefix.
-    public static final String ASSET_KEY_PREFIX_CHANGED = "Asset key prefix changed: organizationId={}, "
-            + "oldPrefix={}, newPrefix={}";
-
-    // Logged when the evidence key prefix changes, with the old and new prefix.
-    public static final String EVIDENCE_KEY_PREFIX_CHANGED = "Evidence key prefix changed: organizationId={}, "
-            + "oldPrefix={}, newPrefix={}";
-
-    // Logged when the policy key prefix changes, with the old and new prefix.
-    public static final String POLICY_KEY_PREFIX_CHANGED = "Policy key prefix changed: organizationId={}, "
-            + "oldPrefix={}, newPrefix={}";
-
-    // Logged when the control key prefix changes, with the old and new prefix.
-    public static final String CONTROL_KEY_PREFIX_CHANGED = "Control key prefix changed: organizationId={}, "
-            + "oldPrefix={}, newPrefix={}";
-
-    // Logged when a create asks the counter for the next control number.
-    public static final String CONTROL_NUMBER_ISSUING = "Issuing control number: organizationId={}";
-
-    // Logged when a create asks the counter for the next risk number.
-    public static final String RISK_NUMBER_ISSUING = "Issuing risk number: organizationId={}";
-
-    // Logged when a create asks the counter for the next asset number.
-    public static final String ASSET_NUMBER_ISSUING = "Issuing asset number: organizationId={}";
-
-    // Logged when a create asks the counter for the next evidence number.
-    public static final String EVIDENCE_NUMBER_ISSUING = "Issuing evidence number: organizationId={}";
-
-    // Logged when a create asks the counter for the next policy number.
-    public static final String POLICY_NUMBER_ISSUING = "Issuing policy number: organizationId={}";
-
     // Logged when an admin starts to save the key prefixes.
     public static final String SETTINGS_UPDATING = "Updating compliance settings: userId={}, organizationId={}";
 
@@ -94,34 +45,4 @@ public final class ComplianceSettingServiceLogConstant {
 
     // Logged after the key prefixes are read.
     public static final String SETTINGS_READ = "Compliance settings read: organizationId={}";
-
-    // Logged when a create or a key check asks for the control key prefix.
-    public static final String CONTROL_KEY_PREFIX_READING = "Reading control key prefix: organizationId={}";
-
-    // Logged after the control key prefix is read.
-    public static final String CONTROL_KEY_PREFIX_READ = "Control key prefix read: organizationId={}, prefix={}";
-
-    // Logged when a create asks for the risk key prefix.
-    public static final String RISK_KEY_PREFIX_READING = "Reading risk key prefix: organizationId={}";
-
-    // Logged after the risk key prefix is read.
-    public static final String RISK_KEY_PREFIX_READ = "Risk key prefix read: organizationId={}, prefix={}";
-
-    // Logged when a create asks for the asset key prefix.
-    public static final String ASSET_KEY_PREFIX_READING = "Reading asset key prefix: organizationId={}";
-
-    // Logged after the asset key prefix is read.
-    public static final String ASSET_KEY_PREFIX_READ = "Asset key prefix read: organizationId={}, prefix={}";
-
-    // Logged when a create asks for the evidence key prefix.
-    public static final String EVIDENCE_KEY_PREFIX_READING = "Reading evidence key prefix: organizationId={}";
-
-    // Logged after the evidence key prefix is read.
-    public static final String EVIDENCE_KEY_PREFIX_READ = "Evidence key prefix read: organizationId={}, prefix={}";
-
-    // Logged when a create asks for the policy key prefix.
-    public static final String POLICY_KEY_PREFIX_READING = "Reading policy key prefix: organizationId={}";
-
-    // Logged after the policy key prefix is read.
-    public static final String POLICY_KEY_PREFIX_READ = "Policy key prefix read: organizationId={}, prefix={}";
 }

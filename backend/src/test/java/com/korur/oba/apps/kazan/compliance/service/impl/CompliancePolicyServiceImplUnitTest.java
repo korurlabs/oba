@@ -39,10 +39,11 @@ import com.korur.oba.apps.kazan.compliance.mapper.CompliancePolicyMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.CompliancePolicyMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePolicyRepository;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePolicyQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.CompliancePolicyValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -91,11 +92,11 @@ class CompliancePolicyServiceImplUnitTest {
 
     // Issues the next policy number.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService settingService;
 
     // Reads the policy key prefix.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService settingQueryService;
 
     // Records each write.
     @Mock
@@ -242,8 +243,8 @@ class CompliancePolicyServiceImplUnitTest {
             // Arrange: the control belongs to the organization, the next policy number is 7 and the prefix is KPOL.
             when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId())))
                     .thenReturn(List.of(control));
-            when(settingService.nextPolicyNumber(organizationId)).thenReturn(7);
-            when(settingQueryService.getPolicyKeyPrefix(organizationId)).thenReturn("KPOL");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.POLICY)).thenReturn(7);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.POLICY)).thenReturn("KPOL");
 
             // Act: the admin records a policy.
             service.createPolicy(user, organizationId, aCreateRequest("Access policy", "CISO", "## Purpose"));
@@ -260,7 +261,7 @@ class CompliancePolicyServiceImplUnitTest {
             // The control check ran before the number was issued, the policy was saved and answered.
             InOrder writeOrder = inOrder(policyValidator, settingService, policyRepository, policyQueryService);
             writeOrder.verify(policyValidator).ensureControlsExist(organizationId, List.of(control.getId()));
-            writeOrder.verify(settingService).nextPolicyNumber(organizationId);
+            writeOrder.verify(settingService).nextNumber(organizationId, KeySequenceKind.POLICY);
             writeOrder.verify(policyRepository).saveAndFlush(policy);
             writeOrder.verify(policyQueryService).toDetailResponse(organizationId, policy);
         }
@@ -290,7 +291,7 @@ class CompliancePolicyServiceImplUnitTest {
                     aCreateRequest("Access policy", "CISO", "## Purpose"))).isInstanceOf(ValidationException.class);
 
             // Assert: no number was issued and nothing was saved.
-            verify(settingService, never()).nextPolicyNumber(organizationId);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.POLICY);
             verify(policyRepository, never()).saveAndFlush(any());
         }
 
@@ -313,7 +314,7 @@ class CompliancePolicyServiceImplUnitTest {
             // Arrange: the control belongs to the organization and the prefix is KPOL.
             when(policyValidator.ensureControlsExist(organizationId, List.of(control.getId())))
                     .thenReturn(List.of(control));
-            when(settingQueryService.getPolicyKeyPrefix(organizationId)).thenReturn("KPOL");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.POLICY)).thenReturn("KPOL");
 
             // Act: the admin records a policy with padded texts.
             service.createPolicy(user, organizationId, aCreateRequest("  Access policy  ", "  CISO ", "  ## Purpose\n"));

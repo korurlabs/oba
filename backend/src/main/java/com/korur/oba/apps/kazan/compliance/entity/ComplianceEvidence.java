@@ -43,7 +43,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * and the others are null, which the database checks. A FILE item has no source
  * column; its files are shrine attachments with entity type EVIDENCE. Number and key
  * come from the organization's evidence counter and prefix in
- * {@link ComplianceSetting}, as for controls, and stay unique within the
+ * {@link com.korur.oba.apps.kazan.keysequence.entity.KeySequence}, as for controls, and stay unique within the
  * organization with deleted rows included, so neither is ever handed out twice. The
  * evidence owns its links to controls. Evidence is soft deleted, as a
  * {@link com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability} is: the row and

@@ -28,9 +28,10 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapperHelper
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -48,7 +49,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * A create or an update checks that the request names exactly the source of its
  * type and that the source belongs to the organization, then sets that one source
  * and clears the others. A create takes the next number from the organization's
- * evidence counter, whose upsert holds the settings row lock until the transaction
+ * evidence counter, whose upsert holds the key sequence row lock until the transaction
  * ends, and reads the prefix after that lock; number and key are set before the
  * evidence is first flushed. A delete only marks the evidence deleted: its control
  * links and its files stay, and shrine refuses the files of deleted evidence. The
@@ -83,11 +84,11 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     // Builds the answer of a write in the same shape as a list row.
     private final ComplianceEvidenceQueryService evidenceQueryService;
 
-    // Hands out the next evidence number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next evidence number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the evidence key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -103,7 +104,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's evidence counter, whose upsert holds the
-     * settings row lock until the transaction ends, so two creates at once never get the
+     * key sequence row lock until the transaction ends, so two creates at once never get the
      * same number. The prefix is read after that lock and the key is formatted with
      * Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
@@ -144,10 +145,10 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
                 request.backupRunId());
 
         // 2. Take the next number and build the key
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextEvidenceNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.EVIDENCE);
         // Read the prefix after that lock, so the key uses the prefix in force at the moment of the number.
-        String prefix = settingQueryService.getEvidenceKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.EVIDENCE);
 
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceEvidenceConstant.KEY_FORMAT, prefix, number);

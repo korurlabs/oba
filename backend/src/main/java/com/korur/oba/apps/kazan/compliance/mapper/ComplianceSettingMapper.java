@@ -10,40 +10,43 @@ import org.mapstruct.Mapper;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceSetting;
 
 /**
  * Purpose:
- * Maps the {@link ComplianceSetting} of an organization to its
- * {@link ComplianceSettingResponse}.
+ * Maps the key prefixes in force of an organization to its {@link ComplianceSettingResponse}.
  *
  * Bigger picture:
  * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl} and
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}. The response names the prefix
- * controlKeyPrefix, the name the clients send back on an update, and never carries the
- * counter, which only the server raises when it creates a control.
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}, which read the prefixes from
+ * the key sequences of the organization. The response names each prefix as the clients send it back on an update, and
+ * never carries a counter, which only the server raises when it creates an item.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceSettingMapper {
 
     /**
      * Purpose:
-     * Maps the settings of an organization to their {@link ComplianceSettingResponse}.
+     * Maps the five key prefixes in force of an organization to their {@link ComplianceSettingResponse}.
      *
      * Bigger picture:
-     * Shapes the compliance settings screen, where admins choose the control key prefix.
+     * Shapes the compliance settings screen and the CLI, where admins choose the key prefixes.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
-     * @updated 2026-12-06
-     * @param setting the settings row of the organization
+     * @updated 2026-12-08
+     * @param controlKeyPrefix the prefix of new control keys
+     * @param riskKeyPrefix the prefix of new risk keys
+     * @param assetKeyPrefix the prefix of new asset keys
+     * @param evidenceKeyPrefix the prefix of new evidence keys
+     * @param policyKeyPrefix the prefix of new policy keys
      * @return the response
      */
-    ComplianceSettingResponse toResponse(ComplianceSetting setting);
+    ComplianceSettingResponse toResponse(String controlKeyPrefix, String riskKeyPrefix, String assetKeyPrefix,
+            String evidenceKeyPrefix, String policyKeyPrefix);
 }

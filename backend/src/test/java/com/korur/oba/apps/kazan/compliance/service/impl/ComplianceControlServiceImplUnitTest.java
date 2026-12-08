@@ -56,12 +56,13 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -83,10 +84,10 @@ class ComplianceControlServiceImplUnitTest {
     private ComplianceScoreService complianceScoreService;
 
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService settingService;
 
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService settingQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -124,8 +125,8 @@ class ComplianceControlServiceImplUnitTest {
                 complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
-        lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
-        lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
+        lenient().when(settingService.nextNumber(organizationId, KeySequenceKind.CONTROL)).thenReturn(89);
+        lenient().when(settingQueryService.getPrefix(organizationId, KeySequenceKind.CONTROL)).thenReturn("KCTL");
         lenient().doReturn(new ComplianceLinkReplacementInternal<ComplianceAsset>(List.of(), 0, 0))
                 .when(controlMapperHelper).replaceAssets(any(), any(), any());
     }
@@ -197,8 +198,8 @@ class ComplianceControlServiceImplUnitTest {
             assertThat(response.number()).isEqualTo(89);
             InOrder order = inOrder(complianceScoreService, settingService, settingQueryService, controlRepository);
             order.verify(complianceScoreService).lockScore(organizationId);
-            order.verify(settingService).nextControlNumber(organizationId);
-            order.verify(settingQueryService).getControlKeyPrefix(organizationId);
+            order.verify(settingService).nextNumber(organizationId, KeySequenceKind.CONTROL);
+            order.verify(settingQueryService).getPrefix(organizationId, KeySequenceKind.CONTROL);
             order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
         }
 
