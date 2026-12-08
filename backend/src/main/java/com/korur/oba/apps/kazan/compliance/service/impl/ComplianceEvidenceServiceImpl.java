@@ -29,9 +29,6 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceReposito
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceEvidenceValidator;
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,6 +36,9 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:

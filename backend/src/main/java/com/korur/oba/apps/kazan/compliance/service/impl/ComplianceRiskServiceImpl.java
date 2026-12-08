@@ -28,15 +28,15 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:

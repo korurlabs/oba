@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.entity;
+package com.korur.oba.shrine.keysequence.entity;
 
 // 1. Framework-level
 
@@ -7,13 +7,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.JdbcType;
@@ -23,18 +21,19 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
+import com.korur.oba.dojo.entity.BaseEntity;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 
 /**
  * Purpose:
- * The key sequence of one kind of Kazan item in one organization: the prefix of new keys and the last number handed
- * out.
+ * The key sequence of one kind of item in one organization: the prefix of new keys and the last number handed out.
  *
  * Bigger picture:
- * Keys such as KCTL-23 or KVE-04 are cited in audits, so a number is never handed out twice. Only the repository's
- * native upserts write a row, and the services read its prefix as a scalar, so this entity is never loaded and left
- * stale by a concurrent claim. It does not extend BaseEntity: the organization and the kind are the key, and the row
- * carries no audit columns, since a prefix change is traced in the application log with the user.
+ * Keys such as KCTL-23 or KVE-04 are cited in audits, so a number is never handed out twice. An organization has at
+ * most one row per kind, which the database enforces with a unique constraint on the organization and the kind. Only
+ * the repository's native upserts write a row, and the services read its prefix as a scalar, so this entity is never
+ * loaded and left stale by a concurrent claim. It extends BaseEntity, not SoftDeleteBaseEntity, and nothing deletes a
+ * row: a deleted row would restart its counter and hand out keys that are already in use.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,19 +41,17 @@ import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
  * @updated 2026-12-08
  */
 @Entity
-@Table(name = "key_sequences", schema = "kazan")
-@IdClass(KeySequenceId.class)
+@Table(name = "key_sequences", schema = "shrine")
 @SuperBuilder
 @Getter
 @Setter
 @AllArgsConstructor
-@NoArgsConstructor
-public class KeySequence {
+@RequiredArgsConstructor
+public class KeySequence extends BaseEntity {
 
     // -------------Atts-----------//
 
     // Organization the sequence belongs to, set once from the request's checked organization.
-    @Id
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
@@ -70,7 +67,6 @@ public class KeySequence {
     // -------------Enums-----------//
 
     // Kind of item the sequence numbers, set once with the row.
-    @Id
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "kind", nullable = false, updatable = false)

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.service.impl;
+package com.korur.oba.shrine.keysequence.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
@@ -8,17 +8,18 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kazan.keysequence.constant.service.KeySequenceServiceLogConstant.*;
+import static com.korur.oba.shrine.keysequence.constant.service.KeySequenceServiceLogConstant.*;
 
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 
 /**
  * Purpose:
@@ -54,7 +55,7 @@ public class KeySequenceQueryServiceImpl implements KeySequenceQueryService {
      *
      * Bigger picture:
      * A create reads it after it took the number, inside the same transaction, so a prefix change that committed first
-     * is used. The settings screens read it to show the prefixes before any were saved.
+     * is used. The prefix read of the organization uses it to show the prefixes before any were saved.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -69,8 +70,11 @@ public class KeySequenceQueryServiceImpl implements KeySequenceQueryService {
         // Record which organization's prefix of which kind is asked for.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_READING, organizationId, kind);
         // The saved prefix, or the kind's default when the organization never saved one.
-        String prefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind)
-                .orElse(kind.getDefaultPrefix());
+        Optional<String> savedPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind);
+        String prefix = kind.getDefaultPrefix();
+        if (savedPrefix.isPresent()) {
+            prefix = savedPrefix.get();
+        }
         // Record the prefix the next key of the kind will use.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_READ, organizationId, kind, prefix);
         return prefix;

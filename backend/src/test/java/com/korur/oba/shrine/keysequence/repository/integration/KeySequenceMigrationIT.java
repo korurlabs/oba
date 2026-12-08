@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.repository.integration;
+package com.korur.oba.shrine.keysequence.repository.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.AfterAll;
@@ -113,19 +113,22 @@ class KeySequenceMigrationIT extends ObaIntegrationTest {
     }
 
     private Integer counterOf(UUID organization, String kind) {
-        List<Integer> counters = jdbc.queryForList("SELECT counter FROM kazan.key_sequences "
-                + "WHERE organization_id = ? AND kind = CAST(? AS kazan_key_sequence_kind_enum)", Integer.class,
+        List<Integer> counters = jdbc.queryForList("SELECT counter FROM shrine.key_sequences "
+                + "WHERE organization_id = ? AND kind = CAST(? AS shrine_key_sequence_kind_enum)", Integer.class,
                 organization, kind);
-        return counters.isEmpty() ? null : counters.get(0);
+        if (counters.isEmpty()) {
+            return null;
+        }
+        return counters.get(0);
     }
 
     private String prefixOf(UUID organization, String kind) {
-        return jdbc.queryForObject("SELECT prefix FROM kazan.key_sequences WHERE organization_id = ? "
-                + "AND kind = CAST(? AS kazan_key_sequence_kind_enum)", String.class, organization, kind);
+        return jdbc.queryForObject("SELECT prefix FROM shrine.key_sequences WHERE organization_id = ? "
+                + "AND kind = CAST(? AS shrine_key_sequence_kind_enum)", String.class, organization, kind);
     }
 
     private long rowCount(UUID organization) {
-        return jdbc.queryForObject("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ?",
+        return jdbc.queryForObject("SELECT count(*) FROM shrine.key_sequences WHERE organization_id = ?",
                 Long.class, organization);
     }
 

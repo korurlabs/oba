@@ -1,9 +1,9 @@
-package com.korur.oba.apps.kazan.keysequence.constant.service;
+package com.korur.oba.shrine.keysequence.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages that {@link com.korur.oba.apps.kazan.keysequence.service.impl.KeySequenceServiceImpl} and
- * {@link com.korur.oba.apps.kazan.keysequence.service.impl.KeySequenceQueryServiceImpl} write when they issue a number,
+ * Holds the log messages that {@link com.korur.oba.shrine.keysequence.service.impl.KeySequenceServiceImpl} and
+ * {@link com.korur.oba.shrine.keysequence.service.impl.KeySequenceQueryServiceImpl} write when they issue a number,
  * change a key prefix or read one.
  *
  * Bigger picture:

@@ -19,7 +19,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingRespons
  *
  * Bigger picture:
  * Called by the settings controller. The prefixes are read from the key sequences of the organization
- * ({@link com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService}), which the creates also read when
+ * ({@link com.korur.oba.shrine.keysequence.service.KeySequenceQueryService}), which the creates also read when
  * they build a new key. Reads only. Writes go through {@link ComplianceSettingService}; the
  * implementation is {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
  *

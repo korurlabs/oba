@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.service.impl;
+package com.korur.oba.shrine.keysequence.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -22,10 +22,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
 
 /**
  * Purpose:

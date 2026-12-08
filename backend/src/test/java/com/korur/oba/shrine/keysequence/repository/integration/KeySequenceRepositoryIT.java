@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.repository.integration;
+package com.korur.oba.shrine.keysequence.repository.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
@@ -12,12 +12,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // 3. Java SDK
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -28,8 +32,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -95,13 +99,18 @@ class KeySequenceRepositoryIT extends ObaIntegrationTest {
     }
 
     private int storedCounter(UUID organization, KeySequenceKind kind) {
-        return jdbc.queryForObject("SELECT counter FROM kazan.key_sequences WHERE organization_id = ? "
-                + "AND kind = CAST(? AS kazan_key_sequence_kind_enum)", Integer.class, organization, kind.name());
+        return jdbc.queryForObject("SELECT counter FROM shrine.key_sequences WHERE organization_id = ? "
+                + "AND kind = CAST(? AS shrine_key_sequence_kind_enum)", Integer.class, organization, kind.name());
     }
 
     private long rowCount(UUID organization) {
-        return jdbc.queryForObject("SELECT count(*) FROM kazan.key_sequences WHERE organization_id = ?",
+        return jdbc.queryForObject("SELECT count(*) FROM shrine.key_sequences WHERE organization_id = ?",
                 Long.class, organization);
+    }
+
+    private Map<String, Object> storedRow(UUID organization, KeySequenceKind kind) {
+        return jdbc.queryForMap("SELECT id, created_at, updated_at FROM shrine.key_sequences WHERE organization_id = ? "
+                + "AND kind = CAST(? AS shrine_key_sequence_kind_enum)", organization, kind.name());
     }
 
     private List<Integer> claimConcurrently(List<KeySequenceKind> kinds) throws Exception {
@@ -143,6 +152,28 @@ class KeySequenceRepositoryIT extends ObaIntegrationTest {
             assertEquals(1, number);
             assertEquals(Optional.of("KPOL"), readPrefix(organizationId, KeySequenceKind.POLICY));
             assertEquals(1, storedCounter(organizationId, KeySequenceKind.POLICY));
+        }
+
+        @Test
+        @DisplayName("The first claim gives the row an id and timestamps; a later claim keeps id and creation time")
+        void firstClaim_givesTheRowAnIdAndTimestamps() {
+            // Arrange: the row created by a first claim.
+            claim(organizationId, KeySequenceKind.RISK);
+            Map<String, Object> created = storedRow(organizationId, KeySequenceKind.RISK);
+
+            // Act
+            claim(organizationId, KeySequenceKind.RISK);
+            Map<String, Object> claimedAgain = storedRow(organizationId, KeySequenceKind.RISK);
+
+            // Assert
+            assertNotNull(created.get("id"));
+            assertNotNull(created.get("created_at"));
+            assertNotNull(created.get("updated_at"));
+            assertEquals(created.get("id"), claimedAgain.get("id"));
+            assertEquals(created.get("created_at"), claimedAgain.get("created_at"));
+            Timestamp firstUpdate = (Timestamp) created.get("updated_at");
+            Timestamp secondUpdate = (Timestamp) claimedAgain.get("updated_at");
+            assertFalse(secondUpdate.before(firstUpdate));
         }
 
         @Test

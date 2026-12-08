@@ -45,7 +45,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * has no history worth keeping, so rows are deleted outright: the score
  * history in {@link ComplianceScoreSnapshot} keeps no link to a control.
  *
- * The number comes from the organization's counter in {@link com.korur.oba.apps.kazan.keysequence.entity.KeySequence},
+ * The number comes from the organization's counter in {@link com.korur.oba.shrine.keysequence.entity.KeySequence},
  * and the key is the prefix in force at creation plus that number, so a later
  * prefix change leaves existing keys as they are. Number and key are unique within
  * the organization, and the counter only goes up, so a deleted control's number is

@@ -17,13 +17,13 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceSettingUpdateRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingResponse;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceSettingMapper;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceQueryService;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:

@@ -1,15 +1,16 @@
-package com.korur.oba.apps.kazan.keysequence.enums;
+package com.korur.oba.shrine.keysequence.enums;
 
 /**
  * Purpose:
- * Names each kind of Kazan item that carries a numbered key, with the prefix its keys use until an organization
- * saves its own.
+ * Names each kind of item that carries a numbered key, with the prefix its keys use until an organization saves
+ * its own.
  *
  * Bigger picture:
  * Every kind has its own counter per organization, so a control and a risk created at the same moment never wait for
  * each other. The default prefixes live only here: an organization without a saved row for a kind reads this prefix,
  * and its first number or prefix save creates the row with it. The values match the database enum
- * kazan_key_sequence_kind_enum.
+ * shrine_key_sequence_kind_enum. The kinds are Kazan's compliance items and vulnerabilities, but the prefixes are
+ * organization data, so the enum lives in shrine and depends on no app.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -19,7 +19,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Keys such as KRSK-7 are what people quote in tickets and audit records. The prefixes and the numbers live in the key
- * sequences of the organization ({@link com.korur.oba.apps.kazan.keysequence.service.KeySequenceService}), so a prefix
+ * sequences of the organization ({@link com.korur.oba.shrine.keysequence.service.KeySequenceService}), so a prefix
  * change leaves existing keys alone and the numbering goes on. Reads go through
  * {@link ComplianceSettingQueryService}; the implementation is
  * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}.

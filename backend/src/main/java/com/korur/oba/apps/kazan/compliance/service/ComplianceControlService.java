@@ -46,7 +46,7 @@ public interface ComplianceControlService {
      * A new control changes the weight the score is computed over. It starts at
      * version 0, so {@link ComplianceControlCreateRequest} carries no version. Its key
      * (such as KCTL-23) takes the next control number of
-     * {@link com.korur.oba.apps.kazan.keysequence.service.KeySequenceService#nextNumber}.
+     * {@link com.korur.oba.shrine.keysequence.service.KeySequenceService#nextNumber}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.service;
+package com.korur.oba.shrine.keysequence.service;
 
 // 1. Framework-level
 
@@ -8,8 +8,8 @@ package com.korur.oba.apps.kazan.keysequence.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 
 /**
  * Purpose:
@@ -17,10 +17,10 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Called by the creates of controls, assets, risks, evidence, policies and vulnerabilities, which join the number with
- * the prefix from {@link KeySequenceQueryService#getPrefix} into the key, and by the settings updates of compliance and
- * vulnerabilities, which save the prefixes an admin chose. Both methods join the caller's transaction, so a failed
+ * the prefix from {@link KeySequenceQueryService#getPrefix} into the key, and by the prefix update of the organization,
+ * which saves the prefixes an admin chose. Both methods join the caller's transaction, so a failed
  * create or update rolls its write back. The implementation is
- * {@link com.korur.oba.apps.kazan.keysequence.service.impl.KeySequenceServiceImpl}.
+ * {@link com.korur.oba.shrine.keysequence.service.impl.KeySequenceServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -52,7 +52,7 @@ public interface KeySequenceService {
      * Saves the prefix of new keys of a kind in the organization and returns the saved prefix.
      *
      * Bigger picture:
-     * Runs only inside the settings update's transaction. Existing keys keep their prefix and the counter goes on, so
+     * Runs only inside the prefix update's transaction. Existing keys keep their prefix and the counter goes on, so
      * a prefix change affects new items only.
      *
      * @docType STANDARD

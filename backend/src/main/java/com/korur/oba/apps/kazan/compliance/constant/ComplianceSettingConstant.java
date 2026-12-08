@@ -9,7 +9,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
  * Bigger picture:
  * Read by the settings request, which an admin sends to change the prefixes of controls,
  * risks, assets, evidence and policies. The default prefixes live with the key kinds in
- * {@link com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind}. Final with a private
+ * {@link com.korur.oba.shrine.keysequence.enums.KeySequenceKind}. Final with a private
  * constructor, since it only holds constants.
  *
  * @docType STANDARD

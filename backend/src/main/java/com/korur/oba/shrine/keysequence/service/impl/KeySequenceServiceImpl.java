@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.keysequence.service.impl;
+package com.korur.oba.shrine.keysequence.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
@@ -9,18 +9,19 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kazan.keysequence.constant.service.KeySequenceServiceLogConstant.*;
+import static com.korur.oba.shrine.keysequence.constant.service.KeySequenceServiceLogConstant.*;
 
-import com.korur.oba.apps.kazan.keysequence.enums.KeySequenceKind;
-import com.korur.oba.apps.kazan.keysequence.repository.KeySequenceRepository;
-import com.korur.oba.apps.kazan.keysequence.service.KeySequenceService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.repository.KeySequenceRepository;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -31,8 +32,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Each counter is raised only by its atomic upsert ({@link KeySequenceRepository#incrementAndGetCounter}), and the
  * entity maps the counter read-only, so a prefix save never writes back a counter it read before a concurrent create.
  * A prefix is saved by the atomic upsert of {@link KeySequenceRepository#upsertPrefix}, so a first prefix save and a
- * first create of a kind cannot both insert its row. The organization ADMIN role for a prefix change is checked by the
- * settings endpoints before these methods run.
+ * first create of a kind cannot both insert its row. The organization admin or owner role for a prefix change is
+ * checked by the endpoint before these methods run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -89,7 +90,7 @@ public class KeySequenceServiceImpl implements KeySequenceService {
      * from the old prefix.
      *
      * Bigger picture:
-     * Runs only inside the settings update's transaction ({@link Propagation#MANDATORY}), so an update that fails on a
+     * Runs only inside the prefix update's transaction ({@link Propagation#MANDATORY}), so an update that fails on a
      * later prefix saves none of them. The upsert creates the row with counter 0 when the organization has none for
      * the kind, and otherwise leaves the counter as it is. The old prefix is read before the write only for the log
      * line, which is the trace of who changed which prefix.
@@ -110,8 +111,11 @@ public class KeySequenceServiceImpl implements KeySequenceService {
         // Record who changes which prefix and where.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KEY_PREFIX_CHANGING, user.getId(), organizationId, kind);
         // The prefix in force before the change, the kind's default when the organization never saved one.
-        String oldPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind)
-                .orElse(kind.getDefaultPrefix());
+        Optional<String> savedOldPrefix = keySequenceRepository.findPrefixByOrganizationIdAndKind(organizationId, kind);
+        String oldPrefix = kind.getDefaultPrefix();
+        if (savedOldPrefix.isPresent()) {
+            oldPrefix = savedOldPrefix.get();
+        }
         // Save the new prefix in one atomic upsert; the counter goes on, so existing keys stay unique.
         String savedPrefix = keySequenceRepository.upsertPrefix(organizationId, kind.name(), prefix);
         // Record the change with the user, the trace of who changed the keys of new items.
