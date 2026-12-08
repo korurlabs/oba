@@ -821,6 +821,25 @@ public class AgentRunValidator {
         return false;
     }
 
+    /**
+     * Whether the run that opened an agent's pull request still exists: the loop writes on the ticket in the name
+     * of that run's agent, so without the run nothing is written. Not refused with an exception, because the loop
+     * still records what GitHub reports on the pull request itself; it is logged for a person instead.
+     *
+     * @param openingRun  the run that opened the pull request; null when it is gone
+     * @param pullRequest the agent's pull request, named in the log
+     * @return true when the run exists; false otherwise, which is logged
+     */
+    public boolean isRunOfThePullRequestFound(AgentRun openingRun, AgentPullRequest pullRequest) {
+        // The run is there, so its agent is the name the loop writes in.
+        if (openingRun != null) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_PULL_REQUEST_MISSING,
+                pullRequest.getId(), pullRequest.getAgentRunId());
+        return false;
+    }
+
     private static boolean isRepositoryPath(String path) {
         if (path == null || path.isBlank() || path.length() > AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH
                 || path.startsWith(AgentRunConstant.PATH_SEPARATOR) || path.indexOf('\\') >= 0) {

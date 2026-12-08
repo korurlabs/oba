@@ -512,40 +512,66 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                                    AgentTicketStage targetStage) {
-        Set<TicketStatus> fromStatuses = AgentTicketStageMapper.toStatuses(fromStages);
-        Optional<Ticket> found = ticketRepository.findById(ticketId);
-        if (found.isEmpty() || !fromStatuses.contains(found.get().getStatus())) {
-            return false;
-        }
-        Ticket ticket = found.get();
-        TicketStatus previousStatus = ticket.getStatus();
+        // Record which ticket the agent's run asks to move and where to, so a ticket that did not move can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVING_FOR_AGENT_RUN,
+                ticketId, agentUserId, fromStages, targetStage);
+        // The run moves the ticket only from the statuses it expects; a ticket a person moved meanwhile is left alone.
+        Ticket ticket = findTicketInOneOfTheStatuses(ticketId, AgentTicketStageMapper.toStatuses(fromStages));
         // The run's stage stands for one ticket status; only a merged pull request asks for DONE.
         TicketStatus targetStatus = AgentTicketStageMapper.toStatus(targetStage);
-        // An incident closes only with its RCA and lessons learned, as a person's close does. The skip is logged, not
-        // thrown: the caller records the merge in this transaction, and a throw would roll that record back.
-        if (isIncidentClosedWithoutReview(ticket, targetStatus)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    TicketServiceLogConstant.TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING, ticketId, agentUserId);
+        // Give the ticket that status where the board's rules allow it, and save it when its status changed.
+        boolean moved = moveTicketWhenTheRunMayMoveIt(ticket, agentUserId, targetStatus);
+        // Record whether the ticket moved, to explain a board that did or did not change after the run.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
+                ticketId, agentUserId, targetStatus, moved);
+        return moved;
+    }
+
+    /**
+     * The ticket an agent's run moves, while it still has one of the statuses the run may move it from; null when
+     * the ticket is gone or a person moved it to another status meanwhile.
+     */
+    private Ticket findTicketInOneOfTheStatuses(UUID ticketId, Set<TicketStatus> fromStatuses) {
+        Ticket ticket = ticketRepository.findById(ticketId).orElse(null);
+        // A ticket that is gone, or that a person moved out of these statuses, is not the run's to move.
+        if (ticket == null || !fromStatuses.contains(ticket.getStatus())) {
+            return null;
+        }
+        return ticket;
+    }
+
+    /**
+     * Gives the ticket the status of the run's stage and saves it, unless the board's rules keep it where it is: an
+     * incident closes only with its review, and a top-level backlog ticket is done only inside a sprint. A rule
+     * that keeps the ticket is logged by the validator, not thrown: the caller records the merge in this
+     * transaction, and a throw would roll that record back.
+     *
+     * @return true when the ticket moved and was saved
+     */
+    private boolean moveTicketWhenTheRunMayMoveIt(Ticket ticket, UUID agentUserId, TicketStatus targetStatus) {
+        // A ticket that is gone or that a person moved meanwhile stays as it is.
+        if (ticket == null) {
+            return false;
+        }
+        TicketStatus previousStatus = ticket.getStatus();
+        // An incident closes only with its RCA and lessons learned, as a person's close does.
+        if (isIncidentClosedWithoutReview(ticket, targetStatus, agentUserId)) {
             return false;
         }
         // A backlog ticket may only be TODO, so a top-level backlog ticket the run finishes first joins a sprint.
-        boolean leftInTheBacklog = moveIntoActiveSprintWhenFinishedFromBacklog(ticket, targetStatus);
-        // A board without an ACTIVE sprint keeps the ticket in the backlog, and the log asks a person to close it.
+        boolean leftInTheBacklog = moveIntoActiveSprintWhenFinishedFromBacklog(ticket, targetStatus, agentUserId);
+        // A board without an ACTIVE sprint keeps the ticket in the backlog, for a person to close.
         if (leftInTheBacklog) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_NOT_DONE_NO_ACTIVE_SPRINT,
-                    ticketId, ticket.getBoard().getId(), agentUserId);
             return false;
         }
-        // Give the ticket the status of the run's stage.
         ticket.setStatus(targetStatus);
         // A top-level backlog ticket stays TODO, whatever the run does.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
+        // A move that leaves the status as it was writes nothing.
         if (ticket.getStatus() == previousStatus) {
             return false;
         }
         ticketRepository.save(ticket);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
-                ticketId, agentUserId, previousStatus, ticket.getStatus());
         return true;
     }
 
@@ -553,12 +579,12 @@ public class TicketServiceImpl implements TicketService {
      * Whether the run would close an incident whose RCA or lessons learned is still blank, a close
      * {@link TicketValidator#ensureIncidentCanBeClosed} refuses to a person too.
      */
-    private boolean isIncidentClosedWithoutReview(Ticket ticket, TicketStatus targetStatus) {
+    private boolean isIncidentClosedWithoutReview(Ticket ticket, TicketStatus targetStatus, UUID agentUserId) {
         // Only a move to DONE closes a ticket, and only an incident needs its review to close; any other move goes on.
         if (targetStatus != TicketStatus.DONE || ticket.getType() != TicketType.INCIDENT) {
             return false;
         }
-        return !ticketValidator.isIncidentReviewWritten(ticket);
+        return !ticketValidator.isIncidentReviewWritten(ticket, agentUserId);
     }
 
     /**
@@ -569,7 +595,8 @@ public class TicketServiceImpl implements TicketService {
      *
      * @return true when the ticket stays in the backlog because its board runs no ACTIVE sprint
      */
-    private boolean moveIntoActiveSprintWhenFinishedFromBacklog(Ticket ticket, TicketStatus targetStatus) {
+    private boolean moveIntoActiveSprintWhenFinishedFromBacklog(Ticket ticket, TicketStatus targetStatus,
+                                                                UUID agentUserId) {
         // A sprint ticket or a sub-ticket is done where it is, and any other move needs no sprint.
         if (targetStatus != TicketStatus.DONE || ticket.getSprint() != null || ticket.getParentTicket() != null) {
             return false;
@@ -578,7 +605,7 @@ public class TicketServiceImpl implements TicketService {
         List<Sprint> activeSprints = sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId));
         Sprint startedFirst = selectSprintThatStartedFirst(activeSprints);
         // Without an ACTIVE sprint the ticket stays in the backlog.
-        if (startedFirst == null) {
+        if (!ticketValidator.isBoardRunningAnActiveSprint(startedFirst, ticket, agentUserId)) {
             return true;
         }
         // The sprint was found through the board's own links, so it needs no new link to the board.

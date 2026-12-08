@@ -12,6 +12,8 @@ public final class AgentPullRequestShareListenerLogConstant {
 
     public static final String AGENT_PULL_REQUEST_SHARING =
             "Agent pull request to share: ticketId={}, agentUserId={}, repository={}, number={}";
+    public static final String AGENT_PULL_REQUEST_SHARE_HANDLED =
+            "Agent pull request share handled: ticketId={}, repository={}, number={}, shared={}";
     public static final String AGENT_SHARE_SKIPPED_TICKET_GONE =
             "Agent pull request not shared, the ticket is gone: ticketId={}, repository={}, number={}";
     public static final String AGENT_SHARE_SKIPPED_AGENT_MAY_NOT_SHARE =

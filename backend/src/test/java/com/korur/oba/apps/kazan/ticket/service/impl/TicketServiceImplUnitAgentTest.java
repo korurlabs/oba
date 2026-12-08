@@ -622,6 +622,7 @@ class TicketServiceImplUnitAgentTest {
             when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
             Sprint activeSprint = anActiveSprintStartingAt("2026-12-01T08:00:00Z");
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of(activeSprint));
+            when(ticketValidator.isBoardRunningAnActiveSprint(activeSprint, ticket, agent.getId())).thenReturn(true);
             // A person's move into a sprint, which the run takes too, places the ticket alone in that sprint.
             doAnswer((InvocationOnMock _) -> {
                 ticket.setSprint(activeSprint);
@@ -651,6 +652,7 @@ class TicketServiceImplUnitAgentTest {
             Sprint startedFirst = anActiveSprintStartingAt("2026-12-01T08:00:00Z");
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId)))
                     .thenReturn(List.of(startedLater, startedFirst));
+            when(ticketValidator.isBoardRunningAnActiveSprint(startedFirst, ticket, agent.getId())).thenReturn(true);
 
             // Act: the agent's pull request merged, so its run moves the ticket to DONE.
             ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
@@ -669,6 +671,7 @@ class TicketServiceImplUnitAgentTest {
             Ticket ticket = storedTicket(TicketStatus.TODO);
             when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(boardId))).thenReturn(List.of());
+            when(ticketValidator.isBoardRunningAnActiveSprint(null, ticket, agent.getId())).thenReturn(false);
 
             // Act: the agent's pull request merged, so its run moves the ticket to DONE.
             boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
@@ -710,7 +713,7 @@ class TicketServiceImplUnitAgentTest {
             Ticket ticket = storedTicket(TicketStatus.TODO);
             ticket.setType(TicketType.INCIDENT);
             when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
-            when(ticketValidator.isIncidentReviewWritten(ticket)).thenReturn(false);
+            when(ticketValidator.isIncidentReviewWritten(ticket, agent.getId())).thenReturn(false);
 
             // Act: the agent's pull request merged, so its run moves the incident to DONE.
             boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
@@ -731,7 +734,7 @@ class TicketServiceImplUnitAgentTest {
             // A sprint incident in IN_REVIEW whose review is written.
             Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
             ticket.setType(TicketType.INCIDENT);
-            when(ticketValidator.isIncidentReviewWritten(ticket)).thenReturn(true);
+            when(ticketValidator.isIncidentReviewWritten(ticket, agent.getId())).thenReturn(true);
 
             // Act: the agent's pull request merged, so its run moves the incident to DONE.
             boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
@@ -758,7 +761,7 @@ class TicketServiceImplUnitAgentTest {
             // Assert: the incident moves, and its review is never asked for.
             assertThat(moved).isTrue();
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
-            verify(ticketValidator, never()).isIncidentReviewWritten(any(Ticket.class));
+            verify(ticketValidator, never()).isIncidentReviewWritten(any(Ticket.class), any(UUID.class));
         }
     }
 

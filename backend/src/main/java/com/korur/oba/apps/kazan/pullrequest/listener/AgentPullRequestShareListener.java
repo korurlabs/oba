@@ -125,7 +125,10 @@ public class AgentPullRequestShareListener {
             // Read what the reviewer choice needs from the ticket and its board; a deleted ticket gets no share.
             ShareTicket ticket = findShareTicket(event.ticketId());
             // Share the pull request in the agent's name, or tell the ticket why the share failed.
-            shareOrReportTheFailure(event, agent, ticket);
+            boolean shared = shareOrReportTheFailure(event, agent, ticket);
+            // Record whether the pull request was shared or its failure reported on the ticket.
+            loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AGENT_PULL_REQUEST_SHARE_HANDLED, event.ticketId(),
+                    event.repositoryFullName(), event.number(), shared);
         } catch (ForbiddenException agentMayNotShare) {
             // rule-10-no-op -- reason: an agent that may no longer share writes nothing in Kazan, as a refused
             // person could not; the validator logged why, and an async listener has no caller to rethrow to.
@@ -180,10 +183,13 @@ public class AgentPullRequestShareListener {
      * own failure boundary within the caller's: a refused share may itself be a not-found or forbidden refusal,
      * and it must reach the ticket instead of passing for a skipped agent or ticket. A failing comment goes up to
      * the caller, which logs it.
+     *
+     * @return true when the pull request was shared; false when its failure was reported on the ticket
      */
-    private void shareOrReportTheFailure(AgentPullRequestLinkedEvent event, User agent, ShareTicket ticket) {
+    private boolean shareOrReportTheFailure(AgentPullRequestLinkedEvent event, User agent, ShareTicket ticket) {
         try {
             sharePullRequestForReview(event, agent, ticket);
+            return true;
         } catch (RuntimeException failure) {
             // Logged at error for the alerting, and put on the ticket so the team shares the pull request by hand.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AGENT_SHARE_FAILED, failure, event.ticketId(),
@@ -191,6 +197,7 @@ public class AgentPullRequestShareListener {
             commentService.createAgentComment(agent, ticket.ticket(), String.format(
                     PullRequestShareConstant.COMMENT_AGENT_SHARE_FAILED, event.repositoryFullName(), event.number(),
                     buildFailureReason(failure)));
+            return false;
         }
     }
 

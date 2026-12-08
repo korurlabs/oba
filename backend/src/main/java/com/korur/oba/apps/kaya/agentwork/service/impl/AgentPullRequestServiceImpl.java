@@ -147,11 +147,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean closePullRequest(UUID organizationId, String deliveryId, String repositoryFullName, int number,
                                     boolean merged, String baseRef, String defaultBranch) {
+        // Record which pull request GitHub reports closed and how, so what follows can be traced to the delivery.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_CLOSING,
+                repositoryFullName, number, merged, baseRef, defaultBranch, deliveryId);
         // GitHub reports the close of every pull request in the repository; only one an agent run opened is followed.
         UUID agentPullRequest = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number)
                 .orElse(null);
         // Close the agent's pull request and follow it up on its ticket; any other pull request is left alone.
-        return closeWhenAnAgentOpenedIt(agentPullRequest, deliveryId, merged, baseRef, defaultBranch);
+        boolean closedNow = closeWhenAnAgentOpenedIt(agentPullRequest, deliveryId, merged, baseRef, defaultBranch);
+        // Record whether an agent's pull request closed now, to explain a ticket that did or did not move.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_CLOSED,
+                agentPullRequest, repositoryFullName, number, merged, closedNow);
+        return closedNow;
     }
 
     @Override
@@ -194,8 +201,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // delivery would have ended it, and an ended pull request has no head or CI left to follow.
         GithubPullRequestState state = onGithub.get().state();
         if (state == GithubPullRequestState.MERGED || state == GithubPullRequestState.CLOSED) {
-            closeAgentPullRequest(pullRequestId, null, state == GithubPullRequestState.MERGED,
+            boolean closedNow = closeAgentPullRequest(pullRequestId, null, state == GithubPullRequestState.MERGED,
                     onGithub.get().baseRef(), onGithub.get().defaultBranch());
+            // Record the end the sweep found on GitHub; it did not close it now when a delivery closed it first.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_ENDED,
+                    pullRequestId, snapshot.getNumber(), state, snapshot.getTicketId(), closedNow);
             return;
         }
         // The guards on the head run first, before CI is judged and conflicts are reported, so a GitHub read
@@ -366,15 +376,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             if (pullRequest.getFixRunsUsed() == agentPullRequestProperties.getMaxFixRuns()) {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FIX_CAP_REACHED,
                         id, pullRequest.getNumber(), pullRequest.getFixRunsUsed());
+                UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
                 // The ticket is moved and commented in the agent's name; when the run that opened the pull
                 // request is gone, there is no name to write in and only the log above records the cap.
-                findAgentWhoOpenedThePullRequest(pullRequest).ifPresent((UUID agentUserId) -> {
+                if (agentUserId != null) {
                     agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                             agentUserId, AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                     agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
                             pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
                                     pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
-                });
+                }
             }
             // A push past the cap still counts, but the ticket went back to TODO on the push that reached it and
             // nothing else reacts: the cap bounds cost and is no security boundary, since the session's hook that
@@ -457,6 +468,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)) {
                 return false;
             }
+            // Record how the pull request ended, settle its ticket and its shares, and free the builds that waited
+            // on it.
             followUpOnTheClosedPullRequest(pullRequest, merged, baseRef, defaultBranch);
             return true;
         });
@@ -471,16 +484,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                                                 String defaultBranch) {
         // Record on the pull request whether it was merged or closed without a merge.
         recordHowThePullRequestEnded(pullRequest, merged);
-        // Note the end in the log with its ticket, so the steps that follow can be traced to it.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_ENDED,
-                pullRequest.getId(), pullRequest.getNumber(), pullRequest.getState(), pullRequest.getTicketId());
         // Only a merge into the default branch brings the work in; a merge into another branch, such as the branch
         // of another pull request, has not reached it yet, so it closes no ticket and marks no share.
         boolean mergedIntoTheDefaultBranch = agentRunValidator.isMergedIntoTheDefaultBranch(pullRequest, merged,
                 baseRef, defaultBranch);
         // The ticket is moved and commented in the name of the agent whose run opened the pull request; when that
         // run is gone there is no agent, and neither happens.
-        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest).orElse(null);
+        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
         // A pull request closed without a merge leaves the agent nothing to work on, so its open runs are cancelled.
         cancelOpenRunsAfterACloseWithoutAMerge(pullRequest, merged);
         // Work merged into the default branch is finished, so the ticket goes to DONE while the agent still holds it.
@@ -621,10 +631,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     AgentPullRequestServiceLogConstant.MERGE_CONFLICT_REPORTED, pullRequest.getId(),
                     pullRequest.getNumber(), headSha);
-            findAgentWhoOpenedThePullRequest(pullRequest).ifPresent((UUID agentUserId) ->
-                    agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
-                            pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_MERGE_CONFLICT,
-                                    pullRequest.getNumber(), headSha)));
+            UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+            // The comment is written in the agent's name, so without the run's agent there is none.
+            if (agentUserId != null) {
+                agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
+                        pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_MERGE_CONFLICT,
+                                pullRequest.getNumber(), headSha));
+            }
             return true;
         });
         if (!Boolean.TRUE.equals(reported)) {
@@ -742,13 +755,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_WORKFLOW_RUN)) {
                 return;
             }
+            UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
             // The verdict moves and comments the ticket in the agent's name. Without the run's agent it is not
-            // stored, so the head stays PENDING; findAgentWhoOpenedThePullRequest has logged the missing run.
-            Optional<UUID> agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
-            if (agentUserId.isEmpty()) {
+            // stored, so the head stays PENDING; the validator has logged the missing run.
+            if (agentUserId == null) {
                 return;
             }
-            applyVerdict(pullRequest, verdict.state(), agentUserId.get());
+            applyVerdict(pullRequest, verdict.state(), agentUserId);
         });
     }
 
@@ -772,10 +785,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         pullRequest.setAgentConfigHeadSha(headSha);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_FOUND,
                 pullRequest.getId(), pullRequest.getNumber(), headSha, files.complete(), files.paths());
-        findAgentWhoOpenedThePullRequest(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
-                pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
-                String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, pullRequest.getNumber(),
-                        headSha)));
+        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+        // The comment is written in the agent's name, so without the run's agent there is none.
+        if (agentUserId != null) {
+            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, pullRequest.getNumber(),
+                            headSha));
+        }
         return true;
     }
 
@@ -799,9 +815,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return;
         }
         pullRequest.setUncheckedPushHeadSha(headSha);
-        findAgentWhoOpenedThePullRequest(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
-                pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
-                String.format(AgentPullRequestConstant.COMMENT_UNCHECKED_PUSH, pullRequest.getNumber(), headSha)));
+        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+        // The comment is written in the agent's name, so without the run's agent there is none.
+        if (agentUserId != null) {
+            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    String.format(AgentPullRequestConstant.COMMENT_UNCHECKED_PUSH, pullRequest.getNumber(), headSha));
+        }
     }
 
     /**
@@ -854,7 +873,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      */
     private void releaseBuildRunsWaitingOnTheTicket(UUID ticketId) {
         Instant now = clock.instant();
+        // Look at every build run still queued behind this ticket.
         for (AgentRun run : agentRunRepository.findAllByWaitingForTicketIdAndState(ticketId, AgentRunState.QUEUED)) {
+            // Fire a run only when this call ended its wait; a run another call freed or cancelled meanwhile stays.
             if (agentRunRepository.endWait(run.getId(), ticketId, AgentRunState.QUEUED, now) == 1) {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.WAIT_ENDED,
                         run.getId(), ticketId);
@@ -895,17 +916,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * The agent of the run that opened the pull request: the agent whose name the loop writes in.
+     * The agent of the run that opened the pull request: the agent whose name the loop writes in; null when that
+     * run is gone, which {@link AgentRunValidator#isRunOfThePullRequestFound} logs.
      */
-    private Optional<UUID> findAgentWhoOpenedThePullRequest(AgentPullRequest pullRequest) {
-        Optional<UUID> agentUserId = agentRunRepository.findById(pullRequest.getAgentRunId())
-                .map(AgentRun::getAgentUserId);
-        if (agentUserId.isEmpty()) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    AgentPullRequestServiceLogConstant.RUN_OF_PULL_REQUEST_MISSING, pullRequest.getId(),
-                    pullRequest.getAgentRunId());
+    private UUID findAgentWhoOpenedThePullRequest(AgentPullRequest pullRequest) {
+        AgentRun openingRun = agentRunRepository.findById(pullRequest.getAgentRunId()).orElse(null);
+        // Without the run that opened the pull request there is no agent to write in the name of.
+        if (!agentRunValidator.isRunOfThePullRequestFound(openingRun, pullRequest)) {
+            return null;
         }
-        return agentUserId;
+        return openingRun.getAgentUserId();
     }
 
     private boolean hasOpenRun(UUID ticketId) {

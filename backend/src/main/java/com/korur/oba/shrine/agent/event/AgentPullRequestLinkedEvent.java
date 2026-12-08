@@ -39,11 +39,18 @@ public record AgentPullRequestLinkedEvent(UUID organizationId,
                                           List<String> fileScope) {
 
     public AgentPullRequestLinkedEvent {
-        // A plan without a file scope gives an empty one, and the published scope cannot change under the listener.
+        // The published scope cannot change under the listener, and a plan without one gives an empty one.
+        fileScope = buildFileScopeThatCannotChange(fileScope);
+    }
+
+    /**
+     * The plan's file scope as a list that cannot change; empty when the plan named none.
+     */
+    private static List<String> buildFileScopeThatCannotChange(List<String> fileScope) {
+        // A plan without a file scope gives an empty one.
         if (fileScope == null) {
-            fileScope = List.of();
-        } else {
-            fileScope = List.copyOf(fileScope);
+            return List.of();
         }
+        return List.copyOf(fileScope);
     }
 }
