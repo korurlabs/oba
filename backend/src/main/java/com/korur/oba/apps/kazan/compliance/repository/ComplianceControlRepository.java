@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
@@ -30,7 +31,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification}
  * with the same order. The list queries sort in the database: category is a
  * PostgreSQL enum, which sorts in declaration order, and an ascending sort puts null,
- * the uncategorized controls, last. Checks run through
+ * the uncategorized controls, last. A control owns its links to the assets it
+ * protects; the asset side reads them through the queries here. Checks run through
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator}.
  *
  * @docType STANDARD
@@ -140,4 +142,50 @@ public interface ComplianceControlRepository
      * @return true when another control has the name
      */
     boolean existsByOrganizationIdAndNameAndIdNot(UUID organizationId, String name, UUID id);
+
+    /**
+     * Purpose:
+     * Finds the organization's controls linked to an asset.
+     *
+     * Bigger picture:
+     * Lets the asset side reach the controls that protect it, since the control owns
+     * the link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId ID of the organization of the request
+     * @param assetId        ID of the asset
+     * @return the controls linked to the asset
+     */
+    List<ComplianceControl> findByOrganizationIdAndAssets_Id(UUID organizationId, UUID assetId);
+
+    /**
+     * Purpose:
+     * Reads the control links of these assets with the control's fields, in one query,
+     * ordered by control number.
+     *
+     * Bigger picture:
+     * Feeds the controls of every asset of an asset list page at once, instead of one
+     * lazy load per asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId ID of the organization of the request
+     * @param assetIds       IDs of the assets
+     * @return one entry per link, owned by the asset
+     */
+    @Query("""
+            SELECT a.id AS ownerId, c.id AS controlId, c.key AS controlKey, c.name AS controlName,
+                c.outcome AS outcome
+            FROM ComplianceControl c
+            JOIN c.assets a
+            WHERE c.organizationId = :organizationId AND a.organizationId = :organizationId AND a.id IN :assetIds
+            ORDER BY c.number ASC
+            """)
+    List<ComplianceControlLinkProjection> findAssetLinksByAssetIds(@Param("organizationId") UUID organizationId,
+                                                         @Param("assetIds") Collection<UUID> assetIds);
 }

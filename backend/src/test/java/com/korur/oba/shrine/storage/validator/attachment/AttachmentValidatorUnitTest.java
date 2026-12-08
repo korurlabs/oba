@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -262,12 +263,44 @@ class AttachmentValidatorUnitTest {
                     attachmentValidator.ensureEntityTypeAccessible(StorageEntityType.KALKAN_PAGE));
         }
 
+        /**
+         * Purpose:
+         * Checks that every entity type except evidence passes the access check.
+         *
+         * Bigger picture:
+         * Each attachable type must resolve to its access rules, or its uploads would be refused by mistake.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void everyType_hasAResourceAccessType() {
-            // A type without access rules would be refused; no current type may be one.
+        void everyTypeButEvidence_hasAResourceAccessType() {
+            // A type without access rules is refused; evidence is the only one until its rules exist.
             for (StorageEntityType type : StorageEntityType.values()) {
-                assertDoesNotThrow(() -> attachmentValidator.ensureEntityTypeAccessible(type), type.name());
+                if (type != StorageEntityType.EVIDENCE) {
+                    assertDoesNotThrow(() -> attachmentValidator.ensureEntityTypeAccessible(type), type.name());
+                }
             }
+        }
+
+        /**
+         * Purpose:
+         * Checks that the access check refuses evidence.
+         *
+         * Bigger picture:
+         * Evidence has no access rules yet, so its files cannot be tied to an organization and uploads must stop here.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void evidence_isRefusedAsNotAttachable() {
+            assertThrows(ForbiddenException.class,
+                    () -> attachmentValidator.ensureEntityTypeAccessible(StorageEntityType.EVIDENCE));
         }
     }
 

@@ -20,6 +20,7 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceCon
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
@@ -141,15 +142,16 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * Bigger picture:
      * The single place that shapes a {@link ComplianceControlDetailResponse}: {@link #getControl}
      * and every write of {@link ComplianceControlServiceImpl} answer through it.
-     * {@link #listRequirementsInTheOrderTheDatabaseSorts} reads the requirement IDs from the control's own link
-     * set inside the caller's transaction, and {@link ComplianceControlMapper#toDetailResponse}
+     * {@link #listRequirementsInTheOrderTheDatabaseSorts} and {@link #listAssetsInTheOrderTheDatabaseSorts}
+     * read the IDs from the control's own link sets inside the caller's transaction, and
+     * {@link ComplianceControlMapper#toDetailResponse}
      * copies them with the fields.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-07
-     * @param control the control, with its requirement set still loadable in this transaction
+     * @param control the control, with its requirement and asset sets still loadable in this transaction
      * @return the control's {@link ComplianceControlDetailResponse}
      */
     @Override
@@ -159,12 +161,14 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
                 control.getOrganizationId());
         // The edit screen compares the requirements in a stable order, so they are listed sorted.
         List<UUID> requirementsTheControlServes = listRequirementsInTheOrderTheDatabaseSorts(control);
-        // Copy the control's fields with those requirements into the detail.
+        // The edit screen compares the assets the same way, so they are listed sorted too.
+        List<UUID> assetsTheControlProtects = listAssetsInTheOrderTheDatabaseSorts(control);
+        // Copy the control's fields with those requirements and assets into the detail.
         ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control,
-                requirementsTheControlServes);
-        // Record how many requirements the control serves.
+                requirementsTheControlServes, assetsTheControlProtects);
+        // Record how many requirements and assets the control is linked to.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_DETAIL_BUILT, control.getId(),
-                control.getOrganizationId(), requirementsTheControlServes.size());
+                control.getOrganizationId(), requirementsTheControlServes.size(), assetsTheControlProtects.size());
         return controlDetail;
     }
 
@@ -204,5 +208,42 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
         }
         requirementsTheControlServes.addAll(requirementsByText.values());
         return requirementsTheControlServes;
+    }
+
+    /**
+     * Purpose:
+     * Lists the IDs of the assets a control protects, sorted by their text form, for its
+     * {@link ComplianceControlDetailResponse}.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceControlDetailResponse#assetIds()} through
+     * {@link ComplianceControlMapper#toDetailResponse}, the list an edit screen sends back as
+     * {@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest#assetIds()}.
+     * It uses the same text order as {@link #listRequirementsInTheOrderTheDatabaseSorts}, the order
+     * PostgreSQL gives UUIDs. A missing set reads as no links, so the answer is never null and a
+     * client can always send it back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-07
+     * @param control the control, with its asset set still loadable in this transaction
+     * @return the asset IDs, sorted; empty when the control protects none
+     */
+    private static List<UUID> listAssetsInTheOrderTheDatabaseSorts(ComplianceControl control) {
+        List<UUID> assetsTheControlProtects = new ArrayList<>();
+        // A control built without its asset set protects no asset, so the answer is an empty list, never null.
+        if (control.getAssets() == null) {
+            return assetsTheControlProtects;
+        }
+
+        Map<String, UUID> assetsByText = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked asset's ID
+        // under its text, and the tree map keeps the texts sorted.
+        for (ComplianceAsset asset : control.getAssets()) {
+            assetsByText.put(asset.getId().toString(), asset.getId());
+        }
+        assetsTheControlProtects.addAll(assetsByText.values());
+        return assetsTheControlProtects;
     }
 }

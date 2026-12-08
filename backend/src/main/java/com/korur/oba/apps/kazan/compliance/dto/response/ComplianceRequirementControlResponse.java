@@ -13,12 +13,14 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 
 /**
  * Purpose:
- * Describes one control of the organization linked to a requirement, with its
- * current outcome.
+ * Describes one control of the organization linked to a requirement, an asset, a
+ * risk or an evidence item, with its current outcome.
  *
  * Bigger picture:
  * Sent inside a requirement row, ordered by control number, so the Statement of
- * Applicability shows which controls back the requirement and how they stand.
+ * Applicability shows which controls back the requirement and how they stand. The
+ * asset, risk and evidence rows reuse it, so every register shows a control the same
+ * way.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,7 +31,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
  * @param name the control name
  * @param outcome the current outcome of the control
  */
-@Schema(description = "Control linked to a requirement")
+@Schema(description = "Control linked to a requirement, an asset, a risk or evidence")
 public record ComplianceRequirementControlResponse(
 
         // Unique ID of the linked control.

@@ -81,6 +81,7 @@ public final class ComplianceControlServiceLogConstant {
     // Logged when the detail of a loaded control is built, for a read or after a write.
     public static final String CONTROL_DETAIL_BUILDING = "Building control detail: id={}, organizationId={}";
 
-    // Logged after the detail of a control is built, with how many requirements it serves.
-    public static final String CONTROL_DETAIL_BUILT = "Control detail built: id={}, organizationId={}, requirements={}";
+    // Logged after the detail of a control is built, with how many requirements and assets it is linked to.
+    public static final String CONTROL_DETAIL_BUILT = "Control detail built: id={}, organizationId={}, requirements={}, "
+            + "assets={}";
 }

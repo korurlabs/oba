@@ -1,0 +1,71 @@
+package com.korur.oba.apps.kazan.compliance.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+
+/**
+ * Purpose:
+ * Read service of an organization's asset inventory.
+ *
+ * Bigger picture:
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for the inventory
+ * list, and by {@link ComplianceAssetService} to answer a write with
+ * the {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse} an edit screen needs.
+ * Reads only; the implementation runs in a read-only transaction.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+public interface ComplianceAssetQueryService {
+
+    /**
+     * Purpose:
+     * Lists the assets of the organization with their derived criticality, risks and controls. Not paged:
+     * an inventory holds tens of assets.
+     *
+     * Bigger picture:
+     * Feeds the asset inventory screen; criticality is derived from confidentiality, integrity and
+     * availability, never stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query the optional search, key, category and status filters and the sort
+     * @return the matching assets
+     */
+    List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query);
+
+    /**
+     * Purpose:
+     * Builds the detail response of one asset of the organization, with its risks, controls and last editor, for
+     * the answer of a write.
+     *
+     * Bigger picture:
+     * Lets a write answer with everything the edit screen needs: the fields of a list row plus
+     * its version, so the client can send its next update without reading the asset again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param asset the asset
+     * @return the detail response
+     */
+    ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset);
+}

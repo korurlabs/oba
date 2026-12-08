@@ -112,7 +112,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     /**
      * Purpose:
      * Builds the JSON body of a control update that keeps the fields aControl set
-     * and sends the given requirement ids as the control's full link set.
+     * and sends the given requirement ids as the control's full link set, with an empty asset list.
      *
      * Bigger picture:
      * Keeps the request shape in one place for every link test. The outcome is left out,
@@ -135,7 +135,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         }
         String ids = String.join(",", quoted);
         return ("{\"name\":\"%s\",\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[%s],"
-                + "\"version\":%d}").formatted(name, ids, version);
+                + "\"assetIds\":[],\"version\":%d}").formatted(name, ids, version);
     }
 
     /**
@@ -1129,12 +1129,12 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
             // Act: the admin sends an update without the list, with a null list and with a null id inside the list.
             MvcResult missingList = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
-                    + "\"expected\":\"expected\",\"weight\":5,\"version\":" + versionOf(control) + "}");
+                    + "\"expected\":\"expected\",\"weight\":5,\"assetIds\":[],\"version\":" + versionOf(control) + "}");
             MvcResult nullList = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
-                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":null,\"version\":"
+                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":null,\"assetIds\":[],\"version\":"
                     + versionOf(control) + "}");
             MvcResult nullId = updateControlWithLinks(tenant, control, "{\"name\":\"Renamed\","
-                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[null],\"version\":"
+                    + "\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[null],\"assetIds\":[],\"version\":"
                     + versionOf(control) + "}");
 
             // Assert: all three are 422, the missing list names its field, and the control is unchanged.

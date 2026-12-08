@@ -21,14 +21,14 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
  *
  * uniqueContentPerEntity says whether an upload is refused when the same
  * content is already attached to the same entity. A Kalkan page, a mail, a
- * relation and a campaign content keep one copy of a file each: the same file attached twice to one of
- * them would only be sent or listed twice. Another entity of the type may hold
- * the same content.
+ * relation, a campaign content and a compliance evidence item keep one copy of a file each: the same
+ * file attached twice to one of them would only be sent or listed twice. Another entity of the type may
+ * hold the same content.
  *
  * resourceAccessType names the {@link ResourceAccessType} whose access rules
- * guard the attachments of the type. Every current type has one; a type added
- * without one would have no rule that could tie its files to an organization,
- * so its attachments are refused.
+ * guard the attachments of the type. A type without one has no rule that could
+ * tie its files to an organization, so its attachments are refused; evidence
+ * has none until its access rules exist.
  */
 @AllArgsConstructor
 public enum StorageEntityType {
@@ -37,7 +37,10 @@ public enum StorageEntityType {
     KALKAN_PAGE("KALKAN_PAGE", false, true, ResourceAccessType.KALKAN_PAGE),
     MAIL("MAIL", false, true, ResourceAccessType.MAIL),
     RELATION("RELATION", false, true, ResourceAccessType.RELATION),
-    CAMPAIGN_CONTENT("CAMPAIGN_CONTENT", false, true, ResourceAccessType.CAMPAIGN_CONTENT);
+    CAMPAIGN_CONTENT("CAMPAIGN_CONTENT", false, true, ResourceAccessType.CAMPAIGN_CONTENT),
+
+    // Files of a compliance evidence item; no access type yet, so its uploads are refused.
+    EVIDENCE("EVIDENCE", false, true, null);
 
     @Getter
     private final String type;

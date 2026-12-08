@@ -227,14 +227,17 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces the fields and the requirement links of a control against the version the client read.
+     * Replaces the fields of a control, its requirement links and the full set of assets it
+     * protects against the version the client read.
      *
      * Bigger picture:
      * The score is recalculated only when weight, category or outcome changed, since
-     * the other fields do not take part in it; organization admins only. The
-     * requirement IDs are the control's full set over every framework, and an empty
-     * list unlinks all. A control that changed since the client read it is refused
-     * with 409 and its stored version. The work is done by
+     * the other fields and the asset links do not take part in it; organization admins
+     * only. The requirement IDs are the control's full set over every framework, and the
+     * asset IDs the full set of assets it protects; both travel in the same body as full
+     * replaces, described on {@link ComplianceControlUpdateRequest}, and an empty list
+     * unlinks all. One write is checked against one version: a control that changed since
+     * the client read it is refused with 409 and its stored version. The work is done by
      * {@link ComplianceControlService#updateControl}.
      *
      * @docType STANDARD
@@ -244,15 +247,15 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new fields, the full set of requirement IDs and the version they are based on
+     * @param request the new fields, the full sets of requirement and asset IDs and the version they are based on
      * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update control", description = "Replaces the fields of a control and its links to "
-            + "requirements; requirementIds is the full set over every framework, an empty list unlinks all and "
-            + "duplicate IDs collapse. Recalculates the compliance score when weight, category or outcome changed; "
-            + "organization admins only")
+    @Operation(summary = "Update control", description = "Replaces the fields of a control, its links to "
+            + "requirements and the full set of assets it protects; requirementIds is the full set over every "
+            + "framework, assetIds the full set of assets, an empty list unlinks all and duplicate IDs collapse. "
+            + "Recalculates the compliance score when weight, category or outcome changed; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -263,8 +266,9 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
                     + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_031, error values "
                     + "carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a requirement ID "
-                    + "that names no requirement (KAZ_VAL_068, error values name the IDs)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
+                    + "requirement or asset list, a requirement ID that names no requirement (KAZ_VAL_068, error "
+                    + "values name the IDs), or an asset of no or another organization (KAZ_VAL_072)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> updateControl(

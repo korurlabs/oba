@@ -68,18 +68,22 @@ class ComplianceControlMapperUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("The detail carries the control's fields and version and the requirement IDs in the order the service chose")
-        void control_carriesFieldsVersionAndRequirementIdsInOrder() {
+        @DisplayName("The detail carries the control's fields and version and the requirement and asset IDs in the order the service chose")
+        void control_carriesFieldsVersionAndLinkedIdsInOrder() {
             // Arrange
-            // The service sorted two requirement IDs.
+            // The service sorted two requirement IDs and one asset ID.
             UUID firstRequirementId = UUID.randomUUID();
             UUID secondRequirementId = UUID.randomUUID();
             List<UUID> requirementIds = new ArrayList<>();
             requirementIds.add(firstRequirementId);
             requirementIds.add(secondRequirementId);
+            UUID protectedAssetId = UUID.randomUUID();
+            List<UUID> assetIds = new ArrayList<>();
+            assetIds.add(protectedAssetId);
 
             // Act: the edit screen loads the control.
-            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, requirementIds);
+            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, requirementIds,
+                    assetIds);
 
             // Assert: every field and the version are copied, and the IDs keep the service's order.
             assertThat(controlDetail.id()).isEqualTo(control.getId());
@@ -92,20 +96,24 @@ class ComplianceControlMapperUnitTest {
             assertThat(controlDetail.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
             assertThat(controlDetail.status()).isEqualTo(ComplianceControlStatus.DONE);
             assertThat(controlDetail.requirementIds()).containsExactly(firstRequirementId, secondRequirementId);
+            assertThat(controlDetail.assetIds()).containsExactly(protectedAssetId);
         }
 
         @Test
-        @DisplayName("A control without requirements is shown with an empty list, because the update refuses a missing list")
-        void controlWithoutRequirements_isShownWithAnEmptyList() {
+        @DisplayName("A control without links is shown with empty lists, because the update refuses a missing list")
+        void controlWithoutLinks_isShownWithEmptyLists() {
             // Arrange
-            // The control has no requirement IDs.
+            // The control has no requirement IDs and no asset IDs.
             List<UUID> noRequirementIds = new ArrayList<>();
+            List<UUID> noAssetIds = new ArrayList<>();
 
             // Act: the edit screen loads the control.
-            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, noRequirementIds);
+            ComplianceControlDetailResponse controlDetail = controlMapper.toDetailResponse(control, noRequirementIds,
+                    noAssetIds);
 
-            // Assert: the requirement list is empty, not missing.
+            // Assert: the requirement and asset lists are empty, not missing.
             assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+            assertThat(controlDetail.assetIds()).isNotNull().isEmpty();
         }
     }
 

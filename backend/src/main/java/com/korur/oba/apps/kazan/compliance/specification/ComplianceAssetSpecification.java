@@ -1,0 +1,223 @@
+package com.korur.oba.apps.kazan.compliance.specification;
+
+// 1. Framework-level
+import org.springframework.data.jpa.domain.Specification;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Locale;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+
+/**
+ * Purpose:
+ * JPA Specification builder for {@link ComplianceAsset} entity queries.
+ *
+ * Bigger picture:
+ * Every public builder starts with {@link #byOrganization}, so an asset is only ever listed
+ * within its own organization. Uses {@link #noOp()} with cb.conjunction() for null
+ * parameters to ensure correct AND chaining.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+public final class ComplianceAssetSpecification {
+
+    /**
+     * Purpose:
+     * Prevents instances of this static builder.
+     *
+     * Bigger picture:
+     * The class only holds static specification factories, so an instance has no use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    private ComplianceAssetSpecification() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * Purpose:
+     * Returns a no-op specification that matches all records.
+     * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
+     *
+     * Bigger picture:
+     * Stands in for an absent filter, so the AND chain of {@link #filterBy} stays unbroken.
+     * {@link Specification#anyOf} must not be used here: with no arguments it matches nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a specification that matches every asset
+     */
+    private static Specification<ComplianceAsset> noOp() {
+        return (root, query, cb) -> cb.conjunction();
+    }
+
+    /**
+     * Purpose:
+     * Keeps the assets of one organization.
+     * Returns a disjunction (SQL FALSE / match-nothing) if organizationId is null.
+     *
+     * Bigger picture:
+     * The tenant boundary of the asset list: a missing organization never lists the
+     * assets of every organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the request's organization
+     * @return the organization filter
+     */
+    private static Specification<ComplianceAsset> byOrganization(UUID organizationId) {
+        // Without an organization we must not fall back to "all organizations"; we return nothing instead.
+        if (organizationId == null) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID), organizationId);
+    }
+
+    /**
+     * Purpose:
+     * Filters by category. Returns no-op if category is null.
+     *
+     * Bigger picture:
+     * Lets the asset register be narrowed to one kind of asset, such as software or
+     * hardware.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param category the category to keep, or null for all
+     * @return the category filter
+     */
+    private static Specification<ComplianceAsset> byCategory(ComplianceAssetCategory category) {
+        // No category chosen means every category is shown, so the filter adds no condition.
+        if (category == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_CATEGORY), category);
+    }
+
+    /**
+     * Purpose:
+     * Filters by status. Returns no-op if status is null.
+     *
+     * Bigger picture:
+     * Lets the asset register show only active or only retired assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the status to keep, or null for all
+     * @return the status filter
+     */
+    private static Specification<ComplianceAsset> byStatus(ComplianceAssetStatus status) {
+        // No status chosen means every status is shown, so the filter adds no condition.
+        if (status == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_STATUS), status);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the asset with this key, case ignored. Returns no-op if key is null or blank.
+     *
+     * Bigger picture:
+     * Keys are stored in upper case and unique per organization, so at most one asset
+     * matches; lookups by key go through the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param key the asset key, any case
+     * @return the key filter
+     */
+    private static Specification<ComplianceAsset> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
+        if (key == null || key.isBlank()) {
+            return noOp();
+        }
+        String storedKey = key.strip().toUpperCase(Locale.ROOT);
+        return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_KEY), storedKey);
+    }
+
+    /**
+     * Purpose:
+     * Matches the key or the name, case ignored. Returns no-op if keyword is null or blank.
+     *
+     * Bigger picture:
+     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text
+     * and a user cannot widen the search by accident.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param keyword the partial key or name
+     * @return the search filter
+     */
+    private static Specification<ComplianceAsset> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
+        if (keyword == null || keyword.isBlank()) {
+            return noOp();
+        }
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(ComplianceAssetConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        ComplianceAssetConstant.LIKE_ESCAPED_REPLACEMENT);
+        String pattern = ComplianceAssetConstant.LIKE_WILDCARD + escaped + ComplianceAssetConstant.LIKE_WILDCARD;
+        return (root, query, cb) -> cb.or(
+                cb.like(cb.lower(root.get(ComplianceAssetConstant.FIELD_KEY)), pattern,
+                        ComplianceAssetConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(ComplianceAssetConstant.FIELD_NAME)), pattern,
+                        ComplianceAssetConstant.LIKE_ESCAPE));
+    }
+
+    /**
+     * Purpose:
+     * Builds the composite specification of the asset list: the assets of the
+     * organization, narrowed by the request's category, status, key and search.
+     *
+     * Bigger picture:
+     * The only entry point of the asset list query; the filters combine with AND, so
+     * every extra filter narrows the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the request's organization
+     * @param request        the query request containing filter criteria
+     * @return combined specification with all applicable filters
+     */
+    public static Specification<ComplianceAsset> filterBy(UUID organizationId, ComplianceAssetQueryRequest request) {
+        Specification<ComplianceAsset> spec = byOrganization(organizationId);
+        // Without a query request only the organization filter applies.
+        if (request == null) {
+            return spec;
+        }
+        return spec
+                .and(byCategory(request.getCategory()))
+                .and(byStatus(request.getStatus()))
+                .and(byKey(request.getKey()))
+                .and(bySearch(request.getSearch()));
+    }
+}

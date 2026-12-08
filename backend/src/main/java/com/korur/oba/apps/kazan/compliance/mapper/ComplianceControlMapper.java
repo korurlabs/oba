@@ -32,9 +32,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * Outcome and status are left to the service, which defaults the outcome and derives
  * the status from it; the organization comes from the checked request header, and
  * number and key from the organization's counter and prefix, never from a body. An
- * update leaves number and key as they are. Requirement links are ignored here,
- * because their IDs must be resolved to managed requirements; {@link ComplianceControlMapperHelper}
- * applies them after {@link #updateEntity}. The version is Hibernate's optimistic lock: it is
+ * update leaves number and key as they are. Requirement and asset links are ignored
+ * here, because their IDs must be resolved to managed entities; {@link ComplianceControlMapperHelper}
+ * applies the requirement links after {@link #updateEntity}. The version is Hibernate's optimistic lock: it is
  * never copied from a request, which only names the version it read for
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}.
  *
@@ -62,6 +62,7 @@ public interface ComplianceControlMapper {
      * @return the new, unsaved control
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
@@ -81,7 +82,8 @@ public interface ComplianceControlMapper {
      * An edit is a full replace of what the client owns, so absent optional fields
      * clear instead of keeping their old value. The version of the
      * {@link ComplianceControlUpdateRequest} is left out: Hibernate bumps the stored
-     * one on the write.
+     * one on the write. Its asset IDs are not read here either: the asset links are
+     * replaced by the service, never by this mapper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -91,6 +93,7 @@ public interface ComplianceControlMapper {
      * @param request the update request
      */
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "assets", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
@@ -139,17 +142,16 @@ public interface ComplianceControlMapper {
 
     /**
      * Purpose:
-     * Maps a control and the sorted IDs of every requirement it serves to its
-     * {@link ComplianceControlDetailResponse}, with its version.
+     * Maps a control and the sorted IDs of every requirement it serves and every asset it
+     * protects to its {@link ComplianceControlDetailResponse}, with its version.
      *
      * Bigger picture:
      * Shapes the single control that the get, create, update, outcome and status
-     * endpoints return. The services
-     * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl},
-     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}) read the IDs
-     * from the control's own link set and sort them, since the order is a promise of the
-     * API and not a field copy. The version is the one a client sends back on its next
-     * write, together with the IDs.
+     * endpoints return.
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl#toDetailResponse},
+     * which every write answers through, reads the IDs from the control's own link sets and
+     * sorts them, since the order is a promise of the API and not a field copy. The version
+     * is the one a client sends back on its next write, together with the IDs.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -157,6 +159,7 @@ public interface ComplianceControlMapper {
      * @updated 2026-12-06
      * @param control the control
      * @param requirementIds the IDs of the control's linked requirements, sorted, never null
+     * @param assetIds the IDs of the assets the control protects, sorted, never null
      * @return the detail response
      */
     @Mapping(target = "id", source = "control.id")
@@ -170,7 +173,9 @@ public interface ComplianceControlMapper {
     @Mapping(target = "outcome", source = "control.outcome")
     @Mapping(target = "status", source = "control.status")
     @Mapping(target = "requirementIds", source = "requirementIds")
+    @Mapping(target = "assetIds", source = "assetIds")
     @Mapping(target = "version", source = "control.version")
     @Mapping(target = "updatedAt", source = "control.updatedAt")
-    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control, List<UUID> requirementIds);
+    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control, List<UUID> requirementIds,
+                                                     List<UUID> assetIds);
 }

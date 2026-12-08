@@ -22,6 +22,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
@@ -131,22 +132,25 @@ class ComplianceControlQueryServiceImplUnitTest {
             // Act: the edit screen loads the control.
             ComplianceControlDetailResponse controlDetail = service.getControl(organizationId, controlId);
 
-            // Assert: the requirement list is empty, not missing.
+            // Assert: the requirement and asset lists are empty, not missing.
             assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+            assertThat(controlDetail.assetIds()).isNotNull().isEmpty();
         }
 
         @Test
-        @DisplayName("A control built without its link set is still answered with an empty list, never null")
-        void controlWithoutALinkSet_isAnsweredWithAnEmptyList() {
+        @DisplayName("A control built without its link sets is still answered with empty lists, never null")
+        void controlWithoutLinkSets_isAnsweredWithEmptyLists() {
             // Arrange
-            // The control has no link set at all.
+            // The control has no requirement set and no asset set at all.
             control.setRequirements(null);
+            control.setAssets(null);
 
             // Act: the edit screen loads the control.
             ComplianceControlDetailResponse controlDetail = service.getControl(organizationId, controlId);
 
-            // Assert: the requirement list is empty, not null.
+            // Assert: the requirement and asset lists are empty, not null.
             assertThat(controlDetail.requirementIds()).isNotNull().isEmpty();
+            assertThat(controlDetail.assetIds()).isNotNull().isEmpty();
         }
     }
 
@@ -172,6 +176,23 @@ class ComplianceControlQueryServiceImplUnitTest {
             assertThat(controlDetail.version()).isEqualTo(3L);
             assertThat(controlDetail.requirementIds()).containsExactly(lowId, highId);
             verifyNoInteractions(controlRepository);
+        }
+
+        @Test
+        @DisplayName("The protected assets are answered sorted by text, the same order as the requirements, so the edit screen can compare an unchanged set")
+        void linkedAssets_areAnsweredSortedByText() {
+            // Arrange
+            // The control protects two assets, the ff ID added first; Java's signed UUID order would keep it first.
+            UUID highAssetId = UUID.fromString("ff000000-0000-4000-8000-000000000006");
+            UUID lowAssetId = UUID.fromString("0c000000-0000-4000-8000-000000000007");
+            control.getAssets().add(ComplianceAsset.builder().id(highAssetId).build());
+            control.getAssets().add(ComplianceAsset.builder().id(lowAssetId).build());
+
+            // Act: a control write answers with the control it saved.
+            ComplianceControlDetailResponse controlDetail = service.toDetailResponse(control);
+
+            // Assert: the asset IDs are sorted by text.
+            assertThat(controlDetail.assetIds()).containsExactly(lowAssetId, highAssetId);
         }
     }
 }

@@ -141,7 +141,7 @@ class ComplianceControlServiceImplUnitTest {
     private static ComplianceControlUpdateRequest update(String name, int weight, ComplianceControlCategory category,
                                                          ComplianceControlOutcome outcome, ComplianceControlStatus status) {
         return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status,
-                List.of(), 0L);
+                List.of(), List.of(), 0L);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
@@ -369,7 +369,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, List.of(), 3L)))
+                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, List.of(), List.of(), 3L)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED.getCode());
@@ -412,7 +412,7 @@ class ComplianceControlServiceImplUnitTest {
 
             ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
                     new ComplianceControlUpdateRequest("name", "description", "expected", 5, null, null, null,
-                            List.of(kept.getId(), added.getId(), kept.getId()), 0L));
+                            List.of(kept.getId(), added.getId(), kept.getId()), List.of(), 0L));
 
             assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added);
             // The answer carries the new set sorted by text, so the client can send it back on its next edit.
@@ -448,7 +448,8 @@ class ComplianceControlServiceImplUnitTest {
                             Map.of("requirementIds", List.of(unknown))));
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlUpdateRequest("renamed", "d", "e", 9, null, null, null, List.of(unknown), 0L)))
+                    new ComplianceControlUpdateRequest("renamed", "d", "e", 9, null, null, null, List.of(unknown),
+                            List.of(), 0L)))
                     .isInstanceOf(ValidationException.class);
 
             assertThat(control.getName()).isEqualTo("name");

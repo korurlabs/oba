@@ -18,15 +18,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 /**
  * Purpose:
  * Shapes one control of an organization with everything its edit form needs: the
- * fields of the list row ({@link ComplianceControlListResponse}), the version and the
- * IDs of every requirement it serves.
+ * fields of the list row ({@link ComplianceControlListResponse}), the version, the
+ * IDs of every requirement it serves and the IDs of every asset it protects.
  *
  * Bigger picture:
  * Returned by GET /kazan/compliance/controls/{controlId}, POST /kazan/compliance/controls,
  * PUT /kazan/compliance/controls/{controlId}, PUT /kazan/compliance/controls/{controlId}/outcome
  * and PUT /kazan/compliance/controls/{controlId}/status, built by
  * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper#toDetailResponse}.
- * An edit screen loads this first and sends the version and the requirement IDs back
+ * An edit screen loads this first and sends the version, the requirement IDs and the asset IDs back
  * with its update ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest}),
  * so a write against a control that changed since is refused instead of overwriting
  * the newer change, and the links the client did not touch stay as they are.
@@ -46,6 +46,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
  * @param outcome current outcome
  * @param status workflow status
  * @param requirementIds IDs of every requirement the control serves, of every framework, sorted; empty when none
+ * @param assetIds IDs of every asset the control protects, sorted; empty when none
  * @param version the version to send with the next write of the control
  * @param updatedAt last update timestamp
  */
@@ -99,6 +100,12 @@ public record ComplianceControlDetailResponse(
         @Schema(description = "IDs of every requirement the control serves, of every framework, sorted; empty when "
                 + "none", example = "[\"5c2d1e0f-3a4b-4c5d-8e9f-0a1b2c3d4e5f\", \"7e8f9a0b-1c2d-4e3f-9a4b-5c6d7e8f9a0b\"]")
         List<UUID> requirementIds,
+
+        // The control's full asset set, sorted, never null. Clients send it back unchanged on update unless they
+        // edit asset links, because the update replaces the asset links with exactly this list.
+        @Schema(description = "IDs of every asset the control protects, sorted; empty when none",
+                example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
+        List<UUID> assetIds,
 
         // The optimistic locking counter the client sends back with its next write.
         @Schema(description = "Version to send with the next change", example = "3")

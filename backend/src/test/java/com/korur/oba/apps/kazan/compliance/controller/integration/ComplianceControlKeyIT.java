@@ -181,7 +181,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         String id = read(create(tenant, "before"), "$.data.id");
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"after\",\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[],\"version\":0}"))
+                        "{\"name\":\"after\",\"expected\":\"expected\",\"weight\":5,\"requirementIds\":[],"
+                                + "\"assetIds\":[],\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KCTL-01"))
                 .andExpect(jsonPath("$.data.number").value(1))
