@@ -105,6 +105,40 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
         return server;
     }
 
+    /**
+     * Checks, before a vault is followed, that the request may read it through the connection.
+     *
+     * Step 1 - The connection:
+     * The organization must have the connection, and its last check must have succeeded.
+     *
+     * Step 2 - The vault id:
+     * The id must name a backup vault in a subscription the connection lists, so no read ever
+     * reaches a resource the admin did not give the identity.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param organizationId organization of the request
+     * @param connectionId   the connection the vault is read through
+     * @param resourceId     the vault's resource id as entered
+     * @return the parts of the vault's resource id
+     */
+    @Override
+    public AzureResourceId getReadableBackupVault(UUID organizationId, UUID connectionId, String resourceId) {
+        // The connection must belong to the organization of the request.
+        AzureConnection connection = connectionValidator.ensureConnectionExists(organizationId, connectionId);
+        // Only a connection Azure accepted at its last check is used.
+        connectionValidator.ensureConnected(connection);
+        // Split the id into its parts; a malformed id becomes null, which the next step refuses.
+        AzureResourceId vault = AzureResourceIdParser.parse(resourceId).orElse(null);
+        // The id must name a backup vault whose parts are safe in a path.
+        connectionValidator.ensureBackupVault(connection, vault);
+        // The vault's subscription must be one the identity could read at the last check.
+        connectionValidator.ensureSubscriptionListed(connection, vault.subscriptionId());
+        return vault;
+    }
+
     @Override
     public Map<UUID, String> getConnectionNames(UUID organizationId, Collection<UUID> connectionIds) {
         if (connectionIds.isEmpty()) {

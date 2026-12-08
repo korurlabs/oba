@@ -15,6 +15,13 @@ public final class AzureResourceManagerClientLogConstant {
     public static final String OPERATION_GET_POSTGRES_SERVER = "get PostgreSQL flexible server";
     public static final String OPERATION_LIST_POSTGRES_BACKUPS = "list PostgreSQL flexible server backups";
     public static final String OPERATION_QUERY_RESOURCE_GRAPH = "query Resource Graph";
+    public static final String OPERATION_GET_BACKUP_VAULT = "get backup vault";
+    public static final String OPERATION_LIST_BACKUP_INSTANCES = "list backup instances";
+    public static final String OPERATION_GET_BACKUP_INSTANCE = "get backup instance";
+    public static final String OPERATION_GET_BACKUP_POLICY = "get backup policy";
+    public static final String OPERATION_LIST_BACKUP_JOBS = "list backup jobs";
+    public static final String OPERATION_GET_BLOB_SERVICE = "get blob service properties";
+    public static final String OPERATION_LIST_BLOB_CONTAINERS = "list blob containers";
 
     public static final String RESOURCES_LOADED = "Loaded {} Azure resources through Resource Graph. Connection: {}";
     public static final String RESOURCE_INCOMPLETE =
@@ -57,4 +64,30 @@ public final class AzureResourceManagerClientLogConstant {
     public static final String BODY_ABSENT = "no body";
     public static final String CALL_FAILED_IO =
             "Azure Resource Manager call failed without an answer. Operation: {}, Connection: {}";
+
+    public static final String BACKUP_VAULT_LOADED = "Loaded an Azure Backup vault. Connection: {}";
+    public static final String BACKUP_INSTANCES_LOADED = "Loaded {} backup instances of an Azure Backup vault. Connection: {}";
+    public static final String BACKUP_INSTANCE_INCOMPLETE =
+            "Azure listed a backup instance without its id, name or protected resource; left out. Connection: {}";
+    public static final String BACKUP_INSTANCE_LOADED = "Loaded a backup instance of an Azure Backup vault. Connection: {}";
+    public static final String BACKUP_INSTANCE_ANSWER_INCOMPLETE =
+            "Azure returned a backup instance without its id, name or protected resource. Connection: {}";
+    public static final String BACKUP_POLICY_LOADED = "Loaded an Azure Backup policy. Connection: {}";
+    public static final String BACKUP_POLICY_VALUE_UNREADABLE =
+            "Azure returned a backup policy value Kazan cannot read; left empty. Value: {}, Connection: {}";
+    public static final String BACKUP_JOBS_LOADED =
+            "Loaded {} backup jobs of one instance out of {} jobs of the vault. Connection: {}";
+    public static final String BACKUP_JOB_VALUE_UNREADABLE =
+            "Azure listed a backup job value Kazan cannot read; left empty. Value: {}, Job: {}, Connection: {}";
+    public static final String BLOB_SERVICE_LOADED = "Loaded the blob service properties of a storage account. Connection: {}";
+    public static final String BLOB_SERVICE_PROPERTIES_ABSENT =
+            "Azure returned a blob service without its properties. Connection: {}";
+    public static final String BLOB_CONTAINERS_LOADED = "Loaded {} containers of a storage account. Connection: {}";
+    public static final String BLOB_CONTAINER_INCOMPLETE =
+            "Azure listed a container without its name; left out. Connection: {}";
+    public static final String VALUE_START_TIME = "startTime";
+    public static final String VALUE_END_TIME = "endTime";
+    public static final String VALUE_DURATION = "duration";
+    public static final String VALUE_SCHEDULE = "schedule";
+    public static final String VALUE_RETENTION = "retention";
 }

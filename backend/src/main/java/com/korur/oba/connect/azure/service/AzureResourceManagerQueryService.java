@@ -9,9 +9,11 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzureBackupInstancePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureResourceInventoryPayload;
+import com.korur.oba.connect.azure.dto.AzureStorageBlobBackupPayload;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 
 /**
@@ -68,4 +70,47 @@ public interface AzureResourceManagerQueryService {
      */
     AzureResourceInventoryPayload listResourceInventory(UUID organizationId, UUID connectionId,
                                                         List<String> resourceTypes);
+
+    /**
+     * Lists the backup instances of an Azure Backup vault through the organization's connection,
+     * after reading the vault itself, so a missing vault is told apart from an empty one.
+     *
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection, which must belong to the organization and be
+     *                       CONNECTED
+     * @param vault          the vault; it must be a Microsoft.DataProtection/backupVaults resource in a
+     *                       subscription the connection lists, as
+     *                       {@link AzureConnectionQueryService#getReadableBackupVault} returns it
+     * @return every instance of the vault in Azure's order, of any datasource type; empty when the
+     *         vault backs up nothing
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
+     *         for a connection the organization does not have, NOT_AZURE_BACKUP_VAULT_FOUND when Azure
+     *         has no such vault or the identity cannot see it
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AZURE_CONNECTION_NOT_CONNECTED,
+     *         STA_AZURE_SUBSCRIPTION_NOT_LISTED
+     */
+    List<AzureBackupInstancePayload> listBackupInstances(UUID organizationId, UUID connectionId,
+                                                         AzureResourceId vault);
+
+    /**
+     * Reads everything one check of a storage account backed up by an Azure Backup vault needs, through
+     * the organization's connection: the backup instance, its policy, the account's blob recovery
+     * settings and containers, and the instance's copy jobs. The connection is loaded and checked once
+     * for every read; both the vault's and the storage account's subscriptions must be listed.
+     *
+     * @param organizationId   organization of the request
+     * @param connectionId     ID of the connection, which must belong to the organization and be
+     *                         CONNECTED
+     * @param backupInstanceId the full resource id of the backup instance, as a source stores it
+     * @return the instance, policy, blob service, container names and the instance's copy jobs
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
+     *         for a connection the organization does not have, NOT_AZURE_BACKUP_INSTANCE_FOUND when Azure
+     *         no longer has the instance, its vault or the storage account it protects
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AZURE_CONNECTION_NOT_CONNECTED,
+     *         STA_AZURE_SUBSCRIPTION_NOT_LISTED
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException VAL_AZURE_RESOURCE_ID_INVALID
+     *         for an id that is not a backup instance
+     */
+    AzureStorageBlobBackupPayload getStorageBlobBackup(UUID organizationId, UUID connectionId,
+                                                       String backupInstanceId);
 }

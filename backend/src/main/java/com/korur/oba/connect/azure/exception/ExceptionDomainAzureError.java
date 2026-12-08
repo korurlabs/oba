@@ -25,6 +25,12 @@ public enum ExceptionDomainAzureError implements ExceptionDomainError {
     NOT_AZURE_POSTGRES_SERVER_FOUND("AZR_NOT_003",
             "Azure has no such PostgreSQL flexible server, or the identity of the connection cannot see it.",
             ExceptionCategory.NOT),
+    NOT_AZURE_BACKUP_VAULT_FOUND("AZR_NOT_004",
+            "Azure has no such backup vault, or the identity of the connection cannot see it.",
+            ExceptionCategory.NOT),
+    NOT_AZURE_BACKUP_INSTANCE_FOUND("AZR_NOT_005",
+            "Azure no longer has this backup instance, or the identity of the connection cannot see it.",
+            ExceptionCategory.NOT),
 
     // ── State (AZR_STA) ─────────────────────────────────────────────────────
     STA_AZURE_CONNECTION_NOT_CONNECTED("AZR_STA_001",
@@ -50,6 +56,8 @@ public enum ExceptionDomainAzureError implements ExceptionDomainError {
             "The Azure resource id is not valid.", ExceptionCategory.VAL),
     VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER("AZR_VAL_003",
             "The Azure resource is not a PostgreSQL flexible server.", ExceptionCategory.VAL),
+    VAL_AZURE_RESOURCE_NOT_BACKUP_VAULT("AZR_VAL_004",
+            "The Azure resource is not a Microsoft.DataProtection/backupVaults resource.", ExceptionCategory.VAL),
 
     // ── Upstream (AZR_UPS) ──────────────────────────────────────────────────
     UPS_AZURE_BLOB_UPLOAD("AZR_UPS_001", "Failed to upload file to Azure Blob Storage.", ExceptionCategory.UPS),
