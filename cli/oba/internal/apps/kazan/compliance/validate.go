@@ -29,24 +29,3 @@ func checkRange(flag string, value, min, max int) error {
 	}
 	return nil
 }
-
-// optionalCategory parses a category value; an empty one is nil, which the API stores as no
-// category.
-func optionalCategory(value string) (*string, error) {
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
-	}
-	category, err := ParseCategory(value)
-	if err != nil {
-		return nil, err
-	}
-	return &category, nil
-}
-
-// optionalText is a value the API stores as null when it is empty.
-func optionalText(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}

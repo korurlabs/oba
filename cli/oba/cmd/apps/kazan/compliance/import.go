@@ -13,12 +13,15 @@ import (
 
 // importRun is one import: its plan's number of writes, how to print it, its --json report and
 // how to apply it. what names one write in the question and the summary, such as "control".
+// printApplied, when set, writes what the run wrote that the plan could not show, such as the
+// keys the API handed out to created items; it runs after a failed write too.
 type importRun struct {
-	what   string
-	writes int
-	print  func()
-	report func(dryRun bool, applied int) any
-	apply  func() (int, error)
+	what         string
+	writes       int
+	print        func()
+	report       func(dryRun bool, applied int) any
+	apply        func() (int, error)
+	printApplied func()
 }
 
 // runImport prints the plan, then writes it unless --dry-run or nothing changes, asking first on a
@@ -59,6 +62,9 @@ func runImport(cmd *cobra.Command, r importRun, dryRun, yes bool) error {
 		}
 	}
 	applied, err := r.apply()
+	if r.printApplied != nil && !jsonout.Enabled() {
+		r.printApplied()
+	}
 	if err != nil {
 		// The items written before the failure stay written; the report says how many.
 		encoded, encErr := json.Marshal(r.report(false, applied))

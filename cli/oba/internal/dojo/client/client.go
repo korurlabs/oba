@@ -46,6 +46,7 @@ type Client struct {
 	refresh    RefreshFunc
 	refusal    func(*APIError) error
 	unrecorded bool
+	noRateWait bool
 }
 
 // New returns a client with a token source and an optional refresh, nil for none. An empty
@@ -157,6 +158,9 @@ type APIError struct {
 	Code    string
 	Message string
 	Fields  map[string]string
+	// RetryAfter is the wait a 429 named in its Retry-After header, in whole seconds; 0 when the
+	// answer gave none.
+	RetryAfter time.Duration
 }
 
 // Error renders "<code>: <message>", then one "  <field>: <message>" line per field, sorted by
@@ -280,7 +284,7 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 		return c.exchange(method, path, body, contentType, false)
 	}
 
-	if resp.StatusCode == http.StatusTooManyRequests && allowRetry {
+	if resp.StatusCode == http.StatusTooManyRequests && allowRetry && !c.noRateWait {
 		waitSeconds := 5
 		if parsed, parseErr := strconv.Atoi(resp.Header.Get("Retry-After")); parseErr == nil && parsed >= 0 {
 			waitSeconds = parsed
@@ -291,6 +295,11 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := ParseError(resp.StatusCode, respBody)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			if parsed, parseErr := strconv.Atoi(resp.Header.Get("Retry-After")); parseErr == nil && parsed > 0 {
+				apiErr.RetryAfter = time.Duration(parsed) * time.Second
+			}
+		}
 		if c.refusal != nil {
 			return nil, c.refusal(apiErr)
 		}

@@ -17,13 +17,11 @@ const staleJSON = `{"success":false,"error":{"code":"KAZ_STA_031","message":"The
 
 const staleMessage = "control KCTL-01 changed since you read it (now version 4), run get again"
 
-// newUpdateAPI is newAPI that also serves the control update request schema. The detail of KCTL-01
+// newUpdateAPI is newWriteAPI under the name the update tests read best with. The detail of KCTL-01
 // serves the NIS2 requirement only.
 func newUpdateAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
-	api := newAPI(t)
-	api.ServeDocs("testdata/api-docs-control-update.json")
-	return api
+	return newWriteAPI(t)
 }
 
 func updatedMFA() string {
@@ -39,7 +37,7 @@ func TestControlUpdateSendsTheDetailWithTheGivenKeys(t *testing.T) {
 	if err != nil || out != `Updated control KCTL-01 "MFA enforced" (`+idMFA+") (version 4)\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"category":"IDENTITY","description":null,"expected":"Every account signs in with MFA",` +
+	want := `{"assetIds":[],"category":"IDENTITY","description":null,"expected":"Every account signs in with MFA",` +
 		`"name":"MFA enforced","outcome":"PASS","requirementIds":["` + idNIS2 + `"],"version":3,"weight":20}`
 	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)
@@ -59,7 +57,7 @@ func TestControlUpdateKeepsTheDetailsRequirementIDs(t *testing.T) {
 	if _, _, err := runCLI(t, `{"version": 3, "name": "MFA everywhere"}`, "kazan", "compliance", "control", "update", "KCTL-01"); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"category":"IDENTITY","description":"Why","expected":"Every account signs in with MFA",` +
+	want := `{"assetIds":[],"category":"IDENTITY","description":"Why","expected":"Every account signs in with MFA",` +
 		`"name":"MFA everywhere","outcome":"PASS","requirementIds":["` + idA516 + `","` + idNIS2 + `"],"version":3,"weight":10}`
 	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)

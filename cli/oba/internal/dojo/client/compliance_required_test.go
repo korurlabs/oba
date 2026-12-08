@@ -6,8 +6,8 @@ import (
 )
 
 // assertKeys marshals body and fails unless every key in want is present with exactly that JSON
-// value. The backend reads these fields as required primitives, so a zero or false value that the
-// encoder dropped would be refused before the controller.
+// value. The backend reads these fields as required primitives or required lists, so a zero, false
+// or empty value that the encoder dropped would be refused before the controller.
 func assertKeys(t *testing.T, body any, want map[string]string) {
 	t.Helper()
 	data, err := json.Marshal(body)
@@ -43,9 +43,46 @@ func TestComplianceControlStatusUpdateRequestSendsZeroVersion(t *testing.T) {
 }
 
 func TestComplianceControlUpdateRequestSendsEmptyListZerosAndNulls(t *testing.T) {
-	want := map[string]string{"requirementIds": "[]", "version": "0", "weight": "0", "description": "null",
-		"category": "null", "outcome": "null", "status": "null"}
+	want := map[string]string{"requirementIds": "[]", "assetIds": "[]", "version": "0", "weight": "0",
+		"description": "null", "category": "null", "outcome": "null", "status": "null"}
 	assertKeys(t, ComplianceControlUpdateRequest{}, want)
-	assertKeys(t, ComplianceControlUpdateRequest{RequirementIDs: []string{}}, want)
-	assertKeys(t, &ComplianceControlUpdateRequest{RequirementIDs: []string{"r1"}}, map[string]string{"requirementIds": `["r1"]`})
+	assertKeys(t, ComplianceControlUpdateRequest{RequirementIDs: []string{}, AssetIDs: []string{}}, want)
+	assertKeys(t, &ComplianceControlUpdateRequest{RequirementIDs: []string{"r1"}, AssetIDs: []string{"a1"}},
+		map[string]string{"requirementIds": `["r1"]`, "assetIds": `["a1"]`})
+}
+
+func TestComplianceAssetRequestSendsRequiredLevels(t *testing.T) {
+	assertKeys(t, ComplianceAssetRequest{}, map[string]string{
+		"confidentiality": `""`, "integrity": `""`, "availability": `""`,
+	})
+}
+
+func TestComplianceAssetUpdateRequestSendsFieldsAndZeroVersion(t *testing.T) {
+	assertKeys(t, ComplianceAssetUpdateRequest{}, map[string]string{
+		"name": `""`, "confidentiality": `""`, "retirementReason": "null", "version": "0",
+	})
+}
+
+func TestComplianceRiskRequestSendsZeroRatings(t *testing.T) {
+	assertKeys(t, ComplianceRiskRequest{AssetIDs: []string{}}, map[string]string{
+		"likelihood": "0", "impact": "0", "assetIds": "[]",
+	})
+}
+
+func TestComplianceRiskUpdateRequestSendsEmptyLinksAndZeroVersion(t *testing.T) {
+	assertKeys(t, ComplianceRiskUpdateRequest{}, map[string]string{
+		"title": `""`, "likelihood": "0", "assetIds": "[]", "requirementIds": "[]", "vulnerabilityIds": "[]",
+		"version": "0",
+	})
+}
+
+func TestComplianceEvidenceUpdateRequestSendsEmptyControlsAndZeroVersion(t *testing.T) {
+	assertKeys(t, ComplianceEvidenceUpdateRequest{}, map[string]string{
+		"title": `""`, "pullRequestId": "null", "controlIds": "[]", "version": "0",
+	})
+}
+
+func TestComplianceAssetReviewRequestSendsItemVersions(t *testing.T) {
+	assertKeys(t, ComplianceAssetReviewRequest{Assets: []ComplianceAssetReviewItem{{AssetID: "a1"}}},
+		map[string]string{"assets": `[{"assetId":"a1","version":0}]`, "partOfAssetId": "null"})
 }
