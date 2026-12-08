@@ -38,4 +38,8 @@ public final class PlanControllerLogConstant {
     public static final String PENDING_COMPLETED = "Returned {} pending plan feedback to machine {}";
     public static final String ACKS_REQUEST = "Request of machine {} to acknowledge {} plan feedback for session {}";
     public static final String ACKS_COMPLETED = "Acknowledged {} plan feedback for session {} of machine {}";
+    public static final String SESSION_PLANS_REQUEST = "Request of machine {} for the plans of session {}";
+    public static final String SESSION_PLANS_COMPLETED = "Returned {} plans of session {} to machine {}";
+    public static final String SESSION_APPROVAL_REQUEST = "Request of machine {} to approve plan {} version {} from session {}";
+    public static final String SESSION_APPROVAL_COMPLETED = "Plan {} is {} after the approval of machine {}";
 }

@@ -1,7 +1,8 @@
 /**
  * What one session did, read from its recorded events: its subagents with the
- * skills each loaded, the skills the session loaded itself, its Bash commands
- * and the user's prompts, and whether its turn ended and waits for the user.
+ * skills each loaded, the skills the session loaded itself, its Bash commands,
+ * the tool calls it was refused and the user's prompts, and whether its turn
+ * ended and waits for the user.
  *
  * The recorder keeps hook events only, so this module replays them in order.
  */
@@ -58,6 +59,17 @@ export type CommandRun = {
   url: string | null;
 };
 
+/** One tool call auto mode refused the session or one of its subagents. */
+export type RefusedCall = {
+  /** The subagent whose call it was; null for the session. */
+  agentId: string | null;
+  tool: string;
+  /** The reason Claude Code gave; null when none was recorded. */
+  reason: string | null;
+  at: string;
+  index: number;
+};
+
 /** One prompt the user sent. */
 export type PromptRun = {
   text: string;
@@ -75,6 +87,8 @@ export type SessionActivity = {
   skills: SkillUse[];
   /** Every Bash command of the session and its subagents, in recorded order. */
   commands: CommandRun[];
+  /** Every refused tool call of the session and its subagents, in recorded order. */
+  refusals: RefusedCall[];
   /** The user's prompts, in recorded order. */
   prompts: PromptRun[];
 };
@@ -172,6 +186,7 @@ export function deriveActivity(
 
   const agents: AgentRun[] = [];
   const commands: CommandRun[] = [];
+  const refusals: RefusedCall[] = [];
   const prompts: PromptRun[] = [];
   const skills: SkillUse[] = [];
   let ended = false;
@@ -269,6 +284,16 @@ export function deriveActivity(
       }
       case "SessionEnd": {
         ended = true;
+        return;
+      }
+      case "PermissionDenied": {
+        refusals.push({
+          agentId: event.agent_id ?? null,
+          tool: event.tool_name ?? "Unknown tool",
+          reason: event.reason ?? null,
+          at: event.at,
+          index,
+        });
         return;
       }
       case "SubagentStart": {
@@ -377,5 +402,5 @@ export function deriveActivity(
     }
   }
 
-  return { ended, idle, lastAssistantMessage, agents, skills, commands, prompts };
+  return { ended, idle, lastAssistantMessage, agents, skills, commands, refusals, prompts };
 }

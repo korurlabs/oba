@@ -35,11 +35,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.FileHashUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.service.PlanServiceLogConstant;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
@@ -52,8 +55,11 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.service.PlanService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
+import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 
@@ -66,6 +72,9 @@ public class PlanServiceImpl implements PlanService {
     private final PlanRepository planRepository;
     private final PlanVersionRepository planVersionRepository;
     private final PlanFeedbackRepository planFeedbackRepository;
+    private final PlanQueryService planQueryService;
+    private final SessionQueryService sessionQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
     private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
     private final PlanValidator planValidator;
@@ -95,7 +104,8 @@ public class PlanServiceImpl implements PlanService {
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString(), PlanConstant.FIELD_VERSION_NUMBER, request.versionNumber()));
         });
         requireValidFeedback(user, plan, version, request);
-        requireLatestForDecision(user, plan, version, request.decision());
+        // A decision speaks about the latest version; an older version takes only comments.
+        planValidator.ensureDecisionOnLatestVersion(user.getId(), plan, version, request.decision());
         boolean agentDecision = plan.getKind() == PlanKind.AGENT
                 && PlanConstant.DECIDING_DECISIONS.contains(request.decision());
         if (agentDecision) {
@@ -195,6 +205,57 @@ public class PlanServiceImpl implements PlanService {
                     marked, plan.getId(), sessionId, plan.getOpenFeedbackCount());
         }
         return acknowledged;
+    }
+
+    @Override
+    @Transactional
+    public PlanVerdictResponse approveFromSession(MachinePrincipal principal, UUID planId,
+            PlanSessionApprovalRequest request) {
+        // Record who approves which version of which plan, and from which session.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDING,
+                principal.userId(), planId, request.versionNumber(), request.sessionId());
+        // The user the machine token belongs to: a person at a laptop, or an agent whose hosted run holds the token.
+        User tokenUser = kayaUserQueryService.getEntityById(principal.userId());
+        // An approval from a terminal stands for the person at that terminal, so an agent's run never approves the
+        // plan its own session wrote. Refused before any lookup, so an agent gets the same answer whatever it names.
+        agentValidator.ensureCallerIsNotAgent(tokenUser, AgentConstant.ACTION_KAYA_PLAN_SESSION_APPROVE);
+        // Lock the plan first, so a new version or a decision in Kaya either lands before this approval or waits.
+        Plan plan = lockedPlan(principal.organizationId(), planId);
+        // The session the approval was given in, as Kaya received it in the machine's organization.
+        Session session = sessionQueryService.getEntityBySessionId(principal.organizationId(), request.sessionId());
+        // Only the machine's own user approves from a terminal, and only in the session that wrote the plan.
+        planValidator.ensurePlanOfTheSession(principal, plan, session);
+        // The version the user read in the terminal, which must exist.
+        PlanVersion approvedVersion = planValidator.ensureVersionExists(principal.userId(), plan, request.versionNumber());
+        // The approval speaks about the version the user read; a newer version needs its own verdict.
+        planValidator.ensureDecisionOnLatestVersion(principal.userId(), plan, approvedVersion, PlanFeedbackDecision.APPROVE);
+        // A plan sent back for changes, or closed, no longer waits for this session's approval.
+        planValidator.ensureAwaitingSessionApproval(principal, plan, request.sessionId());
+        // Record the approval once; a repeated call finds the plan approved and records nothing.
+        recordApprovalUnlessApproved(principal, plan, approvedVersion, session);
+        // Record where the plan stands now.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDED,
+                planId, approvedVersion.getNumber(), plan.getReviewState(), principal.userId(), request.sessionId());
+        // The session shows the plan's page and its verdict.
+        return planMapper.toVerdictResponse(plan, planQueryService.getPlanPageUrl(plan.getId()));
+    }
+
+    /**
+     * Records the approval of the plan's own user on the version the user read, and sets the plan
+     * {@link PlanReviewState#APPROVED}. The approval counts as delivered to the session that gave it, so it never waits
+     * for delivery and the plan's count of undelivered feedback stays as it is. A plan already
+     * {@link PlanReviewState#APPROVED}, by this session or in Kaya, keeps that approval and gets no second one.
+     */
+    private void recordApprovalUnlessApproved(MachinePrincipal principal, Plan plan, PlanVersion approvedVersion,
+            Session session) {
+        // An approval already given stays the only one, so a retried call changes nothing.
+        if (plan.getReviewState() == PlanReviewState.APPROVED) {
+            return;
+        }
+        planFeedbackRepository.save(planMapper.toSessionApprovalEntity(plan.getId(), approvedVersion.getId(),
+                principal.userId(), Instant.now(clock), session.getSessionId()));
+        plan.setReviewState(PlanReviewState.APPROVED);
+        planRepository.save(plan);
     }
 
     @Override
@@ -302,21 +363,6 @@ public class PlanServiceImpl implements PlanService {
         errorValues.put(field, refusal);
         errorValues.put(PlanConstant.FIELD_LINE_COUNT, version.getLineCount());
         throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID, errorValues);
-    }
-
-    /**
-     * A decision always speaks about the latest version; an older version takes only comments, so
-     * a decision never lands on content Claude has already replaced.
-     */
-    private void requireLatestForDecision(User user, Plan plan, PlanVersion version, PlanFeedbackDecision decision) {
-        if (decision == PlanFeedbackDecision.COMMENT || version.getNumber() == plan.getLatestVersionNumber()) {
-            return;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_VERSION_NOT_LATEST,
-                decision, plan.getId(), version.getNumber(), user.getId(), plan.getLatestVersionNumber());
-        throw new ConflictException(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST,
-                Map.of(PlanConstant.FIELD_VERSION_NUMBER, version.getNumber(),
-                        PlanConstant.FIELD_LATEST_VERSION_NUMBER, plan.getLatestVersionNumber()));
     }
 
     /** The last APPROVE or REQUEST_CHANGES on the latest version decides the state; without one it is OPEN. */

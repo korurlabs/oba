@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -98,6 +101,45 @@ func flush(ctx context.Context, cfg Config, sessionID string) error {
 			return notFlushed(sessionID, last, err)
 		}
 	}
+}
+
+// SessionPlanState reports where text stands as the session's plan: queued when the session's
+// queue holds it as the plan snapshot, sent when Kaya also acknowledged a batch that carried that
+// snapshot. A plan snapshot leaves with the next event only, so a flush that finds every event sent
+// does not prove that the plan went with them.
+func SessionPlanState(sessionID, text string) (queued, sent bool, err error) {
+	stateDir, err := capture.EnsureStateDir()
+	if err != nil {
+		return false, false, err
+	}
+	dir := capture.SessionDir(stateDir, sessionID)
+	path := filepath.Join(dir, "plans", sessionPlanFile)
+	file, err := os.Open(path) // #nosec G304 -- fixed name in the session's queue directory
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("read %s: %w", path, err)
+	}
+	defer func() { _ = file.Close() }()
+	// The time and the content come from one open file, so a snapshot replaced in between is
+	// never taken for the one Kaya acknowledged.
+	info, err := file.Stat()
+	if err != nil {
+		return false, false, fmt.Errorf("read %s: %w", path, err)
+	}
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return false, false, fmt.Errorf("read %s: %w", path, err)
+	}
+	if string(content) != text {
+		return false, false, nil
+	}
+	var cur cursor
+	if _, err := readJSON(filepath.Join(dir, cursorFile), &cur); err != nil {
+		return true, false, err
+	}
+	return true, cur.Plans[sessionPlanFile] == info.ModTime().UnixNano(), nil
 }
 
 // unsent reports whether the session holds what the sender builds a batch of: events Kaya has not

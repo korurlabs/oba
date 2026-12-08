@@ -90,6 +90,9 @@ public final class AgentConstant {
     public static final String ACTION_AGENT_RUN_CONTROL = "AGENT_RUN_CONTROL";
     public static final String ACTION_PULL_REQUEST_APPROVE = "PULL_REQUEST_APPROVE";
     public static final String ACTION_LESSON_DECIDE = "LESSON_DECIDE";
+    // An approval from a terminal stands for the person at that terminal, so an agent's run never approves
+    // the plan its own session wrote.
+    public static final String ACTION_KAYA_PLAN_SESSION_APPROVE = "KAYA_PLAN_SESSION_APPROVE";
     // Nor does an agent set a person's GitHub login, and no agent holds one: the pull request approval
     // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
     // own account as an administrator recorded it. The same name marks the refusal of an agent target.

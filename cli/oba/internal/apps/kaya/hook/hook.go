@@ -86,7 +86,7 @@ const unknownListRefusal = "Kaya cannot tell whether this checkout gets its conf
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
 // Names are the hooks Run knows, as Claude Code settings name them after oba kaya hook.
-var Names = []string{"session-start", "session-end", "pre-tool-use", "post-tool-use", "user-prompt-submit", "record"}
+var Names = []string{"session-start", "session-end", "pre-tool-use", "post-tool-use", "user-prompt-submit", "plan-gate", "record"}
 
 // Run runs the hook name on the event read from stdin and writes its answer for Claude Code to w.
 // An error of the hook itself goes to stderr and Run returns nil, so that it never blocks Claude
@@ -116,6 +116,8 @@ func Run(ctx context.Context, name string, stdin io.Reader, w, stderr io.Writer)
 		return hookFailed(stderr, inboxFeedback(ctx, in, "PostToolUse", w))
 	case "user-prompt-submit":
 		return hookFailed(stderr, inboxFeedback(ctx, in, "UserPromptSubmit", w))
+	case "plan-gate":
+		return planGate(ctx, in, w, stderr)
 	}
 	return hookFailed(stderr, fmt.Errorf("unknown hook %q", name))
 }
@@ -128,6 +130,9 @@ type hookInput struct {
 	Reason    string         `json:"reason"`
 	ToolName  string         `json:"tool_name"`
 	ToolInput map[string]any `json:"tool_input"`
+	// ToolResponse is the tool's answer after it ran: an object for ExitPlanMode that succeeded,
+	// the error text for one that failed.
+	ToolResponse any `json:"tool_response"`
 }
 
 // hookFailed reports a hook's own error on stderr and lets Claude Code go on: a broken hook must
@@ -492,7 +497,7 @@ func fetchLessons(ctx context.Context, checkout *delivery.Checkout, api *hookAPI
 	return update, nil
 }
 
-// ackBranchFeedback tells Kaya that the new session received the feedback; when Kaya is not
+// ackBranchFeedback tells Kaya that the session received the feedback; when Kaya is not
 // reached, the ids wait in the session's acks file for oba kaya watch.
 func ackBranchFeedback(ctx context.Context, checkout *delivery.Checkout, src delivery.FeedbackSource, sessionID string, given []client.PlanFeedback) error {
 	ids := make([]string, 0, len(given))

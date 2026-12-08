@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { PlanFilterParams } from "../hooks/use-plan-filter-params";
 import {
   EMPTY_PLANS_TEXT,
+  REVIEW_BADGES,
   emptyPlansText,
   hasActiveFilter,
   referenceName,
@@ -75,6 +76,12 @@ describe("filters and names", () => {
     expect(hasActiveFilter({ ...DEFAULTS, page: 4 })).toBe(false);
     expect(hasActiveFilter({ ...DEFAULTS, reviewState: "APPROVED" })).toBe(true);
     expect(hasActiveFilter({ ...DEFAULTS, userId: "a-1" })).toBe(true);
+  });
+
+  test("a closed plan reads as ended, in the neutral badge, apart from the open ones", () => {
+    expect(REVIEW_BADGES.CLOSED).toEqual({ label: "Closed", variant: "muted" });
+    expect(toPlanQuery({ ...DEFAULTS, reviewState: "CLOSED" }).reviewState).toBe("CLOSED");
+    expect(hasActiveFilter({ ...DEFAULTS, reviewState: "CLOSED" })).toBe(true);
   });
 
   test("a reference without a name shows the start of its id", () => {

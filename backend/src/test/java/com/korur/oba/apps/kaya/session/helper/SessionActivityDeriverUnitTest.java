@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kaya.session.helper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -142,6 +144,41 @@ class SessionActivityDeriverUnitTest {
         assertEquals("logging-convention", tool.skill());
         assertEquals(SessionSkillUseSource.TOOL, tool.source());
         assertEquals(2, tool.useCount());
+    }
+
+    @Nested
+    @DisplayName("Deriving the subagents and skill uses of a session from its events")
+    class Derive {
+
+        @Test
+        @DisplayName("An Agent call auto mode refused never ran, so it starts no subagent")
+        void refusedAgentCall_startsNoSubagent() {
+            // Arrange
+            // Auto mode refused the session's only Agent call.
+            List<Map<String, Object>> events = List.of(event("PermissionDenied", Map.of("tool_name", "Agent",
+                    "tool_use_id", "call-1", "reason", "Auto mode could not evaluate this action")));
+
+            // Act: the session's activity is derived from its events.
+            SessionActivity activity = deriver.derive(events);
+
+            // Assert: the session lists no subagent.
+            assertTrue(activity.subagents().isEmpty());
+        }
+
+        @Test
+        @DisplayName("A Skill call auto mode refused never ran, so it counts no skill use")
+        void refusedSkillCall_countsNoSkillUse() {
+            // Arrange
+            // Auto mode refused the session's only Skill call.
+            List<Map<String, Object>> events = List.of(event("PermissionDenied", Map.of("tool_name", "Skill",
+                    "tool_use_id", "call-2", "skill", "logging-convention", "reason", "Classifier unavailable")));
+
+            // Act: the session's activity is derived from its events.
+            SessionActivity activity = deriver.derive(events);
+
+            // Assert: the session counts no skill use.
+            assertTrue(activity.skillUses().isEmpty());
+        }
     }
 
     @Test

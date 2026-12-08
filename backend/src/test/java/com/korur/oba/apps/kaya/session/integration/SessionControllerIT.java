@@ -1,9 +1,11 @@
 package com.korur.oba.apps.kaya.session.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
@@ -430,6 +432,38 @@ class SessionControllerIT extends AbstractSessionIT {
 
             mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/handoffs"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data.length()").value(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the events of a session")
+    class GetEvents {
+
+        @Test
+        @DisplayName("A call auto mode refused comes back with the refused tool and the reason it gave")
+        void permissionDenied_keepsTheToolAndTheReason() throws Exception {
+            // Arrange
+            // A member's session reports that auto mode refused a Bash call, with the reason it gave.
+            Team team = newTeam();
+            String session = sessionId();
+            Map<String, Object> denied = event(1, "PermissionDenied");
+            denied.put("tool_name", "Bash");
+            denied.put("tool_use_id", "toolu_01");
+            denied.put("reason", "Pushing to the default branch is not allowed");
+            // The member's machine sends the event to Kaya.
+            send(team.adaLaptop().token(), batch(team.adaLaptop(), session, remote(), List.of(denied)))
+                    .andExpect(status().isOk());
+
+            // Act: the member opens the session's events.
+            ResultActions events = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events"),
+                    team.ada().jwt(), null));
+
+            // Assert: the events show the refusal with its tool and its reason.
+            events.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].event").value("PermissionDenied"))
+                    .andExpect(jsonPath("$.data[0].tool_name").value("Bash"))
+                    .andExpect(jsonPath("$.data[0].reason").value("Pushing to the default branch is not allowed"));
         }
     }
 

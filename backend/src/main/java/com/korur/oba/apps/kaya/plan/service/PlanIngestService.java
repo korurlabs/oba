@@ -43,4 +43,18 @@ public interface PlanIngestService {
      * @param content     the handoff's markdown
      */
     void linkFeature(Session session, String handoffPath, String content);
+
+    /**
+     * Closes the {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#SPEC} and
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#SESSION} plans still
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanReviewState#OPEN} whose latest version came from the given session,
+     * once that session has ended: no session waits for their verdict any more, so they leave the plans that wait for
+     * review. A plan decided at the same moment keeps its decision.
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#AGENT} plans are never closed, since their run ends before an
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER} decides them.
+     *
+     * @param session the ended session of the batch, locked by the session ingest
+     */
+    void closeUndecidedPlans(Session session);
 }

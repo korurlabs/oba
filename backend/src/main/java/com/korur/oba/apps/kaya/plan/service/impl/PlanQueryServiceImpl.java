@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -53,6 +54,7 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFiltersResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanHandoffResponse;
@@ -267,6 +269,64 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 })
                 .toList();
         return pendingOf(principal, matching, sessions);
+    }
+
+    @Override
+    public List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, String sessionId) {
+        // Record which session asks for its plans, and for whom.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_PLANS_LISTING,
+                sessionId, principal.userId(), principal.organizationId());
+        // The plans whose latest version the session wrote, the plan changed last first.
+        List<Plan> plansTheSessionWrote = findPlansTheSessionWroteLast(principal, sessionId);
+        // The session waits on every plan nobody has decided, and shows the verdict on the plan it changed last.
+        List<Plan> plansTheSessionShows = selectUndecidedAndLastChangedPlans(plansTheSessionWrote);
+        // Each plan with the page where it is reviewed and where its verdict stands.
+        List<PlanVerdictResponse> verdictList = buildVerdictList(plansTheSessionShows);
+        // Record how many plans the session got, to explain a session that waits on nothing.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_PLANS_LISTED,
+                verdictList.size(), sessionId, principal.userId());
+        return verdictList;
+    }
+
+    /**
+     * The {@link PlanKind#SPEC} and {@link PlanKind#SESSION} plans of the machine's user whose latest version the
+     * session wrote. A session Kaya has not received yet wrote none, and a session of another user matches none of the
+     * user's plans.
+     */
+    private List<Plan> findPlansTheSessionWroteLast(MachinePrincipal principal, String sessionId) {
+        Optional<Session> session = sessionQueryService.findEntityBySessionId(principal.organizationId(), sessionId);
+        // A session Kaya has not received yet has written no plan; the CLI may ask before its first batch lands.
+        if (session.isEmpty()) {
+            return List.of();
+        }
+        return planRepository.findWrittenLastBySession(principal.organizationId(), principal.userId(),
+                session.get().getId(), PlanKind.AGENT);
+    }
+
+    /**
+     * The plans still {@link PlanReviewState#OPEN}, and the plan changed last whatever its state, in the order given.
+     */
+    private List<Plan> selectUndecidedAndLastChangedPlans(List<Plan> plansTheSessionWrote) {
+        List<Plan> plansTheSessionShows = new ArrayList<>();
+        // Look at every plan, the plan changed last first, so the list keeps that order.
+        for (int position = 0; position < plansTheSessionWrote.size(); position++) {
+            Plan plan = plansTheSessionWrote.get(position);
+            // Keep the plan changed last, whose verdict the session shows, and every plan still waiting for one.
+            if (position == 0 || plan.getReviewState() == PlanReviewState.OPEN) {
+                plansTheSessionShows.add(plan);
+            }
+        }
+        return plansTheSessionShows;
+    }
+
+    /** What the session shows for each plan: the plan, its page, its latest version and its review state. */
+    private List<PlanVerdictResponse> buildVerdictList(List<Plan> plansTheSessionShows) {
+        List<PlanVerdictResponse> verdictList = new ArrayList<>();
+        // Describe every plan in the same order.
+        for (Plan plan : plansTheSessionShows) {
+            verdictList.add(planMapper.toVerdictResponse(plan, getPlanPageUrl(plan.getId())));
+        }
+        return verdictList;
     }
 
     @Override

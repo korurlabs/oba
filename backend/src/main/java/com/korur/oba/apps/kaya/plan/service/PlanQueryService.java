@@ -20,6 +20,7 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackDeliveryResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFiltersResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
@@ -192,4 +193,18 @@ public interface PlanQueryService {
      * @return the pending feedback, oldest first, at most 50
      */
     List<PlanFeedbackDeliveryResponse> pendingForBranch(MachinePrincipal principal, String remoteUrl, String branch);
+
+    /**
+     * The plans a session of the token's user waits on for a verdict: every
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#SPEC} and
+     * {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#SESSION} plan whose latest version the session wrote and that
+     * is still {@link com.korur.oba.apps.kaya.plan.enums.PlanReviewState#OPEN}, and the plan of the session changed
+     * last whatever its state, so the session sees the verdict once it is given. A session Kaya has not received yet,
+     * and a session of another user, answer an empty list.
+     *
+     * @param principal the machine token's principal
+     * @param sessionId the Claude Code session id
+     * @return the plans, the plan changed last first
+     */
+    List<PlanVerdictResponse> getSessionPlans(MachinePrincipal principal, String sessionId);
 }

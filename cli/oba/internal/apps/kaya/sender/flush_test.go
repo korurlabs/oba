@@ -263,3 +263,71 @@ func TestFlush_aParkedSessionEndsTheFlushAtOnce(t *testing.T) {
 		t.Fatalf("Kaya got %d batches of a parked session, want none", len(headers))
 	}
 }
+
+func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testing.T) {
+	state := flowEnv(t)
+	dir := queueSession(t, state, flowSession, 1, false)
+	check := func(what, text string, wantQueued, wantSent bool) {
+		t.Helper()
+		queued, sent, err := SessionPlanState(flowSession, text)
+		if err != nil || queued != wantQueued || sent != wantSent {
+			t.Fatalf("%s: queued = %v, sent = %v, err = %v; want %v, %v", what, queued, sent, err, wantQueued, wantSent)
+		}
+	}
+	check("without a snapshot", "# Plan v1\n", false, false)
+	writeFile(t, filepath.Join(dir, "plans", sessionPlanMeta), `{"source":"PLAN_MODE"}`)
+	writeFile(t, filepath.Join(dir, "plans", sessionPlanFile), "# Plan v1\n")
+	check("before the flush", "# Plan v1\n", true, false)
+	kaya := newCloudKaya(t, http.StatusOK)
+	cloudFlush(t, kaya.URL)
+	if _, err := flushWithin(t, 10*time.Second, flowSession); err != nil {
+		t.Fatal(err)
+	}
+	if _, bodies := kaya.seen(); len(bodies) != 1 || !strings.Contains(bodies[0], "# Plan v1") {
+		t.Fatalf("Kaya got %v, want one batch with the plan", bodies)
+	}
+	check("after the flush", "# Plan v1\n", true, true)
+	check("another text", "# Plan v2\n", false, false)
+	// A newer snapshot of the same text, which Kaya has not acknowledged, is not sent.
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, "plans", sessionPlanFile), later, later); err != nil {
+		t.Fatal(err)
+	}
+	check("a newer snapshot", "# Plan v1\n", true, false)
+}
+
+func TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt(t *testing.T) {
+	state := flowEnv(t)
+	dir := queueSession(t, state, flowSession, 0, false)
+	kaya := newCloudKaya(t, http.StatusOK)
+	cloudFlush(t, kaya.URL)
+	// The test is the record hook halfway: the event is appended, the plan not yet written.
+	unlock, err := capture.LockSession(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendEvent(t, dir, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Flush(ctx, flowSession) }()
+	// A sender that does not wait for the lock sends the event alone in this time.
+	time.Sleep(500 * time.Millisecond)
+	_, early := kaya.seen()
+	writeFile(t, filepath.Join(dir, "plans", sessionPlanMeta), `{"source":"PLAN_MODE"}`)
+	writeFile(t, filepath.Join(dir, "plans", sessionPlanFile), "# Plan v1\n")
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatalf("Flush = %v; log:\n%s", err, logText(t, state))
+	}
+	if len(early) != 0 {
+		t.Fatalf("Kaya got %v while the hook held the session's lock, want nothing", early)
+	}
+	_, bodies := kaya.seen()
+	if len(bodies) != 1 || !strings.Contains(bodies[0], `"seq":1`) || !strings.Contains(bodies[0], "# Plan v1") {
+		t.Fatalf("Kaya got %v, want one batch with the event and its plan", bodies)
+	}
+	if _, sent, err := SessionPlanState(flowSession, "# Plan v1\n"); err != nil || !sent {
+		t.Fatalf("SessionPlanState: sent = %v, err = %v; want sent", sent, err)
+	}
+}

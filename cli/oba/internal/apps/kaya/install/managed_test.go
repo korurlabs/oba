@@ -52,22 +52,27 @@ func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing
 	tests := []struct {
 		event, matcher, command string
 		timeout                 int
+		statusMessage           string
 	}{
 		{event: "SessionStart", command: "session-start", timeout: 90},
 		{event: "SessionEnd", command: "session-end", timeout: 5},
 		{event: "PreToolUse", matcher: "*", command: "pre-tool-use", timeout: 60},
+		{event: "PreToolUse", matcher: "ExitPlanMode", command: "plan-gate", timeout: PlanGateTimeout,
+			statusMessage: "Waiting for the plan review in Kaya"},
 		{event: "UserPromptSubmit", command: "user-prompt-submit", timeout: 5},
 		{event: "PostToolUse", matcher: "*", command: "post-tool-use", timeout: 5},
+		{event: "PostToolUse", matcher: "ExitPlanMode", command: "plan-gate", timeout: 30},
 		{event: "PreToolUse", matcher: "Agent|Skill|ExitPlanMode", command: "record", timeout: 5},
 		{event: "UserPromptSubmit", command: "record", timeout: 5},
 		{event: "UserPromptExpansion", command: "record", timeout: 5},
 		{event: "SessionStart", command: "record", timeout: 5},
-		{event: "PostToolUse", matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit", command: "record", timeout: 5},
+		{event: "PostToolUse", matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit|ExitPlanMode", command: "record", timeout: 5},
 		{event: "PostToolUseFailure", matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit", command: "record", timeout: 5},
 		{event: "SubagentStart", command: "record", timeout: 5},
 		{event: "SubagentStop", command: "record", timeout: 5},
 		{event: "Stop", command: "record", timeout: 5},
 		{event: "SessionEnd", command: "record", timeout: 5},
+		{event: "PermissionDenied", command: "record", timeout: 5},
 	}
 	groups := 0
 	for _, list := range parsed.Hooks {
@@ -78,7 +83,7 @@ func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.event+" "+tt.command, func(t *testing.T) {
-			want := hookHandler{Type: "command", Command: oba + " kaya hook " + tt.command, Timeout: tt.timeout}
+			want := hookHandler{Type: "command", Command: oba + " kaya hook " + tt.command, Timeout: tt.timeout, StatusMessage: tt.statusMessage}
 			for _, group := range parsed.Hooks[tt.event] {
 				if len(group.Hooks) == 1 && group.Hooks[0] == want && group.Matcher == tt.matcher {
 					return
@@ -491,7 +496,8 @@ func cloudHookEntries(t *testing.T, content []byte) []cloudHookEntry {
 }
 
 // TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts checks that both kinds of
-// cloud settings hold every entry of the laptop drop-in, each wrapped in the marker and oba tests,
+// cloud settings hold every entry of the laptop drop-in but the plan gate, which waits for a person
+// a cloud run does not have, each wrapped in the marker and oba tests,
 // with the cloud record timeouts: the server-managed entries exit 0 without the marker, the cloud
 // policy's refuse without it and set onFailure block where a failure can block.
 func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *testing.T) {
@@ -506,6 +512,9 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 			var want []cloudHookEntry
 			for _, entry := range laptopEntries {
 				subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
+				if subcommand == "plan-gate" {
+					continue
+				}
 				missingStatus := "2"
 				if entry.event == "Stop" || entry.event == "SubagentStop" {
 					missingStatus = "1"
