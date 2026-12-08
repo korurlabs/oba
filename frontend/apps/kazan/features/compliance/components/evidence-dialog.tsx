@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -24,6 +24,7 @@ import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { BackupRunStatus } from "@/features/backups/schemas";
+import { TicketType } from "@/types/enums";
 import { useControls } from "../hooks/use-controls";
 import {
   useCreateEvidence,
@@ -32,7 +33,9 @@ import {
   type SavedEvidence,
 } from "../hooks/use-evidence";
 import { joinSourceParts } from "../lib/evidence-source";
+import { evidenceErrorKey } from "../lib/register-errors";
 import {
+  citesTicket,
   evidenceFormDefaults,
   evidenceFormToRequest,
   evidenceFormToUpdateRequest,
@@ -72,16 +75,32 @@ interface SourceFieldProps {
   disabled: boolean;
 }
 
-/** The ticket picker: the reader's tickets matching the typed key or title. */
-function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
+interface TicketSourceFieldProps extends SourceFieldProps {
+  /** True for a drill evidence: only drill tickets are offered. */
+  drill: boolean;
+}
+
+/**
+ * The ticket picker: the reader's tickets matching the typed key or title.
+ * For a drill evidence it offers drill tickets only, the one ticket type the
+ * server accepts there.
+ */
+function TicketSourceField({ control, evidence, disabled, drill }: TicketSourceFieldProps) {
   const t = useTranslations("compliance.evidence");
   const [search, setSearch] = useState("");
   const params = useMemo(
-    () => ({ search: search.trim() || undefined, amount: TICKET_PICKER_AMOUNT }),
-    [search]
+    () => ({
+      search: search.trim() || undefined,
+      amount: TICKET_PICKER_AMOUNT,
+      types: drill ? [TicketType.DRILL] : undefined,
+    }),
+    [search, drill]
   );
   const query = useAllTickets(params);
-  const currentTicketId = evidence?.ticketId ?? null;
+  // The stored ticket is only a choice under the type it was stored with:
+  // a change of type clears the field.
+  const pickedType = drill ? EvidenceType.DRILL : EvidenceType.TICKET;
+  const currentTicketId = evidence?.type === pickedType ? evidence.ticketId : null;
   const currentTicketLabel =
     joinSourceParts([evidence?.ticketKey ?? null, evidence?.ticketTitle ?? null]) ||
     t("source.ticketHidden");
@@ -101,7 +120,7 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
     <div className="flex flex-col gap-1">
       <SelectField
         name="ticketId"
-        label={t("fields.ticket")}
+        label={drill ? t("fields.drillTicket") : t("fields.ticket")}
         control={control}
         required
         options={options}
@@ -227,6 +246,15 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   const type = useWatch({ control: form.control, name: "type" });
   const fileError = form.formState.errors.stagedFileCount?.message;
 
+  // A ticket picked for one type is no choice for another (a drill evidence
+  // takes drill tickets only), so a change of type clears the ticket.
+  const previousType = useRef(type);
+  useEffect(() => {
+    if (previousType.current === type) return;
+    previousType.current = type;
+    form.setValue("ticketId", "", { shouldValidate: true });
+  }, [type, form]);
+
   // Once the evidence exists its files upload straight to it, so the staged
   // file rule no longer applies; validate again under the new schema.
   useEffect(() => {
@@ -240,8 +268,14 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
 
   // A failed request is surfaced by the mutation's toast; the dialog then
   // stays open with the entered values, except after a stale save, which
-  // refills it with the latest copy. A new evidence item whose controls or
-  // files failed keeps editing the created item.
+  // refills it with the latest copy. A refused drill ticket is also marked
+  // on the ticket field, where the reader picks another. A new evidence item
+  // whose controls or files failed keeps editing the created item.
+  const onError = (error: Error) => {
+    if (evidenceErrorKey(error) === "drillTicketInvalid") {
+      form.setError("ticketId", { message: tEvidence("errors.drillTicketInvalid") });
+    }
+  };
   const onSubmit = (values: EvidenceFormValues) => {
     const onSuccess = ({ evidence: result, linkError, uploadError }: SavedEvidence) => {
       if (!linkError && !uploadError) {
@@ -253,7 +287,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
     };
     if (target) {
       const data = evidenceFormToUpdateRequest(values, target.version);
-      updateEvidence.mutate({ evidenceId: target.id, data }, { onSuccess });
+      updateEvidence.mutate({ evidenceId: target.id, data }, { onSuccess, onError });
       return;
     }
     createEvidence.mutate(
@@ -262,7 +296,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
         controlIds: values.controlIds,
         stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [],
       },
-      { onSuccess }
+      { onSuccess, onError }
     );
   };
 
@@ -317,8 +351,15 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
               disabled={isPending}
             />
           )}
-          {type === EvidenceType.TICKET && (
-            <TicketSourceField control={form.control} evidence={target} disabled={isPending} />
+          {citesTicket(type) && (
+            // Keyed by type, so the search starts over when the picker narrows to drills.
+            <TicketSourceField
+              key={type}
+              control={form.control}
+              evidence={target}
+              disabled={isPending}
+              drill={type === EvidenceType.DRILL}
+            />
           )}
           {type === EvidenceType.BACKUP_RUN && (
             <BackupRunSourceField control={form.control} evidence={target} disabled={isPending} />
@@ -396,7 +437,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
 /**
  * Adds or edits an evidence item: what it proves, where the proof comes from
  * and which controls it supports. The source field follows the type: a
- * Kazan pull request link, a ticket, a backup run, or files. Files picked
+ * Kazan pull request link, a ticket, a drill ticket, a backup run, or files. Files picked
  * for a new item are uploaded right after it is created; on an existing one
  * they are uploaded at once.
  */

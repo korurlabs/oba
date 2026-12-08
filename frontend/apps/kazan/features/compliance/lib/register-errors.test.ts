@@ -36,6 +36,15 @@ describe("asset and evidence error keys", () => {
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_NOT_026" }))).toBeNull();
   });
 
+  test("a refused drill ticket is named, apart from a source of the wrong shape", () => {
+    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_086" }))).toBe(
+      "drillTicketInvalid"
+    );
+    expect(evidenceErrorKey(new ApiError("refused", { code: "KAZ_VAL_074" }))).toBe(
+      "sourceInvalid"
+    );
+  });
+
   test("an asset that risks link to is refused in the app's words", () => {
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_STA_026" }))).toBe("hasRisks");
   });

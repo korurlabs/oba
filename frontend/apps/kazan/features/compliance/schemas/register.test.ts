@@ -21,6 +21,7 @@ import {
   riskCreateRequestSchema,
   riskUpdateRequestSchema,
   type AssetListResponse,
+  type EvidenceDetailResponse,
   type RiskFormInput,
 } from ".";
 
@@ -241,9 +242,64 @@ describe("evidence form", () => {
     expect(issuesOf(createSchema.safeParse({ ...base, type: "TICKET" }))).toContain(
       "ticketId:evidence.errors.ticketRequired"
     );
+    expect(issuesOf(createSchema.safeParse({ ...base, type: "DRILL" }))).toContain(
+      "ticketId:evidence.errors.drillTicketRequired"
+    );
     expect(issuesOf(createSchema.safeParse({ ...base, type: "BACKUP_RUN" }))).toContain(
       "backupRunId:evidence.errors.backupRunRequired"
     );
+  });
+
+  test("a drill evidence cites its drill ticket through the ticket id, like a ticket", () => {
+    const values = createSchema.parse({
+      ...base,
+      type: "DRILL",
+      pullRequest: prId,
+      ticketId: "drill-1",
+      backupRunId: "run-1",
+    });
+    const request = evidenceFormToRequest(values);
+    expect(request.type).toBe("DRILL");
+    expect(request.ticketId).toBe("drill-1");
+    expect(request.pullRequestId).toBeNull();
+    expect(request.backupRunId).toBeNull();
+  });
+
+  test("a stored drill evidence fills the ticket field", () => {
+    const stored: EvidenceDetailResponse = {
+      id: "e-1",
+      title: "Restore drill done",
+      key: "KEVD-01",
+      number: 1,
+      description: null,
+      type: "DRILL",
+      pullRequestId: null,
+      pullRequestTitle: null,
+      pullRequestNumber: null,
+      pullRequestRepository: null,
+      ticketId: "drill-1",
+      ticketKey: "OPS-7",
+      ticketTitle: "Restore drill",
+      backupRunId: null,
+      backupRunName: null,
+      backupRunCompletedAt: null,
+      collectedById: null,
+      collectedByFirstName: null,
+      collectedByLastName: null,
+      validUntil: null,
+      controls: [],
+      controlIds: [],
+      version: 0,
+      collectedAt: TODAY,
+      updatedById: null,
+      updatedByFirstName: null,
+      updatedByLastName: null,
+      createdAt: "2026-12-06T10:00:00Z",
+      updatedAt: "2026-12-06T10:00:00Z",
+    };
+    const values = evidenceFormDefaults(stored);
+    expect(values.type).toBe("DRILL");
+    expect(values.ticketId).toBe("drill-1");
   });
 
   test("a new file evidence needs a staged file; an existing one uploads at once", () => {

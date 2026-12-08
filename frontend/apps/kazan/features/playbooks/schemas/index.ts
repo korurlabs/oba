@@ -119,6 +119,14 @@ export const createPlaybookFormSchema = (t: (key: string) => string) =>
 
 // ── Response Schemas ────────────────────────────────────────────────
 
+/**
+ * A stored step: the request shape plus its id. An edit replaces every step,
+ * so the ids change on each save and are never sent back.
+ */
+export const playbookStepResponseSchema = playbookStepSchema.extend({
+  id: z.string(),
+});
+
 /** A row of the list: the steps are only counted. */
 export const playbookListItemSchema = z.object({
   id: z.string(),
@@ -135,7 +143,7 @@ export const playbookSchema = z.object({
   number: z.number(),
   title: z.string(),
   description: z.string().nullable(),
-  steps: z.array(playbookStepSchema),
+  steps: z.array(playbookStepResponseSchema),
   updatedById: z.string().nullable(),
   updatedByFirstName: z.string().nullable(),
   updatedByLastName: z.string().nullable(),
@@ -146,7 +154,7 @@ export const playbookSchema = z.object({
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
-export type PlaybookStep = z.infer<typeof playbookStepSchema>;
+export type PlaybookStep = z.infer<typeof playbookStepResponseSchema>;
 export type PlaybookCreateRequest = z.infer<typeof playbookCreateRequestSchema>;
 export type PlaybookUpdateRequest = z.infer<typeof playbookUpdateRequestSchema>;
 export type PlaybookListParams = z.infer<typeof playbookListParamsSchema>;

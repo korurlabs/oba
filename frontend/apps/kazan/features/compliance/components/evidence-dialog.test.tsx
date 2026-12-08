@@ -12,12 +12,14 @@ import type { EvidenceDetailResponse, EvidenceListResponse } from "../schemas";
 // select (a portal that needs a browser) are stand-ins; the dialog, its form
 // and the messages are real. The select lists its options in place.
 let runParams: BackupRunListParams | undefined;
+let ticketParams: Record<string, unknown> | undefined;
 let runs: BackupRunListResponse[];
 let pickerOptions: Record<string, SelectOption[]>;
 
 const actualDialog = { ...(await import("@/components/ui/dialog")) };
 const actualForm = { ...(await import("@oba/shared/features/form")) };
 const actualBackups = { ...(await import("@/features/backups/hooks/use-backups")) };
+const actualAllTickets = { ...(await import("@/features/all-tickets/hooks/use-all-tickets")) };
 const actualEvidence = { ...(await import("../hooks/use-evidence")) };
 const actualControls = { ...(await import("../hooks/use-controls")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -34,10 +36,18 @@ mock.module("@/components/ui/dialog", () => ({
 }));
 mock.module("@oba/shared/features/form", () => ({
   ...actualForm,
-  SelectField: ({ name, options }: { name: string; options: SelectOption[] }) => {
+  SelectField: ({
+    name,
+    label,
+    options,
+  }: {
+    name: string;
+    label?: string;
+    options: SelectOption[];
+  }) => {
     pickerOptions[name] = options;
     return (
-      <ul data-field={name}>
+      <ul data-field={name} aria-label={label}>
         {options.map((option: SelectOption) => (
           <li key={option.value}>{option.label}</li>
         ))}
@@ -55,6 +65,19 @@ mock.module("@/features/backups/hooks/use-backups", () => ({
       isFetching: false,
       refetch: () => undefined,
       data: { data: runs },
+    };
+  },
+}));
+mock.module("@/features/all-tickets/hooks/use-all-tickets", () => ({
+  ...actualAllTickets,
+  useAllTickets: (params: Record<string, unknown>) => {
+    ticketParams = params;
+    return {
+      isPending: false,
+      isError: false,
+      isFetching: false,
+      refetch: () => undefined,
+      data: { data: [{ id: "t-9", key: "OPS-9", title: "Failover drill" }] },
     };
   },
 }));
@@ -84,6 +107,7 @@ afterAll(() => {
   mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("@oba/shared/features/form", () => actualForm);
   mock.module("@/features/backups/hooks/use-backups", () => actualBackups);
+  mock.module("@/features/all-tickets/hooks/use-all-tickets", () => actualAllTickets);
   mock.module("../hooks/use-evidence", () => actualEvidence);
   mock.module("../hooks/use-controls", () => actualControls);
 });
@@ -147,6 +171,7 @@ function render(): string {
 
 beforeEach(() => {
   runParams = undefined;
+  ticketParams = undefined;
   runs = [];
   pickerOptions = {};
   detail = { ...row, controlIds: [], version: 1 };
@@ -194,5 +219,37 @@ describe("EvidenceDialog backup run picker", () => {
       "old",
       "r1",
     ]);
+  });
+});
+
+describe("EvidenceDialog ticket picker", () => {
+  test("offers Drill as a type", () => {
+    render();
+    expect(pickerOptions.type?.map((option: SelectOption) => option.value)).toContain("DRILL");
+  });
+
+  test("a drill evidence asks for drill tickets only and keeps its drill ticket as a choice", () => {
+    detail = {
+      ...detail,
+      type: "DRILL",
+      ticketId: "t-1",
+      ticketKey: "OPS-7",
+      ticketTitle: "Restore drill",
+    };
+    const html = render();
+    expect(ticketParams?.types).toEqual(["DRILL"]);
+    expect(html).toContain('aria-label="Drill ticket"');
+    expect(pickerOptions.ticketId).toEqual([
+      { value: "t-1", label: "OPS-7 Restore drill" },
+      { value: "t-9", label: "OPS-9 · Failover drill" },
+    ]);
+  });
+
+  test("a ticket evidence asks for tickets of every type", () => {
+    detail = { ...detail, type: "TICKET", ticketId: "t-1", ticketKey: "OPS-7", ticketTitle: "X" };
+    const html = render();
+    expect(ticketParams).toBeDefined();
+    expect(ticketParams?.types).toBeUndefined();
+    expect(html).toContain('aria-label="Ticket"');
   });
 });

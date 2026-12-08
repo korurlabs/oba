@@ -2648,6 +2648,7 @@
         "pullRequestHint": "Paste the link or id of the pull request in Kazan.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Search by key or title",
+        "drillTicket": "Drill ticket",
         "backupRun": "Backup run",
         "backupRunPlaceholder": "Choose a backup run",
         "files": "Files",
@@ -2660,6 +2661,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Ticket",
+        "DRILL": "Drill",
         "BACKUP_RUN": "Backup run",
         "FILE": "File"
       },
@@ -2669,6 +2671,7 @@
         "validUntilBeforeCollected": "Valid until cannot be before the collection date.",
         "pullRequestRequired": "Paste a Kazan pull request link or id.",
         "ticketRequired": "Choose a ticket.",
+        "drillTicketRequired": "Choose a drill ticket.",
         "backupRunRequired": "Choose a backup run.",
         "fileRequired": "Add at least one file.",
         "tooManyControls": "Too many controls are linked.",
@@ -2679,6 +2682,7 @@
         "sourceInvalid": "The source does not match the type, or is not of this organization.",
         "validityInvalid": "Valid until cannot be before the collection date.",
         "controlNotFound": "A linked control no longer exists.",
+        "drillTicketInvalid": "Choose a drill ticket of this organization. This ticket is not a drill, or you cannot see it.",
         "stale": "This evidence was changed by someone else. The latest version is loaded; make your change again."
       },
       "toast": {

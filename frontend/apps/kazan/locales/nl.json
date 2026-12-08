@@ -2648,6 +2648,7 @@
         "pullRequestHint": "Plak de link of id van de pull request in Kazan.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Zoek op sleutel of titel",
+        "drillTicket": "Oefenticket",
         "backupRun": "Back-uprun",
         "backupRunPlaceholder": "Kies een back-uprun",
         "files": "Bestanden",
@@ -2660,6 +2661,7 @@
       "types": {
         "PULL_REQUEST": "Pull request",
         "TICKET": "Ticket",
+        "DRILL": "Oefening",
         "BACKUP_RUN": "Back-uprun",
         "FILE": "Bestand"
       },
@@ -2669,6 +2671,7 @@
         "validUntilBeforeCollected": "Geldig tot kan niet vóór de verzameldatum liggen.",
         "pullRequestRequired": "Plak een link of id van een Kazan-pull request.",
         "ticketRequired": "Kies een ticket.",
+        "drillTicketRequired": "Kies een oefenticket.",
         "backupRunRequired": "Kies een back-uprun.",
         "fileRequired": "Voeg minstens één bestand toe.",
         "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
@@ -2679,6 +2682,7 @@
         "sourceInvalid": "De bron past niet bij het type, of hoort niet bij deze organisatie.",
         "validityInvalid": "Geldig tot kan niet vóór de verzameldatum liggen.",
         "controlNotFound": "Een gekoppelde beheersmaatregel bestaat niet meer.",
+        "drillTicketInvalid": "Kies een oefenticket van deze organisatie. Dit ticket is geen oefening, of je kunt het niet zien.",
         "stale": "Dit bewijs is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
       "toast": {
