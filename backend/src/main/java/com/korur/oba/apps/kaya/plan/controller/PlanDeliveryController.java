@@ -91,10 +91,14 @@ public class PlanDeliveryController {
     public ResponseEntity<CustomResponse<List<PlanFeedbackDeliveryResponse>>> getPending(
             @Parameter(hidden = true) @AuthenticationPrincipal MachinePrincipal principal,
             @Valid @ModelAttribute @ParameterObject PlanFeedbackDeliveryQueryRequest request) {
+        // Record which machine asks for the review feedback its sessions have not received yet.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.PENDING_REQUEST, principal.machineId());
+        // Read the feedback still waiting for delivery, only on plans of the token's user.
         List<PlanFeedbackDeliveryResponse> response = planQueryService.getPendingFeedback(principal, request);
+        // Record how much feedback the machine got.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.PENDING_COMPLETED,
                 response.size(), principal.machineId());
+        // Answer the machine with the feedback, oldest first, so its session can show it to the user.
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_PENDING_RETRIEVED, response);
     }
 
@@ -118,11 +122,15 @@ public class PlanDeliveryController {
     public ResponseEntity<CustomResponse<PlanFeedbackAckResponse>> acknowledge(
             @Parameter(hidden = true) @AuthenticationPrincipal MachinePrincipal principal,
             @Valid @RequestBody PlanFeedbackAckRequest request) {
+        // Record which machine reports how much feedback as received by which session.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.ACKS_REQUEST,
                 principal.machineId(), request.feedbackIds().size(), request.sessionId());
+        // Mark the feedback delivered to the session, so it is not sent again and the plans count it as handled.
         int acknowledged = planService.acknowledge(principal, request.sessionId(), request.feedbackIds());
+        // Record how much feedback was marked now; feedback marked before is not counted again.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.ACKS_COMPLETED,
                 acknowledged, request.sessionId(), principal.machineId());
+        // Answer the machine with the session and how much feedback was marked now.
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_FEEDBACK_ACKNOWLEDGED,
                 planMapper.toAckResponse(request.sessionId(), acknowledged));
     }

@@ -43,8 +43,7 @@ public final class PlanServiceLogConstant {
     public static final String FEEDBACK_NOT_FOUND = "Feedback {} of plan {} not found";
 
     // --- Feedback ---
-    public static final String FEEDBACK_COMMENT_MISSING = "{} on plan {} by user {} has no comment";
-    public static final String FEEDBACK_LINES_INVALID = "Feedback on plan {} version {} by user {} has lines {} to {}, the version has {}";
+    public static final String FEEDBACK_RECORDING = "Recording {} by user {} on plan {} version {}";
     public static final String FEEDBACK_RECORDED = "User {} gave {} on plan {} version {}; review state {}";
     public static final String FEEDBACK_NOT_OWN = "User {} may not withdraw feedback {} of user {} on plan {}";
     public static final String FEEDBACK_ALREADY_DELIVERED = "Feedback {} on plan {} was delivered to session {}; withdraw by user {} refused";
@@ -66,7 +65,6 @@ public final class PlanServiceLogConstant {
     // --- Agent plans ---
     public static final String AGENT_PLAN_CREATED = "Agent plan {} created for ticket {} of organization {} by agent {}";
     public static final String AGENT_VERSION_ADDED = "Version {} of agent plan {} stored for ticket {} by agent {}";
-    public static final String AGENT_PLAN_DECIDED = "Agent plan {} of ticket {} decided {} on version {} by user {}";
 
     // --- Pack matching ---
     public static final String PLAN_PACK_UNMATCHED = "Plans directory {} names no pack that repository {} uses; spec of session {} stored without a pack";

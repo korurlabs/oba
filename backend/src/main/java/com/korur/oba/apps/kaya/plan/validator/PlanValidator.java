@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.PlanExceptionLogConstant;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
@@ -27,6 +29,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -35,9 +38,10 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Refuses the decisions on a plan that its rules do not allow. On an {@link PlanKind#AGENT} plan: the withdrawal of a
  * decision that queued a run, a decision by the plan's own agent, and a second decision on a plan that is no longer
- * {@link PlanReviewState#OPEN}. On any plan: a decision on a version that does not exist or is no longer the latest.
- * From a session's terminal: an approval by anyone but the plan's own user in the session that wrote it, or of a plan
- * no longer waiting for it. Each refusal is logged before it is thrown.
+ * {@link PlanReviewState#OPEN}. On any plan: a decision on a version that does not exist or is no longer the latest,
+ * and a feedback without the comment it needs or with lines its version does not have. From a session's terminal:
+ * an approval by anyone but the plan's own user in the session that wrote it, or of a plan no longer waiting for it.
+ * Each refusal is logged before it is thrown.
  */
 @Component
 @RequiredArgsConstructor
@@ -154,6 +158,55 @@ public class PlanValidator {
     }
 
     /**
+     * Ensures a feedback carries a comment unless it approves: a {@link PlanFeedbackDecision#REQUEST_CHANGES} or a
+     * {@link PlanFeedbackDecision#COMMENT} tells the plan's author what to change, while an
+     * {@link PlanFeedbackDecision#APPROVE} may stand on its own.
+     *
+     * @param userId  the reviewer
+     * @param plan    the plan the feedback is given on
+     * @param request the feedback the reviewer gives
+     * @throws ValidationException {@link ExceptionDomainKayaError#PLN_FEEDBACK_INVALID} naming the missing comment
+     */
+    public void ensureCommentUnlessApproval(UUID userId, Plan plan, PlanFeedbackRequest request) {
+        // An approval may come without words; any other feedback carries the comment it is about.
+        if (isApprovalOrCommented(request)) {
+            return;
+        }
+        // Record which feedback came without a comment, to explain the refusal.
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.FEEDBACK_COMMENT_MISSING,
+                request.decision(), plan.getId(), userId);
+        // Refuse the feedback and tell the reviewer that it needs a comment.
+        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
+                Map.of(PlanConstant.FIELD_COMMENT, PlanConstant.COMMENT_REQUIRED_MESSAGE));
+    }
+
+    /**
+     * Ensures the lines a feedback points at are lines of its version: both bounds, the last not before the first,
+     * and the last within the version's line count. A feedback that names no lines speaks about the whole version
+     * and passes. A range is checked against the version the reviewer read, so it never points past that content.
+     *
+     * @param userId  the reviewer
+     * @param plan    the plan the feedback is given on
+     * @param version the version the feedback is given on
+     * @param request the feedback the reviewer gives
+     * @throws ValidationException {@link ExceptionDomainKayaError#PLN_FEEDBACK_INVALID} naming the bound at fault with
+     *         the rule it breaks, and the version's line count
+     */
+    public void ensureLinesWithinTheVersion(UUID userId, Plan plan, PlanVersion version, PlanFeedbackRequest request) {
+        // Feedback on the whole version, or on lines the version has, is accepted.
+        if (isWholeVersionOrLinesWithinIt(version, request.lineStart(), request.lineEnd())) {
+            return;
+        }
+        // Record the lines the feedback named and the version's length, to explain the refusal.
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.FEEDBACK_LINES_INVALID,
+                plan.getId(), version.getNumber(), userId, request.lineStart(), request.lineEnd(),
+                version.getLineCount());
+        // Refuse the feedback, naming the bound at fault and the line count, so the reviewer can fix the range.
+        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
+                buildLineRangeRefusal(version, request.lineStart(), request.lineEnd()));
+    }
+
+    /**
      * Ensures an approval from a session's terminal comes from the plan's own user, in the session that wrote the
      * plan's latest version: the person who read the plan in that session. An {@link PlanKind#AGENT} plan is decided in
      * Kaya only, by an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
@@ -215,6 +268,68 @@ public class PlanValidator {
         }
         // A decision lands only on the latest version.
         return version.getNumber() == plan.getLatestVersionNumber();
+    }
+
+    /**
+     * Whether the feedback may come as it is: an {@link PlanFeedbackDecision#APPROVE} needs no words, and any other
+     * feedback carries a comment.
+     */
+    private static boolean isApprovalOrCommented(PlanFeedbackRequest request) {
+        // An approval may stand on its own.
+        if (request.decision() == PlanFeedbackDecision.APPROVE) {
+            return true;
+        }
+        // A request for changes or a comment needs the reviewer's words.
+        return request.comment() != null;
+    }
+
+    /**
+     * Whether the feedback names no lines, so it speaks about the whole version, or names both bounds in order and
+     * ending within the version's lines.
+     */
+    private static boolean isWholeVersionOrLinesWithinIt(PlanVersion version, Integer lineStart, Integer lineEnd) {
+        // Feedback on the whole version names no lines.
+        if (lineStart == null && lineEnd == null) {
+            return true;
+        }
+        // A range needs both its first and its last line.
+        if (lineStart == null || lineEnd == null) {
+            return false;
+        }
+        // The last line may not come before the first.
+        if (lineEnd < lineStart) {
+            return false;
+        }
+        // The range ends within the version's lines.
+        return lineEnd <= version.getLineCount();
+    }
+
+    /**
+     * The error values of a line range that {@link #isWholeVersionOrLinesWithinIt} refused: the bound at fault with
+     * the rule it breaks, and the version's line count, so the reviewer sees how far a range may reach.
+     */
+    private static Map<String, Object> buildLineRangeRefusal(PlanVersion version, Integer lineStart, Integer lineEnd) {
+        Map<String, Object> lineRangeRefusal = new HashMap<>();
+        // Every refusal names the version's line count.
+        lineRangeRefusal.put(PlanConstant.FIELD_LINE_COUNT, version.getLineCount());
+        // A range without its first line names the first line as missing.
+        if (lineStart == null) {
+            lineRangeRefusal.put(PlanConstant.FIELD_LINE_START, PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE);
+            return lineRangeRefusal;
+        }
+        // A range without its last line names the last line as missing.
+        if (lineEnd == null) {
+            lineRangeRefusal.put(PlanConstant.FIELD_LINE_END, PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE);
+            return lineRangeRefusal;
+        }
+        // A last line before the first is out of order.
+        if (lineEnd < lineStart) {
+            lineRangeRefusal.put(PlanConstant.FIELD_LINE_END, PlanConstant.LINE_BOUNDS_ORDER_MESSAGE);
+            return lineRangeRefusal;
+        }
+        // Any other refused range ends after the version's last line.
+        lineRangeRefusal.put(PlanConstant.FIELD_LINE_END, PlanConstant.LINE_BOUNDS_RANGE_MESSAGE);
+        return lineRangeRefusal;
     }
 
     /**

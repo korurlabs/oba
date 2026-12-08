@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +27,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -86,57 +84,124 @@ public class PlanServiceImpl implements PlanService {
     @Override
     @Transactional
     public PlanFeedbackResponse giveFeedback(User user, UUID organizationId, UUID planId, PlanFeedbackRequest request) {
+        // Record who gives which feedback on which version of which plan.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDING,
+                request.decision(), user.getId(), planId, request.versionNumber());
         // The CLI injects plan feedback into the plan owner's live session, so only a person gives it.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_PLAN_FEEDBACK);
         // The plan row is locked before the version is checked, so a version stored by the ingest
         // meanwhile either commits first and makes this version old, or waits for this decision.
         Plan plan = lockedPlan(organizationId, planId);
-        if (plan.getKind() == PlanKind.AGENT) {
-            // An AGENT plan is written from a ticket that may sit on a board the member cannot open, so only
-            // the people who may read it write into it: an ADMIN or OWNER, or the owner of an agent that wrote
-            // one of its versions. Checked before the version lookup, so a refused member learns nothing of
-            // the plan's versions; a decision then also needs the decider rule below.
-            userAccessHelper.requireAdminOrAgentOwner(user, organizationId, planRepository.findAgentUserIdsOfPlan(plan.getId()));
-        }
-        PlanVersion version = planVersionRepository.findByPlanIdAndNumber(plan.getId(), request.versionNumber()).orElseThrow(() -> {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.VERSION_NOT_FOUND, request.versionNumber(), planId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
-                    Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString(), PlanConstant.FIELD_VERSION_NUMBER, request.versionNumber()));
-        });
-        requireValidFeedback(user, plan, version, request);
+        // An agent's plan comes from a ticket the member may not open, so only its readers give feedback on it.
+        requireAgentPlanReader(user, organizationId, plan);
+        // The version the reviewer read, which must exist.
+        PlanVersion version = planValidator.ensureVersionExists(user.getId(), plan, request.versionNumber());
+        // A request for changes or a comment says what to change, so only an approval may come without words.
+        planValidator.ensureCommentUnlessApproval(user.getId(), plan, request);
+        // The lines the feedback points at must be lines of the version the reviewer read.
+        planValidator.ensureLinesWithinTheVersion(user.getId(), plan, version, request);
         // A decision speaks about the latest version; an older version takes only comments.
         planValidator.ensureDecisionOnLatestVersion(user.getId(), plan, version, request.decision());
-        boolean agentDecision = plan.getKind() == PlanKind.AGENT
-                && PlanConstant.DECIDING_DECISIONS.contains(request.decision());
-        if (agentDecision) {
-            requireAgentPlanDecider(user, organizationId, plan, version, request.decision());
-        } else if (request.decision() == PlanFeedbackDecision.APPROVE) {
-            userAccessHelper.requireAdminOrSelf(user, organizationId, plan.getUserId());
-        }
-
+        // An approval or a request for changes on an agent's plan queues the agent's next run.
+        boolean decidesAnAgentPlan = isAgentPlanDecision(plan, request.decision());
+        // Only the people who may decide the plan approve it or send it back; a comment needs no further right.
+        requireRightToDecide(user, organizationId, plan, version, request.decision(), decidesAnAgentPlan);
+        // Store the feedback on the version it speaks about.
         PlanFeedback feedback = planFeedbackRepository.save(
                 planMapper.toFeedbackEntity(plan.getId(), version.getId(), user.getId(), request));
-        switch (request.decision()) {
+        // An approval or a request for changes becomes the plan's verdict; a comment leaves the verdict as it is.
+        recordTheVerdict(plan, request.decision());
+        // The new feedback is not delivered yet, so the plan counts one more open feedback.
+        plan.setOpenFeedbackCount(plan.getOpenFeedbackCount() + 1);
+        // Store the plan's verdict and its count of open feedback.
+        planRepository.save(plan);
+        // A decision on an agent's plan queues the run it asks for, once this decision commits.
+        queueTheNextAgentRun(organizationId, plan, version, decidesAnAgentPlan);
+        // Record the feedback and the plan's verdict after it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
+                user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
+        // Show the reviewer the feedback as stored, with the reviewer's name as its author.
+        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
+                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
+    }
+
+    /**
+     * Lets only the people who may read an {@link PlanKind#AGENT} plan give feedback on it. Such a plan is written
+     * from a ticket that may sit on a board the member cannot open, so only an
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, or the owner of an agent that
+     * wrote one of its versions, writes into it. Checked before the version lookup, so a refused member learns
+     * nothing of the plan's versions; a decision then also needs {@link #requireAgentPlanDecider}.
+     */
+    private void requireAgentPlanReader(User user, UUID organizationId, Plan plan) {
+        // Every member may give feedback on a SPEC or SESSION plan, so only an AGENT plan is checked.
+        if (plan.getKind() == PlanKind.AGENT) {
+            userAccessHelper.requireAdminOrAgentOwner(user, organizationId,
+                    planRepository.findAgentUserIdsOfPlan(plan.getId()));
+        }
+    }
+
+    /**
+     * Whether the feedback decides an {@link PlanKind#AGENT} plan: an {@link PlanFeedbackDecision#APPROVE} or a
+     * {@link PlanFeedbackDecision#REQUEST_CHANGES} there queues the agent's next run, while a comment decides nothing.
+     */
+    private static boolean isAgentPlanDecision(Plan plan, PlanFeedbackDecision decision) {
+        // Only an agent's plan has a run that a decision queues.
+        if (plan.getKind() != PlanKind.AGENT) {
+            return false;
+        }
+        // An approval or a request for changes decides the plan; a comment does not.
+        return PlanConstant.DECIDING_DECISIONS.contains(decision);
+    }
+
+    /**
+     * Lets only the people who may decide a plan approve it or send it back. A decision on an {@link PlanKind#AGENT}
+     * plan follows {@link #requireAgentPlanDecider}. An {@link PlanFeedbackDecision#APPROVE} of any other plan comes
+     * from the plan's own user or an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}. A request for changes on such a
+     * plan, and every comment, needs no further right.
+     */
+    private void requireRightToDecide(User user, UUID organizationId, Plan plan, PlanVersion version,
+            PlanFeedbackDecision decision, boolean decidesAnAgentPlan) {
+        // A decision on an agent's plan follows that plan's own rule of who decides.
+        if (decidesAnAgentPlan) {
+            requireAgentPlanDecider(user, organizationId, plan, version, decision);
+            return;
+        }
+        // Any other plan is approved only by its own user or an admin.
+        if (decision == PlanFeedbackDecision.APPROVE) {
+            userAccessHelper.requireAdminOrSelf(user, organizationId, plan.getUserId());
+        }
+    }
+
+    /**
+     * Sets the plan's verdict from the decision: an {@link PlanFeedbackDecision#APPROVE} makes it
+     * {@link PlanReviewState#APPROVED} and a {@link PlanFeedbackDecision#REQUEST_CHANGES} makes it
+     * {@link PlanReviewState#CHANGES_REQUESTED}. A {@link PlanFeedbackDecision#COMMENT} is review input, not a
+     * decision, so the verdict stays as it is.
+     */
+    private static void recordTheVerdict(Plan plan, PlanFeedbackDecision decision) {
+        // Each decision sets its own verdict, and a comment leaves the verdict as it is.
+        switch (decision) {
             case APPROVE -> plan.setReviewState(PlanReviewState.APPROVED);
             case REQUEST_CHANGES -> plan.setReviewState(PlanReviewState.CHANGES_REQUESTED);
             case COMMENT -> {
                 // A comment is review input, not a decision; the state stays as it is.
             }
         }
-        plan.setOpenFeedbackCount(plan.getOpenFeedbackCount() + 1);
-        planRepository.save(plan);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
-                user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
-        if (agentDecision) {
-            // The run the decision asks for is queued after the commit, so a decision that rolls back
-            // queues nothing.
+    }
+
+    /**
+     * Asks for the run a decision on an {@link PlanKind#AGENT} plan calls for, by publishing an
+     * {@link AgentPlanReviewedEvent}. Its listener queues the run after the commit, so a decision that rolls back
+     * queues nothing.
+     */
+    private void queueTheNextAgentRun(UUID organizationId, Plan plan, PlanVersion version, boolean decidesAnAgentPlan) {
+        // Only a decision on an agent's plan asks for a run; a comment, or feedback on another plan, queues nothing.
+        if (decidesAnAgentPlan) {
             applicationEventPublisher.publishEvent(new AgentPlanReviewedEvent(organizationId, plan.getTicketId(),
                     plan.getId(), version.getId()));
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_DECIDED,
-                    plan.getId(), plan.getTicketId(), request.decision(), version.getNumber(), user.getId());
         }
-        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
-                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
     }
 
     @Override
@@ -326,43 +391,6 @@ public class PlanServiceImpl implements PlanService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString()));
         });
-    }
-
-    /**
-     * The rules a feedback must meet on its own version: a comment unless it approves, and a line
-     * range that has both bounds in order within the version's lines, or no range at all.
-     */
-    private void requireValidFeedback(User user, Plan plan, PlanVersion version, PlanFeedbackRequest request) {
-        if (request.decision() != PlanFeedbackDecision.APPROVE && request.comment() == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_COMMENT_MISSING,
-                    request.decision(), plan.getId(), user.getId());
-            throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
-                    Map.of(PlanConstant.FIELD_COMMENT, PlanConstant.COMMENT_REQUIRED_MESSAGE));
-        }
-        Integer start = request.lineStart();
-        Integer end = request.lineEnd();
-        if (start == null && end == null) {
-            return;
-        }
-        String refusal = null;
-        String field = PlanConstant.FIELD_LINE_END;
-        if (start == null || end == null) {
-            refusal = PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE;
-            field = start == null ? PlanConstant.FIELD_LINE_START : PlanConstant.FIELD_LINE_END;
-        } else if (end < start) {
-            refusal = PlanConstant.LINE_BOUNDS_ORDER_MESSAGE;
-        } else if (end > version.getLineCount()) {
-            refusal = PlanConstant.LINE_BOUNDS_RANGE_MESSAGE;
-        }
-        if (refusal == null) {
-            return;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_LINES_INVALID,
-                plan.getId(), version.getNumber(), user.getId(), start, end, version.getLineCount());
-        Map<String, Object> errorValues = new HashMap<>();
-        errorValues.put(field, refusal);
-        errorValues.put(PlanConstant.FIELD_LINE_COUNT, version.getLineCount());
-        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID, errorValues);
     }
 
     /** The last APPROVE or REQUEST_CHANGES on the latest version decides the state; without one it is OPEN. */

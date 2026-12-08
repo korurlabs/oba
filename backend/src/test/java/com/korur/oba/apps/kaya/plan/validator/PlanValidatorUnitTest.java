@@ -28,7 +28,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.constant.PlanExceptionLogConstant;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
@@ -41,6 +43,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -200,6 +203,21 @@ class PlanValidatorUnitTest {
         return PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(number).build();
     }
 
+    /** A version of the plan with the given number of lines. */
+    private PlanVersion aVersionWithLines(Plan plan, int lineCount) {
+        return PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(1).lineCount(lineCount).build();
+    }
+
+    /** A feedback on version 1 with the given decision and comment, on the whole version. */
+    private PlanFeedbackRequest aFeedback(PlanFeedbackDecision decision, String comment) {
+        return new PlanFeedbackRequest(1, decision, comment, null, null, null);
+    }
+
+    /** A comment on version 1 that points at the given lines; a null bound is left out. */
+    private PlanFeedbackRequest aCommentOnLines(Integer lineStart, Integer lineEnd) {
+        return new PlanFeedbackRequest(1, PlanFeedbackDecision.COMMENT, "Split this step", lineStart, lineEnd, null);
+    }
+
     /** A session Kaya received from a machine of the given user. */
     private Session aSessionOf(UUID userId) {
         return Session.builder().id(UUID.randomUUID()).sessionId("session-" + UUID.randomUUID()).userId(userId).build();
@@ -303,6 +321,182 @@ class PlanValidatorUnitTest {
                 assertThat(exception.getErrorCode()).isEqualTo("KAY_NF_001");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("planId", plan.getId().toString(), "versionNumber", 5));
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a feedback carries a comment unless it approves")
+    class EnsureCommentUnlessApproval {
+
+        @Test
+        @DisplayName("An approval may come without a comment")
+        void approvalWithoutComment_passes() {
+            // Arrange
+            // An open plan, and an approval with no words.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanFeedbackRequest approval = aFeedback(PlanFeedbackDecision.APPROVE, null);
+
+            // Act: the reviewer approves the plan.
+            Throwable refusal = catchThrowable(() -> validator.ensureCommentUnlessApproval(admin.getId(), plan,
+                    approval));
+
+            // Assert: the approval is let through.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = PlanFeedbackDecision.class, names = {"REQUEST_CHANGES", "COMMENT"})
+        @DisplayName("A request for changes or a comment without a comment is refused, asking for one")
+        void requestForChangesOrCommentWithoutWords_isRefusedAskingForAComment(PlanFeedbackDecision decision) {
+            // Arrange
+            // An open plan, and feedback that says nothing about what to change.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanFeedbackRequest feedbackWithoutWords = aFeedback(decision, null);
+
+            // Act: the reviewer sends the feedback.
+            Throwable refusal = catchThrowable(() -> validator.ensureCommentUnlessApproval(admin.getId(), plan,
+                    feedbackWithoutWords));
+
+            // Assert: the feedback is refused as invalid, and the answer says a comment is needed.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorValues())
+                        .isEqualTo(Map.of("comment", PlanConstant.COMMENT_REQUIRED_MESSAGE));
+            });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(PlanFeedbackDecision.class)
+        @DisplayName("Feedback with a comment passes, whatever it decides")
+        void feedbackWithAComment_passes(PlanFeedbackDecision decision) {
+            // Arrange
+            // An open plan, and feedback that says what to change.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanFeedbackRequest feedbackWithWords = aFeedback(decision, "Split step 3");
+
+            // Act: the reviewer sends the feedback.
+            Throwable refusal = catchThrowable(() -> validator.ensureCommentUnlessApproval(admin.getId(), plan,
+                    feedbackWithWords));
+
+            // Assert: the feedback is let through.
+            assertThat(refusal).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that the lines a feedback points at are lines of its version")
+    class EnsureLinesWithinTheVersion {
+
+        @Test
+        @DisplayName("Feedback that names no lines speaks about the whole version and passes")
+        void noLines_passes() {
+            // Arrange
+            // A version of ten lines, and a comment on the whole version.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments on the whole version.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(null, null)));
+
+            // Assert: the comment is let through.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A range in order that ends on the version's last line passes")
+        void rangeEndingOnTheLastLine_passes() {
+            // Arrange
+            // A version of ten lines, and a comment on lines 3 to 10.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments on lines 3 to 10.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(3, 10)));
+
+            // Assert: the comment is let through.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A range without its first line is refused, naming the first line as missing")
+        void rangeWithoutItsFirstLine_isRefusedNamingTheFirstLine() {
+            // Arrange
+            // A version of ten lines, and a comment that names only its last line.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments up to line 4.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(null, 4)));
+
+            // Assert: the comment is refused as invalid, naming the missing first line and the version's ten lines.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorValues())
+                        .isEqualTo(Map.of("lineStart", PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE, "lineCount", 10));
+            });
+        }
+
+        @Test
+        @DisplayName("A range without its last line is refused, naming the last line as missing")
+        void rangeWithoutItsLastLine_isRefusedNamingTheLastLine() {
+            // Arrange
+            // A version of ten lines, and a comment that names only its first line.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments from line 4.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(4, null)));
+
+            // Assert: the comment is refused as invalid, naming the missing last line and the version's ten lines.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorValues())
+                        .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE, "lineCount", 10));
+            });
+        }
+
+        @Test
+        @DisplayName("A range whose last line comes before its first is refused as out of order")
+        void lastLineBeforeTheFirst_isRefusedAsOutOfOrder() {
+            // Arrange
+            // A version of ten lines, and a comment from line 5 back to line 3.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments on lines 5 to 3.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(5, 3)));
+
+            // Assert: the comment is refused as invalid, naming the last line as out of order.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorValues())
+                        .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_ORDER_MESSAGE, "lineCount", 10));
+            });
+        }
+
+        @Test
+        @DisplayName("A range that runs past the version's last line is refused, naming the version's line count")
+        void rangePastTheLastLine_isRefusedNamingTheLineCount() {
+            // Arrange
+            // A version of ten lines, and a comment on lines 8 to 11.
+            Plan plan = aPlanWrittenBy(admin.getId(), null, PlanReviewState.OPEN, 1);
+            PlanVersion version = aVersionWithLines(plan, 10);
+
+            // Act: the reviewer comments on lines 8 to 11.
+            Throwable refusal = catchThrowable(() -> validator.ensureLinesWithinTheVersion(admin.getId(), plan,
+                    version, aCommentOnLines(8, 11)));
+
+            // Assert: the comment is refused as invalid, naming the last line and the version's ten lines.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorValues())
+                        .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_RANGE_MESSAGE, "lineCount", 10));
             });
         }
     }

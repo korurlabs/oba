@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kaya: Close Open Plans Of Ended Sessions
--- V1_2_185__Kaya_Close_Open_Plans_Of_Ended_Sessions.sql
+-- V1_2_187__Kaya_Close_Open_Plans_Of_Ended_Sessions.sql
 --
 -- Sets CLOSED on every SPEC and SESSION plan that is still OPEN although the
 -- session that wrote its latest version has ended, or was deleted (the plan's
