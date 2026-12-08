@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.service;
+package com.korur.oba.apps.kazan.ticket.service;
 
 // 1. Framework-level
 
@@ -15,8 +15,8 @@ import java.util.UUID;
  * of a recurring series.
  *
  * Bigger picture:
- * A drill is an ordinary Kazan ticket of type DRILL. The ticket domain knows nothing of evidence, and the
- * compliance domain creates no tickets, so this small domain joins the two: it reads the ticket through
+ * A drill is an ordinary Kazan ticket of type DRILL, so its completion belongs to the ticket domain. The
+ * compliance domain creates no tickets, so this service joins the two: it reads the ticket through
  * {@link com.korur.oba.apps.kazan.ticket.service.TicketQueryService} and writes through
  * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService} and
  * {@link com.korur.oba.apps.kazan.ticket.service.TicketService}.
@@ -26,7 +26,7 @@ import java.util.UUID;
  * @since 2026-12-08
  * @updated 2026-12-08
  */
-public interface DrillService {
+public interface TicketDrillService {
 
     /**
      * Purpose:

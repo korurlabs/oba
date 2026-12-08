@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.listener;
+package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
@@ -19,17 +19,17 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.drill.service.DrillService;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
 
 @ExtendWith(MockitoExtension.class)
-class DrillTicketListenerUnitTest {
+class TicketDrillListenerUnitTest {
 
     @Mock
-    private DrillService drillService;
+    private TicketDrillService ticketDrillService;
 
     @InjectMocks
-    private DrillTicketListener listener;
+    private TicketDrillListener listener;
 
     @Nested
     @DisplayName("Handing a ticket that reached DONE to the drill completion")
@@ -46,14 +46,14 @@ class DrillTicketListenerUnitTest {
             listener.onTicketMovedToDone(event);
 
             // Assert
-            verify(drillService).completeDrillTicket(event.organizationId(), event.ticketId(), event.actorId());
+            verify(ticketDrillService).completeDrillTicket(event.organizationId(), event.ticketId(), event.actorId());
         }
 
         @Test
         @DisplayName("The completion runs inside the transaction of the move, so a failure rolls the DONE back")
         void handler_runsInsideTheTransactionOfTheMove() throws NoSuchMethodException {
             // Arrange
-            Method handler = DrillTicketListener.class.getMethod("onTicketMovedToDone", TicketMovedToDoneEvent.class);
+            Method handler = TicketDrillListener.class.getMethod("onTicketMovedToDone", TicketMovedToDoneEvent.class);
 
             // Act and Assert: a plain synchronous listener, not one that waits for the commit.
             assertThat(handler.isAnnotationPresent(EventListener.class)).isTrue();

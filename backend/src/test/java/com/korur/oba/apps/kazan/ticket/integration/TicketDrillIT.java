@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.integration;
+package com.korur.oba.apps.kazan.ticket.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +31,7 @@ import com.korur.oba.shrine.identity.enums.AgentProvider;
  * controls, the tenant check on playbook, risk and control ids of another organization, a risk delete that keeps its
  * link to a drill ticket, and the PLAN run that assigning an agent queues like on any other ticket.
  */
-class DrillTicketIT extends AbstractAgentIT {
+class TicketDrillIT extends AbstractAgentIT {
 
     private static final String SECRET = "sk-ant-routine-secret-0123456789";
 

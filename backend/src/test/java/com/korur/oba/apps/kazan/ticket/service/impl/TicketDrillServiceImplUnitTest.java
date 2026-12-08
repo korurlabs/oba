@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.service.impl;
+package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +42,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
-class DrillServiceImplUnitTest {
+class TicketDrillServiceImplUnitTest {
 
     // 23:30 in Amsterdam on 8 December is already 9 December there, but still 8 December in UTC.
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-08T23:30:00Z"),
@@ -64,12 +64,12 @@ class DrillServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    private DrillServiceImpl drillService;
+    private TicketDrillServiceImpl ticketDrillService;
 
     @BeforeEach
     void setUp() {
-        drillService = new DrillServiceImpl(ticketQueryService, ticketService, complianceEvidenceQueryService,
-                complianceEvidenceService, CLOCK, loggingService);
+        ticketDrillService = new TicketDrillServiceImpl(ticketQueryService, ticketService,
+                complianceEvidenceQueryService, complianceEvidenceService, CLOCK, loggingService);
     }
 
     @Nested
@@ -112,7 +112,7 @@ class DrillServiceImplUnitTest {
             when(ticketQueryService.getEntityById(bug.getId())).thenReturn(bug);
 
             // Act
-            drillService.completeDrillTicket(organizationId, bug.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, bug.getId(), actorId);
 
             // Assert: nothing is asked or written in compliance, and no successor is looked up or opened.
             verifyNoInteractions(complianceEvidenceQueryService, complianceEvidenceService, ticketService);
@@ -130,7 +130,7 @@ class DrillServiceImplUnitTest {
             when(ticketQueryService.hasLiveDrillSuccessor(ticket.getId())).thenReturn(false);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert: one evidence item on the control, valid for six months from the UTC completion day.
             verify(complianceEvidenceService).createDrillEvidence(organizationId, ticket.getId(), actorId,
@@ -150,7 +150,7 @@ class DrillServiceImplUnitTest {
                     .thenReturn(false);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert: the evidence has no validUntil, and no successor is looked up or opened.
             verify(complianceEvidenceService).createDrillEvidence(eq(organizationId), eq(ticket.getId()),
@@ -168,7 +168,7 @@ class DrillServiceImplUnitTest {
             when(ticketQueryService.hasLiveDrillSuccessor(ticket.getId())).thenReturn(false);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert: no evidence lookup or write; the series goes on.
             verifyNoInteractions(complianceEvidenceQueryService, complianceEvidenceService);
@@ -186,7 +186,7 @@ class DrillServiceImplUnitTest {
             when(ticketQueryService.hasLiveDrillSuccessor(ticket.getId())).thenReturn(true);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert
             verifyNoInteractions(complianceEvidenceService);
@@ -202,7 +202,7 @@ class DrillServiceImplUnitTest {
             when(ticketQueryService.hasLiveDrillSuccessor(ticket.getId())).thenReturn(true);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert
             verifyNoInteractions(ticketService);
@@ -218,7 +218,7 @@ class DrillServiceImplUnitTest {
                     .thenReturn(false);
 
             // Act
-            drillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
+            ticketDrillService.completeDrillTicket(organizationId, ticket.getId(), actorId);
 
             // Assert: the title keeps the ticket key and stops at the limit.
             String expectedTitle = ("Drill OPS-7: " + "x".repeat(255)).substring(0, 255);

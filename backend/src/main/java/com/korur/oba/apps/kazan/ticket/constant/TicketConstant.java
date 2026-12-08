@@ -230,4 +230,10 @@ public final class TicketConstant {
      */
     public static final String DRILL_CONTROLS_SIZE_MESSAGE = "A drill proves at most " + DRILL_LINKS_MAX
             + " controls";
+
+    /**
+     * Title of the evidence a finished drill ticket records: the ticket key, then the ticket title. It names the
+     * ticket so an auditor who reads the evidence register sees which drill proved the controls.
+     */
+    public static final String DRILL_EVIDENCE_TITLE_FORMAT = "Drill %s: %s";
 }

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.service.impl;
+package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
@@ -21,11 +21,11 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
-import com.korur.oba.apps.kazan.drill.constant.DrillConstant;
-import com.korur.oba.apps.kazan.drill.constant.service.DrillServiceLogConstant;
-import com.korur.oba.apps.kazan.drill.service.DrillService;
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
+import com.korur.oba.apps.kazan.ticket.constant.service.TicketDrillServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -34,7 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Implements {@link DrillService}: the completion of a drill ticket that reached DONE.
+ * Implements {@link TicketDrillService}: the completion of a drill ticket that reached DONE.
  *
  * Bigger picture:
  * Reads the ticket through the ticket query service and writes the evidence and the next drill ticket through
@@ -49,10 +49,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  */
 @Service
 @RequiredArgsConstructor
-public class DrillServiceImpl implements DrillService {
+public class TicketDrillServiceImpl implements TicketDrillService {
 
     // Tags every log line of this service with its class.
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DrillServiceImpl.class);
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketDrillServiceImpl.class);
 
     // Reads the finished ticket and whether a next drill ticket already follows it.
     private final TicketQueryService ticketQueryService;
@@ -76,8 +76,8 @@ public class DrillServiceImpl implements DrillService {
     @Transactional
     public void completeDrillTicket(UUID organizationId, UUID ticketId, UUID actorId) {
         // Record which ticket reached DONE and who moved it.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DrillServiceLogConstant.DRILL_TICKET_COMPLETING, ticketId,
-                organizationId, actorId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketDrillServiceLogConstant.DRILL_TICKET_COMPLETING,
+                ticketId, organizationId, actorId);
         // The ticket that reached DONE, with its drill details, controls and people.
         Ticket ticket = ticketQueryService.getEntityById(ticketId);
         // The drill is finished today, counted as a calendar day in UTC.
@@ -93,8 +93,8 @@ public class DrillServiceImpl implements DrillService {
         // Open the next drill ticket, due at the start of the next due day in UTC.
         openNextTicketWhenDue(nextTicketIsDue, organizationId, ticketId, nextDueDay);
         // Record what the completion wrote, to explain a drill that lacks its evidence or its next ticket.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DrillServiceLogConstant.DRILL_TICKET_COMPLETED, ticketId,
-                organizationId, ticket.getDrill() != null, evidenceIsDue, nextTicketIsDue, nextDueDay);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketDrillServiceLogConstant.DRILL_TICKET_COMPLETED,
+                ticketId, organizationId, ticket.getDrill() != null, evidenceIsDue, nextTicketIsDue, nextDueDay);
     }
 
     /**
@@ -132,7 +132,7 @@ public class DrillServiceImpl implements DrillService {
             return;
         }
         // The title names the ticket, cut to the evidence title limit, so the register shows which drill proved it.
-        String title = String.format(Locale.ROOT, DrillConstant.EVIDENCE_TITLE_FORMAT, ticket.getKey(),
+        String title = String.format(Locale.ROOT, TicketConstant.DRILL_EVIDENCE_TITLE_FORMAT, ticket.getKey(),
                 ticket.getTitle());
         if (title.length() > ComplianceEvidenceConstant.TITLE_MAX_LENGTH) {
             title = title.substring(0, ComplianceEvidenceConstant.TITLE_MAX_LENGTH);

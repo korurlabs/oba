@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.integration;
+package com.korur.oba.apps.kazan.ticket.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * database lets one live ticket at most follow a drill ticket. The vendor client is a spy that answers instead of
  * calling Anthropic.
  */
-class DrillCompletionIT extends AbstractAgentIT {
+class TicketDrillCompletionIT extends AbstractAgentIT {
 
     private static final String SECRET = "sk-ant-routine-secret-0123456789";
     private static final String DESCRIPTION = "Restore the latest backup to a scratch database and count the rows.";

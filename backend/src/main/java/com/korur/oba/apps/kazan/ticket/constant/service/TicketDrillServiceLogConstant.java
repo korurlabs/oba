@@ -1,8 +1,8 @@
-package com.korur.oba.apps.kazan.drill.constant.service;
+package com.korur.oba.apps.kazan.ticket.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the drill completion service.
+ * Holds the log messages of the ticket drill service, which completes a drill ticket that reached DONE.
  *
  * Bigger picture:
  * The completion of a drill ticket logs what was asked at its start and what it recorded at its end, so a
@@ -14,7 +14,7 @@ package com.korur.oba.apps.kazan.drill.constant.service;
  * @since 2026-12-08
  * @updated 2026-12-08
  */
-public final class DrillServiceLogConstant {
+public final class TicketDrillServiceLogConstant {
 
     /**
      * Purpose:
@@ -28,7 +28,7 @@ public final class DrillServiceLogConstant {
      * @since 2026-12-08
      * @updated 2026-12-08
      */
-    private DrillServiceLogConstant() {
+    private TicketDrillServiceLogConstant() {
     }
 
     // Logged when a ticket that reached DONE is checked for drill completion.

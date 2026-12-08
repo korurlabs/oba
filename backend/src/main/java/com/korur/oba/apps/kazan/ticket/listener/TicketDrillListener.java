@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.drill.listener;
+package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
 import org.springframework.context.event.EventListener;
@@ -10,8 +10,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.drill.service.DrillService;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
 
 /**
  * Purpose:
@@ -21,7 +21,8 @@ import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
  * The ticket service publishes {@link TicketMovedToDoneEvent} inside the transaction of every move to DONE, a
  * person's update and an agent's move after its merged work alike. This listener runs synchronously in that
  * transaction and does not catch: a failed completion rolls the move back and reaches the caller, so a DONE drill
- * never lacks its evidence or its next ticket. {@link DrillService#completeDrillTicket} leaves other tickets alone.
+ * never lacks its evidence or its next ticket. {@link TicketDrillService#completeDrillTicket} leaves other tickets
+ * alone.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -30,9 +31,9 @@ import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
  */
 @Component
 @RequiredArgsConstructor
-public class DrillTicketListener {
+public class TicketDrillListener {
 
-    private final DrillService drillService;
+    private final TicketDrillService ticketDrillService;
 
     /**
      * Purpose:
@@ -50,6 +51,6 @@ public class DrillTicketListener {
     @EventListener
     public void onTicketMovedToDone(TicketMovedToDoneEvent event) {
         // A drill ticket that reached DONE records its evidence and opens its next drill.
-        drillService.completeDrillTicket(event.organizationId(), event.ticketId(), event.actorId());
+        ticketDrillService.completeDrillTicket(event.organizationId(), event.ticketId(), event.actorId());
     }
 }
