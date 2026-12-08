@@ -2278,6 +2278,10 @@
       }
     },
     "policies": {
+      "covering": {
+        "title": "Kapsayan politikalar",
+        "empty": "Bu kontrolü henüz hiçbir politika kapsamıyor."
+      },
       "title": "Politikalar",
       "subtitle": "Neye bağlı kaldığımız.",
       "back": "Uyum Puanına dön",

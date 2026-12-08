@@ -2278,6 +2278,10 @@
       }
     },
     "policies": {
+      "covering": {
+        "title": "Beleid voor deze beheersmaatregel",
+        "empty": "Nog geen beleid dekt deze beheersmaatregel."
+      },
       "title": "Beleid",
       "subtitle": "Waar we ons aan houden.",
       "back": "Terug naar Compliancescore",

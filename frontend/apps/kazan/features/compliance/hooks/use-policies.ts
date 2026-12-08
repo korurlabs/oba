@@ -14,11 +14,13 @@ import {
 } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
 import { policyErrorKey } from "../lib/register-errors";
-import type {
-  PolicyCreateRequest,
-  PolicyDetailResponse,
-  PolicyListParams,
-  PolicyUpdateRequest,
+import {
+  PolicySortBy,
+  SortDirection,
+  type PolicyCreateRequest,
+  type PolicyDetailResponse,
+  type PolicyListParams,
+  type PolicyUpdateRequest,
 } from "../schemas";
 import { POLICY_KEYS } from "./query-keys";
 
@@ -34,6 +36,14 @@ export function usePolicies(params: PolicyListParams, options?: { enabled?: bool
     queryFn: () => listPolicies(params),
     enabled: options?.enabled ?? true,
   });
+}
+
+/** The policies that cover one control, in key order; idle while there is no control. */
+export function usePoliciesOfControl(controlId: string | undefined) {
+  return usePolicies(
+    { controlId, sortBy: PolicySortBy.key, sortDirection: SortDirection.asc },
+    { enabled: !!controlId }
+  );
 }
 
 /** One policy with its text, controls and version; idle while there is no id. */

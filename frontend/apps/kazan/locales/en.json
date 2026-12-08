@@ -2278,6 +2278,10 @@
       }
     },
     "policies": {
+      "covering": {
+        "title": "Covering policies",
+        "empty": "No policy covers this control yet."
+      },
       "title": "Policies",
       "subtitle": "What we commit to.",
       "back": "Back to Compliance Score",
