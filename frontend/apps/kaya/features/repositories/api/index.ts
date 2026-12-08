@@ -4,11 +4,28 @@ import type { ApiResponse } from "@/types/api";
 
 import type { RepositoryPackResponse, RepositoryPackUpdateRequest } from "@/features/scope/schemas";
 
-import type { RepositoryListResponse, RepositoryUpdateRequest } from "../schemas";
+import type {
+  RepositoryCreateRequest,
+  RepositoryCreateResponse,
+  RepositoryListResponse,
+  RepositoryUpdateRequest,
+} from "../schemas";
 
 /** Every repository, archived ones included. */
 export async function listAllRepositories() {
   const res = await api.get<ApiResponse<RepositoryListResponse[]>>(API_ROUTES.repositories.list);
+  return res.data;
+}
+
+/**
+ * Connects a repository by its git remote and builds its first release from
+ * the organization's required packs; owners only.
+ */
+export async function createRepository(data: RepositoryCreateRequest) {
+  const res = await api.post<ApiResponse<RepositoryCreateResponse>>(
+    API_ROUTES.repositories.list,
+    data
+  );
   return res.data;
 }
 

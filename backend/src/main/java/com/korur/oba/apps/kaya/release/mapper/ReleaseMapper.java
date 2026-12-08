@@ -22,12 +22,14 @@ import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseDetailResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
+import com.korur.oba.apps.kaya.release.dto.response.RepositoryCreateResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackEntryResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.enums.ItemLock;
 import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
 
@@ -52,6 +54,10 @@ public interface ReleaseMapper {
     @Mapping(target = "packs", source = "packs")
     @Mapping(target = "release", source = "release")
     RepositoryPackResponse toPackResponse(UUID repositoryId, List<RepositoryPackEntryResponse> packs, Release release);
+
+    @Mapping(target = "repository", source = "repository")
+    @Mapping(target = "release", source = "release")
+    RepositoryCreateResponse toCreateResponse(RepositoryResponse repository, Release release);
 
     @Mapping(target = "rootPath", source = "rootPath")
     RepositoryPackEntryResponse toPackEntry(Pack pack, String rootPath);

@@ -223,9 +223,9 @@ func (b *builder) addRepo(root string, names map[string]string) error {
 // the drift of its managed files, and its own files, which are the delivered ones that neither
 // .agents/.managed.json nor, on a cut-over disk, a pack of the clone accounts for.
 func (b *builder) readRepo(root string, names map[string]string, managed Managed, cutOver bool) (*repoBuild, error) {
-	rawRemote, err := gitOutput(root, "remote", "get-url", "origin")
+	rawRemote, err := OriginRemote(root)
 	if err != nil {
-		return nil, fmt.Errorf("read the origin remote of %s: %w", root, err)
+		return nil, err
 	}
 	resolver := b.opts.Resolver
 	if resolver == nil {
@@ -541,6 +541,16 @@ func sourceRef(opts Options) (string, error) {
 		return "", fmt.Errorf("the source ref is %d characters; at most %d", len(ref), maxSourceRef)
 	}
 	return ref, nil
+}
+
+// OriginRemote is the origin remote of the checkout at root as git reports it, credentials
+// included: pass it through CleanRemote before it leaves the machine.
+func OriginRemote(root string) (string, error) {
+	remote, err := gitOutput(root, "remote", "get-url", "origin")
+	if err != nil {
+		return "", fmt.Errorf("read the origin remote of %s: %w", root, err)
+	}
+	return remote, nil
 }
 
 // CleanRemote drops the user name and password an https remote may carry, so a token in a remote

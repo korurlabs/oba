@@ -28,6 +28,8 @@ public final class ReleaseServiceLogConstant {
     public static final String SETTING_PACK_REQUIRED = "User {} setting pack {} of organization {} required {}";
     public static final String PACK_REQUIRED_UNCHANGED = "Pack {} of organization {} is already required {}; no release";
     public static final String PACK_REQUIRED_RELEASED = "Audit: pack {} of organization {} set required {}; {} of {} active repositories released";
+    public static final String CONNECTING_REPOSITORY_WITH_RELEASE = "User {} connecting a repository to organization {} with its first release";
+    public static final String REPOSITORY_CREATED_RELEASED = "Audit: connected repository {} of organization {} with release {}";
 
     // --- Composition ---
     public static final String COMPOSING = "Composing repository {} of organization {} with {} replaced versions";
