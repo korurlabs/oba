@@ -167,4 +167,54 @@ describe("ticketDrillRequestFields", () => {
       })
     ).toEqual({});
   });
+
+  const storedDrill = {
+    type: TicketDrillType.BACKUP_RESTORE,
+    playbookId: "pb-deleted",
+    intervalMonths: 6,
+  };
+  const storedValues = {
+    type: TicketType.DRILL,
+    drillType: TicketDrillType.BACKUP_RESTORE,
+    drillPlaybookId: "pb-deleted",
+    drillIntervalMonths: 6,
+    drillRiskIds: ["r-1"],
+    drillControlIds: [],
+  };
+
+  test("leaves the drill out of an update that keeps it, so a deleted playbook is not checked", () => {
+    expect(ticketDrillRequestFields(storedValues, storedDrill)).toEqual({
+      riskIds: ["r-1"],
+      controlIds: [],
+    });
+    expect(
+      ticketDrillRequestFields(
+        { ...storedValues, drillIntervalMonths: undefined },
+        { ...storedDrill, intervalMonths: null }
+      )
+    ).toEqual({ riskIds: ["r-1"], controlIds: [] });
+  });
+
+  test("sends the drill on an update that changes a drill field", () => {
+    for (const change of [
+      { drillType: TicketDrillType.DISASTER_RECOVERY },
+      { drillPlaybookId: "pb-2" },
+      { drillIntervalMonths: undefined },
+    ]) {
+      const values = { ...storedValues, ...change };
+      expect(ticketDrillRequestFields(values, storedDrill).drill).toEqual({
+        type: values.drillType,
+        playbookId: values.drillPlaybookId,
+        intervalMonths: values.drillIntervalMonths ?? null,
+      });
+    }
+  });
+
+  test("sends the drill on an update that makes a ticket a drill", () => {
+    expect(ticketDrillRequestFields(storedValues, null).drill).toEqual({
+      type: TicketDrillType.BACKUP_RESTORE,
+      playbookId: "pb-deleted",
+      intervalMonths: 6,
+    });
+  });
 });

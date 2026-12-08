@@ -14,8 +14,9 @@ const DISASTER_DRILL_READER_ROLES: readonly OrganizationRole[] = ["OWNER", "ADMI
  * reader role. False while the user is unknown or the organization is not
  * among the reader's memberships (a stale default).
  *
- * Not marked "use client": the register page calls it on the server to skip
- * its prefetch for a guest.
+ * The sidebar and the register's client access gate call it. The register
+ * page itself does not: it prefetches only "me" on the server, which the gate
+ * reads to show a guest its no-access state instead of the register.
  */
 export function isDisasterDrillsClosed(
   me: UserMe | null | undefined,

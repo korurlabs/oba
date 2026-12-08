@@ -2,6 +2,7 @@ import {
   TicketType,
   type TicketDetailResponse,
   type TicketDrillRequest,
+  type TicketDrillResponse,
   type TicketFormValues,
 } from "../schemas";
 
@@ -49,20 +50,39 @@ export interface TicketDrillRequestFields {
  * clears them itself when a drill ticket changes type. The risk and control
  * lists are always sent for a drill, so an update replaces the stored links
  * with what the form shows.
+ *
+ * An update passes the stored drill and sends the drill details only when the
+ * form changed them, because the server keeps the stored details when they are
+ * absent but checks every sent playbook. A finished drill whose playbook was
+ * deleted since stays editable that way. A create passes nothing and always
+ * sends them.
  */
 export function ticketDrillRequestFields(
-  values: Pick<TicketFormValues, "type"> & TicketDrillFormValues
+  values: Pick<TicketFormValues, "type"> & TicketDrillFormValues,
+  storedDrill?: TicketDrillResponse | null
 ): TicketDrillRequestFields {
   if (values.type !== TicketType.DRILL || !values.drillType || !values.drillPlaybookId) {
     return {};
   }
-  return {
-    drill: {
-      type: values.drillType,
-      playbookId: values.drillPlaybookId,
-      intervalMonths: values.drillIntervalMonths ?? null,
-    },
+  const drill: TicketDrillRequest = {
+    type: values.drillType,
+    playbookId: values.drillPlaybookId,
+    intervalMonths: values.drillIntervalMonths ?? null,
+  };
+  const links = {
     riskIds: values.drillRiskIds ?? [],
     controlIds: values.drillControlIds ?? [],
   };
+  if (storedDrill && isSameDrill(drill, storedDrill)) {
+    return links;
+  }
+  return { drill, ...links };
+}
+
+function isSameDrill(drill: TicketDrillRequest, stored: TicketDrillResponse): boolean {
+  return (
+    drill.type === stored.type &&
+    drill.playbookId === stored.playbookId &&
+    drill.intervalMonths === (stored.intervalMonths ?? null)
+  );
 }

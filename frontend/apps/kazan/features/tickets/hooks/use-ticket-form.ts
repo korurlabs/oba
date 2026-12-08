@@ -1692,7 +1692,7 @@ export function useTicketForm({
             projectId: data.projectId,
             milestoneId: submittedMilestoneId,
             clearMilestone,
-            ...ticketDrillRequestFields(data),
+            ...ticketDrillRequestFields(data, ticket?.drill),
           },
           batched: true,
         });
