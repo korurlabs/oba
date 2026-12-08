@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.compliance.repository.integration;
+package com.korur.oba.apps.kazan.drill.repository.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -15,11 +15,11 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_176 and V1_2_177 (playbooks, drills and drill tickets) on the schema the
+ * Proves the constraints of V1_2_186 and V1_2_187 (playbooks, drills and drill tickets) on the schema the
  * application runs on: the checks on the JSONB lists, the organization scope of the composite foreign keys
  * (risk, playbook, board), the DRILL ticket type check and the one open ticket per drill.
  */
-class ComplianceDrillMigrationIT extends ObaIntegrationTest {
+class DrillMigrationIT extends ObaIntegrationTest {
 
     private static final String STEPS = "[{\"title\":\"t\",\"instructions\":\"i\",\"expectedOutcome\":\"e\"}]";
     private static final String OBJECTIVES = "[{\"description\":\"d\"}]";
@@ -38,22 +38,33 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         riskId = insertRisk(organizationId, 1);
         playbookId = insertPlaybook(organizationId, 1, STEPS);
         boardId = insertBoard(organizationId);
-        drillId = insertDrill(organizationId, 1, riskId, playbookId);
+        drillId = insertDrill(organizationId, riskId, playbookId);
     }
 
     @Test
-    void settingsGetTheDrillPrefixesAndCounters() {
-        jdbcTemplate.update("INSERT INTO kazan.compliance_settings (organization_id) VALUES (?)", organizationId);
+    void playbookKeySequenceRowCanBeStored() {
+        jdbcTemplate.update(
+                "INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) VALUES (?, 'PLAYBOOK'::shrine_key_sequence_kind_enum, 'KPBK', 1)",
+                organizationId);
 
-        String playbookPrefix = jdbcTemplate.queryForObject(
-                "SELECT playbook_key_prefix FROM kazan.compliance_settings WHERE organization_id = ?",
-                String.class, organizationId);
-        String drillPrefix = jdbcTemplate.queryForObject(
-                "SELECT drill_key_prefix FROM kazan.compliance_settings WHERE organization_id = ?",
+        String prefix = jdbcTemplate.queryForObject(
+                "SELECT prefix FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'PLAYBOOK'::shrine_key_sequence_kind_enum",
                 String.class, organizationId);
 
-        assertEquals("KPBK", playbookPrefix);
-        assertEquals("KDRL", drillPrefix);
+        assertEquals("KPBK", prefix);
+    }
+
+    @Test
+    void drillHasNoKeyColumnsAndNoKeySequenceKind() {
+        Integer columns = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kazan' AND table_name = 'drills' AND column_name IN ('number', 'key')",
+                Integer.class);
+        Integer kinds = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'shrine_key_sequence_kind_enum' AND e.enumlabel = 'DRILL'",
+                Integer.class);
+
+        assertEquals(0, columns);
+        assertEquals(0, kinds);
     }
 
     @Test
@@ -64,13 +75,13 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     @Test
     void drillWithoutObjectivesIsRefused() {
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(drillSql(),
-                UUID.randomUUID(), organizationId, 2, "KDRL-02", riskId, playbookId, "[]", userId, userId, boardId));
+                UUID.randomUUID(), organizationId, riskId, playbookId, "[]", userId, userId, boardId));
     }
 
     @Test
     void drillIntervalOutsideOneToThirtySixMonthsIsRefused() {
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "UPDATE kazan.compliance_drills SET interval_months = 37 WHERE id = ?", drillId));
+                "UPDATE kazan.drills SET interval_months = 37 WHERE id = ?", drillId));
     }
 
     @Test
@@ -79,7 +90,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         UUID otherRiskId = insertRisk(otherOrganizationId, 1);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(drillSql(),
-                UUID.randomUUID(), organizationId, 2, "KDRL-02", otherRiskId, playbookId, OBJECTIVES, userId, userId, boardId));
+                UUID.randomUUID(), organizationId, otherRiskId, playbookId, OBJECTIVES, userId, userId, boardId));
     }
 
     @Test
@@ -87,7 +98,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         UUID otherBoardId = insertBoard(insertOrganization());
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "UPDATE kazan.compliance_drills SET board_id = ? WHERE id = ?", otherBoardId, drillId));
+                "UPDATE kazan.drills SET board_id = ? WHERE id = ?", otherBoardId, drillId));
     }
 
     @Test
@@ -121,7 +132,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
         insertTicket("DRILL", drillId, false, "DONE");
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "DELETE FROM kazan.compliance_drills WHERE id = ?", drillId));
+                "DELETE FROM kazan.drills WHERE id = ?", drillId));
     }
 
     @Test
@@ -142,7 +153,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     @Test
     void referencedPlaybookCannotBeHardDeleted() {
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "DELETE FROM kazan.compliance_playbooks WHERE id = ?", playbookId));
+                "DELETE FROM kazan.playbooks WHERE id = ?", playbookId));
     }
 
     private UUID insertOrganization() {
@@ -173,7 +184,7 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
     private UUID insertPlaybook(UUID organization, int number, String steps) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_playbooks (id, organization_id, number, key, title, steps)
+                INSERT INTO kazan.playbooks (id, organization_id, number, key, title, steps)
                 VALUES (?, ?, ?, ?, 'playbook', ?::jsonb)
                 """, id, organization, number, "KPBK-" + number, steps);
         return id;
@@ -181,16 +192,16 @@ class ComplianceDrillMigrationIT extends ObaIntegrationTest {
 
     private String drillSql() {
         return """
-                INSERT INTO kazan.compliance_drills (id, organization_id, number, key, title, type, scenario, risk_id,
+                INSERT INTO kazan.drills (id, organization_id, title, type, scenario, risk_id,
                                                      playbook_id, objectives, assignee_id, reviewer_id, board_id)
-                VALUES (?, ?, ?, ?, 'drill', 'BACKUP_RESTORE'::kazan_compliance_drill_type_enum, 'scenario', ?, ?,
+                VALUES (?, ?, 'drill', 'BACKUP_RESTORE'::kazan_drill_type_enum, 'scenario', ?, ?,
                         ?::jsonb, ?, ?, ?)
                 """;
     }
 
-    private UUID insertDrill(UUID organization, int number, UUID risk, UUID playbook) {
+    private UUID insertDrill(UUID organization, UUID risk, UUID playbook) {
         UUID id = UUID.randomUUID();
-        jdbcTemplate.update(drillSql(), id, organization, number, "KDRL-0" + number, risk, playbook, OBJECTIVES, userId, userId, boardId);
+        jdbcTemplate.update(drillSql(), id, organization, risk, playbook, OBJECTIVES, userId, userId, boardId);
         return id;
     }
 
