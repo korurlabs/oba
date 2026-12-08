@@ -36,20 +36,32 @@ const recordTimeout = 5
 // never cancels it and discards its answer. Elsewhere it syncs for 3 s online at most.
 const SessionStartTimeout = 90
 
-// hookEvents are the Claude Code events Kaya's delivery hooks into, with the subcommand and its
-// timeout in seconds: session start may sync with Kaya (see SessionStartTimeout) and fetch plan
-// feedback (2 s at most), the others read local state. PostToolUse and UserPromptSubmit hand the
-// session the plan feedback oba kaya watch fetched.
+// PlanGateTimeout is the timeout in seconds of the plan gate on ExitPlanMode, which holds the call
+// while it waits for the review in Kaya. The gate answers a minute before it, because Claude Code
+// lets a call whose hook it cancelled go on to the plan dialog without the link.
+const PlanGateTimeout = 960
+
+// hookEvents are the Claude Code events Kaya's delivery hooks into, with the subcommand, its
+// timeout in seconds and the spinner text while it runs: session start may sync with Kaya (see
+// SessionStartTimeout) and fetch plan feedback (2 s at most), the plan gate waits for a plan's
+// review (see PlanGateTimeout) and records an approval given in the terminal, the others read
+// local state. PostToolUse and UserPromptSubmit hand the session the plan feedback oba kaya watch
+// fetched. A LaptopOnly entry is left out of the cloud renderings: nobody waits at a cloud run.
 var hookEvents = []struct {
 	Event, Command string
 	Matcher        string
 	Timeout        int
+	StatusMessage  string
+	LaptopOnly     bool
 }{
 	{Event: "SessionStart", Command: "session-start", Timeout: SessionStartTimeout},
 	{Event: "SessionEnd", Command: "session-end", Timeout: 5},
 	{Event: "PreToolUse", Command: "pre-tool-use", Matcher: "*", Timeout: 60},
+	{Event: "PreToolUse", Command: "plan-gate", Matcher: "ExitPlanMode", Timeout: PlanGateTimeout,
+		StatusMessage: "Waiting for the plan review in Kaya", LaptopOnly: true},
 	{Event: "UserPromptSubmit", Command: "user-prompt-submit", Timeout: 5},
 	{Event: "PostToolUse", Command: "post-tool-use", Matcher: "*", Timeout: 5},
+	{Event: "PostToolUse", Command: "plan-gate", Matcher: "ExitPlanMode", Timeout: 30, LaptopOnly: true},
 }
 
 // recordEvents are the Claude Code events the record hook captures for Kaya, with the tools whose
@@ -59,12 +71,13 @@ var recordEvents = []struct{ Event, Matcher string }{
 	{Event: "UserPromptSubmit"},
 	{Event: "UserPromptExpansion"},
 	{Event: "SessionStart"},
-	{Event: "PostToolUse", Matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit"},
+	{Event: "PostToolUse", Matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit|ExitPlanMode"},
 	{Event: "PostToolUseFailure", Matcher: "Agent|Skill|Bash|Edit|Write|MultiEdit"},
 	{Event: "SubagentStart"},
 	{Event: "SubagentStop"},
 	{Event: "Stop"},
 	{Event: "SessionEnd"},
+	{Event: "PermissionDenied"},
 }
 
 // CloudObaPath is where the setup script of a Claude Code cloud environment installs oba. The
@@ -298,7 +311,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 		return nil, fmt.Errorf("the oba path %q is not absolute", obaPath)
 	}
 	oba := shellQuote(obaPath)
-	hooks, err := renderHooks(
+	hooks, err := renderHooks(true,
 		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
 		func(string) int { return recordTimeout },
 		func(string) string { return "" },
@@ -317,29 +330,33 @@ func RenderManaged(obaPath string) ([]byte, error) {
 }
 
 // renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
-// of hookEvents and recordEvents. Each entry of an event runs command(event, subcommand) and sets
+// of hookEvents and recordEvents, the LaptopOnly ones only for a laptop. Each entry of an event runs command(event, subcommand) and sets
 // onFailureOf(event) as its onFailure, which an empty value leaves out, and the record entry of an
 // event waits recordTimeoutOf(event) seconds.
-func renderHooks(command func(event, subcommand string) string, recordTimeoutOf func(event string) int,
+func renderHooks(laptop bool, command func(event, subcommand string) string, recordTimeoutOf func(event string) int,
 	onFailureOf func(event string) string) (*jsonedit.Object, error) {
 	var events []string
 	groups := map[string][]hookGroup{}
-	add := func(event, matcher, subcommand string, timeout int) {
+	add := func(event, matcher, subcommand string, timeout int, statusMessage string) {
 		if _, ok := groups[event]; !ok {
 			events = append(events, event)
 		}
 		groups[event] = append(groups[event], hookGroup{
 			Matcher: matcher,
 			Hooks: []hookHandler{{
-				Type: "command", Command: command(event, subcommand), Timeout: timeout, OnFailure: onFailureOf(event),
+				Type: "command", Command: command(event, subcommand), Timeout: timeout, StatusMessage: statusMessage,
+				OnFailure: onFailureOf(event),
 			}},
 		})
 	}
 	for _, event := range hookEvents {
-		add(event.Event, event.Matcher, event.Command, event.Timeout)
+		if event.LaptopOnly && !laptop {
+			continue
+		}
+		add(event.Event, event.Matcher, event.Command, event.Timeout, event.StatusMessage)
 	}
 	for _, event := range recordEvents {
-		add(event.Event, event.Matcher, recordCommand, recordTimeoutOf(event.Event))
+		add(event.Event, event.Matcher, recordCommand, recordTimeoutOf(event.Event), "")
 	}
 	hooks := jsonedit.NewObject()
 	for _, event := range events {
@@ -386,7 +403,7 @@ func cloudHookCommand(markerPath, obaPath, event, subcommand string, requireMark
 // cloud policy, cloudPolicy is set: every entry then requires the marker, and the events of
 // cloudBlockOnFailureEvents get onFailure block.
 func renderCloudHooks(cloudPolicy bool) (*jsonedit.Object, error) {
-	return renderHooks(
+	return renderHooks(false,
 		func(event, subcommand string) string {
 			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand, cloudPolicy)
 		},

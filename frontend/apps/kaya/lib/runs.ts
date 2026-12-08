@@ -41,6 +41,7 @@ const HOOK_EVENTS: ReadonlySet<string> = new Set<HookEventName>([
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PermissionDenied",
   "SubagentStart",
   "SubagentStop",
   "Stop",

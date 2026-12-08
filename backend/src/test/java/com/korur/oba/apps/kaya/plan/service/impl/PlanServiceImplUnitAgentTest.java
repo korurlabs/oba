@@ -19,13 +19,16 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -57,8 +60,9 @@ class PlanServiceImplUnitAgentTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
+                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 mock(UserAccessHelper.class), new AgentValidator(userQueryService, loggingService),
-                new PlanValidator(loggingService), mock(PlanMapper.class), loggingService,
+                new PlanValidator(planVersionRepository, loggingService), mock(PlanMapper.class), loggingService,
                 mock(ApplicationEventPublisher.class), Clock.systemUTC());
     }
 

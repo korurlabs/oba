@@ -13,6 +13,7 @@ import {
   type AgentRun,
   type CommandRun,
   type PromptRun,
+  type RefusedCall,
   type SessionActivity,
   type SkillUse,
 } from "@/lib/session-activity";
@@ -24,6 +25,7 @@ export type TimelineItem =
   | { kind: "prompt"; index: number; at: string; prompt: PromptRun }
   | { kind: "skill"; index: number; at: string; use: SkillUse }
   | { kind: "command"; index: number; at: string; run: CommandRun; command: CommandKind }
+  | { kind: "refused"; index: number; at: string; call: RefusedCall }
   | { kind: "agent"; index: number; at: string; run: AgentRun; children: TimelineItem[] };
 
 /** The kind of a command the timeline lists, or null for one it leaves out. */
@@ -41,7 +43,7 @@ function byIndex(left: TimelineItem, right: TimelineItem): number {
 /**
  * Builds the timeline of a session.
  *
- * @param view - The derived activity, for the prompts, agents, skills and commands.
+ * @param view - The derived activity, for the prompts, agents, skills, commands and refused calls.
  * @returns The top-level items in recorded order; an agent's items are its children.
  */
 export function buildTimeline(view: SessionActivity): TimelineItem[] {
@@ -76,6 +78,9 @@ export function buildTimeline(view: SessionActivity): TimelineItem[] {
     if (command !== null) {
       place({ kind: "command", index: run.index, at: run.at, run, command }, run.agentId);
     }
+  }
+  for (const call of view.refusals) {
+    place({ kind: "refused", index: call.index, at: call.at, call }, call.agentId);
   }
   for (const item of agentItems.values()) {
     place(item, item.run.parentAgentId);

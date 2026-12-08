@@ -137,6 +137,55 @@ describe("buildTimeline", () => {
   });
 });
 
+describe("refused tool calls", () => {
+  const refused = (at: string, agentId?: string): RunEvent => ({
+    at,
+    event: "PermissionDenied",
+    cwd: "/r",
+    tool_name: "Bash",
+    tool_use_id: `refused-${at}`,
+    reason: "[Irreversible Local Destruction]",
+    ...(agentId === undefined ? {} : { agent_id: agentId }),
+  });
+
+  /** A call the permission check refused becomes a refused timeline item with its tool and reason, at the top level for the session and under the agent item for a subagent. */
+  test("a refused call shows its tool and reason, under the subagent that made it", () => {
+    const events: RunEvent[] = [
+      refused("2026-10-20T09:00:00Z"),
+      {
+        at: "2026-10-20T09:00:01Z",
+        event: "SubagentStart",
+        cwd: "/r",
+        agent_id: "a1",
+        agent_type: "coding-engineer",
+      },
+      refused("2026-10-20T09:00:02Z", "a1"),
+    ];
+    const items = buildTimeline(deriveActivity(events));
+    expect(items.map((item) => item.kind)).toEqual(["refused", "agent"]);
+    const top = items[0];
+    if (top?.kind !== "refused") throw new Error("Expected the session's refused call");
+    expect(top.call).toMatchObject({
+      agentId: null,
+      tool: "Bash",
+      reason: "[Irreversible Local Destruction]",
+    });
+    const agent = items[1];
+    if (agent?.kind !== "agent") throw new Error("Expected an agent");
+    expect(agent.children.map((item) => item.kind)).toEqual(["refused"]);
+  });
+
+  /** A refused call whose event has no reason still becomes a refused item, with a null reason. */
+  test("a refused call without a recorded reason keeps a null reason", () => {
+    const items = buildTimeline(
+      deriveActivity([{ ...refused("2026-10-20T09:00:00Z"), reason: undefined }])
+    );
+    const item = items[0];
+    if (item?.kind !== "refused") throw new Error("Expected a refused call");
+    expect(item.call.reason).toBeNull();
+  });
+});
+
 describe("commandKind", () => {
   test("lists pushes, pull requests and Kazan calls only", () => {
     expect(commandKind("cd x && git push -u origin b")).toBe("push");

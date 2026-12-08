@@ -27,4 +27,6 @@ public final class PlanControllerResponseConstant {
     public static final String RESPONSE_FEEDBACK_WITHDRAWN = "Plan feedback withdrawn successfully";
     public static final String RESPONSE_PENDING_RETRIEVED = "Pending plan feedback retrieved successfully";
     public static final String RESPONSE_FEEDBACK_ACKNOWLEDGED = "Plan feedback acknowledged successfully";
+    public static final String RESPONSE_SESSION_PLANS_RETRIEVED = "Session plans retrieved successfully";
+    public static final String RESPONSE_SESSION_APPROVAL_RECORDED = "Plan approval recorded successfully";
 }

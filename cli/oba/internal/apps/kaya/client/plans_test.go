@@ -75,3 +75,51 @@ func TestPlanFeedback_refusalIsAnAPIError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval checks that SessionPlans asks
+// Kaya for the plans of one session, with the session id as the only query parameter, and that
+// ApproveFromSession posts the session id and the version number to the plan's approval endpoint
+// and returns the approved plan.
+func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testing.T) {
+	var query map[string][]string
+	var approvalPath string
+	var approvalBody map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer kyt_test" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/plans":
+			query = r.URL.Query()
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"planId":"p-1","kind":"SESSION","planUrl":"https://kaya.example.com/plans/p-1",` +
+				`"latestVersionNumber":2,"reviewState":"OPEN"}]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/plans/p-1/approval":
+			approvalPath = r.URL.Path
+			_ = json.NewDecoder(r.Body).Decode(&approvalBody)
+			_, _ = w.Write([]byte(`{"success":true,"data":{"planId":"p-1","kind":"SESSION","planUrl":"https://kaya.example.com/plans/p-1",` +
+				`"latestVersionNumber":2,"reviewState":"APPROVED"}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	c := New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
+
+	plans, err := c.SessionPlans(context.Background(), "sess-1")
+	want := SessionPlan{PlanID: "p-1", Kind: "SESSION", PlanURL: "https://kaya.example.com/plans/p-1", LatestVersionNumber: 2, ReviewState: ReviewOpen}
+	if err != nil || len(plans) != 1 || plans[0] != want {
+		t.Fatalf("plans = %+v, err = %v", plans, err)
+	}
+	if !slices.Equal(query["sessionId"], []string{"sess-1"}) || len(query) != 1 {
+		t.Fatalf("query = %v", query)
+	}
+
+	plan, err := c.ApproveFromSession(context.Background(), "p-1", "sess-1", 2)
+	if err != nil || plan.ReviewState != ReviewApproved {
+		t.Fatalf("plan = %+v, err = %v", plan, err)
+	}
+	if approvalPath != "/kaya/delivery/plans/p-1/approval" || approvalBody["sessionId"] != "sess-1" || approvalBody["versionNumber"] != float64(2) || len(approvalBody) != 2 {
+		t.Fatalf("approval %s body = %v", approvalPath, approvalBody)
+	}
+}

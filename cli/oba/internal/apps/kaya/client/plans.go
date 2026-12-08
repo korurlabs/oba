@@ -63,3 +63,43 @@ func (c *Client) AckFeedback(ctx context.Context, sessionID string, feedbackIDs 
 		map[string]any{"sessionId": sessionID, "feedbackIds": feedbackIDs}, &answer)
 	return answer.Acknowledged, err
 }
+
+// sessionPlansPath is the machine-token resource of the plans a session wrote last.
+const sessionPlansPath = "/kaya/delivery/plans"
+
+// The review states of a plan.
+const (
+	ReviewOpen             = "OPEN"
+	ReviewApproved         = "APPROVED"
+	ReviewChangesRequested = "CHANGES_REQUESTED"
+	ReviewClosed           = "CLOSED"
+)
+
+// SessionPlan is a plan whose latest version a session wrote: kind SPEC or SESSION, its page in
+// Kaya, the version a verdict is given on and where that verdict stands.
+type SessionPlan struct {
+	PlanID              string `json:"planId"`
+	Kind                string `json:"kind"`
+	PlanURL             string `json:"planUrl"`
+	LatestVersionNumber int    `json:"latestVersionNumber"`
+	ReviewState         string `json:"reviewState"`
+}
+
+// SessionPlans reads the plans whose latest version came from this session of the token's user:
+// every plan still OPEN and the plan changed last, that one first. A session Kaya has not received
+// yet has none.
+func (c *Client) SessionPlans(ctx context.Context, sessionID string) ([]SessionPlan, error) {
+	query := url.Values{"sessionId": {sessionID}}
+	var plans []SessionPlan
+	return plans, c.doJSON(ctx, http.MethodGet, sessionPlansPath+"?"+query.Encode(), nil, &plans)
+}
+
+// ApproveFromSession records that the plan's own user approved this version of it in the terminal
+// of the session that wrote it, and answers where the plan stands then. A plan already approved
+// stays as it is.
+func (c *Client) ApproveFromSession(ctx context.Context, planID, sessionID string, versionNumber int) (SessionPlan, error) {
+	var plan SessionPlan
+	err := c.doJSON(ctx, http.MethodPost, sessionPlansPath+"/"+url.PathEscape(planID)+"/approval",
+		map[string]any{"sessionId": sessionID, "versionNumber": versionNumber}, &plan)
+	return plan, err
+}

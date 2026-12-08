@@ -6,7 +6,8 @@ export const PlanKindSchema = z.enum(["SPEC", "SESSION", "AGENT"]);
 export type PlanKind = z.infer<typeof PlanKindSchema>;
 export const PlanKind = PlanKindSchema.enum;
 
-export const PlanReviewStateSchema = z.enum(["OPEN", "CHANGES_REQUESTED", "APPROVED"]);
+/** CLOSED: no one decided the plan before its session ended; a reviewer may still decide it. */
+export const PlanReviewStateSchema = z.enum(["OPEN", "CHANGES_REQUESTED", "APPROVED", "CLOSED"]);
 export type PlanReviewState = z.infer<typeof PlanReviewStateSchema>;
 export const PlanReviewState = PlanReviewStateSchema.enum;
 

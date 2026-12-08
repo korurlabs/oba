@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   MessageSquare,
   Puzzle,
+  ShieldX,
   SquareKanban,
   Upload,
 } from "lucide-react";
@@ -114,6 +115,16 @@ function Item({ item }: { item: TimelineItem }) {
         </Row>
       );
     }
+    case "refused":
+      return (
+        <Row at={item.at} icon={<ShieldX />}>
+          <span className="font-mono font-medium">{item.call.tool}</span>
+          <Badge variant="error">refused</Badge>
+          {item.call.reason && (
+            <span className="text-muted-foreground min-w-0 break-words">{item.call.reason}</span>
+          )}
+        </Row>
+      );
     case "agent": {
       const { run } = item;
       const took = duration(run.startedAt, run.stoppedAt);
@@ -153,7 +164,7 @@ function Item({ item }: { item: TimelineItem }) {
 
 /**
  * The session in recorded order: prompts, skills, subagents, pushes, pull
- * requests and Kazan calls. A subagent's own skills and
+ * requests, Kazan calls and refused tool calls. A subagent's own skills and
  * subagents are indented under it, between its start and its stop.
  */
 export function Timeline({ items }: TimelineProps) {

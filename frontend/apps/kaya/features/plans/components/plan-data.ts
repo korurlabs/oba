@@ -24,10 +24,16 @@ export const REVIEW_BADGES: Readonly<
   OPEN: { label: "Open", variant: "info" },
   APPROVED: { label: "Approved", variant: "success" },
   CHANGES_REQUESTED: { label: "Changes requested", variant: "warning" },
+  CLOSED: { label: "Closed", variant: "muted" },
 };
 
 /** The review states in the order the filter offers them. */
-export const REVIEW_FILTERS: readonly PlanReviewState[] = ["OPEN", "CHANGES_REQUESTED", "APPROVED"];
+export const REVIEW_FILTERS: readonly PlanReviewState[] = [
+  "OPEN",
+  "CHANGES_REQUESTED",
+  "APPROVED",
+  "CLOSED",
+];
 
 export const EMPTY_PLANS_TEXT =
   "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.";

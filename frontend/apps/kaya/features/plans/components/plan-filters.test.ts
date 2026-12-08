@@ -21,6 +21,7 @@ function review(filters: PlanFilterParams, changes: Partial<PlanFilterParams>[])
 }
 
 describe("the plan list's Review filter", () => {
+  /** The Review filter starts on Open, which counts as no active filter, and offers Open, Changes requested, Approved, Closed and All in that order. */
   test("defaults to Open, which counts as no filter", () => {
     const category = review(DEFAULTS, []);
     expect(category.key).toBe("reviewState");
@@ -31,8 +32,16 @@ describe("the plan list's Review filter", () => {
       "Open",
       "Changes requested",
       "Approved",
+      "Closed",
       "All",
     ]);
+  });
+
+  /** Choosing Closed in the Review filter asks for the closed plans only. */
+  test("Closed asks for the plans no one decided before their session ended", () => {
+    const changes: Partial<PlanFilterParams>[] = [];
+    review(DEFAULTS, changes).onChange("CLOSED");
+    expect(changes).toEqual([{ reviewState: "CLOSED" }]);
   });
 
   test("clicking the chosen state again returns to Open", () => {

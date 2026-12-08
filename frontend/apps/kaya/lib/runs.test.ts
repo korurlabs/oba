@@ -65,4 +65,19 @@ describe("parseEventRecords", () => {
       { line: 2, reason: "not a JSON object", text: '"not an event"' },
     ]);
   });
+
+  /** A PermissionDenied record is parsed as an event, keeps its reason, and is not reported as a problem. */
+  test("reads a refused tool call as an event, not as a problem", () => {
+    const parsed = parseEventRecords([
+      {
+        at: "2026-10-22T15:41:57Z",
+        event: "PermissionDenied",
+        cwd: "/r",
+        tool_name: "Bash",
+        reason: "[Irreversible Local Destruction]",
+      },
+    ]);
+    expect(parsed.problems).toEqual([]);
+    expect(parsed.events[0]?.reason).toBe("[Irreversible Local Destruction]");
+  });
 });
