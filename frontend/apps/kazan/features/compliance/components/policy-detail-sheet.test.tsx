@@ -16,10 +16,11 @@ const actualPolicies = { ...(await import("../hooks/use-policies")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
 const clicks = new Map<string, { onClick?: () => void; disabled: boolean }>();
+// A button's label is its text children; the icon beside it carries no text.
 function textOf(node: ReactNode): string {
-  return renderToStaticMarkup(<>{node}</>)
-    .replace(/<[^>]*>/g, "")
-    .trim();
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("").trim();
+  return "";
 }
 
 mock.module("@oba/ui/components/sheet", () => ({
