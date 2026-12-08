@@ -39,12 +39,12 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * executes its runs and the person who follows them.
  *
  * Bigger picture:
- * Number and key come from the organization's drill counter and prefix in {@link ComplianceSetting}, as for risks,
- * and stay unique within the organization with deleted rows included, so neither is ever handed out twice. The risk
- * and playbook are plain IDs whose composite foreign keys keep them in the drill's organization; the delete of a risk
- * or playbook a live drill names is refused by their services, since the soft delete of either never reaches the
- * foreign key. The objectives are a JSONB list, not a child table: a drill run copies them at Start, so a later edit
- * never changes a run. Assignee and reviewer are copied to each run at Start too.
+ * Number and key come from the organization's drill key sequence and prefix ({@code KeySequenceKind.DRILL}), as
+ * for risks, and stay unique within the organization with deleted rows included, so neither is ever handed out twice.
+ * The risk and playbook are plain IDs whose composite foreign keys keep them in the drill's organization; the
+ * delete of a risk or playbook a live drill names is refused by their services, since the soft delete of either
+ * never reaches the foreign key. The objectives are a JSONB list, not a child table: a drill run copies them at
+ * Start, so a later edit never changes a run. Assignee and reviewer are copied to each run at Start too.
  *
  * The version is Hibernate's optimistic lock. Every update names the version it read, and the write is refused with
  * 409 when the stored version differs, so two admins who edit the same drill cannot overwrite each other unseen.

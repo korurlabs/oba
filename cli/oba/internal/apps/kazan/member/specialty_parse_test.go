@@ -11,6 +11,10 @@ func TestParseSpecialties(t *testing.T) {
 	if err != nil || strings.Join(got, ",") != "DEVELOPER,QA_ENGINEER" {
 		t.Errorf("got %v err %v", got, err)
 	}
+	got, err = ParseSpecialties("backend_developer,Frontend_Developer")
+	if err != nil || strings.Join(got, ",") != "BACKEND_DEVELOPER,FRONTEND_DEVELOPER" {
+		t.Errorf("got %v err %v", got, err)
+	}
 	if _, err := ParseSpecialties(" , "); !errors.Is(err, errNoSpecialties) {
 		t.Errorf("err = %v", err)
 	}

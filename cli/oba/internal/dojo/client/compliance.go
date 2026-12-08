@@ -11,8 +11,6 @@ const compliancePath = kazanPath + "/compliance"
 
 const complianceControlsPath = compliancePath + "/controls"
 
-const complianceSettingsPath = compliancePath + "/settings"
-
 func complianceControlPath(id string) string {
 	return complianceControlsPath + "/" + url.PathEscape(id)
 }
@@ -86,26 +84,6 @@ func (c *Client) GetComplianceControl(id string) (ComplianceControlDetail, error
 		return ComplianceControlDetail{}, err
 	}
 	return parseData[ComplianceControlDetail](body, "control "+id)
-}
-
-// GetComplianceSettings reads the compliance settings of the organization: the prefixes of new
-// control, risk, asset and evidence keys. Any member may read them.
-func (c *Client) GetComplianceSettings() (ComplianceSettings, error) {
-	body, err := c.Get(complianceSettingsPath)
-	if err != nil {
-		return ComplianceSettings{}, err
-	}
-	return parseData[ComplianceSettings](body, "the compliance settings")
-}
-
-// UpdateComplianceSettings sets the prefixes of new keys and returns the settings; existing keys
-// keep theirs. It needs the ADMIN role.
-func (c *Client) UpdateComplianceSettings(req ComplianceSettingsUpdate) (ComplianceSettings, error) {
-	body, err := c.Put(complianceSettingsPath, req)
-	if err != nil {
-		return ComplianceSettings{}, err
-	}
-	return parseData[ComplianceSettings](body, "the compliance settings")
 }
 
 // CreateComplianceControl sends a ComplianceControlCreateRequest body and returns the created

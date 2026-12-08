@@ -203,8 +203,8 @@ public class ComplianceRiskController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), approval fields "
-                    + "inconsistent (KAZ_VAL_069), acceptance without justification (KAZ_VAL_070), or an asset of "
-                    + "no or another organization (KAZ_VAL_072)"),
+                    + "inconsistent (KAZ_VAL_069), acceptance without justification (KAZ_VAL_070), an asset of "
+                    + "no or another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> createRisk(
@@ -259,8 +259,8 @@ public class ComplianceRiskController {
                     + "(KAZ_STA_033, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
                     + "a missing link list or no asset; KAZ_VAL_069 or KAZ_VAL_070 as on create; an asset of no or "
-                    + "another organization (KAZ_VAL_072), an ID that is no requirement (KAZ_VAL_068) or no live "
-                    + "vulnerability of the organization (KAZ_VAL_071)"),
+                    + "another organization (KAZ_VAL_072), an asset outside the inventory (KAZ_VAL_080), an ID that is "
+                    + "no requirement (KAZ_VAL_068) or no live vulnerability of the organization (KAZ_VAL_071)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> updateRisk(

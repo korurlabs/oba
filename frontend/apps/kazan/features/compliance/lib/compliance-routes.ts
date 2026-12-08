@@ -4,6 +4,7 @@ export const COMPLIANCE_ROUTES = {
   assets: "/compliance/assets",
   risks: "/compliance/risks",
   requirements: "/compliance/requirements",
+  policies: "/compliance/policies",
   controls: "/compliance/controls",
   evidence: "/compliance/evidence",
 } as const;

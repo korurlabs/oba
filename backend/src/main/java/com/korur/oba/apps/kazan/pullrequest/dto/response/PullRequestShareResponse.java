@@ -13,6 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Response payload for a shared pull request, on its own or as the card of
@@ -20,6 +21,8 @@ import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
  * related ticket is the same for every reader.
  * channelId and messageId name the share's live chat entry, so a client can
  * link to the card; both are null when the entry is deleted or missing.
+ * authorKind tells a client whether an agent shared the pull request, as an
+ * agent does for the pull request its run opened.
  */
 @Schema(description = "Pull request share response")
 public record PullRequestShareResponse(
@@ -35,6 +38,9 @@ public record PullRequestShareResponse(
 
         @Schema(description = "Last name of the member who shared it", nullable = true, example = "Lovelace")
         String authorLastName,
+
+        @Schema(description = "Whether the member who shared it is a person or an agent", example = "HUMAN")
+        UserKind authorKind,
 
         @Schema(description = "Repository as owner/name at share time", example = "korurlabs/village")
         String repositoryFullName,

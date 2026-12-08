@@ -81,6 +81,7 @@ func optionalDate(flag, value string) (*string, error) {
 // keyed reads the id and the key of an item of one of the compliance lists.
 type keyed[T any] struct {
 	kind    string // asset, risk, evidence
+	plural  string // policies; empty adds an s to kind
 	code    string // the API's not-found code
 	example string // KAST-03
 	// find reads the list rows with key, through the list's exact key filter.
@@ -153,8 +154,12 @@ func (k keyed[T]) resolveRow(arg string) (T, bool, error) {
 		for i, item := range matches {
 			lines[i] = "  " + k.label(item)
 		}
-		return zero, false, fmt.Errorf("%d %ss have key %s, so it is ambiguous; pass the id instead:\n%s",
-			len(matches), k.kind, key, strings.Join(lines, "\n"))
+		plural := k.plural
+		if plural == "" {
+			plural = k.kind + "s"
+		}
+		return zero, false, fmt.Errorf("%d %s have key %s, so it is ambiguous; pass the id instead:\n%s",
+			len(matches), plural, key, strings.Join(lines, "\n"))
 	}
 }
 

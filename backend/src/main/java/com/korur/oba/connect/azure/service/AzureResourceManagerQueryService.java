@@ -11,6 +11,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.dto.AzureResourceInventoryPayload;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 
 /**
@@ -48,4 +49,23 @@ public interface AzureResourceManagerQueryService {
      */
     AzurePostgresServerBackupsPayload getPostgresFlexibleServerWithBackups(UUID organizationId, UUID connectionId,
                                                                            AzureResourceId server);
+
+    /**
+     * Lists what the organization's connection can see: its subscriptions, read live as a check
+     * does, and the resources of the given types in them through one Resource Graph query. Both
+     * reads need only the Reader role the connection already has. It is complete or it throws.
+     *
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection, which must belong to the organization and be
+     *                       CONNECTED
+     * @param resourceTypes  the lower-case Azure resource types to list, not empty
+     * @return the subscriptions and the resources; no resources when the identity reads no
+     *         subscription
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
+     *         for a connection the organization does not have
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AZURE_CONNECTION_NOT_CONNECTED
+     *         for a connection that is not CONNECTED
+     */
+    AzureResourceInventoryPayload listResourceInventory(UUID organizationId, UUID connectionId,
+                                                        List<String> resourceTypes);
 }

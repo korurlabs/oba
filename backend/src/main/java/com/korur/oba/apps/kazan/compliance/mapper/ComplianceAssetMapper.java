@@ -3,10 +3,12 @@ package com.korur.oba.apps.kazan.compliance.mapper;
 // 1. Framework-level
 
 // 2. Third-party
+import org.mapstruct.BeanMapping;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
 import java.util.List;
@@ -43,19 +45,20 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceAssetMapper {
 
     /**
      * Purpose:
-     * Maps a create request to a new asset without organization, number, key, status
-     * or users.
+     * Maps a create request to a new MANUAL asset without organization, number, key,
+     * status, users or discovery fields.
      *
      * Bigger picture:
      * Fills only the fields a client may set; the service adds the rest before the
-     * insert, so a body can never choose another organization or a key. The version
+     * insert, so a body can never choose another organization or a key. Members
+     * register only MANUAL assets; discovered ones come from a sync. The version
      * starts at 0 and is Hibernate's to count.
      *
      * @docType STANDARD
@@ -75,17 +78,35 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
+    @Mapping(target = "source", ignore = true)
+    @Mapping(target = "discoveryStatus", ignore = true)
+    @Mapping(target = "resourceType", ignore = true)
+    @Mapping(target = "externalId", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "region", ignore = true)
+    @Mapping(target = "tags", ignore = true)
+    @Mapping(target = "detail", ignore = true)
+    @Mapping(target = "firstSeenAt", ignore = true)
+    @Mapping(target = "lastSeenAt", ignore = true)
+    @Mapping(target = "partOfId", ignore = true)
+    @Mapping(target = "reviewNote", ignore = true)
+    @Mapping(target = "reviewedAt", ignore = true)
+    @Mapping(target = "reviewedById", ignore = true)
     ComplianceAsset toEntity(ComplianceAssetCreateRequest request);
 
     /**
      * Purpose:
-     * Replaces the fields of an asset; status and users are left to the service.
+     * Replaces the fields of an asset; status and users are left to the service, and the
+     * discovery fields are never changed by an edit.
      *
      * Bigger picture:
      * An edit is a full replace of what the client owns, so an absent optional text
-     * clears instead of keeping its old value. Number and key never change. The
-     * version in the request is only compared with the stored one by the service and
-     * never copied, since Hibernate alone bumps it on flush.
+     * clears instead of keeping its old value. Number and key never change, and the
+     * provider and review fields belong to the sync and the review. The version in
+     * the request is only compared with the stored one by the service and never
+     * copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -104,32 +125,88 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "createdById", ignore = true)
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "version", ignore = true)
+    @Mapping(target = "source", ignore = true)
+    @Mapping(target = "discoveryStatus", ignore = true)
+    @Mapping(target = "resourceType", ignore = true)
+    @Mapping(target = "externalId", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "region", ignore = true)
+    @Mapping(target = "tags", ignore = true)
+    @Mapping(target = "detail", ignore = true)
+    @Mapping(target = "firstSeenAt", ignore = true)
+    @Mapping(target = "lastSeenAt", ignore = true)
+    @Mapping(target = "partOfId", ignore = true)
+    @Mapping(target = "reviewNote", ignore = true)
+    @Mapping(target = "reviewedAt", ignore = true)
+    @Mapping(target = "reviewedById", ignore = true)
     void updateEntity(@MappingTarget ComplianceAsset asset, ComplianceAssetUpdateRequest request);
 
     /**
      * Purpose:
-     * Maps an asset and the values its caller derived to its {@link ComplianceAssetListResponse},
-     * one row of the asset inventory. A missing editor or profile leaves the editor names null.
+     * Copies the owner role and C/I/A of an IN_SCOPE review onto a find; a value that is
+     * null keeps the asset's own.
      *
      * Bigger picture:
-     * Shapes the rows of GET /kazan/compliance/assets. The derived values come from the
+     * Lets a find that was IN_SCOPE before go back in scope without retyping its ratings.
+     * The caller passes the owner role already stripped, with a blank one as null, so this
+     * method only copies; the null check that keeps a value is MapStruct's
+     * {@link NullValuePropertyMappingStrategy#IGNORE}. Every other field of the asset
+     * belongs to the sync, the review service or an edit, so nothing else is touched.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param asset           the find being put in scope, changed in place
+     * @param ownerRole       the stripped owner role of the review, or null to keep the asset's
+     * @param confidentiality the confidentiality of the review, or null to keep the asset's
+     * @param integrity       the integrity of the review, or null to keep the asset's
+     * @param availability    the availability of the review, or null to keep the asset's
+     */
+    @BeanMapping(ignoreByDefault = true, nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "ownerRole", source = "ownerRole")
+    @Mapping(target = "confidentiality", source = "confidentiality")
+    @Mapping(target = "integrity", source = "integrity")
+    @Mapping(target = "availability", source = "availability")
+    void applyInScope(@MappingTarget ComplianceAsset asset, String ownerRole, ComplianceAssetLevel confidentiality,
+                      ComplianceAssetLevel integrity, ComplianceAssetLevel availability);
+
+    /**
+     * Purpose:
+     * Maps an asset and the values its caller derived to its {@link ComplianceAssetListResponse},
+     * one row of the asset inventory. A missing editor, reviewer or profile leaves the names
+     * null, and a missing parent leaves partOf null.
+     *
+     * Bigger picture:
+     * Shapes the rows of GET /kazan/compliance/assets and of a discovery review's answer. The
+     * row carries the version, so the review of the selected finds can send each one back
+     * without reading every asset first. The derived values come from the
      * caller, which holds the calculators, so the mapper stays free of scoring rules and
      * every read shows the current levels. The editor's id is the asset's own
      * {@link ComplianceAsset#getUpdatedById()}; the caller resolves the user behind it, for a
      * whole page at once, through
      * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}, so a
-     * list never loads one user per row. The names are null-safe nested reads: MapStruct
-     * leaves them null when the user or its profile is missing.
+     * list never loads one user per row; the reviewer and the parent of a LINKED find are
+     * resolved the same way, and the missing flag and part counts are derived by the caller
+     * for a whole page at once. The names are null-safe nested reads: MapStruct leaves them
+     * null when the user or its profile is missing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
+     * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
+     * @param missing     whether the last complete sync of its source no longer returned the asset
+     * @param partCount   how many LINKED finds are part of the asset
+     * @param missingPartCount how many of those parts are missing
      * @return the list row
      */
     @Mapping(target = "id", source = "asset.id")
@@ -148,20 +225,43 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "retirementReason", source = "asset.retirementReason")
     @Mapping(target = "risks", source = "risks")
     @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "source", source = "asset.source")
+    @Mapping(target = "discoveryStatus", source = "asset.discoveryStatus")
+    @Mapping(target = "resourceType", source = "asset.resourceType")
+    @Mapping(target = "externalId", source = "asset.externalId")
+    @Mapping(target = "resourceName", source = "asset.resourceName")
+    @Mapping(target = "subscriptionId", source = "asset.subscriptionId")
+    @Mapping(target = "resourceGroup", source = "asset.resourceGroup")
+    @Mapping(target = "region", source = "asset.region")
+    @Mapping(target = "tags", source = "asset.tags")
+    @Mapping(target = "detail", source = "asset.detail")
+    @Mapping(target = "firstSeenAt", source = "asset.firstSeenAt")
+    @Mapping(target = "lastSeenAt", source = "asset.lastSeenAt")
+    @Mapping(target = "missing", source = "missing")
+    @Mapping(target = "partOf", source = "partOf")
+    @Mapping(target = "partCount", source = "partCount")
+    @Mapping(target = "missingPartCount", source = "missingPartCount")
+    @Mapping(target = "reviewNote", source = "asset.reviewNote")
+    @Mapping(target = "reviewedAt", source = "asset.reviewedAt")
+    @Mapping(target = "reviewedById", source = "asset.reviewedById")
+    @Mapping(target = "reviewedByFirstName", source = "reviewedBy.profile.firstName")
+    @Mapping(target = "reviewedByLastName", source = "reviewedBy.profile.lastName")
     @Mapping(target = "updatedById", source = "asset.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "asset.createdAt")
+    @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
-    ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy,
-                                               ComplianceAssetLevel criticality,
+    ComplianceAssetListResponse toListResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                               ComplianceAssetSummaryResponse partOf, ComplianceAssetLevel criticality,
                                                List<ComplianceRiskSummaryResponse> risks,
-                                               List<ComplianceControlLinkProjection> controls);
+                                               List<ComplianceControlLinkProjection> controls, boolean missing,
+                                               int partCount, int missingPartCount);
 
     /**
      * Purpose:
      * Maps an asset and the values its caller derived to its {@link ComplianceAssetDetailResponse}:
-     * the fields of its list row and its version.
+     * the same fields as its list row, version included.
      *
      * Bigger picture:
      * Shapes the single asset that GET and PUT /kazan/compliance/assets/{assetId} and
@@ -174,12 +274,17 @@ public interface ComplianceAssetMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param asset       the asset
      * @param updatedBy   the {@link User} behind the asset's updatedById, or null when there is none
+     * @param reviewedBy  the {@link User} behind the asset's reviewedById, or null when there is none
+     * @param partOf      the summary of the keyed asset behind the asset's partOfId, or null when it is not LINKED
      * @param criticality the asset's criticality, derived from its three levels
      * @param risks       the asset's risks with their levels, by risk number
      * @param controls    the organization's control links of the asset, by control number
+     * @param missing     whether the last complete sync of its source no longer returned the asset
+     * @param partCount   how many LINKED finds are part of the asset
+     * @param missingPartCount how many of those parts are missing
      * @return the detail response
      */
     @Mapping(target = "id", source = "asset.id")
@@ -198,16 +303,39 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "retirementReason", source = "asset.retirementReason")
     @Mapping(target = "risks", source = "risks")
     @Mapping(target = "controls", source = "controls")
+    @Mapping(target = "source", source = "asset.source")
+    @Mapping(target = "discoveryStatus", source = "asset.discoveryStatus")
+    @Mapping(target = "resourceType", source = "asset.resourceType")
+    @Mapping(target = "externalId", source = "asset.externalId")
+    @Mapping(target = "resourceName", source = "asset.resourceName")
+    @Mapping(target = "subscriptionId", source = "asset.subscriptionId")
+    @Mapping(target = "resourceGroup", source = "asset.resourceGroup")
+    @Mapping(target = "region", source = "asset.region")
+    @Mapping(target = "tags", source = "asset.tags")
+    @Mapping(target = "detail", source = "asset.detail")
+    @Mapping(target = "firstSeenAt", source = "asset.firstSeenAt")
+    @Mapping(target = "lastSeenAt", source = "asset.lastSeenAt")
+    @Mapping(target = "missing", source = "missing")
+    @Mapping(target = "partOf", source = "partOf")
+    @Mapping(target = "partCount", source = "partCount")
+    @Mapping(target = "missingPartCount", source = "missingPartCount")
+    @Mapping(target = "reviewNote", source = "asset.reviewNote")
+    @Mapping(target = "reviewedAt", source = "asset.reviewedAt")
+    @Mapping(target = "reviewedById", source = "asset.reviewedById")
+    @Mapping(target = "reviewedByFirstName", source = "reviewedBy.profile.firstName")
+    @Mapping(target = "reviewedByLastName", source = "reviewedBy.profile.lastName")
     @Mapping(target = "updatedById", source = "asset.updatedById")
     @Mapping(target = "updatedByFirstName", source = "updatedBy.profile.firstName")
     @Mapping(target = "updatedByLastName", source = "updatedBy.profile.lastName")
     @Mapping(target = "createdAt", source = "asset.createdAt")
     @Mapping(target = "version", source = "asset.version")
     @Mapping(target = "updatedAt", source = "asset.updatedAt")
-    ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy,
+    ComplianceAssetDetailResponse toDetailResponse(ComplianceAsset asset, User updatedBy, User reviewedBy,
+                                                   ComplianceAssetSummaryResponse partOf,
                                                    ComplianceAssetLevel criticality,
                                                    List<ComplianceRiskSummaryResponse> risks,
-                                                   List<ComplianceControlLinkProjection> controls);
+                                                   List<ComplianceControlLinkProjection> controls, boolean missing,
+                                                   int partCount, int missingPartCount);
 
     /**
      * Purpose:

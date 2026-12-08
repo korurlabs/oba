@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,14 +38,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDrillType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDrillMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDrillValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -87,13 +90,13 @@ class ComplianceDrillServiceImplUnitTest {
     @Mock
     private ComplianceDrillQueryService drillQueryService;
 
-    // Hands out the drill numbers.
+    // Hands out the drill numbers of the key sequence.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService keySequenceService;
 
     // Answers the drill key prefix in force.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService keySequenceQueryService;
 
     // Takes the logs, which the tests do not check.
     @Mock
@@ -108,7 +111,7 @@ class ComplianceDrillServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceDrillServiceImpl(drillRepository, new ComplianceDrillMapperImpl(), drillValidator,
-                drillQueryService, settingService, settingQueryService, loggingService);
+                drillQueryService, keySequenceService, keySequenceQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -146,8 +149,8 @@ class ComplianceDrillServiceImplUnitTest {
         @DisplayName("The first drill is keyed KDRL-01 and stored with stripped texts for the organization")
         void firstDrill_isKeyedWithThePrefixAndTwoDigits() {
             // Arrange: the counter hands out 1 and the prefix in force is KDRL.
-            when(settingService.nextDrillNumber(organizationId)).thenReturn(1);
-            when(settingQueryService.getDrillKeyPrefix(organizationId)).thenReturn("KDRL");
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.DRILL)).thenReturn(1);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.DRILL)).thenReturn("KDRL");
             theSaveAnswersTheSavedDrill();
 
             // Act: an admin creates the drill.
@@ -175,8 +178,8 @@ class ComplianceDrillServiceImplUnitTest {
         @DisplayName("Every reference is checked before the number is taken")
         void everyReference_isChecked() {
             // Arrange: the counter hands out 7.
-            when(settingService.nextDrillNumber(organizationId)).thenReturn(7);
-            when(settingQueryService.getDrillKeyPrefix(organizationId)).thenReturn("KDRL");
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.DRILL)).thenReturn(7);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.DRILL)).thenReturn("KDRL");
             theSaveAnswersTheSavedDrill();
 
             // Act: an admin creates the drill.
@@ -204,8 +207,29 @@ class ComplianceDrillServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class);
 
             // Assert: no number was taken and no row was written.
-            verifyNoInteractions(settingService, settingQueryService);
+            verifyNoInteractions(keySequenceService, keySequenceQueryService);
             verify(drillRepository, never()).saveAndFlush(any(ComplianceDrill.class));
+        }
+
+        @Test
+        @DisplayName("A saved prefix is read after the DRILL number is claimed and keys the drill")
+        void savedPrefix_isReadAfterTheClaimAndKeysTheDrill() {
+            // Arrange: the organization saved DR as its drill prefix, and its sequence hands out 3.
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.DRILL)).thenReturn(3);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.DRILL)).thenReturn("DR");
+            theSaveAnswersTheSavedDrill();
+
+            // Act: an admin creates the drill.
+            service.createDrill(admin, organizationId, aCreateRequest());
+
+            // Assert: the references are checked, then the number is claimed, then the prefix read; the key is DR-03.
+            InOrder order = inOrder(drillValidator, keySequenceService, keySequenceQueryService, drillRepository);
+            order.verify(drillValidator).ensureReviewerActivePerson(organizationId, reviewerId);
+            order.verify(keySequenceService).nextNumber(organizationId, KeySequenceKind.DRILL);
+            order.verify(keySequenceQueryService).getPrefix(organizationId, KeySequenceKind.DRILL);
+            ArgumentCaptor<ComplianceDrill> saved = ArgumentCaptor.forClass(ComplianceDrill.class);
+            order.verify(drillRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getKey()).isEqualTo("DR-03");
         }
     }
 

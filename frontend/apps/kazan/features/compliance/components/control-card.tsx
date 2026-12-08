@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Pencil, Trash2 } from "lucide-react";
+import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -56,7 +56,8 @@ function ControlText({ label, text }: { label: string; text: string }) {
  * ticket card. Everything about the control is readable on the card itself:
  * the text wraps in full and the meta row wraps on a narrow screen. Outcome
  * and status are selects for an organization admin and read-only chips for
- * every other reader, who may not change them.
+ * every other reader, who may not change them. A reader who is not an admin
+ * opens the control read-only, to see the policies that cover it.
  */
 export function ControlCard({
   control,
@@ -87,6 +88,19 @@ export function ControlCard({
             {control.name}
           </h3>
         </div>
+        {!canManage && (
+          <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`${t("controls.view")}: ${control.name}`}
+              title={t("controls.view")}
+              onClick={() => onEdit(control)}
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
         {canManage && (
           <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
             <Button

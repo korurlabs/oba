@@ -69,7 +69,8 @@ public class AgentRunTicketReporter {
      * @param ticketId       the ticket, nullable once it was deleted
      * @param agentUserId    the agent
      * @param fromStages     the stages the ticket may be in for the move
-     * @param targetStage    the stage to move to; DONE only when a DRILL run finishes its drill ticket
+     * @param targetStage    the stage to move to; DONE only for a merged pull request or when a DRILL run
+     *                       finishes its drill ticket
      */
     public void move(UUID organizationId, UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                      AgentTicketStage targetStage) {

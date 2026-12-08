@@ -25,22 +25,23 @@ import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookReposito
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.CompliancePlaybookValidator;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
  * Creates, updates and soft deletes the playbooks of an organization.
  *
  * Bigger picture:
- * The number of a new playbook comes from the organization's playbook counter under the settings row lock, and the
- * key joins it with the prefix in force. An update is checked against the version the client read. A delete asks the
+ * The number of a new playbook comes from the organization's playbook key sequence under its row lock, and the key
+ * joins it with the prefix in force. An update is checked against the version the client read. A delete asks the
  * drill and vulnerability features, through their query services, which drills and vulnerabilities still name the
  * playbook, and the validator refuses the delete while any do.
  *
@@ -68,11 +69,11 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
     // Builds the answer of a write in the same shape as a read.
     private final CompliancePlaybookQueryService playbookQueryService;
 
-    // Hands out the next playbook number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next playbook number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the playbook key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Names the drills that still exercise a playbook an admin tries to delete.
     private final ComplianceDrillQueryService drillQueryService;
@@ -91,8 +92,8 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_CREATING, user.getId(), organizationId);
         // Copy the request onto a new playbook with stripped texts.
         CompliancePlaybook playbook = playbookMapper.toEntity(request);
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextPlaybookNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK);
         // Read the prefix after that lock and join it with the number into the key.
         String key = buildKey(organizationId, number);
         // Set every column the row needs before the first flush, so it is never written without them.
@@ -147,7 +148,7 @@ public class CompliancePlaybookServiceImpl implements CompliancePlaybookService 
     }
 
     private String buildKey(UUID organizationId, int number) {
-        String prefix = settingQueryService.getPlaybookKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK);
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         return String.format(Locale.ROOT, CompliancePlaybookConstant.KEY_FORMAT, prefix, number);
     }

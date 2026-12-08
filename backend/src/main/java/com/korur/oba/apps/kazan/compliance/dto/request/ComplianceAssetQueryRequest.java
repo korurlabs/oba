@@ -12,11 +12,16 @@ import lombok.Setter;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.QueryRequest;
@@ -28,14 +33,17 @@ import com.korur.oba.dojo.dto.QueryRequest;
  * Bigger picture:
  * Paged through {@link QueryRequest}: page starts at 1 and amount is 1 to 50, 25 when
  * absent, because a discovered inventory can hold hundreds of assets. sortBy takes key
- * (sorted by number), name, category, status or updatedAt; any other value, or none,
- * sorts by number. The criticality is derived, not stored, so it does not sort in the
- * database.
+ * (sorted by number), name, category, status, updatedAt, source, discoveryStatus,
+ * resourceType, firstSeenAt or lastSeenAt; any other value, or none, sorts by number,
+ * discovered assets without a number last. The criticality is derived, not stored, so
+ * it does not sort in the database. inventory=true narrows the list to the assets the
+ * Inventory tab and the risk and control pickers offer. missing=true keeps the finds the
+ * last complete sync of their source no longer returned, missing=false every other asset.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-08
  */
 @Getter
 @Setter
@@ -45,11 +53,13 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
     // The only fields a client may sort by under their own name; key is offered too and sorts by number.
     private static final Set<String> SORTABLE_FIELDS = Set.of(ComplianceAssetConstant.FIELD_NAME,
             ComplianceAssetConstant.FIELD_CATEGORY, ComplianceAssetConstant.FIELD_STATUS,
-            ComplianceAssetConstant.FIELD_UPDATED_AT);
+            ComplianceAssetConstant.FIELD_UPDATED_AT, ComplianceDiscoveryConstant.FIELD_SOURCE,
+            ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS, ComplianceDiscoveryConstant.FIELD_RESOURCE_TYPE,
+            ComplianceDiscoveryConstant.FIELD_FIRST_SEEN_AT, ComplianceDiscoveryConstant.FIELD_LAST_SEEN_AT);
 
-    // Partial match on key or name, case ignored; null or blank means no search.
-    @Schema(description = "Matches the key or the name, partial and case ignored", nullable = true,
-            example = "cluster")
+    // Partial match on key, name, provider name or external id, case ignored; null or blank means no search.
+    @Schema(description = "Matches the key, the name, the provider's resource name or the external id, partial "
+            + "and case ignored", nullable = true, example = "cluster")
     @Size(max = ComplianceAssetConstant.SEARCH_MAX_LENGTH, message = ComplianceAssetConstant.SEARCH_SIZE_MESSAGE)
     private String search;
 
@@ -65,6 +75,43 @@ public class ComplianceAssetQueryRequest extends QueryRequest {
     // Separates live assets from retired ones; null means both.
     @Schema(description = "Filter by status", nullable = true, example = "ACTIVE")
     private ComplianceAssetStatus status;
+
+    // Keeps the assets of one source (manual or a discovery connector); null means every source.
+    @Schema(description = "Filter by source", nullable = true, example = "AZURE")
+    private ComplianceAssetSource source;
+
+    // Keeps discovered assets in one review state; MANUAL assets never match a value.
+    @Schema(description = "Filter by discovery status; MANUAL assets have none", nullable = true, example = "NEW")
+    private ComplianceAssetDiscoveryStatus discoveryStatus;
+
+    // Keeps discovered assets of one resource kind; MANUAL assets never match a value.
+    @Schema(description = "Filter by resource type; MANUAL assets have none", nullable = true,
+            example = "GITHUB_REPOSITORY")
+    private ComplianceAssetResourceType resourceType;
+
+    // true keeps only the inventory: hand-made assets and finds reviewed IN_SCOPE; false or null keeps every asset.
+    @Schema(description = "true keeps only the inventory: assets of source MANUAL and finds with discovery status "
+            + "IN_SCOPE; false or absent keeps every asset", nullable = true, example = "true")
+    private Boolean inventory;
+
+    // Exact provider id, case ignored, so a find can be looked up by its Azure resource id or GitHub id.
+    @Schema(description = "Filter by external id, exact and case ignored; MANUAL assets have none", nullable = true,
+            example = "/subscriptions/0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d/resourcegroups/prod/providers/"
+                    + "microsoft.containerservice/managedclusters/example-prod-aks")
+    @Size(max = ComplianceDiscoveryConstant.EXTERNAL_ID_MAX_LENGTH,
+            message = ComplianceDiscoveryConstant.EXTERNAL_ID_FILTER_SIZE_MESSAGE)
+    private String externalId;
+
+    // Keeps the LINKED finds that are part of this asset; null means no part-of filter.
+    @Schema(description = "Filter by the asset the finds are part of (exact)", nullable = true,
+            example = "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b")
+    private UUID partOfAssetId;
+
+    // true keeps the finds the last complete sync of their source did not see; false keeps every other asset.
+    @Schema(description = "true keeps the finds last seen before the last successful sync of their source; false "
+            + "keeps every other asset, MANUAL assets included; absent keeps every asset", nullable = true,
+            example = "true")
+    private Boolean missing;
 
     /**
      * Purpose:

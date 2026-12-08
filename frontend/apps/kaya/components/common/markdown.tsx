@@ -85,7 +85,8 @@ const ALIGN_CLASS: Readonly<Record<NonNullable<TableAlign>, string>> = {
   right: "text-right",
 };
 
-function Block({ block }: { block: MarkdownBlock }) {
+/** One block as `Markdown` renders it, for views that lay out blocks one by one. */
+export function MarkdownBlockView({ block }: { block: MarkdownBlock }) {
   switch (block.kind) {
     case "heading": {
       const className = cn(
@@ -137,7 +138,7 @@ function Block({ block }: { block: MarkdownBlock }) {
       return (
         <blockquote className="text-muted-foreground flex flex-col gap-3 border-l-2 pl-3">
           {block.blocks.map((inner: MarkdownBlock, index: number) => (
-            <Block key={index} block={inner} />
+            <MarkdownBlockView key={index} block={inner} />
           ))}
         </blockquote>
       );
@@ -197,7 +198,7 @@ export function Markdown({ source, className }: MarkdownProps) {
       className={cn("text-foreground/90 flex flex-col gap-3 text-sm leading-relaxed", className)}
     >
       {parseMarkdown(showHiddenCharacters(source)).map((block: MarkdownBlock, index: number) => (
-        <Block key={index} block={block} />
+        <MarkdownBlockView key={index} block={block} />
       ))}
     </div>
   );

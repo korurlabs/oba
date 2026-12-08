@@ -1040,6 +1040,8 @@
     "complianceRisksHint": "Neler ters gidebilir",
     "complianceRequirements": "Gereksinimler",
     "complianceRequirementsHint": "ISO'nun istedikleri ve hangilerinin uygulandığı (SoA)",
+    "compliancePolicies": "Politikalar",
+    "compliancePoliciesHint": "Neye bağlı kaldığımız",
     "complianceControls": "Kontroller",
     "complianceControlsHint": "Bunun için ne yaptığımız",
     "complianceEvidence": "Kanıtlar",
@@ -1738,6 +1740,9 @@
       "add": "Kontrol ekle",
       "edit": "Kontrolü düzenle",
       "editTitle": "{key} düzenle",
+      "view": "Kontrolü görüntüle",
+      "viewTitle": "Kontrol {key}",
+      "close": "Kapat",
       "delete": "Sil",
       "showText": "Tam metni göster",
       "deleteTitle": "Kontrol silinsin mi?",
@@ -2266,6 +2271,70 @@
         "saveError": "Risk kaydedilemedi.",
         "deleteError": "Risk silinemedi.",
         "linksFailed": "{key} kaydedildi, ancak gereksinim veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+      }
+    },
+    "policies": {
+      "covering": {
+        "title": "Kapsayan politikalar",
+        "empty": "Bu kontrolü henüz hiçbir politika kapsamıyor."
+      },
+      "title": "Politikalar",
+      "subtitle": "Neye bağlı kaldığımız.",
+      "back": "Uyum Puanına dön",
+      "empty": "Henüz politika yok",
+      "emptyDescription": "Sahibi ve metniyle bir politika ekleyin.",
+      "emptyFiltered": "Bu filtrelere uyan politika yok",
+      "readOnly": "Politikaları yalnızca kuruluş yöneticileri değiştirebilir.",
+      "add": "Politika ekle",
+      "edit": "Politikayı düzenle",
+      "editTitle": "{key} düzenle",
+      "deleteTitle": "{key} silinsin mi?",
+      "deleteConfirm": "{key} kontrol bağlantılarıyla birlikte silinir ve artık geçerli olmaz. Numarası bir daha verilmez.",
+      "dialogDescription": "Bir politika eklendiği gün yürürlüğe girer.",
+      "ownedBy": "Sahibi: {role}",
+      "columns": {
+        "key": "Anahtar",
+        "title": "Politika",
+        "owner": "Sahip",
+        "actions": "İşlemler"
+      },
+      "filter": {
+        "search": "Politika ara",
+        "clear": "Filtreleri temizle"
+      },
+      "fields": {
+        "title": "Başlık",
+        "ownerRole": "Sahip",
+        "ownerRoleHint": "Bir kişi değil, bir rol; örneğin CISO.",
+        "body": "Metin",
+        "bodyHint": "Markdown. Kaydetmek kayıtlı metnin yerine geçer.",
+        "controls": "Kontroller",
+        "controlsHint": "Bu politikanın kapsadığı kontroller.",
+        "controlsPlaceholder": "Kontrolleri seçin"
+      },
+      "detail": {
+        "controls": "Kontroller",
+        "noControls": "Bağlı kontrol yok.",
+        "text": "Metin"
+      },
+      "errors": {
+        "titleRequired": "Bir başlık girin.",
+        "ownerRoleRequired": "Sahip rolünü girin.",
+        "bodyRequired": "Politika metnini girin.",
+        "tooManyControls": "Çok fazla kontrol bağlı.",
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu politika artık yok.",
+        "controlNotFound": "Bağlı bir kontrol artık yok.",
+        "stale": "Bu politika başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
+      },
+      "toast": {
+        "created": "{key} eklendi",
+        "updated": "Politika kaydedildi",
+        "deleted": "Politika silindi",
+        "saveError": "Politika kaydedilemedi.",
+        "deleteError": "Politika silinemedi."
       }
     },
     "evidence": {

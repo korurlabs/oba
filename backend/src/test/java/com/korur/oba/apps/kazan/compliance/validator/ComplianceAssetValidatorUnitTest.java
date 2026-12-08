@@ -5,8 +5,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +32,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -74,6 +81,10 @@ class ComplianceAssetValidatorUnitTest {
     // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
+
+    // The real inventory rule, so the tests show which assets may be linked.
+    @Spy
+    private ComplianceAssetInventoryRule inventoryRule = new ComplianceAssetInventoryRule();
 
     // The validator under test, built with the mocks above.
     @InjectMocks
@@ -130,6 +141,30 @@ class ComplianceAssetValidatorUnitTest {
      */
     private static ComplianceRisk aRiskWithKey(String key) {
         return ComplianceRisk.builder().key(key).build();
+    }
+
+    /**
+     * Purpose:
+     * Builds a GitHub find with the given ID and discovery status.
+     *
+     * Bigger picture:
+     * Whether an asset may take risks and controls depends on its source and discovery status only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param id the ID of the find
+     * @param status the discovery status
+     * @return the find
+     */
+    private static ComplianceAsset find(UUID id, ComplianceAssetDiscoveryStatus status) {
+        return ComplianceAsset.builder()
+                .id(id)
+                .source(ComplianceAssetSource.GITHUB)
+                .discoveryStatus(status)
+                .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
+                .build();
     }
 
     /**
@@ -297,6 +332,69 @@ class ComplianceAssetValidatorUnitTest {
                                 .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreignAssetId)));
                     });
         }
+
+        /**
+         * Purpose:
+         * Checks that a find reviewed as IN_SCOPE passes next to a hand-made asset.
+         *
+         * Bigger picture:
+         * Both belong to the inventory with a key, owner and C/I/A, so risks and controls may name them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        @DisplayName("A find reviewed as in scope is accepted next to a hand-made asset")
+        void inScopeFindNextToAManualAsset_isAccepted() {
+            // Arrange: the organization owns a hand-made asset and a find reviewed as IN_SCOPE.
+            ComplianceAsset manual = anAsset();
+            ComplianceAsset inScope = find(UUID.randomUUID(), ComplianceAssetDiscoveryStatus.IN_SCOPE);
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(manual, inScope));
+
+            // Act: a risk save checks both assets.
+            List<ComplianceAsset> linkedAssets = validator.ensureAssetsExist(organizationId,
+                    List.of(assetId, inScope.getId()));
+
+            // Assert: both come back in the order of the database.
+            assertThat(linkedAssets).containsExactly(manual, inScope);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a NEW, LINKED or IGNORED find fails with KAZ_VAL_080 and names only those finds in the error
+         * values.
+         *
+         * Bigger picture:
+         * Such a find is outside the inventory and has no key or C/I/A, so a risk or a control on it could not be
+         * rated or audited.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param status the discovery status of a find outside the inventory
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceAssetDiscoveryStatus.class, names = {"NEW", "LINKED", "IGNORED"})
+        @DisplayName("A find outside the inventory is refused naming only that find")
+        void findOutsideTheInventory_isRefusedNamingIt(ComplianceAssetDiscoveryStatus status) {
+            // Arrange: the organization owns a hand-made asset and a find that is not in the inventory.
+            ComplianceAsset manual = anAsset();
+            ComplianceAsset unkeyed = find(UUID.randomUUID(), status);
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(manual, unkeyed));
+
+            // Act and Assert: the check refuses with the not-keyed code and names only the find.
+            assertThatThrownBy(() -> validator.ensureAssetsExist(organizationId, List.of(assetId, unkeyed.getId())))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(unkeyed.getId())));
+                    });
+        }
     }
 
     /**
@@ -450,6 +548,34 @@ class ComplianceAssetValidatorUnitTest {
                         assertThat(exception.getErrorValues()).isEqualTo(
                                 Map.of(ComplianceAssetConstant.FIELD_RISK_KEYS, List.of("KRSK-01", "KRSK-04")));
                     });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a discovered asset is refused with KAZ_STA_030 before any risk is read.
+         *
+         * Bigger picture:
+         * A find of Azure or GitHub leaves the inventory through its review as ignored, not through a delete, as
+         * the error message tells the user.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-07
+         */
+        @Test
+        @DisplayName("A discovered asset is refused without asking for its risks")
+        void discoveredAsset_isRefusedWithoutAskingForRisks() {
+            // Arrange: the asset came from an Azure discovery and was reviewed as in scope.
+            ComplianceAsset discovered = ComplianceAsset.builder().id(assetId).organizationId(organizationId)
+                    .source(ComplianceAssetSource.AZURE).resourceType(ComplianceAssetResourceType.AZURE_KEY_VAULT)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.IN_SCOPE).build();
+
+            // Act and Assert: the delete check refuses with the discovered code and reads no risk.
+            assertThatThrownBy(() -> validator.ensureDeletable(discovered))
+                    .isInstanceOfSatisfying(ConflictException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_DISCOVERED));
+            verify(riskRepository, never()).findByOrganizationIdAndAssets_Id(organizationId, assetId);
         }
     }
 

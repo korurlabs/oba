@@ -1040,6 +1040,8 @@
     "complianceRisksHint": "Wat er mis kan gaan",
     "complianceRequirements": "Eisen",
     "complianceRequirementsHint": "Wat ISO vraagt en wat van toepassing is (SoA)",
+    "compliancePolicies": "Beleid",
+    "compliancePoliciesHint": "Waar we ons aan houden",
     "complianceControls": "Controls",
     "complianceControlsHint": "Wat we eraan doen",
     "complianceEvidence": "Bewijs",
@@ -1738,6 +1740,9 @@
       "add": "Beheersmaatregel toevoegen",
       "edit": "Beheersmaatregel bewerken",
       "editTitle": "{key} bewerken",
+      "view": "Beheersmaatregel bekijken",
+      "viewTitle": "Beheersmaatregel {key}",
+      "close": "Sluiten",
       "delete": "Verwijderen",
       "showText": "Volledige tekst tonen",
       "deleteTitle": "Beheersmaatregel verwijderen?",
@@ -2266,6 +2271,70 @@
         "saveError": "Het risico kon niet worden opgeslagen.",
         "deleteError": "Het risico kon niet worden verwijderd.",
         "linksFailed": "{key} is opgeslagen, maar de koppelingen met eisen of kwetsbaarheden niet. Sla opnieuw op om het nog eens te proberen."
+      }
+    },
+    "policies": {
+      "covering": {
+        "title": "Beleid voor deze beheersmaatregel",
+        "empty": "Nog geen beleid dekt deze beheersmaatregel."
+      },
+      "title": "Beleid",
+      "subtitle": "Waar we ons aan houden.",
+      "back": "Terug naar Compliancescore",
+      "empty": "Nog geen beleid",
+      "emptyDescription": "Voeg beleid toe met zijn eigenaar en tekst.",
+      "emptyFiltered": "Geen beleid voor deze filters",
+      "readOnly": "Alleen organisatiebeheerders kunnen beleid wijzigen.",
+      "add": "Beleid toevoegen",
+      "edit": "Beleid bewerken",
+      "editTitle": "{key} bewerken",
+      "deleteTitle": "{key} verwijderen?",
+      "deleteConfirm": "{key} wordt met zijn koppelingen met maatregelen verwijderd en geldt niet meer. Het nummer wordt nooit opnieuw uitgegeven.",
+      "dialogDescription": "Beleid geldt vanaf de dag dat het wordt toegevoegd.",
+      "ownedBy": "Eigenaar: {role}",
+      "columns": {
+        "key": "Sleutel",
+        "title": "Beleid",
+        "owner": "Eigenaar",
+        "actions": "Acties"
+      },
+      "filter": {
+        "search": "Beleid zoeken",
+        "clear": "Filters wissen"
+      },
+      "fields": {
+        "title": "Titel",
+        "ownerRole": "Eigenaar",
+        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "body": "Tekst",
+        "bodyHint": "Markdown. Opslaan vervangt de opgeslagen tekst.",
+        "controls": "Maatregelen",
+        "controlsHint": "De maatregelen die dit beleid dekt.",
+        "controlsPlaceholder": "Kies maatregelen"
+      },
+      "detail": {
+        "controls": "Maatregelen",
+        "noControls": "Geen maatregelen gekoppeld.",
+        "text": "Tekst"
+      },
+      "errors": {
+        "titleRequired": "Vul een titel in.",
+        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "bodyRequired": "Vul de beleidstekst in.",
+        "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
+        "tooLong": "Deze tekst is te lang.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
+        "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
+        "notFound": "Dit beleid bestaat niet meer.",
+        "controlNotFound": "Een gekoppelde maatregel bestaat niet meer.",
+        "stale": "Dit beleid is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
+      },
+      "toast": {
+        "created": "{key} toegevoegd",
+        "updated": "Beleid opgeslagen",
+        "deleted": "Beleid verwijderd",
+        "saveError": "Het beleid kon niet worden opgeslagen.",
+        "deleteError": "Het beleid kon niet worden verwijderd."
       }
     },
     "evidence": {

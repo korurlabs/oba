@@ -4,16 +4,24 @@ package com.korur.oba.apps.kazan.compliance.specification;
 import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
@@ -28,7 +36,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-08
  */
 public final class ComplianceAssetSpecification {
 
@@ -138,6 +146,216 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Purpose:
+     * Filters by source. Returns no-op if source is null.
+     *
+     * Bigger picture:
+     * Lets the inventory show only the assets members registered, or only those one
+     * discovery connector found.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param source the source to keep, or null for all
+     * @return the source filter
+     */
+    private static Specification<ComplianceAsset> bySource(ComplianceAssetSource source) {
+        // No source chosen means assets of every source are shown, so the filter adds no condition.
+        if (source == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE), source);
+    }
+
+    /**
+     * Purpose:
+     * Filters by discovery status. Returns no-op if it is null.
+     *
+     * Bigger picture:
+     * Feeds the discovery review, such as the queue of NEW assets. MANUAL assets have
+     * no discovery status, so a value always leaves them out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param discoveryStatus the review state to keep, or null for all
+     * @return the discovery status filter
+     */
+    private static Specification<ComplianceAsset> byDiscoveryStatus(ComplianceAssetDiscoveryStatus discoveryStatus) {
+        // No discovery status chosen means every review state is shown, so the filter adds no condition.
+        if (discoveryStatus == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS),
+                discoveryStatus);
+    }
+
+    /**
+     * Purpose:
+     * Filters by resource type. Returns no-op if it is null.
+     *
+     * Bigger picture:
+     * Lets the review narrow discovered assets to one kind of provider object. MANUAL
+     * assets have no resource type, so a value always leaves them out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param resourceType the kind of provider object to keep, or null for all
+     * @return the resource type filter
+     */
+    private static Specification<ComplianceAsset> byResourceType(ComplianceAssetResourceType resourceType) {
+        // No resource type chosen means every kind is shown, so the filter adds no condition.
+        if (resourceType == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_RESOURCE_TYPE), resourceType);
+    }
+
+    /**
+     * Purpose:
+     * Keeps only the inventory when inventory is true: assets made by hand, and finds reviewed as IN_SCOPE.
+     * Returns no-op if inventory is null or false.
+     *
+     * Bigger picture:
+     * The database form of
+     * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule#isInTheInventory},
+     * which decides the same question for one loaded asset; a change to the inventory rule changes both. The
+     * Inventory tab and the risk and control pickers list through it, so they offer exactly the assets a risk or
+     * control may link.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-07
+     * @updated 2026-12-07
+     * @param inventory true to keep only the inventory; null or false keeps every asset
+     * @return the inventory filter
+     */
+    private static Specification<ComplianceAsset> byInventory(Boolean inventory) {
+        // Only an explicit true narrows the list; false and absent both list every asset.
+        if (!Boolean.TRUE.equals(inventory)) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.or(
+                cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE), ComplianceAssetSource.MANUAL),
+                cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS),
+                        ComplianceAssetDiscoveryStatus.IN_SCOPE));
+    }
+
+    /**
+     * Purpose:
+     * Keeps the find with this provider id, case ignored. Returns no-op if externalId is null or blank.
+     *
+     * Bigger picture:
+     * Azure ids are case-insensitive and stored lower-cased, GitHub ids are digits, so comparing both sides in
+     * lower case finds an Azure resource however its id was copied from the portal. MANUAL assets have no
+     * external id, so a value always leaves them out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param externalId the provider id, any case
+     * @return the external id filter
+     */
+    private static Specification<ComplianceAsset> byExternalId(String externalId) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
+        if (externalId == null || externalId.isBlank()) {
+            return noOp();
+        }
+        String lowerCaseExternalId = externalId.strip().toLowerCase(Locale.ROOT);
+        return (root, query, cb) -> cb.equal(cb.lower(root.get(ComplianceDiscoveryConstant.FIELD_EXTERNAL_ID)),
+                lowerCaseExternalId);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the LINKED finds that are part of this asset. Returns no-op if partOfAssetId is null.
+     *
+     * Bigger picture:
+     * Lists the parts of an asset on its detail, such as the repositories under one source code asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param partOfAssetId the asset the parts belong to, or null for no filter
+     * @return the part-of filter
+     */
+    private static Specification<ComplianceAsset> byPartOfAsset(UUID partOfAssetId) {
+        // No parent chosen means every asset is shown, so the filter adds no condition.
+        if (partOfAssetId == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_PART_OF_ID), partOfAssetId);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the missing finds when missing is true, and every other asset when it is false. Returns no-op if
+     * missing is null.
+     *
+     * Bigger picture:
+     * A find is missing when the last complete sync of its source did not see it, the database form of
+     * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetMissingRule#isMissing}, which decides it
+     * for one loaded asset; a change to the rule changes both. A MANUAL asset and a find whose source never
+     * read completely are never missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @param missing true for the missing finds, false for every other asset, null for no filter
+     * @return the missing filter
+     */
+    private static Specification<ComplianceAsset> byMissing(Boolean missing) {
+        // No choice means every asset is shown, so the filter adds no condition.
+        if (missing == null) {
+            return noOp();
+        }
+        // true asks for the finds the provider no longer returns.
+        if (missing) {
+            return isMissing();
+        }
+        // false asks for everything else, hand-made assets included.
+        return Specification.not(isMissing());
+    }
+
+    /**
+     * Purpose:
+     * Matches a find last seen before the last successful sync of its source.
+     *
+     * Bigger picture:
+     * A failed sync moves neither time, so an outage never makes finds look gone. The sources table holds no
+     * MANUAL row and an unset time compares as unknown, so a hand-made asset and a find whose source never
+     * succeeded never match.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-08
+     * @return the missing condition
+     */
+    private static Specification<ComplianceAsset> isMissing() {
+        return (root, query, cb) -> {
+            Subquery<Integer> lastCompleteReadOfItsSource = query.subquery(Integer.class);
+            Root<ComplianceDiscoverySource> sourceState = lastCompleteReadOfItsSource.from(
+                    ComplianceDiscoverySource.class);
+            lastCompleteReadOfItsSource.select(cb.literal(1)).where(
+                    cb.equal(sourceState.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID),
+                            root.get(ComplianceAssetConstant.FIELD_ORGANIZATION_ID)),
+                    cb.equal(sourceState.get(ComplianceDiscoveryConstant.FIELD_SOURCE),
+                            root.get(ComplianceDiscoveryConstant.FIELD_SOURCE)),
+                    cb.lessThan(root.<Instant>get(ComplianceDiscoveryConstant.FIELD_LAST_SEEN_AT),
+                            sourceState.<Instant>get(ComplianceDiscoveryConstant.FIELD_LAST_SUCCEEDED_AT)));
+            return cb.exists(lastCompleteReadOfItsSource);
+        };
+    }
+
+    /**
+     * Purpose:
      * Keeps the asset with this key, case ignored. Returns no-op if key is null or blank.
      *
      * Bigger picture:
@@ -162,17 +380,19 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Purpose:
-     * Matches the key or the name, case ignored. Returns no-op if keyword is null or blank.
+     * Matches the key, the name, the provider's resource name or the external id, case
+     * ignored. Returns no-op if keyword is null or blank.
      *
      * Bigger picture:
-     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text
-     * and a user cannot widen the search by accident.
+     * A reviewer finds a find by what the provider calls it (korurlabs/oba) or by part of
+     * its Azure id (a resource group). The wildcards of LIKE are escaped, so a search for
+     * "100%" matches only that text and a user cannot widen the search by accident.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param keyword the partial key or name
+     * @updated 2026-12-08
+     * @param keyword the partial key, name, resource name or external id
      * @return the search filter
      */
     private static Specification<ComplianceAsset> bySearch(String keyword) {
@@ -188,13 +408,19 @@ public final class ComplianceAssetSpecification {
                 cb.like(cb.lower(root.get(ComplianceAssetConstant.FIELD_KEY)), pattern,
                         ComplianceAssetConstant.LIKE_ESCAPE),
                 cb.like(cb.lower(root.get(ComplianceAssetConstant.FIELD_NAME)), pattern,
+                        ComplianceAssetConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(ComplianceDiscoveryConstant.FIELD_RESOURCE_NAME)), pattern,
+                        ComplianceAssetConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get(ComplianceDiscoveryConstant.FIELD_EXTERNAL_ID)), pattern,
                         ComplianceAssetConstant.LIKE_ESCAPE));
     }
 
     /**
      * Purpose:
      * Builds the composite specification of the asset list: the assets of the
-     * organization, narrowed by the request's category, status, key and search.
+     * organization, narrowed by the request's category, status, source, discovery
+     * status, resource type, inventory, external id, part-of asset, missing, key and
+     * search.
      *
      * Bigger picture:
      * The only entry point of the asset list query; the filters combine with AND, so
@@ -203,7 +429,7 @@ public final class ComplianceAssetSpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-08
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters
@@ -217,6 +443,13 @@ public final class ComplianceAssetSpecification {
         return spec
                 .and(byCategory(request.getCategory()))
                 .and(byStatus(request.getStatus()))
+                .and(bySource(request.getSource()))
+                .and(byDiscoveryStatus(request.getDiscoveryStatus()))
+                .and(byResourceType(request.getResourceType()))
+                .and(byInventory(request.getInventory()))
+                .and(byExternalId(request.getExternalId()))
+                .and(byPartOfAsset(request.getPartOfAssetId()))
+                .and(byMissing(request.getMissing()))
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()));
     }

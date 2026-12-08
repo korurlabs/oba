@@ -12,15 +12,18 @@ import org.mockito.InOrder;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
+import com.korur.oba.connect.azure.dto.AzureGraphResourcePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.dto.AzureResourceInventoryPayload;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
@@ -82,6 +85,54 @@ class AzureResourceManagerQueryServiceImplUnitTest {
         AzureConnection connection = AzureConnectionMocks.connection();
         when(validator.ensureConnectionExists(organizationId, connection.getId())).thenReturn(connection);
         return connection;
+    }
+
+    @Test
+    void listResourceInventory_listsSubscriptionsLiveThenQueriesThemInResourceGraph() {
+        AzureConnection connection = knownConnection();
+        UUID subscriptionId = UUID.randomUUID();
+        List<String> types = List.of("microsoft.keyvault/vaults");
+        List<AzureSubscriptionPayload> subscriptions =
+                List.of(new AzureSubscriptionPayload(subscriptionId, "Production", "Enabled"));
+        List<AzureGraphResourcePayload> resources = List.of(new AzureGraphResourcePayload("/subscriptions/x/v",
+                "kv", "microsoft.keyvault/vaults", "westeurope", "rg", subscriptionId, Map.of()));
+        when(client.listSubscriptions(connection)).thenReturn(subscriptions);
+        when(client.listResources(connection, List.of(subscriptionId), types)).thenReturn(resources);
+
+        AzureResourceInventoryPayload result = service.listResourceInventory(organizationId, connection.getId(), types);
+
+        assertThat(result.subscriptions()).isEqualTo(subscriptions);
+        assertThat(result.resources()).isEqualTo(resources);
+        InOrder order = inOrder(validator, client);
+        order.verify(validator).ensureConnected(connection);
+        order.verify(client).listSubscriptions(connection);
+        order.verify(client).listResources(connection, List.of(subscriptionId), types);
+    }
+
+    @Test
+    void listResourceInventory_noSubscription_makesNoResourceGraphCall() {
+        AzureConnection connection = knownConnection();
+        when(client.listSubscriptions(connection)).thenReturn(List.of());
+
+        AzureResourceInventoryPayload result =
+                service.listResourceInventory(organizationId, connection.getId(), List.of("microsoft.keyvault/vaults"));
+
+        assertThat(result.subscriptions()).isEmpty();
+        assertThat(result.resources()).isEmpty();
+        verify(client, never()).listResources(any(), any(), any());
+    }
+
+    @Test
+    void listResourceInventory_notConnected_isConflictWithoutAzureCall() {
+        AzureConnection connection = knownConnection();
+        doThrow(new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED))
+                .when(validator).ensureConnected(connection);
+        List<String> types = List.of("microsoft.keyvault/vaults");
+
+        assertThrows(ConflictException.class,
+                () -> service.listResourceInventory(organizationId, connection.getId(), types));
+
+        verifyNoInteractions(client);
     }
 
     @Test

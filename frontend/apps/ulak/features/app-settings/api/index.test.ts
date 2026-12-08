@@ -1,23 +1,23 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
 // The client is replaced by a recorder, so the test reads which URL, body and
-// organization header each call carries.
-type Call = { method: string; url: string; body?: unknown; headers?: Record<string, string> };
+// headers each call carries.
+type Call = { method: string; url: string; body?: unknown; config?: unknown };
 
 const calls: Call[] = [];
-const reply = { data: { success: true, data: { vulnerabilityKeyPrefix: "KSE" } } };
+const reply = { data: { success: true, data: [{ kind: "VULNERABILITY", prefix: "KSE" }] } };
 
 const actualClient = { ...(await import("@/lib/api/client")) };
 
 mock.module("@/lib/api/client", () => ({
   ...actualClient,
   api: {
-    get: async (url: string, config?: { headers?: Record<string, string> }) => {
-      calls.push({ method: "GET", url, headers: config?.headers });
+    get: async (url: string, config?: unknown) => {
+      calls.push({ method: "GET", url, config });
       return reply;
     },
-    put: async (url: string, body: unknown, config?: { headers?: Record<string, string> }) => {
-      calls.push({ method: "PUT", url, body, headers: config?.headers });
+    put: async (url: string, body: unknown, config?: unknown) => {
+      calls.push({ method: "PUT", url, body, config });
       return reply;
     },
   },
@@ -27,59 +27,29 @@ afterAll(() => {
   mock.module("@/lib/api/client", () => actualClient);
 });
 
-const { getComplianceSettings, getKazanSettings, updateComplianceSettings, updateKazanSettings } =
-  await import("./index");
+const { getKeyPrefixes, updateKeyPrefixes } = await import("./index");
 
 beforeEach(() => {
   calls.length = 0;
 });
 
-describe("Kazan settings API", () => {
-  test("reads the settings of the viewed organization through its header", async () => {
-    const response = await getKazanSettings("org-viewed");
+describe("key prefixes API", () => {
+  test("reads the prefixes of the organization named in the path", async () => {
+    const response = await getKeyPrefixes("org-viewed");
     expect(calls).toEqual([
-      {
-        method: "GET",
-        url: "/kazan/vulnerability-settings",
-        headers: { "X-Organization-ID": "org-viewed" },
-      },
+      { method: "GET", url: "/organizations/org-viewed/key-sequences", config: undefined },
     ]);
-    expect(response.data?.vulnerabilityKeyPrefix).toBe("KSE");
+    expect(response.data).toEqual([{ kind: "VULNERABILITY", prefix: "KSE" }]);
   });
 
-  test("puts the prefix with the same header", async () => {
-    await updateKazanSettings("org-viewed", { vulnerabilityKeyPrefix: "KSE" });
+  test("puts the given prefixes to the same path", async () => {
+    await updateKeyPrefixes("org-viewed", { prefixes: [{ kind: "POLICY", prefix: "POL" }] });
     expect(calls).toEqual([
       {
         method: "PUT",
-        url: "/kazan/vulnerability-settings",
-        body: { vulnerabilityKeyPrefix: "KSE" },
-        headers: { "X-Organization-ID": "org-viewed" },
-      },
-    ]);
-  });
-});
-
-describe("Kazan compliance settings API", () => {
-  test("reads the compliance settings of the viewed organization through its header", async () => {
-    await getComplianceSettings("org-viewed");
-    expect(calls).toEqual([
-      {
-        method: "GET",
-        url: "/kazan/compliance/settings",
-        headers: { "X-Organization-ID": "org-viewed" },
-      },
-    ]);
-  });
-
-  test("puts the control key prefix with the same header", async () => {
-    await updateComplianceSettings("org-viewed", { controlKeyPrefix: "CTL" });
-    expect(calls).toEqual([
-      {
-        method: "PUT",
-        url: "/kazan/compliance/settings",
-        body: { controlKeyPrefix: "CTL" },
-        headers: { "X-Organization-ID": "org-viewed" },
+        url: "/organizations/org-viewed/key-sequences",
+        body: { prefixes: [{ kind: "POLICY", prefix: "POL" }] },
+        config: undefined,
       },
     ]);
   });

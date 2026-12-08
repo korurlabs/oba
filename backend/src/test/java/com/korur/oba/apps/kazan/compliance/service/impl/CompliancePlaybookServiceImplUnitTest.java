@@ -7,12 +7,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,8 +35,6 @@ import com.korur.oba.apps.kazan.compliance.mapper.CompliancePlaybookMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.CompliancePlaybookRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.CompliancePlaybookQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.CompliancePlaybookValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
@@ -43,6 +43,9 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -77,13 +80,13 @@ class CompliancePlaybookServiceImplUnitTest {
     @Mock
     private CompliancePlaybookQueryService playbookQueryService;
 
-    // Hands out the playbook numbers.
+    // Hands out the playbook numbers of the key sequence.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService keySequenceService;
 
     // Answers the playbook key prefix in force.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService keySequenceQueryService;
 
     // Names the drills that still exercise a playbook.
     @Mock
@@ -107,8 +110,8 @@ class CompliancePlaybookServiceImplUnitTest {
     void setUp() {
         CompliancePlaybookValidator validator = new CompliancePlaybookValidator(playbookRepository, loggingService);
         service = new CompliancePlaybookServiceImpl(playbookRepository, new CompliancePlaybookMapperImpl(), validator,
-                playbookQueryService, settingService, settingQueryService, drillQueryService, vulnerabilityQueryService,
-                loggingService);
+                playbookQueryService, keySequenceService, keySequenceQueryService, drillQueryService,
+                vulnerabilityQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -143,8 +146,8 @@ class CompliancePlaybookServiceImplUnitTest {
         @DisplayName("The first playbook is keyed KPBK-01 and stored with stripped texts for the organization")
         void firstPlaybook_isKeyedWithThePrefixAndTwoDigits() {
             // Arrange: the counter hands out 1 and the prefix in force is KPBK.
-            when(settingService.nextPlaybookNumber(organizationId)).thenReturn(1);
-            when(settingQueryService.getPlaybookKeyPrefix(organizationId)).thenReturn("KPBK");
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(1);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("KPBK");
             theSaveAnswersTheSavedPlaybook();
             CompliancePlaybookCreateRequest request = new CompliancePlaybookCreateRequest(" Ransomware ", "  ",
                     oneStep());
@@ -171,8 +174,8 @@ class CompliancePlaybookServiceImplUnitTest {
         @DisplayName("A number past 99 keeps all its digits in the key")
         void numberPastNinetyNine_keepsAllDigits() {
             // Arrange: the counter hands out 123.
-            when(settingService.nextPlaybookNumber(organizationId)).thenReturn(123);
-            when(settingQueryService.getPlaybookKeyPrefix(organizationId)).thenReturn("KPBK");
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(123);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("KPBK");
             theSaveAnswersTheSavedPlaybook();
             CompliancePlaybookCreateRequest request = new CompliancePlaybookCreateRequest("Phishing", null, oneStep());
 
@@ -183,6 +186,28 @@ class CompliancePlaybookServiceImplUnitTest {
             ArgumentCaptor<CompliancePlaybook> saved = ArgumentCaptor.forClass(CompliancePlaybook.class);
             verify(playbookRepository).saveAndFlush(saved.capture());
             assertThat(saved.getValue().getKey()).isEqualTo("KPBK-123");
+        }
+
+        @Test
+        @DisplayName("A saved prefix is read after the PLAYBOOK number is claimed and keys the playbook")
+        void savedPrefix_isReadAfterTheClaimAndKeysThePlaybook() {
+            // Arrange: the organization saved RUN as its playbook prefix, and its sequence hands out 4.
+            when(keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn(4);
+            when(keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.PLAYBOOK)).thenReturn("RUN");
+            theSaveAnswersTheSavedPlaybook();
+            CompliancePlaybookCreateRequest request = new CompliancePlaybookCreateRequest("Phishing", null, oneStep());
+
+            // Act: an admin creates the playbook.
+            service.createPlaybook(admin, organizationId, request);
+
+            // Assert: the number is claimed first, the prefix read after it, and the key is RUN-04.
+            InOrder order = inOrder(keySequenceService, keySequenceQueryService, playbookRepository);
+            order.verify(keySequenceService).nextNumber(organizationId, KeySequenceKind.PLAYBOOK);
+            order.verify(keySequenceQueryService).getPrefix(organizationId, KeySequenceKind.PLAYBOOK);
+            ArgumentCaptor<CompliancePlaybook> saved = ArgumentCaptor.forClass(CompliancePlaybook.class);
+            order.verify(playbookRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getKey()).isEqualTo("RUN-04");
+            assertThat(saved.getValue().getNumber()).isEqualTo(4);
         }
     }
 

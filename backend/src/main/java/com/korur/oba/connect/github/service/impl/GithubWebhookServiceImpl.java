@@ -92,7 +92,7 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
                 delivery.repository().fullName(), delivery.sender().login(), delivery.sender().type());
 
         Optional<Object> published = switch (event) {
-            case GithubConstant.EVENT_PULL_REQUEST -> Optional.of(pullRequestEvent(context, delivery));
+            case GithubConstant.EVENT_PULL_REQUEST -> Optional.of(buildPullRequestEvent(context, delivery));
             case GithubConstant.EVENT_PULL_REQUEST_REVIEW -> Optional.of(reviewEvent(context, delivery));
             case GithubConstant.EVENT_PULL_REQUEST_REVIEW_COMMENT -> Optional.of(reviewCommentEvent(context, delivery, root));
             case GithubConstant.EVENT_ISSUE_COMMENT -> issueCommentEvent(context, delivery, root);
@@ -108,12 +108,22 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
         return new GithubWebhookResponse(event, true);
     }
 
-    private GithubPullRequestEvent pullRequestEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {
+    private GithubPullRequestEvent buildPullRequestEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {
         GithubApiPullRequest pullRequest = requirePullRequest(delivery, GithubConstant.EVENT_PULL_REQUEST, context);
+        String defaultBranch = null;
+        // A base that names its repository names the default branch too; without one, no merge counts as a merge
+        // into the default branch.
+        if (pullRequest.base().repo() != null) {
+            defaultBranch = pullRequest.base().repo().defaultBranch();
+        }
+        String authorLogin = null;
+        // A delivery may leave out who opened the pull request; the event then names no author.
+        if (pullRequest.user() != null) {
+            authorLogin = pullRequest.user().login();
+        }
         return new GithubPullRequestEvent(context, pullRequest.number(), pullRequest.head().sha(),
-                pullRequest.head().ref(), pullRequest.base().ref(),
-                pullRequest.user() == null ? null : pullRequest.user().login(), pullRequest.mergedAt() != null,
-                delivery.before());
+                pullRequest.head().ref(), pullRequest.base().ref(), authorLogin, pullRequest.mergedAt() != null,
+                delivery.before(), defaultBranch);
     }
 
     private GithubPullRequestReviewEvent reviewEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {

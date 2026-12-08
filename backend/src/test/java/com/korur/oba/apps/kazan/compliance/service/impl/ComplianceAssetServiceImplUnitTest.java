@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -32,19 +33,23 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequ
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -87,11 +92,11 @@ class ComplianceAssetServiceImplUnitTest {
 
     // Issues the next asset number.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService settingService;
 
     // Reads the asset key prefix.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService settingQueryService;
 
     // Records each write.
     @Mock
@@ -230,8 +235,8 @@ class ComplianceAssetServiceImplUnitTest {
         void noStatus_startsActiveWithItsKeyBeforeTheFlush() {
             // Arrange
             // The asset counter issues number 7 and the organization keys assets with AST.
-            when(settingService.nextAssetNumber(organizationId)).thenReturn(7);
-            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(7);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("AST");
 
             // Act: the admin registers an asset without a status.
             service.createAsset(user, organizationId, anInfrastructureAssetCreateRequest(null, null));
@@ -248,7 +253,7 @@ class ComplianceAssetServiceImplUnitTest {
             // Assert: the retirement check ran before the counter, and the answer was built after the flush.
             InOrder writeOrder = inOrder(assetValidator, settingService, assetRepository, assetQueryService);
             writeOrder.verify(assetValidator).validateRetirement(ComplianceAssetStatus.ACTIVE, null);
-            writeOrder.verify(settingService).nextAssetNumber(organizationId);
+            writeOrder.verify(settingService).nextNumber(organizationId, KeySequenceKind.ASSET);
             writeOrder.verify(assetRepository).saveAndFlush(createdAsset);
             writeOrder.verify(assetQueryService).toDetailResponse(organizationId, createdAsset);
         }
@@ -261,8 +266,8 @@ class ComplianceAssetServiceImplUnitTest {
             Locale localeBefore = Locale.getDefault();
             Locale.setDefault(Locale.forLanguageTag("ar-EG"));
             try {
-                when(settingService.nextAssetNumber(organizationId)).thenReturn(12);
-                when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
+                when(settingService.nextNumber(organizationId, KeySequenceKind.ASSET)).thenReturn(12);
+                when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("AST");
 
                 // Act: the admin registers an asset.
                 service.createAsset(user, organizationId, anInfrastructureAssetCreateRequest(null, null));
@@ -286,7 +291,7 @@ class ComplianceAssetServiceImplUnitTest {
             assertThatThrownBy(() -> service.createAsset(user, organizationId,
                     anInfrastructureAssetCreateRequest(ComplianceAssetStatus.RETIRED, null)))
                     .isInstanceOf(ValidationException.class);
-            verify(settingService, never()).nextAssetNumber(organizationId);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.ASSET);
             verify(assetRepository, never()).saveAndFlush(any());
         }
 
@@ -294,7 +299,7 @@ class ComplianceAssetServiceImplUnitTest {
         @DisplayName("Padded texts are stripped and blank optional texts are stored empty before the retirement check")
         void paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
             // Arrange: the organization keys assets with AST.
-            when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.ASSET)).thenReturn("AST");
 
             // Act: the admin registers an asset with padded texts and blank optional texts.
             service.createAsset(user, organizationId, new ComplianceAssetCreateRequest("  AKS production  ",
@@ -435,6 +440,48 @@ class ComplianceAssetServiceImplUnitTest {
             assertThatThrownBy(() -> service.deleteAsset(user, organizationId, assetId))
                     .isInstanceOf(ConflictException.class);
             verify(assetRepository, never()).delete(any(ComplianceAsset.class));
+        }
+
+        @Test
+        @DisplayName("The finds that are part of the asset go back to review before the asset is deleted")
+        void assetWithLinkedParts_setsThePartsBackToNewBeforeTheDelete() {
+            // Arrange: the organization holds an active asset and a GitHub find reviewed as part of it.
+            ComplianceAsset parentAsset = aStoredAsset(ComplianceAssetStatus.ACTIVE);
+            ComplianceAsset part = ComplianceAsset.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .source(ComplianceAssetSource.GITHUB).resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED).partOfId(parentAsset.getId())
+                    .reviewNote("docs").reviewedById(user.getId()).build();
+            theOrganizationHolds(parentAsset);
+            when(assetRepository.findByOrganizationIdAndPartOfId(organizationId, assetId)).thenReturn(List.of(part));
+
+            // Act: the admin deletes the asset.
+            service.deleteAsset(user, organizationId, assetId);
+
+            // Assert: the part is NEW again without parent or review, and was saved after the check, before the delete.
+            assertThat(part.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
+            assertThat(part.getPartOfId()).isNull();
+            assertThat(part.getReviewNote()).isNull();
+            assertThat(part.getReviewedById()).isNull();
+            InOrder deleteOrder = inOrder(assetValidator, assetRepository);
+            deleteOrder.verify(assetValidator).ensureDeletable(parentAsset);
+            deleteOrder.verify(assetRepository).saveAllAndFlush(List.of(part));
+            deleteOrder.verify(assetRepository).delete(parentAsset);
+        }
+
+        @Test
+        @DisplayName("An asset without parts saves no parts and is deleted")
+        void assetWithoutParts_savesNoParts() {
+            // Arrange: the organization holds an active asset no find is part of.
+            ComplianceAsset activeAsset = aStoredAsset(ComplianceAssetStatus.ACTIVE);
+            theOrganizationHolds(activeAsset);
+            when(assetRepository.findByOrganizationIdAndPartOfId(organizationId, assetId)).thenReturn(List.of());
+
+            // Act: the admin deletes the asset.
+            service.deleteAsset(user, organizationId, assetId);
+
+            // Assert: no part was saved, and the asset was deleted.
+            verify(assetRepository, never()).saveAllAndFlush(any());
+            verify(assetRepository).delete(activeAsset);
         }
     }
 }

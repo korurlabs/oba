@@ -12,4 +12,6 @@ var Specialties = []string{
 	"DEVOPS_ENGINEER",
 	"DESIGNER",
 	"ARCHITECT",
+	"BACKEND_DEVELOPER",
+	"FRONTEND_DEVELOPER",
 }

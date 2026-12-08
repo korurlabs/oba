@@ -17,7 +17,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 
 /**
  * Purpose:
- * Proves the constraints and delete rules of V1_2_163 and V1_2_171 on the application's database:
+ * Proves the constraints and delete rules of V1_2_163 and V1_2_182 on the application's database:
  * the unique keys cover live sources only, and a connection delete clears the connection of a
  * deleted source but is refused while a live source uses it.
  *

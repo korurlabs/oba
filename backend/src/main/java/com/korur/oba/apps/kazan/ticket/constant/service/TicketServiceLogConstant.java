@@ -15,8 +15,10 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_CREATED = "Ticket created: {}";
     public static final String TICKET_UPDATED = "Ticket updated: {}";
     public static final String TICKET_DELETED = "Ticket deleted: {}";
+    public static final String TICKET_MOVING_FOR_AGENT_RUN =
+            "Moving a ticket for an agent run: ticketId={}, agentUserId={}, from={}, to={}";
     public static final String TICKET_MOVED_FOR_AGENT_RUN =
-            "Ticket moved for an agent run: ticketId={}, agentUserId={}, from={}, to={}";
+            "Ticket move for an agent run handled: ticketId={}, agentUserId={}, to={}, moved={}";
     public static final String TICKETS_DELETED = "{} tickets deleted";
     public static final String TICKET_MOVED = "Ticket moved: {} -> {}";
     public static final String TICKET_ASSIGNEES_UPDATED = "Ticket assignees updated: {}";

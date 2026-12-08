@@ -153,7 +153,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
         GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(number, "Sidebar refactor",
                 GithubPullRequestState.OPEN, pullRequestAuthorLogin, Instant.parse("2026-11-30T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "feature/sidebar", "main",
-                pullRequestHeadSha, APPROVAL_REPOSITORY, null);
+                pullRequestHeadSha, APPROVAL_REPOSITORY, null, "main");
         doReturn(Optional.of(pullRequest)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 

@@ -38,6 +38,10 @@ public enum ExceptionDomainGithubError implements ExceptionDomainError {
             "GitHub refused the credentials of the GitHub App.", ExceptionCategory.UPS),
     UPS_GITHUB_RATE_LIMITED("GHB_UPS_003",
             "GitHub is limiting requests from the GitHub App. Wait a minute and try again.", ExceptionCategory.UPS),
+    // The installation reads more repositories than one list may hold, so a list would be cut.
+    UPS_GITHUB_REPOSITORY_LIST_TRUNCATED("GHB_UPS_004",
+            "The GitHub App can read more repositories than Oba lists at once, so the list would be incomplete.",
+            ExceptionCategory.UPS),
 
     // ── Internal (GHB_INT) ──────────────────────────────────────────────────
     INT_GITHUB_NOT_CONFIGURED("GHB_INT_001",

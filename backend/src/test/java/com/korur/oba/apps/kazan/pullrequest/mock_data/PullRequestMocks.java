@@ -46,7 +46,7 @@ public final class PullRequestMocks {
     public static GithubPullRequestPayload pullRequest(int number, String title, String headRef) {
         return new GithubPullRequestPayload(number, title, GithubPullRequestState.OPEN, "ada-dev",
                 Instant.parse("2026-10-27T08:00:00Z"), "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/" + number,
-                headRef, "main", "0123456789abcdef0123456789abcdef01234567", REPOSITORY_FULL_NAME, null);
+                headRef, "main", "0123456789abcdef0123456789abcdef01234567", REPOSITORY_FULL_NAME, null, "main");
     }
 
     public static PullRequestShareCreateRequest createRequest(PullRequestShareStatus status, String note,
@@ -133,7 +133,7 @@ public final class PullRequestMocks {
     public static PullRequestShareResponse shareResponse(UUID shareId, User author,
                                                          List<PullRequestShareReviewerResponse> reviewers) {
         return new PullRequestShareResponse(shareId, author.getId(), author.getProfile().getFirstName(),
-                author.getProfile().getLastName(), REPOSITORY_FULL_NAME, 379, "Mobile menu",
+                author.getProfile().getLastName(), author.getKind(), REPOSITORY_FULL_NAME, 379, "Mobile menu",
                 "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/379", "ada-dev",
                 "feature/ACME-241-mobile-menu", "main", "ACME-241", null, PullRequestShareStatus.IN_REVIEW, null,
                 reviewers, List.of(), Instant.parse("2026-10-27T09:00:00Z"), null,

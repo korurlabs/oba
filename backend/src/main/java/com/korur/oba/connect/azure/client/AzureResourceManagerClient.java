@@ -2,6 +2,7 @@ package com.korur.oba.connect.azure.client;
 
 // 1. Framework-level
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -14,11 +15,16 @@ import org.springframework.web.util.UriComponentsBuilder;
 // 3. Java SDK
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
 
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
+import com.korur.oba.connect.azure.dto.AzureGraphResourcePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
@@ -27,6 +33,10 @@ import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackup;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupList;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupSettings;
 import com.korur.oba.connect.azure.dto.api.AzureApiPostgresServer;
+import com.korur.oba.connect.azure.dto.api.AzureApiResourceGraphRequest;
+import com.korur.oba.connect.azure.dto.api.AzureApiResourceGraphRequestOptions;
+import com.korur.oba.connect.azure.dto.api.AzureApiResourceGraphResponse;
+import com.korur.oba.connect.azure.dto.api.AzureApiResourceGraphRow;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscription;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscriptionList;
 import com.korur.oba.connect.azure.entity.AzureConnection;
@@ -39,8 +49,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.azure.constant.client.AzureResourceManagerClientLogConstant.*;
 
 /**
- * Reads Azure Resource Manager as the identity of one connection. GET only: it changes nothing in
- * the organization's Azure. It decides no access; the caller loads the connection by its id and
+ * Reads Azure Resource Manager as the identity of one connection. It changes nothing in the
+ * organization's Azure: every call is a GET, except the Resource Graph query, a POST that only
+ * reads. It decides no access; the caller loads the connection by its id and
  * organization first, so a request only ever carries the token of the connection it names.
  *
  * Calls are synchronous, with the connect and read timeouts of the client this class is given,
@@ -194,6 +205,135 @@ public class AzureResourceManagerClient {
     }
 
     /**
+     * Lists the resources of the given types in the given subscriptions through one Resource Graph
+     * query, following the skip token page by page. A row without its id, name, type or a valid
+     * subscription id is left out with a warn line. Resource Graph needs nothing beyond Reader on
+     * the subscriptions. A result Azure cuts without a skip token is refused, so the caller never
+     * gets a list it would take for complete.
+     *
+     * @param connection      the connection, loaded by the caller; it must have a client id
+     * @param subscriptionIds the subscriptions to query, not empty
+     * @param resourceTypes   the resource types, lower-case, such as microsoft.keyvault/vaults; not empty
+     * @return every resource found, in id order
+     * @throws IllegalArgumentException when a type is not a lower-case resource type
+     */
+    public List<AzureGraphResourcePayload> listResources(AzureConnection connection, List<UUID> subscriptionIds,
+                                                         List<String> resourceTypes) {
+        String query = resourceGraphQuery(resourceTypes);
+        List<String> subscriptions = new ArrayList<>();
+        // Resource Graph takes the subscriptions as text, so each id is written out once.
+        for (UUID subscriptionId : subscriptionIds) {
+            subscriptions.add(subscriptionId.toString());
+        }
+        URI uri = UriComponentsBuilder.fromUriString(AzureResourceManagerConstant.BASE_URL)
+                .path(AzureResourceManagerConstant.RESOURCE_GRAPH_PATH)
+                .queryParam(AzureResourceManagerConstant.PARAM_API_VERSION,
+                        AzureResourceManagerConstant.RESOURCE_GRAPH_API_VERSION)
+                .build()
+                .toUri();
+        List<AzureGraphResourcePayload> resources = new ArrayList<>();
+        String skipToken = null;
+        int pages = 0;
+        // Ask page after page until Azure sends no skip token, so the list is complete.
+        do {
+            // Stop at the page limit, so a skip token that never ends cannot loop forever.
+            if (pages == AzureResourceManagerConstant.MAX_PAGES) {
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, PAGE_LIMIT_REACHED,
+                        AzureResourceManagerConstant.MAX_PAGES, OPERATION_QUERY_RESOURCE_GRAPH, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            AzureApiResourceGraphRequest body = new AzureApiResourceGraphRequest(subscriptions, query,
+                    new AzureApiResourceGraphRequestOptions(AzureResourceManagerConstant.RESOURCE_GRAPH_RESULT_FORMAT,
+                            AzureResourceManagerConstant.RESOURCE_GRAPH_PAGE_SIZE, skipToken));
+            Optional<AzureApiResourceGraphResponse> page = call(OPERATION_QUERY_RESOURCE_GRAPH, connection,
+                    token -> restClient.post()
+                            .uri(uri)
+                            .headers(headers -> headers.setBearerAuth(token))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(body)
+                            .retrieve(),
+                    AzureApiResourceGraphResponse.class);
+            // A query never answers 404, so an absent page is an unexpected answer, not an empty list.
+            if (page.isEmpty()) {
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_GRAPH_ABSENT, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            addCompleteResources(connection, page.get().data(), resources);
+            skipToken = page.get().skipToken();
+            // A result cut without a skip token cannot be read further, so it is refused rather than taken as whole.
+            if (isBlank(skipToken) && AzureResourceManagerConstant.RESOURCE_GRAPH_TRUNCATED
+                    .equalsIgnoreCase(page.get().resultTruncated())) {
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_GRAPH_TRUNCATED, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            pages++;
+        } while (!isBlank(skipToken));
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, RESOURCES_LOADED, resources.size(), connection.getId());
+        return List.copyOf(resources);
+    }
+
+    /**
+     * Builds the Resource Graph query. Each type must match a lower-case resource type before it is
+     * quoted into the query, so a type can never close the literal and add a clause.
+     */
+    private String resourceGraphQuery(List<String> resourceTypes) {
+        // A query without a type would read every resource, so at least one is required.
+        if (resourceTypes.isEmpty()) {
+            throw new IllegalArgumentException(RESOURCE_TYPES_REQUIRED);
+        }
+        StringBuilder literals = new StringBuilder();
+        // Quote every type into the list of the where clause.
+        for (String resourceType : resourceTypes) {
+            // Refuse anything but a lower-case resource type, so no text can close the literal and add a clause.
+            if (resourceType == null
+                    || !AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_PATTERN.matcher(resourceType).matches()) {
+                throw new IllegalArgumentException(RESOURCE_TYPE_INVALID);
+            }
+            // Separate a type from the one before it; the first needs no separator.
+            if (!literals.isEmpty()) {
+                literals.append(AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_SEPARATOR);
+            }
+            literals.append(AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_QUOTE)
+                    .append(resourceType)
+                    .append(AzureResourceManagerConstant.RESOURCE_GRAPH_TYPE_QUOTE);
+        }
+        return String.format(AzureResourceManagerConstant.RESOURCE_GRAPH_QUERY_FORMAT, literals);
+    }
+
+    private void addCompleteResources(AzureConnection connection, List<AzureApiResourceGraphRow> pageItems,
+                                      List<AzureGraphResourcePayload> resources) {
+        // A page without rows adds nothing.
+        if (pageItems == null) {
+            return;
+        }
+        // Look at every row of the page.
+        for (AzureApiResourceGraphRow item : pageItems) {
+            // A row missing what an asset needs is left out with a warning, so one bad row never fails the run.
+            if (item == null || isBlank(item.id()) || isBlank(item.name()) || isBlank(item.type())
+                    || !isUuid(item.subscriptionId())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, RESOURCE_INCOMPLETE, connection.getId());
+                // Go on with the next row; this one cannot become a find.
+                continue;
+            }
+            Map<String, String> tags = new LinkedHashMap<>();
+            // A resource without tags keeps an empty map, so the caller never gets null.
+            if (item.tags() != null) {
+                tags.putAll(item.tags());
+            }
+            resources.add(new AzureGraphResourcePayload(item.id(), item.name(), item.type(), item.location(),
+                    item.resourceGroup(), UUID.fromString(item.subscriptionId()), tags));
+        }
+    }
+
+    private static boolean isUuid(String value) {
+        return value != null && AzureResourceManagerConstant.UUID_PATTERN.matcher(value).matches();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /**
      * Starts the path of a PostgreSQL flexible server. The provider and type are Oba's own
      * constants, not the caller's spelling; the subscription, resource group and name each go into
      * a segment of their own and are encoded when the URI is built.
@@ -268,12 +408,20 @@ public class AzureResourceManagerClient {
      * cannot be read is logged with the type of its cause only, for the same reason.
      */
     private <T> Optional<T> get(String operation, AzureConnection connection, URI uri, Class<T> type) {
+        return call(operation, connection,
+                token -> restClient.get().uri(uri).headers(headers -> headers.setBearerAuth(token)).retrieve(),
+                type);
+    }
+
+    /**
+     * Sends one request as the connection's identity and reads its answer, handling errors and
+     * redirects as {@link #get} describes.
+     */
+    private <T> Optional<T> call(String operation, AzureConnection connection,
+                                 Function<String, RestClient.ResponseSpec> send, Class<T> type) {
         String token = tokenProvider.getAccessToken(connection);
         try {
-            T body = restClient.get()
-                    .uri(uri)
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .retrieve()
+            T body = send.apply(token)
                     .onStatus(HttpStatusCode::is3xxRedirection, (request, response) -> {
                         // Not followed: the token must not travel on, and a read never redirects.
                         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_REDIRECT_REFUSED, operation,

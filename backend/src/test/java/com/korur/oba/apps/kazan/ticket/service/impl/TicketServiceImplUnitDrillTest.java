@@ -47,6 +47,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.label.validator.LabelValidator;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
+import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.command.DrillTicketCommand;
@@ -138,6 +139,7 @@ class TicketServiceImplUnitDrillTest {
                 appAccessValidator,
                 agentValidator,
                 mock(SprintService.class),
+                mock(SprintQueryService.class),
                 mock(SprintValidator.class),
                 backlogValidator,
                 mock(ProjectValidator.class),

@@ -43,8 +43,6 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskLinkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
@@ -54,6 +52,9 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -104,11 +105,11 @@ class ComplianceRiskServiceImplUnitTest {
 
     // Issues the next risk number.
     @Mock
-    private ComplianceSettingService settingService;
+    private KeySequenceService settingService;
 
     // Reads the risk key prefix.
     @Mock
-    private ComplianceSettingQueryService settingQueryService;
+    private KeySequenceQueryService settingQueryService;
 
     // Answers which live vulnerabilities of the organization exist, for the vulnerability links of an update.
     @Mock
@@ -252,8 +253,8 @@ class ComplianceRiskServiceImplUnitTest {
         void validRequest_checksTheAssessmentAndIssuesTheKeyBeforeTheFlush() {
             // Arrange: the asset belongs to the organization, the next risk number is 4 and the key prefix is KRSK.
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
-            when(settingService.nextRiskNumber(organizationId)).thenReturn(4);
-            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
+            when(settingService.nextNumber(organizationId, KeySequenceKind.RISK)).thenReturn(4);
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.RISK)).thenReturn("KRSK");
 
             // Act: the admin records a risk treated by reduction.
             service.createRisk(user, organizationId, aCreateRequest(ComplianceRiskTreatment.REDUCTION, null));
@@ -272,7 +273,7 @@ class ComplianceRiskServiceImplUnitTest {
             writeOrder.verify(riskValidator).validateApproval(ComplianceRiskApproval.APPROVED,
                     LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)");
             writeOrder.verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
-            writeOrder.verify(settingService).nextRiskNumber(organizationId);
+            writeOrder.verify(settingService).nextNumber(organizationId, KeySequenceKind.RISK);
             writeOrder.verify(riskRepository).saveAndFlush(risk);
             writeOrder.verify(riskQueryService).toDetailResponse(organizationId, risk);
         }
@@ -304,7 +305,7 @@ class ComplianceRiskServiceImplUnitTest {
                     aCreateRequest(ComplianceRiskTreatment.ACCEPTANCE, null))).isInstanceOf(ValidationException.class);
 
             // Assert: no number was issued and nothing was saved.
-            verify(settingService, never()).nextRiskNumber(organizationId);
+            verify(settingService, never()).nextNumber(organizationId, KeySequenceKind.RISK);
             verify(riskRepository, never()).saveAndFlush(any());
         }
 
@@ -327,7 +328,7 @@ class ComplianceRiskServiceImplUnitTest {
         void paddedTextsAndBlankOptionals_stripsAndClearsBeforeTheChecks() {
             // Arrange: the asset belongs to the organization and the key prefix is KRSK.
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
-            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
+            when(settingQueryService.getPrefix(organizationId, KeySequenceKind.RISK)).thenReturn("KRSK");
 
             // Act: the admin records an accepted risk with padded texts and blank optional texts.
             service.createRisk(user, organizationId, new ComplianceRiskCreateRequest("  Token leak  ", "  ", " ",

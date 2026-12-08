@@ -1,6 +1,7 @@
 package com.korur.oba.connect.github.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +36,7 @@ class GithubPayloadMapperUnitTest {
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
     private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
-        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false);
+        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false, false, null, null, "main");
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"),
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
@@ -53,7 +54,7 @@ class GithubPayloadMapperUnitTest {
         @Test
         void repository_mapsIdNameAndPrivacy() {
             // Arrange
-            GithubApiRepository repository = new GithubApiRepository(812345678L, FULL_NAME, true);
+            GithubApiRepository repository = new GithubApiRepository(812345678L, FULL_NAME, true, false, null, null, "main");
 
             // Act
             GithubRepositoryPayload result = mapper.toRepositoryPayload(repository);
@@ -65,8 +66,9 @@ class GithubPayloadMapperUnitTest {
         @Test
         void repositories_mapEveryEntryInOrder() {
             // Arrange
-            List<GithubApiRepository> repositories = List.of(new GithubApiRepository(2L, "senseylabs/b", false),
-                    new GithubApiRepository(1L, "senseylabs/a", true));
+            List<GithubApiRepository> repositories = List.of(
+                    new GithubApiRepository(2L, "example-org/b", false, false, null, null, "main"),
+                    new GithubApiRepository(1L, "example-org/a", true, false, null, null, "develop"));
 
             // Act
             List<GithubRepositoryPayload> result = mapper.toRepositoryPayloads(repositories);
@@ -120,7 +122,7 @@ class GithubPayloadMapperUnitTest {
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
-                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null);
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null, "main");
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -156,6 +158,37 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.headRepository()).isEqualTo(FULL_NAME);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
             assertThat(result.mergeable()).isFalse();
+        }
+
+        @Test
+        @DisplayName("The detail of a pull request carries the default branch of its base repository, the only branch "
+                + "a merge into closes the agent's ticket")
+        void detailPullRequest_carriesTheDefaultBranchOfItsBaseRepository() {
+            // Arrange: a pull request whose base repository's default branch is main.
+            GithubApiPullRequest pullRequest = apiPullRequest("closed", false, MERGED_AT);
+
+            // Act: map its detail.
+            GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);
+
+            // Assert: the detail names main as the default branch.
+            assertThat(pullRequestDetail.defaultBranch()).isEqualTo("main");
+        }
+
+        @Test
+        @DisplayName("A base branch without its repository, which GitHub's schema does not allow but a payload could "
+                + "still carry, maps to no default branch rather than failing")
+        void baseWithoutRepository_hasNoDefaultBranch() {
+            // Arrange: a merged pull request whose base branch names no repository.
+            GithubApiPullRequest full = apiPullRequest("closed", false, MERGED_AT);
+            GithubApiPullRequest pullRequest = new GithubApiPullRequest(full.number(), full.title(), full.state(),
+                    full.draft(), full.mergedAt(), full.updatedAt(), full.user(), full.head(),
+                    new GithubApiBranchRef("main", "base-sha", null), full.mergeable());
+
+            // Act: map its detail.
+            GithubPullRequestPayload pullRequestDetail = mapper.toPullRequestPayload(pullRequest, FULL_NAME);
+
+            // Assert: the detail names no default branch.
+            assertThat(pullRequestDetail.defaultBranch()).isNull();
         }
     }
 

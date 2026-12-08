@@ -27,7 +27,7 @@ const COMPLIANCE_PATH = COMPLIANCE_ROUTES.score;
 
 /**
  * The pages of the Compliance group, after the overview in the order of the
- * audit chain: asset, risk, requirement, control, evidence. Each page has a
+ * audit chain: asset, risk, requirement, policy, control, evidence. Each page has a
  * one-line hint, shown as its tooltip here and as its page's subtitle.
  */
 const COMPLIANCE_CHILDREN = [
@@ -54,6 +54,12 @@ const COMPLIANCE_CHILDREN = [
     href: COMPLIANCE_ROUTES.requirements,
     labelKey: "complianceRequirements",
     hintKey: "complianceRequirementsHint",
+  },
+  {
+    id: "policies",
+    href: COMPLIANCE_ROUTES.policies,
+    labelKey: "compliancePolicies",
+    hintKey: "compliancePoliciesHint",
   },
   {
     id: "controls",
@@ -84,7 +90,7 @@ export function isComplianceChildActive(pathname: string, href: string): boolean
 
 /**
  * The "Compliance" group: a row that folds open and shut, with Compliance
- * Score, Assets, Risks, Requirements, Controls and Evidence under it, built
+ * Score, Assets, Risks, Requirements, Policies, Controls and Evidence under it, built
  * from the menu primitives as the Chats row is. It starts open on a compliance
  * route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active

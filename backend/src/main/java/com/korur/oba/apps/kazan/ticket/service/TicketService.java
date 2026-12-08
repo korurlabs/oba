@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -175,14 +176,20 @@ public interface TicketService {
 
     /**
      * Moves a ticket for an agent's run, in the agent's name: a run that starts moves its ticket from
-     * TODO to IN_PROGRESS, a run that fails moves it back to TODO, and a finished drill run moves its
-     * DRILL ticket to DONE. The move happens only from one of the given statuses, so a person's later
-     * move is never undone, and a top-level backlog ticket other than a DRILL ticket stays TODO. Every
-     * other ticket's DONE stays a person's decision.
+     * TODO to IN_PROGRESS, a run that fails moves it back to TODO, and a merged pull request or a finished
+     * drill run moves it to DONE. The move happens only from one of the given statuses, so a person's later
+     * move is never undone. A top-level backlog ticket stays TODO, except on a move to DONE: it is first
+     * moved, without its sub-tickets, into the ACTIVE sprint of its board, as a person's move into a sprint
+     * does, because a backlog ticket may only be TODO. A board without an ACTIVE sprint keeps it in the
+     * backlog in TODO, and that is logged; no sprint is created for it. A DRILL ticket is exempt from the
+     * backlog TODO rule: it moves in the backlog and finishes there, with or without an ACTIVE sprint. An
+     * incident whose RCA or lessons learned is blank is not moved to DONE, and not into a sprint either,
+     * since {@link TicketValidator#ensureIncidentCanBeClosed} refuses that close to a person too; the skip
+     * is logged instead of thrown, so the caller's change commits.
      *
      * A move to DONE publishes {@link com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent} with
-     * the agent as the actor, as a person's move to DONE does, so what follows a finished ticket (the
-     * drill's evidence) runs in the same transaction.
+     * the agent as the actor after the save, as a person's move to DONE does, so what follows a finished
+     * ticket (an open run's cancellation, the drill's evidence) runs in the same transaction.
      *
      * Performs no access check: the caller is the run service, which acts for an agent assigned to the
      * ticket.
@@ -190,8 +197,9 @@ public interface TicketService {
      * @param ticketId     the ticket
      * @param agentUserId  the agent the move is made for, recorded in the log and the DONE event
      * @param fromStages  the stages the ticket may be in for the move, by the names of its statuses
-     * @param targetStage the stage to move to; DONE only for a finished drill run
-     * @return true when the ticket moved; false when it is gone or in another status
+     * @param targetStage the stage to move to; DONE only for a merged pull request or a finished drill run
+     * @return true when the ticket moved; false when it is gone, in another status, or an incident or backlog
+     *         ticket left where it is as described above
      */
     boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                             AgentTicketStage targetStage);

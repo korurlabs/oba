@@ -35,7 +35,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * Bigger picture:
  * A drill rehearses a playbook against a risk, and a vulnerability may name the
  * playbook that answers it. Number and key come from the organization's playbook
- * counter and prefix in {@link ComplianceSetting}, as for risks, and stay unique within
+ * key sequence and prefix ({@code KeySequenceKind.PLAYBOOK}), as for risks, and stay unique within
  * the organization with deleted rows included, so neither is ever handed out twice.
  * The steps are a JSONB list, not a child table: a drill run copies them at Start, so a
  * later edit never changes a run, and a playbook has no step history of its own.

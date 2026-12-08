@@ -23,13 +23,14 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDrillMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDrillRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDrillService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDrillValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
+import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
+import com.korur.oba.shrine.keysequence.service.KeySequenceService;
 
 /**
  * Purpose:
@@ -38,8 +39,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * Every write checks the fields that will be stored: the risk, playbook and objective controls are live items of the
  * organization, the assignee is an agent its routine can fire and the reviewer an active person member. The number of
- * a new drill comes from the organization's drill counter under the settings row lock, after those checks, so a
- * refused create takes no number. An update is checked against the version the client read.
+ * a new drill comes from the organization's drill key sequence under its row lock, after those checks, so a refused
+ * create takes no number. An update is checked against the version the client read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -65,11 +66,11 @@ public class ComplianceDrillServiceImpl implements ComplianceDrillService {
     // Builds the answer of a write in the same shape as a read.
     private final ComplianceDrillQueryService drillQueryService;
 
-    // Hands out the next drill number under the settings row lock.
-    private final ComplianceSettingService settingService;
+    // Hands out the next drill number under the key sequence row lock.
+    private final KeySequenceService keySequenceService;
 
     // Reads the drill key prefix in force for the organization.
-    private final ComplianceSettingQueryService settingQueryService;
+    private final KeySequenceQueryService keySequenceQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -84,8 +85,8 @@ public class ComplianceDrillServiceImpl implements ComplianceDrillService {
         ComplianceDrill drill = drillMapper.toEntity(request);
         // Refuse a risk, playbook, control, assignee or reviewer the organization cannot use, before a number is taken.
         validateReferences(organizationId, drill);
-        // The counter's upsert holds the settings row lock, so two creates at once never get the same number.
-        int number = settingService.nextDrillNumber(organizationId);
+        // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
+        int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.DRILL);
         // Read the prefix after that lock and join it with the number into the key.
         String key = buildKey(organizationId, number);
         // Set every column the row needs before the first flush, so it is never written without them.
@@ -144,7 +145,7 @@ public class ComplianceDrillServiceImpl implements ComplianceDrillService {
     }
 
     private String buildKey(UUID organizationId, int number) {
-        String prefix = settingQueryService.getDrillKeyPrefix(organizationId);
+        String prefix = keySequenceQueryService.getPrefix(organizationId, KeySequenceKind.DRILL);
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         return String.format(Locale.ROOT, ComplianceDrillConstant.KEY_FORMAT, prefix, number);
     }

@@ -1,7 +1,6 @@
 package compliance
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,11 +10,6 @@ import (
 // keyPattern is the shape of a control key: the organization's prefix (a capital, then one to nine
 // capitals or digits, as the API checks it), a dash and the number.
 var keyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-[0-9]+$`)
-
-// prefixPattern is the shape the API accepts for the prefix of new control keys.
-var prefixPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
-
-var errNoPrefix = errors.New("--prefix is required, such as KCTL")
 
 // controlKey returns arg in upper case and true when it has the shape of a control key, such as
 // kctl-07.
@@ -39,20 +33,6 @@ func ParseKey(value string) (string, error) {
 		return "", fmt.Errorf("--key must be at most %d characters, got %d", maxKeyLength, n)
 	}
 	return key, nil
-}
-
-// ParsePrefix checks a prefix for new control keys as the API does: 2 to 10 capitals and digits,
-// starting with a capital. It is not upper-cased, so that the value checked is the value sent.
-func ParsePrefix(value string) (string, error) {
-	prefix := strings.TrimSpace(value)
-	if prefix == "" {
-		return "", errNoPrefix
-	}
-	if !prefixPattern.MatchString(prefix) {
-		return "", fmt.Errorf("invalid prefix %q: it must be 2 to 10 upper-case letters and digits, "+
-			"starting with a letter, such as KCTL", value)
-	}
-	return prefix, nil
 }
 
 // numberNotKey refuses a bare number where a key is expected.

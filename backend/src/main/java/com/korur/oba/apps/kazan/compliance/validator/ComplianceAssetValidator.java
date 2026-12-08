@@ -22,7 +22,9 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetInventoryRule;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -45,7 +47,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-07
  */
 @Component
 @RequiredArgsConstructor
@@ -59,6 +61,9 @@ public class ComplianceAssetValidator {
 
     // Finds the risks that still link to an asset before its delete.
     private final ComplianceRiskRepository riskRepository;
+
+    // Tells whether an asset belongs to the inventory, so only such an asset is linked.
+    private final ComplianceAssetInventoryRule inventoryRule;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -131,20 +136,25 @@ public class ComplianceAssetValidator {
 
     /**
      * Purpose:
-     * Ensures every ID is an asset of the organization and returns those assets by number. Duplicate IDs count once.
+     * Ensures every ID is an asset of the organization's inventory and returns those assets by number. Duplicate IDs
+     * count once. {@link ComplianceAssetInventoryRule} decides which asset is in the inventory: made by hand, or a
+     * find reviewed as IN_SCOPE.
      *
      * Bigger picture:
      * Used before the assets of a risk or a control are replaced, so a link never points at an asset of another
-     * organization. The missing IDs travel in the error values, so the client can mark the wrong ones.
+     * organization, and never at a find that waits for review, is part of another asset or was ignored. Such a find
+     * has no key, owner or C/I/A, so a risk on it could not be rated and an auditor could not find it in the
+     * inventory. The wrong IDs travel in the error values, so the client can mark them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param organizationId organization of the request
      * @param assetIds the asset IDs
      * @return the assets, by number; empty for no IDs
-     * @throws ValidationException if an ID is no asset of the organization, naming the IDs
+     * @throws ValidationException if an ID is no asset of the organization, or an asset outside the inventory,
+     *                             naming the IDs
      */
     public List<ComplianceAsset> ensureAssetsExist(UUID organizationId, Collection<UUID> assetIds) {
         Set<UUID> wanted = new LinkedHashSet<>(assetIds);
@@ -154,21 +164,39 @@ public class ComplianceAssetValidator {
             return assets;
         }
         assets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted);
-        // Every distinct ID was found, so all of them are assets of the organization.
-        if (assets.size() == wanted.size()) {
-            return assets;
+
+        // Fewer rows than IDs: some ID is no asset of this organization, which must never be linked.
+        if (assets.size() != wanted.size()) {
+            // Goal: the refusal names exactly the IDs that are no asset of the organization.
+            // Every found ID leaves the wanted set.
+            for (ComplianceAsset asset : assets) {
+                // What stays in the wanted set after the loop is unknown to the organization.
+                wanted.remove(asset.getId());
+            }
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
+                    wanted, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
+                    Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
         }
 
-        // Goal: the refusal names exactly the IDs that are no asset of the organization.
-        // Every found ID leaves the wanted set.
+        List<UUID> unkeyed = new ArrayList<>();
+        // Goal: collect the finds outside the inventory, since a risk or control on them could not be rated or
+        // audited.
         for (ComplianceAsset asset : assets) {
-            // What stays in the wanted set after the loop is unknown to the organization.
-            wanted.remove(asset.getId());
+            // A find that waits for review, is part of another asset or was ignored is named in the refusal.
+            if (!inventoryRule.isInTheInventory(asset)) {
+                unkeyed.add(asset.getId());
+            }
         }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
-                wanted, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
-                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
+
+        // Every asset is in the inventory, so the links may be written.
+        if (unkeyed.isEmpty()) {
+            return assets;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_KEYED,
+                unkeyed, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED,
+                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, unkeyed));
     }
 
     /**
@@ -203,22 +231,30 @@ public class ComplianceAssetValidator {
 
     /**
      * Purpose:
-     * Ensures the asset may be deleted: no risk of its organization links to it, since a risk needs an asset. An asset
-     * still in use as a risk scenario can be retired instead. Other delete rules join here, so the asset service has
-     * one place to ask.
+     * Ensures the asset may be deleted: it was made by hand, and no risk of its organization links to it, since a
+     * risk needs an asset. An asset still in use as a risk scenario can be retired instead. Other delete rules join
+     * here, so the asset service has one place to ask.
      *
      * Bigger picture:
      * Called by the asset delete before anything is removed. Every risk scenario needs at least one asset, so deleting
-     * the last asset of a risk would leave the register with a scenario on nothing.
+     * the last asset of a risk would leave the register with a scenario on nothing. A discovered asset would come back
+     * with the next sync, so it is reviewed as IGNORED instead of deleted.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-07
      * @param asset the asset to delete
-     * @throws ConflictException if risks link to the asset, naming their keys
+     * @throws ConflictException if the asset was discovered, or if risks link to it,
+     *                           naming their keys
      */
     public void ensureDeletable(ComplianceAsset asset) {
+        // A discovered asset would come back with the next sync, so it is reviewed as IGNORED instead of deleted.
+        if (asset.getSource() != ComplianceAssetSource.MANUAL) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_DISCOVERED,
+                    asset.getId(), asset.getOrganizationId(), asset.getSource());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_DISCOVERED);
+        }
         List<ComplianceRisk> risks = riskRepository.findByOrganizationIdAndAssets_Id(asset.getOrganizationId(),
                 asset.getId());
         // No risk names the asset, so it can go.

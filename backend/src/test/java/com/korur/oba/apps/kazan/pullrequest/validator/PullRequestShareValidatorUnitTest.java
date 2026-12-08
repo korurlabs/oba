@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.pullrequest.validator;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -39,14 +42,23 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +69,8 @@ class PullRequestShareValidatorUnitTest {
     @Mock
     private AppAccessValidator appAccessValidator;
     @Mock
+    private AppAccessQueryService appAccessQueryService;
+    @Mock
     private PullRequestShareReviewerRepository pullRequestShareReviewerRepository;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
@@ -64,6 +78,8 @@ class PullRequestShareValidatorUnitTest {
     private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private GithubClient githubClient;
+    @Mock
+    private UserQueryService userQueryService;
 
     private PullRequestShareValidator validator;
 
@@ -74,7 +90,8 @@ class PullRequestShareValidatorUnitTest {
     @BeforeEach
     void setUp() {
         validator = new PullRequestShareValidator(pullRequestShareRepository, pullRequestShareReviewerRepository,
-                organizationMemberQueryService, appAccessValidator, chatChannelQueryService, githubClient, new LoggingService());
+                organizationMemberQueryService, appAccessValidator, appAccessQueryService, userQueryService,
+                chatChannelQueryService, githubClient, new LoggingService());
     }
 
     private static void assertRefusal(Throwable thrown, Class<? extends Exception> type,
@@ -397,6 +414,251 @@ class PullRequestShareValidatorUnitTest {
             // Assert
             assertThat(PullRequestShareConstant.REVIEWER_ROLES).extracting(Enum::name)
                     .containsExactlyInAnyOrder("OWNER", "ADMIN", "MEMBER");
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding who may review a share the server chooses the reviewers of")
+    class FindEligibleReviewers {
+
+        @Test
+        @DisplayName("The author never reviews their own share")
+        void authorAmongThePossibleReviewers_isLeftOut() {
+            // Arrange
+            // The author and a reviewer are both active members who may open Kazan.
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES)).thenReturn(Set.of(author.getId(), reviewer.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, Set.of(reviewer.getId())))
+                    .thenReturn(Set.of(reviewer.getId()));
+
+            // Act: the reviewers who may review are looked up.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(author.getId(), reviewer.getId()));
+
+            // Assert: only the reviewer is eligible.
+            assertThat(eligibleReviewers).containsExactly(reviewer.getId());
+        }
+
+        @Test
+        @DisplayName("A user who is no ACTIVE owner, admin or member of the organization, such as a guest, may not "
+                + "review")
+        void guestAmongThePossibleReviewers_isLeftOut() {
+            // Arrange
+            // The guest is no active owner, admin or member; the reviewer is one and may open Kazan.
+            User guest = PullRequestMocks.user("Gus", "Guest");
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES)).thenReturn(Set.of(reviewer.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, Set.of(reviewer.getId())))
+                    .thenReturn(Set.of(reviewer.getId()));
+
+            // Act: the reviewers who may review are looked up.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(guest.getId(), reviewer.getId()));
+
+            // Assert: only the reviewer is eligible.
+            assertThat(eligibleReviewers).containsExactly(reviewer.getId());
+        }
+
+        @Test
+        @DisplayName("A member who may not open Kazan in the organization may not review")
+        void memberWithoutKazanAccess_isLeftOut() {
+            // Arrange
+            // Both are active members, and only the reviewer may open Kazan.
+            User withoutKazan = PullRequestMocks.user("Nora", "Nokazan");
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES)).thenReturn(Set.of(withoutKazan.getId(), reviewer.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    Set.of(withoutKazan.getId(), reviewer.getId()))).thenReturn(Set.of(reviewer.getId()));
+
+            // Act: the reviewers who may review are looked up.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(withoutKazan.getId(), reviewer.getId()));
+
+            // Assert: only the reviewer is eligible.
+            assertThat(eligibleReviewers).containsExactly(reviewer.getId());
+        }
+
+        @Test
+        @DisplayName("Each eligible reviewer counts once, in the order given")
+        void possibleReviewersRepeated_eachCountsOnceInTheOrderGiven() {
+            // Arrange
+            // Two active members who may open Kazan; the second is named twice and first.
+            User second = PullRequestMocks.user("Grace", "Hopper");
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES)).thenReturn(Set.of(reviewer.getId(), second.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    Set.of(second.getId(), reviewer.getId()))).thenReturn(Set.of(reviewer.getId(), second.getId()));
+
+            // Act: the reviewers who may review are looked up.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(second.getId(), reviewer.getId(), second.getId()));
+
+            // Assert: each is eligible once, in the order given.
+            assertThat(eligibleReviewers).containsExactly(second.getId(), reviewer.getId());
+        }
+
+        @Test
+        @DisplayName("With only the author as possible reviewer, nobody is eligible and nothing is read")
+        void onlyTheAuthor_nobodyIsEligibleAndNothingIsRead() {
+            // Act: the reviewers who may review are looked up for the author alone.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(author.getId()));
+
+            // Assert
+            // Nobody is eligible.
+            assertThat(eligibleReviewers).isEmpty();
+            // Neither the organization's members nor anyone's Kazan access is read.
+            verifyNoInteractions(organizationMemberQueryService, appAccessQueryService);
+        }
+
+        @Test
+        @DisplayName("When no possible reviewer is an active member, nobody's Kazan access is read")
+        void noActiveMemberLeft_kazanAccessIsNotRead() {
+            // Arrange: the reviewer is no active owner, admin or member.
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    PullRequestShareConstant.REVIEWER_ROLES)).thenReturn(Set.of());
+
+            // Act: the reviewers who may review are looked up.
+            Set<UUID> eligibleReviewers = validator.findEligibleReviewers(organizationId, author,
+                    List.of(reviewer.getId()));
+
+            // Assert
+            // Nobody is eligible.
+            assertThat(eligibleReviewers).isEmpty();
+            // Nobody's Kazan access is read.
+            verifyNoInteractions(appAccessQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring an agent may share a pull request in its own name")
+    class EnsureAgentMayShare {
+
+        private final User agent = PullRequestMocks.user("Build", "Agent");
+        private final Organization organization = Organization.builder().status(OrganizationStatus.ACTIVE).build();
+        private final OrganizationMember membership = OrganizationMember.builder().organization(organization)
+                .user(agent).role(OrganizationMemberRole.MEMBER).status(OrganizationMemberStatus.ACTIVE).build();
+
+        /**
+         * The agent belongs to the organization with an ACTIVE account, an ACTIVE MEMBER membership of an ACTIVE
+         * organization, and may open Kazan there. Each test changes one of these.
+         */
+        @BeforeEach
+        void anAgentWhoMayShareInTheOrganization() {
+            agent.setStatus(UserStatus.ACTIVE);
+            organization.setId(organizationId);
+            lenient().when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+            lenient().when(organizationMemberQueryService.findMember(organizationId, agent.getId()))
+                    .thenReturn(Optional.of(membership));
+            lenient().when(appAccessQueryService.hasAppAccess(membership, App.KAZAN)).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("An agent that passes every check a person's share passes may share, and is returned")
+        void agentWithEveryAccess_isReturned() {
+            // Act: the agent's right to share is checked.
+            User sharingAgent = validator.ensureAgentMayShare(organizationId, agent.getId());
+
+            // Assert: the agent is returned.
+            assertThat(sharingAgent).isSameAs(agent);
+        }
+
+        @Test
+        @DisplayName("An agent gone from the organization may not share")
+        void agentGoneFromTheOrganization_isRefused() {
+            // Arrange: the organization no longer has the agent.
+            when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.empty());
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent whose account is not ACTIVE may not share")
+        void agentAccountDisabled_isRefused() {
+            // Arrange: the agent's account is disabled.
+            agent.setStatus(UserStatus.DISABLED);
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent without a membership of the organization may not share")
+        void agentWithoutMembership_isRefused() {
+            // Arrange: the agent has no membership of the organization.
+            when(organizationMemberQueryService.findMember(organizationId, agent.getId())).thenReturn(Optional.empty());
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent whose membership is not ACTIVE may not share")
+        void agentMembershipDisabled_isRefused() {
+            // Arrange: the agent's membership is disabled.
+            membership.setStatus(OrganizationMemberStatus.DISABLED);
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent of an organization that is not ACTIVE may not share")
+        void organizationDisabled_isRefused() {
+            // Arrange: the organization is disabled.
+            organization.setStatus(OrganizationStatus.DISABLED);
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent below the MEMBER role may not share")
+        void agentIsGuest_isRefused() {
+            // Arrange: the agent is a guest of the organization.
+            membership.setRole(OrganizationMemberRole.GUEST);
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An agent that may not open Kazan in the organization may not share")
+        void agentWithoutKazanAccess_isRefused() {
+            // Arrange: the agent may not open Kazan in the organization.
+            when(appAccessQueryService.hasAppAccess(membership, App.KAZAN)).thenReturn(false);
+
+            // Act: the agent's right to share is checked.
+            Throwable thrown = catchThrowable(() -> validator.ensureAgentMayShare(organizationId, agent.getId()));
+
+            // Assert: the agent is refused.
+            assertThat(thrown).isInstanceOf(ForbiddenException.class).extracting("errorCode")
+                    .isEqualTo(ExceptionSecurityError.FORBIDDEN.getCode());
         }
     }
 

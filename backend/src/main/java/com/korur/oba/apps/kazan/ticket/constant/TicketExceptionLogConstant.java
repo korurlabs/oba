@@ -41,4 +41,20 @@ public final class TicketExceptionLogConstant {
      * Log message for when a parent ticket reference is invalid.
      */
     public static final String TICKET_INVALID_PARENT = "Invalid parent ticket: ticketId={}, parentTicketId={}";
+
+    /**
+     * Log message for when an agent run's move of a backlog ticket to DONE is skipped, because its board runs no
+     * ACTIVE sprint.
+     */
+    public static final String TICKET_NOT_DONE_NO_ACTIVE_SPRINT =
+            "Backlog ticket not moved to DONE for an agent run, its board has no ACTIVE sprint: ticketId={}, "
+                    + "boardId={}, agentUserId={}";
+
+    /**
+     * Log message for when an agent run's move of an incident to DONE is skipped, because its RCA or lessons
+     * learned is blank.
+     */
+    public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
+            "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
+                    + "agentUserId={}";
 }
