@@ -79,20 +79,71 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
         String server = "srv-" + uniqueSuffix().substring(0, 8);
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_sources (id, organization_id, connection_id, system, resource_id,
-                    subscription_id, resource_group, server_name, name)
+                    subscription_id, resource_group, resource_name, name)
                 VALUES (?, ?, ?, 'AZURE_POSTGRESQL_FLEXIBLE'::kazan_backup_system_enum, ?, ?, 'prod', ?, ?)
                 """, id, organizationId, connectionId, resourceId(subscriptionId, server), subscriptionId, server, name);
         return id;
     }
 
-    /** Inserts a FULL run of the source and returns its id. */
-    protected UUID insertRun(UUID organizationId, UUID sourceId, String externalName, Instant completedAt) {
+    /** Inserts a COMPLETED run of the source, started by the schedule, and returns its id. */
+    protected UUID insertRun(UUID organizationId, UUID sourceId, String externalName, Instant finishedAt) {
+        return insertRun(organizationId, sourceId, externalName, "SCHEDULED", "COMPLETED", finishedAt);
+    }
+
+    /**
+     * Inserts a run of the source and returns its id. The run starts at the given moment; it finishes
+     * at the same moment unless it is IN_PROGRESS.
+     */
+    protected UUID insertRun(UUID organizationId, UUID sourceId, String externalName, String startedBy,
+                             String status, Instant startedAt) {
+        UUID id = UUID.randomUUID();
+        Timestamp finishedAt = Timestamp.from(startedAt);
+        if ("IN_PROGRESS".equals(status)) {
+            finishedAt = null;
+        }
+        jdbcTemplate.update("""
+                INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, started_by, status,
+                    started_at, finished_at, synced_at)
+                VALUES (?, ?, ?, ?, ?::kazan_backup_run_started_by_enum, ?::kazan_backup_run_status_enum, ?, ?, ?)
+                """, id, organizationId, sourceId, externalName, startedBy, status, Timestamp.from(startedAt),
+                finishedAt, Timestamp.from(startedAt));
+        return id;
+    }
+
+    /** Inserts an Azure Backup vault of the organization on the connection and returns its id. */
+    protected UUID insertVault(UUID organizationId, UUID connectionId, UUID subscriptionId, String name) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.backup_runs (id, organization_id, source_id, external_name, kind, completed_at, synced_at)
-                VALUES (?, ?, ?, ?, 'FULL'::kazan_backup_run_kind_enum, ?, ?)
-                """, id, organizationId, sourceId, externalName, Timestamp.from(completedAt),
-                Timestamp.from(completedAt));
+                INSERT INTO kazan.backup_vaults (id, organization_id, connection_id, resource_id, subscription_id,
+                    resource_group, name)
+                VALUES (?, ?, ?, ?, ?, 'rg-backup', ?)
+                """, id, organizationId, connectionId, vaultResourceId(subscriptionId, name), subscriptionId, name);
+        return id;
+    }
+
+    protected static String vaultResourceId(UUID subscriptionId, String name) {
+        return "/subscriptions/" + subscriptionId + "/resourceGroups/rg-backup/providers/"
+                + "Microsoft.DataProtection/backupVaults/" + name;
+    }
+
+    /**
+     * Inserts a PENDING storage account source of the organization on the connection, backed up by the
+     * vault, and returns its id.
+     */
+    protected UUID insertStorageBlobSource(UUID organizationId, UUID connectionId, UUID vaultId, String name) {
+        UUID id = UUID.randomUUID();
+        UUID subscriptionId = UUID.randomUUID();
+        insertSubscription(connectionId, subscriptionId);
+        String account = "st" + uniqueSuffix().substring(0, 8);
+        String resourceId = "/subscriptions/" + subscriptionId + "/resourceGroups/rg-data/providers/"
+                + "Microsoft.Storage/storageAccounts/" + account;
+        jdbcTemplate.update("""
+                INSERT INTO kazan.backup_sources (id, organization_id, connection_id, system, resource_id,
+                    subscription_id, resource_group, resource_name, name, vault_id, backup_instance_id)
+                VALUES (?, ?, ?, 'AZURE_STORAGE_BLOB'::kazan_backup_system_enum, ?, ?, 'rg-data', ?, ?, ?, ?)
+                """, id, organizationId, connectionId, resourceId, subscriptionId, account, name, vaultId,
+                "/subscriptions/" + subscriptionId + "/resourceGroups/rg-backup/providers/"
+                        + "Microsoft.DataProtection/backupVaults/vault/backupInstances/" + account);
         return id;
     }
 }

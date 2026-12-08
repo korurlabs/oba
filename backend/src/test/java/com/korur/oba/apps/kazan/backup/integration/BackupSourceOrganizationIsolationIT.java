@@ -70,6 +70,15 @@ class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
     }
 
     @Test
+    void detail_ofTheOtherOrganizationsSource_answers404() throws Exception {
+        MvcResult result = mockMvc.perform(in(tenantA, get(SOURCES_PATH + "/" + sourceB), adminA, null))
+                .andExpect(status().isNotFound()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("KAZ_NOT_023");
+        verifyNoInteractions(azureResourceManagerClient);
+    }
+
+    @Test
     void syncAndDelete_ofTheOtherOrganizationsSource_answer404AndChangeNothing() throws Exception {
         MvcResult sync = mockMvc.perform(in(tenantA, post(SOURCES_PATH + "/" + sourceB + "/sync"), adminA, null))
                 .andExpect(status().isNotFound()).andReturn();

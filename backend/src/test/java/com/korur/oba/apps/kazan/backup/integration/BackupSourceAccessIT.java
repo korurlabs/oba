@@ -66,6 +66,7 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     private MockHttpServletRequestBuilder[] readsAs(RequestPostProcessor jwt) {
         return new MockHttpServletRequestBuilder[] {
                 in(tenant, get(SOURCES_PATH), jwt, null),
+                in(tenant, get(SOURCES_PATH + "/" + sourceId), jwt, null),
                 in(tenant, get(RUNS_PATH), jwt, null)
         };
     }
@@ -75,6 +76,8 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
                 null);
         return new MockHttpServletRequestBuilder[] {
                 in(tenant, post(SOURCES_PATH), jwt, body),
+                in(tenant, post("/kazan/backup-vaults"), jwt, "{\"connectionId\":\"" + connectionId
+                        + "\",\"resourceId\":\"" + vaultResourceId(subscriptionId, "prod-backups") + "\"}"),
                 in(tenant, post(SOURCES_PATH + "/" + sourceId + "/sync"), jwt, null),
                 in(tenant, delete(SOURCES_PATH + "/" + sourceId), jwt, null)
         };
@@ -94,7 +97,7 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     }
 
     @Test
-    void member_readsBothLists() throws Exception {
+    void member_readsListsAndDetail() throws Exception {
         for (MockHttpServletRequestBuilder request : readsAs(member)) {
             mockMvc.perform(request).andExpect(status().isOk());
         }
@@ -114,8 +117,8 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     void admin_createsSyncsAndDeletes() throws Exception {
         MockHttpServletRequestBuilder[] writes = writesAs(admin);
         mockMvc.perform(writes[0]).andExpect(status().isCreated());
-        mockMvc.perform(writes[1]).andExpect(status().isOk());
         mockMvc.perform(writes[2]).andExpect(status().isOk());
+        mockMvc.perform(writes[3]).andExpect(status().isOk());
 
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND deleted", sourceId)).isEqualTo(1L);
     }
@@ -124,8 +127,8 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     void owner_createsSyncsAndDeletes() throws Exception {
         MockHttpServletRequestBuilder[] writes = writesAs(owner);
         mockMvc.perform(writes[0]).andExpect(status().isCreated());
-        mockMvc.perform(writes[1]).andExpect(status().isOk());
         mockMvc.perform(writes[2]).andExpect(status().isOk());
+        mockMvc.perform(writes[3]).andExpect(status().isOk());
     }
 
     @Test
