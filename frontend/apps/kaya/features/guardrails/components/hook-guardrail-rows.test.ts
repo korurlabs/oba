@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator } from "next-intl";
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
+import { LOCALE, messages } from "@/lib/i18n/messages";
 
 import type { GuardrailListResponse } from "../schemas";
 import {
@@ -9,6 +11,9 @@ import {
   scriptsNoHookRuns,
   type HookGuardrailRow,
 } from "./hook-guardrail-rows";
+
+// The real English messages, so each text is checked as a reader sees it.
+const t = createTranslator({ locale: LOCALE, messages, namespace: "guardrails" });
 
 function file(path: string, versionId = "v-1"): ScopeFile {
   return {
@@ -48,8 +53,10 @@ const guard = (name: string, versionId = "v-1") =>
   file(`.agents/rules/guardrails/${name}.md`, versionId);
 
 describe("hookGuardrailRows", () => {
+  /** The Hooks tab lists one row per hook guardrail, in session order, then by path. */
   test("one row per hook guardrail of the scope, in session order, then by path", () => {
     const rows = hookGuardrailRows(
+      t,
       [guard("b-bash"), guard("a-bash"), guard("end"), guard("start"), guard("deny")],
       [
         hook("b-bash"),
@@ -75,13 +82,17 @@ describe("hookGuardrailRows", () => {
     expect(rows[1]?.technicalName).toBe("PreToolUse: Bash");
   });
 
+  /** A hook guardrail of another version than the scope's file never shows a row. */
   test("a guardrail of another version than the scope's file is left out", () => {
-    expect(hookGuardrailRows([guard("x", "v-1")], [hook("x", { versionId: "v-0" })])).toEqual([]);
+    expect(hookGuardrailRows(t, [guard("x", "v-1")], [hook("x", { versionId: "v-0" })])).toEqual(
+      []
+    );
   });
 });
 
 describe("filterHookGuardrailRows", () => {
   const rows = hookGuardrailRows(
+    t,
     [guard("attribution"), guard("greet")],
     [
       hook("attribution"),
@@ -103,9 +114,10 @@ describe("filterHookGuardrailRows", () => {
 });
 
 describe("scriptsNoHookRuns", () => {
+  /** Hook scripts that no hook guardrail runs are listed apart, in path order. */
   test("the hook scripts no row names, in path order", () => {
     const files = [file(".agents/hooks/a.sh"), file(".agents/hooks/b.sh"), guard("a")];
-    const rows = hookGuardrailRows(files, [hook("a")]);
+    const rows = hookGuardrailRows(t, files, [hook("a")]);
     expect(scriptsNoHookRuns(files, rows).map((entry: ScopeFile) => entry.path)).toEqual([
       ".agents/hooks/b.sh",
     ]);

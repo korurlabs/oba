@@ -1833,5 +1833,50 @@
         "next": "Next skill"
       }
     }
+  },
+  "guardrails": {
+    "hooks": {
+      "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+      "scripts": "Hook scripts:",
+      "loadFailed": "Could not load the hook guardrails",
+      "loading": "Loading hook guardrails",
+      "emptyTitle": "No hooks yet",
+      "emptyDescription": "No hook guardrail of this scope runs a script.",
+      "filteredTitle": "No hooks match",
+      "filteredDescription": "No hooks match the search.",
+      "label": "Hook guardrails",
+      "technicalName": "Technical name",
+      "when": "When this happens",
+      "kayaRuns": "Kaya runs",
+      "provider": "Provider",
+      "sentences": {
+        "PRE_TOOL_USE": "Before the agent {action}",
+        "PERMISSION_REQUEST": "When the agent asks your permission before it {action}",
+        "POST_TOOL_USE": "After the agent {action}",
+        "SESSION_START": "When a session starts",
+        "USER_PROMPT_SUBMIT": "When you send a message",
+        "SUBAGENT_START": "When the agent starts a helper agent",
+        "SUBAGENT_STOP": "When a helper agent finishes",
+        "PRE_COMPACT": "Before the agent shortens a long conversation to make room",
+        "POST_COMPACT": "After the agent has shortened a long conversation",
+        "STOP": "When the agent finishes its answer",
+        "SESSION_END": "When a session ends"
+      },
+      "actions": {
+        "shell": "runs a shell command",
+        "editFile": "edits or creates a file",
+        "readFile": "reads a file",
+        "openPage": "opens a web page",
+        "searchWeb": "searches the web",
+        "useSkill": "uses a skill",
+        "sendMessage": "sends a message to another agent",
+        "startAgent": "starts a helper agent",
+        "any": "does anything",
+        "unknown": "uses another tool"
+      },
+      "or": "{rest} or {last}",
+      "claudeCodeOnly": "Claude Code only",
+      "unusedScripts": "Scripts no hook guardrail runs:"
+    }
   }
 }
