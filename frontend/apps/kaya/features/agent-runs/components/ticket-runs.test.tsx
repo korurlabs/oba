@@ -566,6 +566,23 @@ describe("TicketRuns", () => {
   });
 
   /**
+   * The approved plan's notice points to Retry only while Retry shows, so a reader is never sent
+   * to a button that is not there: not after a successful run, and next to the button after a
+   * failed build.
+   */
+  test("points an approved plan to Retry only when the newest run offers it", () => {
+    const succeeded = render({ plans: [plan(1, "APPROVED")], runs: [run({ state: "SUCCEEDED" })] });
+    expect(succeeded).toContain("The plan is approved, so no new plan run starts.");
+    expect(succeeded).not.toContain("Use Retry");
+    const failed = render({
+      plans: [plan(1, "APPROVED")],
+      runs: [run({ kind: "BUILD", state: "FAILED" })],
+    });
+    expect(failed).toContain("Use Retry when the build failed.");
+    expect(failed).toContain(">Retry<");
+  });
+
+  /**
    * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
    * escaped, as text.
    */

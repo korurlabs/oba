@@ -52,13 +52,17 @@ function StartSection({
   boardId,
   ticketId,
   block,
+  canRetry,
   options,
 }: {
   boardId: string;
   ticketId: string;
   block: StartBlock | null;
+  /** Retry shows on the newest run, so the approved plan's notice may point to it. */
+  canRetry: boolean;
   options: readonly AgentRef[];
 }) {
+  const t = useTranslations("agentRuns");
   const start = useStartAgentRun(boardId, ticketId);
   const [chosen, setChosen] = useState<string>("");
   const agentUserId = chosen !== "" ? chosen : (options[0]?.id ?? "");
@@ -74,7 +78,7 @@ function StartSection({
   if (block === "planApproved") {
     return (
       <p className="text-muted-foreground text-sm">
-        The plan is approved, so no new plan run starts. Use Retry when the build failed.
+        {t(canRetry ? "planApprovedRetry" : "planApproved")}
       </p>
     );
   }
@@ -180,6 +184,7 @@ function TicketRunsView({
   const t = useTranslations("agentRuns");
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
   const kazanUrl = useRuntimeConfig().appUrls.kazan;
+  const retryFits = canRetry(work);
 
   return (
     <div className="flex flex-col gap-6">
@@ -209,13 +214,14 @@ function TicketRunsView({
         boardId={boardId}
         ticketId={ticketId}
         block={startBlock(work, readAt)}
+        canRetry={retryFits}
         options={work.startableAgents}
       />
       <AgentRunHistory
         boardId={boardId}
         ticketId={ticketId}
         runs={work.runs}
-        canRetry={canRetry(work)}
+        canRetry={retryFits}
         queue={work.queue}
       />
       <AgentPlanVersions plans={work.plans} />
@@ -232,6 +238,8 @@ function TicketRunsView({
  */
 export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: string }) {
   const work = useAgentWork(boardId, ticketId);
+  const t = useTranslations("agentRuns");
+  const tErrors = useTranslations("agentRuns.errors");
   const data = work.data?.data;
   if (work.error !== null && !data) {
     const cannotShow =
@@ -245,7 +253,7 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
           title={
             cannotShow ? "This ticket's runs cannot be shown" : "Could not load the agent runs"
           }
-          message={agentRunErrorText(work.error)}
+          message={agentRunErrorText(tErrors, work.error)}
           onRetry={() => void work.refetch()}
         />
       </div>
@@ -256,7 +264,7 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
     <div className="flex flex-col gap-3">
       {work.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          The latest reload failed, showing the previous data: {agentRunErrorText(work.error)}
+          {t("reloadFailed", { reason: agentRunErrorText(tErrors, work.error) })}
         </p>
       )}
       <TicketRunsView

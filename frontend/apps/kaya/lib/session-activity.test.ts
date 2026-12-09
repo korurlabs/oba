@@ -90,6 +90,61 @@ describe("deriveActivity", () => {
     expect(view.agents[0]?.agentId).toBe("a1");
   });
 
+  /** The session's own call to leave plan mode, which waits for a person to decide the plan. */
+  const exitPlanMode: RunEvent = {
+    at: "2026-10-20T09:00:00Z",
+    event: "PreToolUse",
+    cwd: "/r",
+    tool_name: "ExitPlanMode",
+    tool_use_id: "t1",
+  };
+
+  /**
+   * A plan held for approval reads as a wait for a person, apart from the idle state that only a
+   * stopped turn sets.
+   */
+  test("the session's call to leave plan mode waits for the plan without being idle", () => {
+    const view = deriveActivity([exitPlanMode]);
+    expect(view.planWaiting).toBe(true);
+    expect(view.idle).toBe(false);
+  });
+
+  /**
+   * The wait ends once the plan was decided, so a session that went on working no longer reads as
+   * waiting.
+   */
+  test("the answer to the call to leave plan mode ends the plan wait", () => {
+    const view = deriveActivity([
+      exitPlanMode,
+      {
+        at: "2026-10-20T09:00:05Z",
+        event: "PostToolUse",
+        cwd: "/r",
+        tool_name: "ExitPlanMode",
+        tool_use_id: "t1",
+      },
+    ]);
+    expect(view.planWaiting).toBe(false);
+  });
+
+  /**
+   * Only the session's own events move the plan wait, so a background subagent that stops while
+   * the plan waits leaves the session waiting.
+   */
+  test("a subagent that stops while the plan waits keeps the wait", () => {
+    const view = deriveActivity([
+      exitPlanMode,
+      {
+        at: "2026-10-20T09:00:05Z",
+        event: "SubagentStop",
+        cwd: "/r",
+        agent_id: "a1",
+        agent_type: "Explore",
+      },
+    ]);
+    expect(view.planWaiting).toBe(true);
+  });
+
   test("the prompts come in recorded order", () => {
     expect(derive("deliver-full").prompts.map((prompt) => prompt.text)).toEqual([
       "/deliver KAI-42 add the CSV export",

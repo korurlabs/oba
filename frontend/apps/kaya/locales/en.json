@@ -3,6 +3,22 @@
     "ticketRemoved": "Ticket removed",
     "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
     "fixPushes": "Fix pushes: {used} of {max}.",
+    "planApproved": "The plan is approved, so no new plan run starts.",
+    "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
+    "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+    "errors": {
+      "agentRefused": "An agent cannot start, retry or cancel a run; only a person can.",
+      "notAdminOrAgentOwner": "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
+      "ticketNotFound": "Kaya does not know this ticket on this board.",
+      "tooManyRequests": "Too many agent runs for now. Try again later.",
+      "runOpen": "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.",
+      "runNotRunning": "This run already ended.",
+      "nothingToRetry": "There is no failed, timed-out or cancelled run to retry, or the ticket is done.",
+      "ticketNotTodo": "Not started: the ticket is not in TODO.",
+      "planApproved": "The plan is approved, so no new plan run starts.",
+      "agentNotStartable": "The agent is not assigned to the ticket, or it can no longer start.",
+      "runNotFound": "This run no longer exists."
+    },
     "queue": {
       "heldFor": "Held for {ticket}, which changes the same files.",
       "heldForAnother": "Held for another ticket that changes the same files.",

@@ -332,6 +332,9 @@ function SessionPage({
   const { view, detail } = session;
   const timeline = useMemo(() => buildTimeline(view), [view]);
   const showBanner = view.idle && !view.ended && !detail.ended;
+  // A plan held for approval waits for a person as a stopped turn does, but
+  // has no last message to show, so it changes the badge and not the banner.
+  const waiting = (view.idle || view.planWaiting) && !view.ended && !detail.ended;
   const lastEventAt = detail.lastEventAt ?? session.events[session.events.length - 1]?.at ?? null;
 
   return (
@@ -352,7 +355,7 @@ function SessionPage({
                     {detail.branch}
                   </Badge>
                 )}
-                <StateBadge state={sessionState(detail)} />
+                <StateBadge state={waiting ? "waiting" : sessionState(detail)} />
                 <ConfigReleaseBadge detail={detail} />
               </div>
               {detail.identityConflictUserDisplayName && (
