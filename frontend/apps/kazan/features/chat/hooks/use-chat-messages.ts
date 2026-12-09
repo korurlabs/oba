@@ -725,6 +725,8 @@ export interface UseChatMembersOptions {
   channelId?: string | null;
   /** With `channelId`: the distinct authors of the channel's live messages instead. */
   authorsOnly?: boolean;
+  /** Adds the agents; only the `@` list asks for them, so a person can address an agent in its thread. */
+  includeAgents?: boolean;
 }
 
 /**
@@ -737,10 +739,17 @@ export function useChatMembers(options?: UseChatMembersOptions) {
   const orgId = useChatOrganizationId();
   const channelId = options?.channelId ?? null;
   const authorsOnly = options?.authorsOnly ?? false;
+  const includeAgents = options?.includeAgents ?? false;
   return useQuery({
-    queryKey: CHAT_KEYS.members(orgId ?? "", channelId, authorsOnly),
+    queryKey: CHAT_KEYS.members(orgId ?? "", channelId, authorsOnly, includeAgents),
     queryFn: async () =>
-      requireChatData(await listChatMembers({ channelId: channelId ?? undefined, authorsOnly: authorsOnly || undefined })),
+      requireChatData(
+        await listChatMembers({
+          channelId: channelId ?? undefined,
+          authorsOnly: authorsOnly || undefined,
+          includeAgents: includeAgents || undefined,
+        }),
+      ),
     enabled: !!orgId && (options?.enabled ?? true),
   });
 }
