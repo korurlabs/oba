@@ -2317,12 +2317,6 @@
         "asset": "Asset",
         "control": "Control"
       },
-      "heatMap": {
-        "title": "Heat map",
-        "likelihood": "Likelihood",
-        "impact": "Impact",
-        "cell": "Likelihood {likelihood}, impact {impact}: {count, plural, =0 {no risks} one {# risk} other {# risks}}, {level}"
-      },
       "fields": {
         "title": "Title",
         "category": "Category",

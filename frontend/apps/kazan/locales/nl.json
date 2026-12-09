@@ -2317,12 +2317,6 @@
         "asset": "Asset",
         "control": "Beheersmaatregel"
       },
-      "heatMap": {
-        "title": "Heatmap",
-        "likelihood": "Kans",
-        "impact": "Impact",
-        "cell": "Kans {likelihood}, impact {impact}: {count, plural, =0 {geen risico's} one {# risico} other {# risico's}}, {level}"
-      },
       "fields": {
         "title": "Titel",
         "category": "Categorie",

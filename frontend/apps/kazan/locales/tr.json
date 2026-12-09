@@ -2317,12 +2317,6 @@
         "asset": "Varlık",
         "control": "Kontrol"
       },
-      "heatMap": {
-        "title": "Isı haritası",
-        "likelihood": "Olasılık",
-        "impact": "Etki",
-        "cell": "Olasılık {likelihood}, etki {impact}: {count, plural, =0 {risk yok} other {# risk}}, {level}"
-      },
       "fields": {
         "title": "Başlık",
         "category": "Kategori",
