@@ -59,8 +59,8 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
           isDrills ? (
             <EmptyState
               Icon={LifeBuoy}
-              title={t("disasterDrills.emptyTitle")}
-              description={t("disasterDrills.emptyDescription")}
+              title={t("drills.emptyTitle")}
+              description={t("drills.emptyDescription")}
             />
           ) : (
             <EmptyState

@@ -17,7 +17,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { AlertRouteBoardLabel } from "../components/alert-route-board-label";
+import { playbookLabel } from "@/features/playbooks/lib/playbook-options";
+import { playbookDetailHref } from "@/features/playbooks/lib/playbook-routes";
 import type { AlertRoute } from "../schemas";
 
 interface AlertRouteColumnsOptions {
@@ -58,6 +61,24 @@ export function useAlertRouteColumns({
             boardId={row.original.boardId}
           />
         ),
+      },
+      {
+        id: "playbook",
+        accessorKey: "playbookKey",
+        header: t("columns.playbook"),
+        cell: ({ row }) => {
+          const { playbookId, playbookKey, playbookTitle } = row.original;
+          if (!playbookId || !playbookKey) return null;
+          return (
+            <Link
+              href={playbookDetailHref(playbookId)}
+              title={playbookTitle ?? undefined}
+              className="text-primary block max-w-64 truncate text-sm hover:underline"
+            >
+              {playbookLabel({ key: playbookKey, title: playbookTitle })}
+            </Link>
+          );
+        },
       },
       {
         id: "isDefault",

@@ -17,7 +17,11 @@ import { Button } from "@/components/ui/button";
 import { SelectField, TextField, ToggleField } from "@oba/shared/features/form";
 import { useCreateAlertRoute, useUpdateAlertRoute } from "../hooks/use-alert-routes";
 import { useAlertRouteBoardOptions } from "../hooks/use-alert-route-board-options";
+import { usePlaybookPicker } from "@/features/playbooks/hooks/use-playbook-picker";
+import { isApiError } from "@oba/shared/api/axios";
 import {
+  ALERT_ROUTE_NO_PLAYBOOK_VALUE,
+  ALERT_ROUTE_PLAYBOOK_NOT_FOUND_CODE,
   createAlertRouteFormSchema,
   SYSTEM_KEY_MAX_LENGTH,
   type AlertRoute,
@@ -33,11 +37,26 @@ interface AlertRouteDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const EMPTY_VALUES: AlertRouteFormValues = { systemKey: "", boardId: "", isDefault: false };
+const EMPTY_VALUES: AlertRouteFormValues = {
+  systemKey: "",
+  boardId: "",
+  isDefault: false,
+  playbookId: ALERT_ROUTE_NO_PLAYBOOK_VALUE,
+};
 
 function initialValues(route?: AlertRoute): AlertRouteFormValues {
   if (!route) return EMPTY_VALUES;
-  return { systemKey: route.systemKey, boardId: route.boardId, isDefault: route.isDefault };
+  return {
+    systemKey: route.systemKey,
+    boardId: route.boardId,
+    isDefault: route.isDefault,
+    playbookId: route.playbookId ?? ALERT_ROUTE_NO_PLAYBOOK_VALUE,
+  };
+}
+
+/** The playbook the request names: null for "no playbook", which also clears a stored one. */
+function requestPlaybookId(formPlaybookId: string): string | null {
+  return formPlaybookId && formPlaybookId !== ALERT_ROUTE_NO_PLAYBOOK_VALUE ? formPlaybookId : null;
 }
 
 export function AlertRouteDialog({
@@ -54,6 +73,18 @@ export function AlertRouteDialog({
   const updateRoute = useUpdateAlertRoute();
   const isPending = createRoute.isPending || updateRoute.isPending;
   const boardOptions = useAlertRouteBoardOptions(route);
+  const playbookPicker = usePlaybookPicker({
+    shown: open,
+    stored: route,
+    deletedLabel: t("errors.playbookNotFound"),
+  });
+  const playbookOptions = useMemo(
+    () => [
+      { value: ALERT_ROUTE_NO_PLAYBOOK_VALUE, label: t("fields.noPlaybook") },
+      ...playbookPicker.options,
+    ],
+    [playbookPicker.options, t],
+  );
 
   const form = useForm<AlertRouteFormValues>({
     resolver: zodResolver(schema),
@@ -68,12 +99,25 @@ export function AlertRouteDialog({
   }, [open, route, form]);
 
   // A failed request is surfaced by the mutation's error toast; the dialog
-  // then stays open with the entered values.
+  // then stays open with the entered values, and a playbook deleted while it
+  // was open is marked on its field.
+  const callbacks = {
+    onSuccess: () => onOpenChange(false),
+    onError: (error: Error) => {
+      if (isApiError(error, ALERT_ROUTE_PLAYBOOK_NOT_FOUND_CODE)) {
+        form.setError("playbookId", { message: t("errors.playbookNotFound") });
+      }
+    },
+  };
   const onSubmit = (values: AlertRouteFormValues) => {
+    const playbookId = requestPlaybookId(values.playbookId);
     if (route) {
       updateRoute.mutate(
-        { routeId: route.id, data: { boardId: values.boardId, isDefault: values.isDefault } },
-        { onSuccess: () => onOpenChange(false) },
+        {
+          routeId: route.id,
+          data: { boardId: values.boardId, isDefault: values.isDefault, playbookId },
+        },
+        callbacks,
       );
       return;
     }
@@ -81,7 +125,15 @@ export function AlertRouteDialog({
       form.setError("systemKey", { message: t("errors.duplicate") });
       return;
     }
-    createRoute.mutate(values, { onSuccess: () => onOpenChange(false) });
+    createRoute.mutate(
+      {
+        systemKey: values.systemKey,
+        boardId: values.boardId,
+        isDefault: values.isDefault,
+        playbookId,
+      },
+      callbacks,
+    );
   };
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -129,6 +181,23 @@ export function AlertRouteDialog({
               searchPlaceholder={t("fields.boardSearch")}
               disabled={isPending}
             />
+
+            <SelectField
+              name="playbookId"
+              label={t("fields.playbook")}
+              description={t("fields.playbookHint")}
+              control={form.control}
+              options={playbookOptions}
+              isLoading={playbookPicker.isLoading}
+              placeholder={t("fields.noPlaybook")}
+              searchPlaceholder={t("fields.playbookSearch")}
+              disabled={isPending}
+            />
+            {playbookPicker.isError && (
+              <p role="alert" className="text-destructive text-xs">
+                {t("errors.playbooksLoadError")}
+              </p>
+            )}
 
             <ToggleField
               name="isDefault"

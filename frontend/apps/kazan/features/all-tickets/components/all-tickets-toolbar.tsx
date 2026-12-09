@@ -10,6 +10,7 @@ import {
 import { TicketFilterPanel } from "@/features/tickets/components/ticket-filter-panel";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { AddTicketButton } from "@/components/ui/add-ticket-button";
+import { DrillTypeFilterSelect } from "@/features/drills/components/drill-type-filter-select";
 import type { AllTicketsPageState } from "../hooks/use-all-tickets-page";
 import type { useBoardPreferences } from "@/hooks/use-board-preferences";
 
@@ -43,6 +44,9 @@ export function AllTicketsToolbar({
     activeFilterCount,
     boardOptions,
     filterPanelOptions,
+    variant,
+    drillType,
+    setDrillType,
     handleSearchChange: onSearchChange,
     openCreateTicketDialog,
   } = page;
@@ -59,6 +63,9 @@ export function AllTicketsToolbar({
           onSearchChange={onSearchChange}
           className="w-40 sm:w-56"
         />
+        {variant === "drills" && (
+          <DrillTypeFilterSelect value={drillType} onChange={(next) => void setDrillType(next)} />
+        )}
 
         {/* Spacer */}
         <div className="flex-1" />

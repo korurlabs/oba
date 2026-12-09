@@ -28,6 +28,7 @@ import type { TicketFormValues } from "../schemas";
 import {
   TICKET_BACKLOG_SPRINT_VALUE,
   TICKET_NO_CONTROL_VALUE,
+  TICKET_NO_PLAYBOOK_VALUE,
   TICKET_NO_MILESTONE_VALUE,
 } from "../schemas";
 import type { TicketPickerUser } from "../hooks/use-ticket-form";
@@ -74,6 +75,9 @@ import { useControls } from "@/features/compliance/hooks/use-controls";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
 import { controlHref } from "@/features/compliance/lib/compliance-routes";
 import { PickerLoadError } from "@/features/compliance/components/picker-load-error";
+import { usePlaybookPicker } from "@/features/playbooks/hooks/use-playbook-picker";
+import { playbookLabel } from "@/features/playbooks/lib/playbook-options";
+import { playbookDetailHref } from "@/features/playbooks/lib/playbook-routes";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
@@ -517,6 +521,24 @@ export function TicketFormFields({
     ];
   }, [currentControl, controlsQuery.data?.data, t]);
 
+  // ── Playbook options ───────────────────────────────────────────────
+  // The playbook an incident follows, offered only while the type is
+  // INCIDENT. The stored playbook stays listed, as "Deleted playbook" once it
+  // was deleted, so the select never blanks a linked incident.
+  const isIncident = watchedType === TicketType.INCIDENT;
+  const playbookPicker = usePlaybookPicker({
+    shown: isIncident,
+    stored: ticket,
+    deletedLabel: t("ticket.fields.deletedPlaybook"),
+  });
+  const playbookSelectOptions = useMemo<SelectOption[]>(
+    () => [
+      { value: TICKET_NO_PLAYBOOK_VALUE, label: t("ticket.fields.noPlaybook") },
+      ...playbookPicker.options,
+    ],
+    [playbookPicker.options, t],
+  );
+
   // ── Description-embedded attachment ids ────────────────────────────
   // Images dropped into the description are uploaded as attachments on
   // this same (TICKET, ticketId) pair, so GET /storage/attachments
@@ -829,6 +851,39 @@ export function TicketFormFields({
     </div>
   );
 
+  /** An incident's playbook, linked to its page while it still exists. */
+  const playbookField = isIncident && (
+    <div className="flex flex-col gap-1">
+      <SharedSelectField
+        name="playbookId"
+        label={t("ticket.fields.playbook")}
+        control={control}
+        options={playbookSelectOptions}
+        placeholder={t("ticket.fields.noPlaybook")}
+        searchPlaceholder={t("common.search")}
+        isLoading={playbookPicker.isLoading}
+        orientation="horizontal"
+        className={PANEL_CONTROL_CLASS}
+        contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+        disabled={isReadOnly}
+      />
+      {playbookPicker.isError && (
+        <p role="alert" className="text-destructive text-xs">
+          {t("ticket.fields.playbooksLoadError")}
+        </p>
+      )}
+      {ticket?.playbookId && ticket.playbookKey && (
+        <Link
+          href={playbookDetailHref(ticket.playbookId)}
+          title={playbookLabel({ key: ticket.playbookKey, title: ticket.playbookTitle })}
+          className="text-primary self-start font-mono text-xs font-semibold underline-offset-2 hover:underline"
+        >
+          {t("ticket.fields.openPlaybook", { key: ticket.playbookKey })}
+        </Link>
+      )}
+    </div>
+  );
+
   const labelsField = (
     <SharedSelectField
       isMulti
@@ -955,6 +1010,7 @@ export function TicketFormFields({
       </PanelSection>
       <PanelSection title={t("ticket.sections.details")}>
         {typeField}
+        {playbookField}
         {priorityField}
         {projectField}
         {labelsField}

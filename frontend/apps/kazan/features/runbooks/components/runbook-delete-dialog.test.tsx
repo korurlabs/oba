@@ -116,8 +116,12 @@ describe("RunbookDeleteDialog", () => {
     expect(deletedCallbacks).toBe(1);
   });
 
-  test("a refusal in use names the ticket and vulnerability keys as links and offers no delete", async () => {
-    refusal = { ticketKeys: ["OPS-12", "OPS-40"], vulnerabilityKeys: ["KVE-03"] };
+  test("a refusal in use names the ticket, vulnerability and playbook keys as links and offers no delete", async () => {
+    refusal = {
+      ticketKeys: ["OPS-12", "OPS-40"],
+      vulnerabilityKeys: ["KVE-03"],
+      playbookKeys: ["KPBK-02"],
+    };
     const screen = await render();
 
     await screen.byText(t.delete)?.click();
@@ -128,18 +132,21 @@ describe("RunbookDeleteDialog", () => {
     expect(screen.byAttribute("href", "/ticket/OPS-12")[0]?.text).toBe("OPS-12");
     expect(screen.byAttribute("href", "/ticket/OPS-40")[0]?.text).toBe("OPS-40");
     expect(screen.byAttribute("href", "/vulnerabilities?key=KVE-03")[0]?.text).toBe("KVE-03");
+    expect(screen.text()).toContain(t.inUse.playbooks);
+    expect(screen.byAttribute("href", "/playbooks?key=KPBK-02")[0]?.text).toBe("KPBK-02");
     expect(screen.byText(t.delete)).toBeNull();
     expect(closed).toBe(false);
     expect(deletedCallbacks).toBe(0);
   });
 
   test("a refusal by vulnerabilities only leaves the ticket list out", async () => {
-    refusal = { ticketKeys: [], vulnerabilityKeys: ["KVE-03"] };
+    refusal = { ticketKeys: [], vulnerabilityKeys: ["KVE-03"], playbookKeys: [] };
     const screen = await render();
 
     await screen.byText(t.delete)?.click();
 
     expect(screen.text()).not.toContain(t.inUse.tickets);
     expect(screen.text()).toContain(t.inUse.vulnerabilities);
+    expect(screen.text()).not.toContain(t.inUse.playbooks);
   });
 });

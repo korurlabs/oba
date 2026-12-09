@@ -52,6 +52,15 @@ function procedureValues(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function responseValues(overrides: Record<string, unknown> = {}) {
+  return procedureValues({
+    drillType: TicketDrillType.RESPONSE_EXERCISE,
+    drillRunbookId: undefined,
+    drillPlaybookId: "pb-1",
+    ...overrides,
+  });
+}
+
 function chaosValues(overrides: Record<string, unknown> = {}) {
   return procedureValues({
     drillType: TicketDrillType.CHAOS_EXPERIMENT,
@@ -80,8 +89,12 @@ const LIMITS: Record<(typeof TICKET_DRILL_CHAOS_FORM_FIELDS)[number], number> = 
 };
 
 describe("drill types", () => {
-  test("are a procedure test and a chaos experiment only", () => {
-    expect(TicketDrillTypeSchema.options).toEqual(["PROCEDURE_TEST", "CHAOS_EXPERIMENT"]);
+  test("are a procedure test, a response exercise and a chaos experiment only", () => {
+    expect(TicketDrillTypeSchema.options).toEqual([
+      "PROCEDURE_TEST",
+      "RESPONSE_EXERCISE",
+      "CHAOS_EXPERIMENT",
+    ]);
     expect(TicketDrillTypeSchema.safeParse("BACKUP_RESTORE").success).toBe(false);
   });
 });
@@ -114,6 +127,19 @@ describe("ticketFormSchema drill rules", () => {
 
   test("needs no runbook on a chaos experiment", () => {
     expect(issuePaths(chaosValues())).toEqual([]);
+  });
+
+  test("needs a playbook on a response exercise, and no runbook", () => {
+    expect(issuePaths(responseValues())).toEqual([]);
+    expect(issuePaths(responseValues({ drillPlaybookId: undefined }))).toEqual(["drillPlaybookId"]);
+    expect(issueMessages(responseValues({ drillPlaybookId: "" }))).toEqual([
+      "ticket.drill.playbookRequired",
+    ]);
+  });
+
+  test("takes a chaos experiment with or without the playbook under test", () => {
+    expect(issuePaths(chaosValues({ drillPlaybookId: "pb-1" }))).toEqual([]);
+    expect(issuePaths(chaosValues({ drillPlaybookId: undefined }))).toEqual([]);
   });
 
   test("needs each experiment field on a chaos experiment, a blank one counting as missing", () => {
@@ -224,9 +250,10 @@ describe("ticketDrillFormValues", () => {
     const ticket: Pick<TicketDetailResponse, "drill"> = {
       drill: { type: TicketDrillType.PROCEDURE_TEST, runbookId: "rb-1", intervalMonths: 6 },
     };
-    expect(ticketDrillFormValues(ticket)).toEqual({
+    expect(ticketDrillFormValues(ticket)).toStrictEqual({
       drillType: TicketDrillType.PROCEDURE_TEST,
       drillRunbookId: "rb-1",
+      drillPlaybookId: undefined,
       drillIntervalMonths: 6,
       drillHypothesis: "",
       drillScope: "",
@@ -253,6 +280,25 @@ describe("ticketDrillFormValues", () => {
     });
   });
 
+  test("reads a saved response exercise with its playbook", () => {
+    const ticket: Pick<TicketDetailResponse, "drill"> = {
+      drill: {
+        type: TicketDrillType.RESPONSE_EXERCISE,
+        runbookId: null,
+        playbookId: "pb-1",
+        playbookKey: "KPBK-01",
+        playbookTitle: "Ransomware response",
+        intervalMonths: 12,
+      },
+    };
+    expect(ticketDrillFormValues(ticket)).toMatchObject({
+      drillType: TicketDrillType.RESPONSE_EXERCISE,
+      drillRunbookId: undefined,
+      drillPlaybookId: "pb-1",
+      drillIntervalMonths: 12,
+    });
+  });
+
   test("is empty for a ticket that is not a drill", () => {
     expect(ticketDrillFormValues({ drill: null })).toEqual(EMPTY_TICKET_DRILL_FORM_VALUES);
   });
@@ -267,19 +313,30 @@ describe("drillFieldsClearedByType", () => {
     drillRollback: "",
   };
 
-  test("a move to a procedure test empties the experiment fields and keeps the runbook", () => {
-    expect(drillFieldsClearedByType(TicketDrillType.PROCEDURE_TEST)).toEqual(emptyChaos);
+  test("a move to a procedure test empties the playbook and the experiment fields and keeps the runbook", () => {
+    expect(drillFieldsClearedByType(TicketDrillType.PROCEDURE_TEST)).toStrictEqual({
+      drillPlaybookId: undefined,
+      ...emptyChaos,
+    });
   });
 
-  test("a move to a chaos experiment empties the runbook and keeps the experiment fields", () => {
-    expect(drillFieldsClearedByType(TicketDrillType.CHAOS_EXPERIMENT)).toEqual({
+  test("a move to a response exercise empties the runbook and the experiment fields and keeps the playbook", () => {
+    expect(drillFieldsClearedByType(TicketDrillType.RESPONSE_EXERCISE)).toStrictEqual({
+      drillRunbookId: undefined,
+      ...emptyChaos,
+    });
+  });
+
+  test("a move to a chaos experiment empties the runbook and keeps the playbook and the experiment fields", () => {
+    expect(drillFieldsClearedByType(TicketDrillType.CHAOS_EXPERIMENT)).toStrictEqual({
       drillRunbookId: undefined,
     });
   });
 
-  test("no type empties both", () => {
-    expect(drillFieldsClearedByType(undefined)).toEqual({
+  test("no type empties every type's fields", () => {
+    expect(drillFieldsClearedByType(undefined)).toStrictEqual({
       drillRunbookId: undefined,
+      drillPlaybookId: undefined,
       ...emptyChaos,
     });
   });
@@ -315,6 +372,49 @@ describe("ticketDrillRequestFields", () => {
       })
     ).toEqual({
       drill: { type: TicketDrillType.CHAOS_EXPERIMENT, intervalMonths: 6, ...CHAOS_REQUEST_FIELDS },
+    });
+  });
+
+  const responseForm = {
+    type: TicketType.DRILL,
+    drillType: TicketDrillType.RESPONSE_EXERCISE,
+    drillRunbookId: undefined,
+    drillPlaybookId: "pb-1",
+    drillIntervalMonths: 12,
+    ...CHAOS_FORM_VALUES,
+  };
+
+  test("a response exercise sends its playbook and leaves the runbook and experiment fields out", () => {
+    expect(ticketDrillRequestFields(responseForm)).toStrictEqual({
+      drill: { type: TicketDrillType.RESPONSE_EXERCISE, playbookId: "pb-1", intervalMonths: 12 },
+    });
+  });
+
+  test("a response exercise without a playbook sends nothing", () => {
+    expect(ticketDrillRequestFields({ ...responseForm, drillPlaybookId: undefined })).toEqual({});
+  });
+
+  test("a chaos experiment sends the playbook under test only when one is chosen", () => {
+    expect(ticketDrillRequestFields({ ...chaosForm, drillPlaybookId: "pb-2" }).drill).toStrictEqual(
+      {
+        type: TicketDrillType.CHAOS_EXPERIMENT,
+        playbookId: "pb-2",
+        intervalMonths: 6,
+        ...CHAOS_REQUEST_FIELDS,
+      }
+    );
+    expect(
+      "playbookId" in (ticketDrillRequestFields({ ...chaosForm, drillPlaybookId: "" }).drill ?? {})
+    ).toBe(false);
+  });
+
+  test("a procedure test never sends a playbook", () => {
+    expect(
+      ticketDrillRequestFields({ ...procedureForm, drillPlaybookId: "pb-1" }).drill
+    ).toStrictEqual({
+      type: TicketDrillType.PROCEDURE_TEST,
+      runbookId: "rb-1",
+      intervalMonths: null,
     });
   });
 
@@ -391,6 +491,36 @@ describe("ticketDrillRequestFields", () => {
   test("a move from chaos to a procedure test sends no experiment fields, which clears them", () => {
     expect(ticketDrillRequestFields(procedureForm, storedChaos)).toEqual({
       drill: { type: TicketDrillType.PROCEDURE_TEST, runbookId: "rb-1", intervalMonths: null },
+    });
+  });
+
+  const storedResponse: TicketDrillResponse = {
+    type: TicketDrillType.RESPONSE_EXERCISE,
+    runbookId: null,
+    playbookId: "pb-1",
+    intervalMonths: 12,
+  };
+
+  test("compares the playbook: an unchanged response exercise is left out, a new playbook is sent", () => {
+    expect(ticketDrillRequestFields(responseForm, storedResponse)).toEqual({});
+    expect(
+      ticketDrillRequestFields({ ...responseForm, drillPlaybookId: "pb-2" }, storedResponse).drill
+    ).toStrictEqual({
+      type: TicketDrillType.RESPONSE_EXERCISE,
+      playbookId: "pb-2",
+      intervalMonths: 12,
+    });
+  });
+
+  test("removing the playbook under test from a chaos experiment sends the drill without it", () => {
+    const stored: TicketDrillResponse = { ...storedChaos, playbookId: "pb-1" };
+    expect(ticketDrillRequestFields({ ...chaosForm, drillPlaybookId: "pb-1" }, stored)).toEqual({});
+    expect(
+      ticketDrillRequestFields({ ...chaosForm, drillPlaybookId: "" }, stored).drill
+    ).toStrictEqual({
+      type: TicketDrillType.CHAOS_EXPERIMENT,
+      intervalMonths: 6,
+      ...CHAOS_REQUEST_FIELDS,
     });
   });
 
