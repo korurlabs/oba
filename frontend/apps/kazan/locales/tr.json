@@ -2693,7 +2693,7 @@
           "reviewersPlaceholder": "İnceleyenleri seçin",
           "note": "Not",
           "noteHint": "Denetim kaydı için neyin konuşulup karara bağlandığı.",
-          "nextReviewAt": "Sonraki inceleme",
+          "nextReviewOn": "Sonraki inceleme",
           "nextReviewHint": "İnceleme gününden sonra ve en fazla 24 ay içinde."
         },
         "outcomes": {

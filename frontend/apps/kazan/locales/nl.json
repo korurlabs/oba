@@ -2693,7 +2693,7 @@
           "reviewersPlaceholder": "Kies beoordelaars",
           "note": "Notitie",
           "noteHint": "Wat er besproken en besloten is, voor het auditverslag.",
-          "nextReviewAt": "Volgende beoordeling",
+          "nextReviewOn": "Volgende beoordeling",
           "nextReviewHint": "Na de beoordelingsdag en uiterlijk 24 maanden later."
         },
         "outcomes": {

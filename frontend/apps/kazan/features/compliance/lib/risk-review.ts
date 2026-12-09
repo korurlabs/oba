@@ -1,4 +1,4 @@
-import { addMonthsToDateOnly, utcTodayDateOnly } from "@oba/shared/lib/date-only";
+import { addMonthsToDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
 import { dateOnlySchema } from "@oba/shared/lib/date-schemas";
 import type { SelectOption } from "@oba/shared/features/form";
 import {
@@ -14,20 +14,8 @@ import {
 } from "../schemas";
 import { riskErrorKey, type RiskErrorKey } from "./register-errors";
 
-/**
- * True when a risk's review is due: no review has set a next date yet, or
- * that date is before today. The day is the UTC calendar day, as the server
- * judges its overdue filter, so the badge and the filter always agree.
- */
-export function isReviewOverdue(
-  nextReviewAt: string | null,
-  today: string = utcTodayDateOnly()
-): boolean {
-  return nextReviewAt === null || nextReviewAt < today;
-}
-
 /** The next review the dialog proposes for a review held on `reviewedOn`. */
-export function defaultNextReviewAt(reviewedOn: string): string {
+export function defaultNextReviewOn(reviewedOn: string): string {
   return addMonthsToDateOnly(reviewedOn, RISK_REVIEW_INTERVAL_DEFAULT_MONTHS);
 }
 
@@ -38,15 +26,15 @@ export function defaultNextReviewAt(reviewedOn: string): string {
  * date the user chose is never overwritten. A review day that is not a full
  * date yet proposes nothing.
  */
-export function followedNextReviewAt(
+export function followedNextReviewOn(
   reviewedOn: string,
-  nextReviewAt: string,
+  nextReviewOn: string,
   lastProposal: string
 ): string | null {
-  if (nextReviewAt !== lastProposal) return null;
+  if (nextReviewOn !== lastProposal) return null;
   if (!dateOnlySchema.safeParse(reviewedOn).success) return null;
-  const proposal = defaultNextReviewAt(reviewedOn);
-  return proposal === nextReviewAt ? null : proposal;
+  const proposal = defaultNextReviewOn(reviewedOn);
+  return proposal === nextReviewOn ? null : proposal;
 }
 
 /**
@@ -74,14 +62,14 @@ export function reviewerOptions(members: readonly OrganizationMember[]): SelectO
  */
 export function riskReviewFormDefaults(
   currentUserId: string | null | undefined,
-  today: string = utcTodayDateOnly()
+  today: string = todayDateOnly()
 ): RiskReviewFormInput {
   return {
     reviewedOn: today,
     outcome: "",
     note: "",
     reviewerIds: currentUserId ? [currentUserId] : [],
-    nextReviewAt: defaultNextReviewAt(today),
+    nextReviewOn: defaultNextReviewOn(today),
   };
 }
 
@@ -95,7 +83,7 @@ export function riskReviewFormToRequest(
     outcome: values.outcome,
     note: values.note,
     reviewerIds: values.reviewerIds,
-    nextReviewAt: values.nextReviewAt,
+    nextReviewOn: values.nextReviewOn,
     version,
   };
 }
@@ -112,7 +100,7 @@ export function reviewerName(reviewer: RiskReviewer): string {
 /** The review field each field-specific refusal of a review belongs to. */
 const REVIEW_FIELD_BY_ERROR: Partial<Record<RiskErrorKey, keyof RiskReviewFormInput>> = {
   reviewDateInFuture: "reviewedOn",
-  nextReviewOutOfRange: "nextReviewAt",
+  nextReviewOutOfRange: "nextReviewOn",
   reviewerNotMember: "reviewerIds",
 };
 

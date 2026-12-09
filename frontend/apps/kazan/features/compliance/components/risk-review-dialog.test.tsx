@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import shared from "@oba/shared/locales/en.json";
-import { addMonthsToDateOnly, utcTodayDateOnly } from "@oba/shared/lib/date-only";
+import { addMonthsToDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
 import en from "@/locales/en.json";
 import type { RiskDetailResponse, RiskListResponse } from "../schemas";
 
@@ -118,8 +118,9 @@ function makeRisk(overrides: Partial<RiskDetailResponse> = {}): RiskDetailRespon
     assetIds: [],
     controlIds: [],
     vulnerabilityIds: [],
-    lastReviewedAt: null,
-    nextReviewAt: null,
+    lastReviewedOn: null,
+    nextReviewOn: null,
+    reviewOverdue: true,
     reviews: [],
     updatedById: null,
     updatedByFirstName: null,
@@ -152,15 +153,15 @@ describe("RiskReviewDialog", () => {
       review.fields.outcome,
       review.fields.reviewers,
       review.fields.note,
-      review.fields.nextReviewAt,
+      review.fields.nextReviewOn,
     ]) {
       expect(html).toContain(label);
     }
     expect(html).toContain(review.submit);
   });
 
-  test("starts today (UTC) with the next review six months later", () => {
-    const today = utcTodayDateOnly();
+  test("starts on the viewer's today with the next review six months later", () => {
+    const today = todayDateOnly();
     const html = render(makeRisk(), makeRisk());
     expect(html).toContain(`value="${today}"`);
     expect(html).toContain(`value="${addMonthsToDateOnly(today, 6)}"`);

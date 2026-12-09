@@ -154,29 +154,29 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         ),
       },
       {
-        id: "lastReviewedAt",
-        accessorKey: "lastReviewedAt",
+        id: "lastReviewedOn",
+        accessorKey: "lastReviewedOn",
         header: t("columns.lastReview"),
         size: 120,
         enableSorting: false,
         cell: ({ row }) => (
           <span className="text-sm whitespace-nowrap">
-            {row.original.lastReviewedAt
-              ? formatDateOnly(row.original.lastReviewedAt, locale)
+            {row.original.lastReviewedOn
+              ? formatDateOnly(row.original.lastReviewedOn, locale)
               : NO_VALUE}
           </span>
         ),
       },
       {
-        id: "nextReviewAt",
-        accessorKey: "nextReviewAt",
+        id: "nextReviewOn",
+        accessorKey: "nextReviewOn",
         header: t("columns.nextReview"),
         size: 170,
         cell: ({ row }) => (
           <NextReviewValue
-            nextReviewAt={row.original.nextReviewAt}
+            overdue={row.original.reviewOverdue}
             formatted={
-              row.original.nextReviewAt ? formatDateOnly(row.original.nextReviewAt, locale) : null
+              row.original.nextReviewOn ? formatDateOnly(row.original.nextReviewOn, locale) : null
             }
           />
         ),

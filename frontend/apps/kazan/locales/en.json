@@ -2693,7 +2693,7 @@
           "reviewersPlaceholder": "Choose reviewers",
           "note": "Note",
           "noteHint": "What was discussed and decided, for the audit record.",
-          "nextReviewAt": "Next review",
+          "nextReviewOn": "Next review",
           "nextReviewHint": "After the review day and at most 24 months later."
         },
         "outcomes": {

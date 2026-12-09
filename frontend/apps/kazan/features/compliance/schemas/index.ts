@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
-import { addMonthsToDateOnly, todayDateOnly, utcTodayDateOnly } from "@oba/shared/lib/date-only";
+import { addMonthsToDateOnly, todayDateOnly } from "@oba/shared/lib/date-only";
 import type {
   VulnerabilitySeverity,
   VulnerabilityStatus,
@@ -124,7 +124,7 @@ export const RISK_ERROR_CODES = {
   assetNotInInventory: "KAZ_VAL_080",
   /** A linked control is not a control of the organization (422). */
   controlNotFound: "KAZ_VAL_076",
-  /** A review dated after today, judged on the UTC day (422). */
+  /** A review dated after today on the business calendar (422). */
   reviewDateInFuture: "KAZ_VAL_097",
   /** A next review not after the review day, or more than 24 months after it (422). */
   nextReviewOutOfRange: "KAZ_VAL_098",
@@ -1093,7 +1093,7 @@ export const RiskSortBySchema = z.enum([
   "status",
   "treatment",
   "updatedAt",
-  "nextReviewAt",
+  "nextReviewOn",
 ]);
 export type RiskSortBy = z.infer<typeof RiskSortBySchema>;
 export const RiskSortBy = RiskSortBySchema.enum;
@@ -1116,8 +1116,8 @@ export const riskListParamsSchema = z.object({
   requirementId: z.string().optional(),
   vulnerabilityId: z.string().optional(),
   /**
-   * True keeps the risks whose next review is unset or before today (UTC),
-   * false the others.
+   * True keeps the risks whose next review is unset or before today on the
+   * business calendar, false the others.
    */
   reviewOverdue: z.boolean().optional(),
   sortBy: RiskSortBySchema,
@@ -1169,7 +1169,7 @@ export const riskReviewCreateRequestSchema = z.object({
   outcome: RiskReviewOutcomeSchema,
   note: z.string().min(1).max(RISK_REVIEW_NOTE_MAX_LENGTH),
   reviewerIds: z.array(z.guid()).max(RISK_REVIEW_REVIEWERS_MAX),
-  nextReviewAt: dateOnlySchema,
+  nextReviewOn: dateOnlySchema,
   version: registerVersionSchema,
 });
 
@@ -1285,14 +1285,14 @@ export const createRiskFormSchema = (t: (key: string) => string, today: string =
 
 /**
  * The review form with translated messages; `t` is the `compliance`
- * translator. It mirrors the server: the review day is not after today on
- * the UTC calendar, which the server judges by; the next review lies after it
- * and at most two years later; the note is required. The outcome select
+ * translator. It mirrors the server: the review day is not after the
+ * viewer's today, a quick check the server repeats on its own calendar; the
+ * next review lies after it and at most two years later; the note is required. The outcome select
  * starts empty, so an approval is always a choice.
  */
 export const createRiskReviewFormSchema = (
   t: (key: string) => string,
-  today: string = utcTodayDateOnly()
+  today: string = todayDateOnly()
 ) =>
   z
     .object({
@@ -1309,7 +1309,7 @@ export const createRiskReviewFormSchema = (
       reviewerIds: z
         .array(z.string())
         .max(RISK_REVIEW_REVIEWERS_MAX, t("risks.review.errors.tooManyReviewers")),
-      nextReviewAt: z.string().trim(),
+      nextReviewOn: z.string().trim(),
     })
     .superRefine((values, ctx) => {
       const reviewedOnValid = dateOnlySchema.safeParse(values.reviewedOn).success;
@@ -1326,28 +1326,28 @@ export const createRiskReviewFormSchema = (
           message: t("risks.review.errors.reviewedOnFuture"),
         });
       }
-      if (!dateOnlySchema.safeParse(values.nextReviewAt).success) {
+      if (!dateOnlySchema.safeParse(values.nextReviewOn).success) {
         ctx.addIssue({
           code: "custom",
-          path: ["nextReviewAt"],
+          path: ["nextReviewOn"],
           message: t("risks.review.errors.nextReviewRequired"),
         });
         return;
       }
       if (!reviewedOnValid) return;
-      if (values.nextReviewAt <= values.reviewedOn) {
+      if (values.nextReviewOn <= values.reviewedOn) {
         ctx.addIssue({
           code: "custom",
-          path: ["nextReviewAt"],
+          path: ["nextReviewOn"],
           message: t("risks.review.errors.nextReviewNotAfter"),
         });
       } else if (
-        values.nextReviewAt >
+        values.nextReviewOn >
         addMonthsToDateOnly(values.reviewedOn, RISK_REVIEW_INTERVAL_MAX_MONTHS)
       ) {
         ctx.addIssue({
           code: "custom",
-          path: ["nextReviewAt"],
+          path: ["nextReviewOn"],
           message: t("risks.review.errors.nextReviewTooLate"),
         });
       }
@@ -1413,9 +1413,14 @@ export const riskListResponseSchema = z.object({
   controls: z.array(riskControlSchema),
   vulnerabilities: z.array(riskVulnerabilitySchema),
   /** The day of the latest review; null until the first. */
-  lastReviewedAt: dateOnlySchema.nullable(),
+  lastReviewedOn: dateOnlySchema.nullable(),
   /** The day the next review is due; null until the first review sets it. */
-  nextReviewAt: dateOnlySchema.nullable(),
+  nextReviewOn: dateOnlySchema.nullable(),
+  /**
+   * True when the next review day has passed or was never set. The server
+   * decides it on the business calendar, the same rule as its overdue filter.
+   */
+  reviewOverdue: z.boolean(),
   ...registerAuditFields,
 });
 
@@ -1432,7 +1437,7 @@ export const riskReviewSchema = z.object({
   reviewedOn: dateOnlySchema,
   outcome: RiskReviewOutcomeSchema,
   note: z.string(),
-  nextReviewAt: dateOnlySchema,
+  nextReviewOn: dateOnlySchema,
   reviewers: z.array(riskReviewerSchema),
   createdById: z.string(),
   createdAt: instantSchema,

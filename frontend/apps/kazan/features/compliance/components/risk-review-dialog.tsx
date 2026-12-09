@@ -23,7 +23,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useOrganizationMembers } from "@/features/users/hooks/use-organization-members";
 import { useReviewRisk, useRiskDetail } from "../hooks/use-risks";
 import {
-  followedNextReviewAt,
+  followedNextReviewOn,
   reviewFieldError,
   reviewerOptions as toReviewerOptions,
   riskReviewFormDefaults,
@@ -89,17 +89,17 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
 
   // The next review keeps the usual interval after the review day until the
   // user picks a date of their own.
-  const nextReviewProposal = useRef(form.getValues("nextReviewAt"));
+  const nextReviewProposal = useRef(form.getValues("nextReviewOn"));
   const reviewedOn = useWatch({ control: form.control, name: "reviewedOn" });
   useEffect(() => {
-    const proposal = followedNextReviewAt(
+    const proposal = followedNextReviewOn(
       reviewedOn,
-      form.getValues("nextReviewAt"),
+      form.getValues("nextReviewOn"),
       nextReviewProposal.current
     );
     if (proposal === null) return;
     nextReviewProposal.current = proposal;
-    form.setValue("nextReviewAt", proposal, { shouldValidate: true });
+    form.setValue("nextReviewOn", proposal, { shouldValidate: true });
   }, [form, reviewedOn]);
 
   // A failed request is surfaced by the mutation's toast; the dialog then
@@ -178,9 +178,9 @@ function RiskReviewForm({ risk, reviewRisk, onClose }: RiskReviewFormProps) {
           />
 
           <TextField
-            name="nextReviewAt"
+            name="nextReviewOn"
             type="date"
-            label={tReview("fields.nextReviewAt")}
+            label={tReview("fields.nextReviewOn")}
             description={tReview("fields.nextReviewHint")}
             control={form.control}
             required

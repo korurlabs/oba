@@ -71,7 +71,7 @@ function ReviewItem({ review }: { review: RiskReview }) {
         <span className="font-medium">{formatDateOnly(review.reviewedOn, locale)}</span>
         <span className="kazan-grid-chip">{t(`outcomes.${review.outcome}`)}</span>
         <span className="text-muted-foreground text-xs">
-          {t("history.nextReview", { date: formatDateOnly(review.nextReviewAt, locale) })}
+          {t("history.nextReview", { date: formatDateOnly(review.nextReviewOn, locale) })}
         </span>
       </span>
       <span className="text-muted-foreground text-xs">
@@ -191,12 +191,12 @@ export function RiskDetailView({ riskKey }: { riskKey: string }) {
               : t(`approvals.${risk.approval}`)}
           </DetailRow>
           <DetailRow label={t("columns.lastReview")}>
-            {risk.lastReviewedAt ? formatDateOnly(risk.lastReviewedAt, locale) : t("review.never")}
+            {risk.lastReviewedOn ? formatDateOnly(risk.lastReviewedOn, locale) : t("review.never")}
           </DetailRow>
           <DetailRow label={t("columns.nextReview")}>
             <NextReviewValue
-              nextReviewAt={risk.nextReviewAt}
-              formatted={risk.nextReviewAt ? formatDateOnly(risk.nextReviewAt, locale) : null}
+              overdue={risk.reviewOverdue}
+              formatted={risk.nextReviewOn ? formatDateOnly(risk.nextReviewOn, locale) : null}
             />
           </DetailRow>
         </>

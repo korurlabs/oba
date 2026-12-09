@@ -3,9 +3,8 @@ import { ApiError } from "@oba/shared/api/axios";
 import type { OrganizationMember } from "@oba/shared/features/organizations/schemas";
 import { riskFormDefaults, riskFormToRequest } from "../lib/register-forms";
 import {
-  defaultNextReviewAt,
-  followedNextReviewAt,
-  isReviewOverdue,
+  defaultNextReviewOn,
+  followedNextReviewOn,
   reviewFieldError,
   reviewerName,
   reviewerOptions,
@@ -53,8 +52,8 @@ describe("risk approval and list query", () => {
   });
 
   test("the list sorts by the next review and filters on an overdue review", () => {
-    expect(RISK_SORT_BY).toContain("nextReviewAt");
-    const params = { reviewOverdue: true, sortBy: "nextReviewAt", sortDirection: "asc" };
+    expect(RISK_SORT_BY).toContain("nextReviewOn");
+    const params = { reviewOverdue: true, sortBy: "nextReviewOn", sortDirection: "asc" };
     expect(riskListParamsSchema.safeParse(params).success).toBe(true);
   });
 });
@@ -109,10 +108,10 @@ describe("risk review form", () => {
       outcome: "",
       note: "",
       reviewerIds: [USER_ID],
-      nextReviewAt: "2027-06-09",
+      nextReviewOn: "2027-06-09",
     });
     expect(riskReviewFormDefaults(undefined, TODAY).reviewerIds).toEqual([]);
-    expect(defaultNextReviewAt("2026-08-31")).toBe("2027-02-28");
+    expect(defaultNextReviewOn("2026-08-31")).toBe("2027-02-28");
   });
 
   test("accepts a complete review and builds its request on the risk's version", () => {
@@ -123,7 +122,7 @@ describe("risk review form", () => {
       outcome: "NO_CHANGE",
       note: "Approved by the CISO.",
       reviewerIds: [USER_ID],
-      nextReviewAt: "2027-06-09",
+      nextReviewOn: "2027-06-09",
       version: 7,
     });
     expect(riskReviewCreateRequestSchema.safeParse(request).success).toBe(true);
@@ -157,28 +156,28 @@ describe("risk review form", () => {
     );
   });
 
-  test("refuses a review day that is missing or after today on the UTC calendar", () => {
+  test("refuses a review day that is missing or after today", () => {
     expect(issuesOf(schema.safeParse(reviewForm({ reviewedOn: "" })))).toContain(
       "reviewedOn:risks.review.errors.reviewedOnRequired"
     );
     expect(
       issuesOf(
-        schema.safeParse(reviewForm({ reviewedOn: "2026-12-10", nextReviewAt: "2027-01-10" }))
+        schema.safeParse(reviewForm({ reviewedOn: "2026-12-10", nextReviewOn: "2027-01-10" }))
       )
     ).toEqual(["reviewedOn:risks.review.errors.reviewedOnFuture"]);
   });
 
   test("the next review lies after the review day and at most 24 months later", () => {
-    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewAt: "" })))).toEqual([
-      "nextReviewAt:risks.review.errors.nextReviewRequired",
+    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewOn: "" })))).toEqual([
+      "nextReviewOn:risks.review.errors.nextReviewRequired",
     ]);
-    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewAt: TODAY })))).toEqual([
-      "nextReviewAt:risks.review.errors.nextReviewNotAfter",
+    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewOn: TODAY })))).toEqual([
+      "nextReviewOn:risks.review.errors.nextReviewNotAfter",
     ]);
-    expect(schema.safeParse(reviewForm({ nextReviewAt: "2026-12-10" })).success).toBe(true);
-    expect(schema.safeParse(reviewForm({ nextReviewAt: "2028-12-09" })).success).toBe(true);
-    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewAt: "2028-12-10" })))).toEqual([
-      "nextReviewAt:risks.review.errors.nextReviewTooLate",
+    expect(schema.safeParse(reviewForm({ nextReviewOn: "2026-12-10" })).success).toBe(true);
+    expect(schema.safeParse(reviewForm({ nextReviewOn: "2028-12-09" })).success).toBe(true);
+    expect(issuesOf(schema.safeParse(reviewForm({ nextReviewOn: "2028-12-10" })))).toEqual([
+      "nextReviewOn:risks.review.errors.nextReviewTooLate",
     ]);
   });
 });
@@ -189,7 +188,7 @@ describe("risk review request", () => {
     outcome: "APPROVED",
     note: "Treatment plan approved.",
     reviewerIds: [SEEDED_ID],
-    nextReviewAt: "2027-06-09",
+    nextReviewOn: "2027-06-09",
     version: 0,
   };
 
@@ -202,7 +201,7 @@ describe("risk review request", () => {
 
   test("refuses a date that is not a calendar day and an empty note", () => {
     expect(
-      riskReviewCreateRequestSchema.safeParse({ ...request, nextReviewAt: "2027-06-09T00:00:00Z" })
+      riskReviewCreateRequestSchema.safeParse({ ...request, nextReviewOn: "2027-06-09T00:00:00Z" })
         .success
     ).toBe(false);
     expect(riskReviewCreateRequestSchema.safeParse({ ...request, note: "" }).success).toBe(false);
@@ -210,13 +209,6 @@ describe("risk review request", () => {
 });
 
 describe("review state", () => {
-  test("a review is overdue when never planned or planned before today (UTC)", () => {
-    expect(isReviewOverdue(null, TODAY)).toBe(true);
-    expect(isReviewOverdue("2026-12-08", TODAY)).toBe(true);
-    expect(isReviewOverdue(TODAY, TODAY)).toBe(false);
-    expect(isReviewOverdue("2027-06-09", TODAY)).toBe(false);
-  });
-
   test("a reviewer reads by name, or by id without one", () => {
     expect(reviewerName({ id: USER_ID, firstName: "Ada", lastName: "Lovelace" })).toBe(
       "Ada Lovelace"
@@ -226,23 +218,23 @@ describe("review state", () => {
 });
 
 describe("next review proposal", () => {
-  const proposed = defaultNextReviewAt(TODAY);
+  const proposed = defaultNextReviewOn(TODAY);
 
   test("follows a changed review day while the user kept the proposal", () => {
-    expect(followedNextReviewAt("2026-11-30", proposed, proposed)).toBe("2027-05-30");
+    expect(followedNextReviewOn("2026-11-30", proposed, proposed)).toBe("2027-05-30");
   });
 
   test("keeps a date the user chose", () => {
-    expect(followedNextReviewAt("2026-11-30", "2027-01-15", proposed)).toBeNull();
+    expect(followedNextReviewOn("2026-11-30", "2027-01-15", proposed)).toBeNull();
   });
 
   test("proposes nothing for a review day that is not a full date", () => {
-    expect(followedNextReviewAt("", proposed, proposed)).toBeNull();
-    expect(followedNextReviewAt("2026-13-01", proposed, proposed)).toBeNull();
+    expect(followedNextReviewOn("", proposed, proposed)).toBeNull();
+    expect(followedNextReviewOn("2026-13-01", proposed, proposed)).toBeNull();
   });
 
   test("proposes nothing when the proposal is unchanged", () => {
-    expect(followedNextReviewAt(TODAY, proposed, proposed)).toBeNull();
+    expect(followedNextReviewOn(TODAY, proposed, proposed)).toBeNull();
   });
 });
 
@@ -276,7 +268,7 @@ describe("reviewer options", () => {
 describe("review refusals on a field", () => {
   test.each([
     ["KAZ_VAL_097", "reviewedOn", "reviewDateInFuture"],
-    ["KAZ_VAL_098", "nextReviewAt", "nextReviewOutOfRange"],
+    ["KAZ_VAL_098", "nextReviewOn", "nextReviewOutOfRange"],
     ["KAZ_VAL_099", "reviewerIds", "reviewerNotMember"],
   ])("%s is marked on %s", (code, field, key) => {
     expect(reviewFieldError(new ApiError("refused", { code }))).toEqual({

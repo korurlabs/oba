@@ -206,8 +206,8 @@ describe("risk review filter", () => {
   });
 
   test("the register sorts by the next review day", () => {
-    const filters = loadRiskFilterParams("?sortBy=nextReviewAt&sortDirection=asc");
-    expect(toRiskListParams(filters)).toEqual({ sortBy: "nextReviewAt", sortDirection: "asc" });
+    const filters = loadRiskFilterParams("?sortBy=nextReviewOn&sortDirection=asc");
+    expect(toRiskListParams(filters)).toEqual({ sortBy: "nextReviewOn", sortDirection: "asc" });
   });
 });
 
