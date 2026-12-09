@@ -25,11 +25,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -139,9 +140,8 @@ class ComplianceRiskServiceImplUnitTest {
     @Mock
     private ComplianceRiskReviewRepository reviewRepository;
 
-    // Raises the version of a reviewed risk.
-    @Mock
-    private EntityManager entityManager;
+    // The moment every write of these tests happens at.
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
 
     // The service under test, built with the real generated mapper.
     private ComplianceRiskServiceImpl service;
@@ -165,7 +165,8 @@ class ComplianceRiskServiceImplUnitTest {
                 riskValidator, new ComplianceRiskMapperHelper(assetValidator,
                         new ComplianceRiskLinkValidator(controlRepository, vulnerabilityQueryService, loggingService),
                         new ComplianceLinkSetReplacer()),
-                riskQueryService, settingService, settingQueryService, loggingService, reviewRepository, entityManager);
+                riskQueryService, settingService, settingQueryService, loggingService, reviewRepository,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -413,7 +414,7 @@ class ComplianceRiskServiceImplUnitTest {
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
             risk.getAssets().add(oldAsset);
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
             // Act: the admin saves the risk with the new asset list.
@@ -427,6 +428,8 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(updatedRisk.getKey()).isEqualTo("KRSK-02");
             assertThat(updatedRisk.getTitle()).isEqualTo("Leak");
             assertThat(updatedRisk.getUpdatedById()).isEqualTo(user.getId());
+            // The time of the edit always writes the risk row, so the version is raised once.
+            assertThat(updatedRisk.getUpdatedAt()).isEqualTo(NOW);
             // The edit was checked against its version and the acceptance rule.
             verify(riskValidator).ensureVersion(organizationId, risk, 0L);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
@@ -452,7 +455,7 @@ class ComplianceRiskServiceImplUnitTest {
             // Arrange: the edit names an asset the organization does not have.
             UUID unknownAssetId = UUID.randomUUID();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(unknownAssetId))).thenThrow(
                     new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
@@ -483,7 +486,7 @@ class ComplianceRiskServiceImplUnitTest {
             // Arrange: the risk "Old" is at version 5; the edit is based on version 4.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).title("Old")
                     .version(5L).build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, Map.of()))
                     .when(riskValidator).ensureVersion(organizationId, risk, 4L);
 
@@ -519,7 +522,7 @@ class ComplianceRiskServiceImplUnitTest {
             // Arrange: the organization has KRSK-02 and the asset.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
             // Act: the admin saves a draft with padded texts and a blank approver and justification.
@@ -667,7 +670,7 @@ class ComplianceRiskServiceImplUnitTest {
         private ComplianceRisk aDraftRisk() {
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId)
                     .approval(ComplianceRiskApproval.DRAFT).version(4L).build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             when(reviewRepository.save(any(ComplianceRiskReview.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
             return risk;
@@ -702,10 +705,10 @@ class ComplianceRiskServiceImplUnitTest {
             service.reviewRisk(user, organizationId, riskId, request);
 
             // Assert
-            // The version is raised under a lock after the checks.
-            InOrder order = inOrder(riskValidator, entityManager, reviewRepository);
+            // The risk is read under the row lock and checked before the review is stored.
+            InOrder order = inOrder(riskValidator, reviewRepository);
+            order.verify(riskValidator).ensureRiskExistsForUpdate(organizationId, riskId);
             order.verify(riskValidator).ensureReviewIsValid(organizationId, risk, request, user);
-            order.verify(entityManager).lock(risk, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
             order.verify(reviewRepository).save(any(ComplianceRiskReview.class));
             // The review is stored with the organization, the risk, the stripped note, the creator and the reviewers.
             ArgumentCaptor<ComplianceRiskReview> storedReview = ArgumentCaptor.forClass(ComplianceRiskReview.class);
@@ -724,6 +727,7 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
             assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
             assertThat(savedRisk.getUpdatedById()).isEqualTo(user.getId());
+            assertThat(savedRisk.getUpdatedAt()).isEqualTo(NOW);
         }
 
         /**
@@ -758,7 +762,8 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(savedRisk.getApprovedBy()).isNull();
             assertThat(savedRisk.getLastReviewedOn()).isEqualTo(reviewedOn);
             assertThat(savedRisk.getNextReviewOn()).isEqualTo(nextReviewOn);
-            verify(entityManager).lock(risk, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            // The time of the review always writes the risk row, so the version is raised once.
+            assertThat(savedRisk.getUpdatedAt()).isEqualTo(NOW);
         }
 
         /**
@@ -805,11 +810,11 @@ class ComplianceRiskServiceImplUnitTest {
          * @updated 2026-12-09
          */
         @Test
-        @DisplayName("A refused review stores nothing and does not lock the risk")
+        @DisplayName("A refused review stores nothing and leaves the risk unsaved")
         void refusedReview_storesNothing() {
             // Arrange: the risk changed since the client read it.
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(5L).build();
-            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            when(riskValidator.ensureRiskExistsForUpdate(organizationId, riskId)).thenReturn(risk);
             ComplianceRiskReviewCreateRequest request = aReview(ComplianceRiskReviewOutcome.APPROVED);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, Map.of()))
                     .when(riskValidator).ensureReviewIsValid(organizationId, risk, request, user);
@@ -818,8 +823,7 @@ class ComplianceRiskServiceImplUnitTest {
             assertThatThrownBy(() -> service.reviewRisk(user, organizationId, riskId, request))
                     .isInstanceOf(ConflictException.class);
 
-            // Assert: nothing was locked or saved.
-            verify(entityManager, never()).lock(any(), any());
+            // Assert: nothing was saved.
             verify(reviewRepository, never()).save(any());
             verify(riskRepository, never()).saveAndFlush(any());
         }

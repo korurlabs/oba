@@ -10,8 +10,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +20,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -112,9 +113,8 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    // Raises the version of an updated playbook.
-    @Mock
-    private EntityManager entityManager;
+    // The moment every write of these tests happens at.
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
 
     // The service under test.
     private PlaybookServiceImpl service;
@@ -126,9 +126,9 @@ class PlaybookServiceImplUnitTest {
     void setUp() {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
         PlaybookMapper mapper = new PlaybookMapperImpl();
-        service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(),
+        service = new PlaybookServiceImpl(playbookRepository, mapper, new PlaybookMapperHelper(),
                 validator, playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
-                alertRouteQueryService, loggingService);
+                alertRouteQueryService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -147,11 +147,23 @@ class PlaybookServiceImplUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private Playbook aStoredPlaybookAtVersion(long version) {
+    private Playbook buildStoredPlaybook(long version) {
         Playbook storedPlaybook = Playbook.builder().id(playbookId).organizationId(organizationId)
                 .number(1).key("KPBK-01").title("Old").version(version).build();
         storedPlaybook.getRunbooks().add(Runbook.builder().id(UUID.randomUUID()).number(9).key("KRBK-09").build());
+        return storedPlaybook;
+    }
+
+    private Playbook aStoredPlaybookAtVersion(long version) {
+        Playbook storedPlaybook = buildStoredPlaybook(version);
         when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
+                .thenReturn(Optional.of(storedPlaybook));
+        return storedPlaybook;
+    }
+
+    private Playbook aLockedPlaybookAtVersion(long version) {
+        Playbook storedPlaybook = buildStoredPlaybook(version);
+        when(playbookRepository.findByIdAndOrganizationIdForUpdate(playbookId, organizationId))
                 .thenReturn(Optional.of(storedPlaybook));
         return storedPlaybook;
     }
@@ -211,10 +223,10 @@ class PlaybookServiceImplUnitTest {
     class UpdatePlaybook {
 
         @Test
-        @DisplayName("An update based on the stored version raises the version and replaces the fields and entries")
+        @DisplayName("An update based on the stored version stamps the row and replaces the fields and entries")
         void currentVersion_isSavedWithARaisedVersion() {
             // Arrange: the playbook is stored at version 3 and the runbook is live.
-            Playbook storedPlaybook = aStoredPlaybookAtVersion(3);
+            Playbook storedPlaybook = aLockedPlaybookAtVersion(3);
             theRunbookIsLive();
             theSaveAnswersTheSavedPlaybook();
             PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", "Scenario", oneEntry(), 3);
@@ -222,8 +234,9 @@ class PlaybookServiceImplUnitTest {
             // Act: an admin updates the playbook.
             service.updatePlaybook(admin, organizationId, playbookId, request);
 
-            // Assert: the version is raised, the fields are copied and the set is exactly the request's runbook.
-            verify(entityManager).lock(storedPlaybook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            // Assert: the row is stamped with the time of the edit, which always writes it and so raises the version,
+            // the fields are copied and the set is exactly the request's runbook.
+            assertThat(storedPlaybook.getUpdatedAt()).isEqualTo(NOW);
             assertThat(storedPlaybook.getTitle()).isEqualTo("New");
             assertThat(storedPlaybook.getDescription()).isEqualTo("Scenario");
             assertThat(storedPlaybook.getUpdatedById()).isEqualTo(admin.getId());
@@ -234,7 +247,7 @@ class PlaybookServiceImplUnitTest {
         @DisplayName("An update based on an older version is refused with 409 and changes nothing")
         void olderVersion_isRefused() {
             // Arrange: the playbook is stored at version 3, the client read version 2.
-            Playbook storedPlaybook = aStoredPlaybookAtVersion(3);
+            Playbook storedPlaybook = aLockedPlaybookAtVersion(3);
             PlaybookUpdateRequest request = new PlaybookUpdateRequest("New", null, oneEntry(), 2);
 
             // Act and Assert: the update is refused with KAZ_STA_041 and the playbook keeps its title.
@@ -243,7 +256,7 @@ class PlaybookServiceImplUnitTest {
                     .satisfies(exception -> assertThat(codeOf(exception))
                             .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_VERSION_OUTDATED.getCode()));
             assertThat(storedPlaybook.getTitle()).isEqualTo("Old");
-            verifyNoInteractions(entityManager);
+            verify(playbookRepository, never()).saveAndFlush(any(Playbook.class));
         }
     }
 

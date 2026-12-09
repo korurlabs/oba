@@ -5,8 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -24,6 +22,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -111,9 +112,8 @@ class RunbookServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    // Raises the version of an updated runbook.
-    @Mock
-    private EntityManager entityManager;
+    // The moment every write of these tests happens at.
+    private static final Instant NOW = Instant.parse("2026-12-09T10:00:00Z");
 
     // The service under test.
     private RunbookServiceImpl service;
@@ -125,9 +125,9 @@ class RunbookServiceImplUnitTest {
     void setUp() {
         RunbookValidator validator = new RunbookValidator(runbookRepository, loggingService);
         RunbookMapper mapper = new RunbookMapperImpl();
-        service = new RunbookServiceImpl(runbookRepository, entityManager, mapper, new RunbookMapperHelper(mapper), validator,
+        service = new RunbookServiceImpl(runbookRepository, mapper, new RunbookMapperHelper(mapper), validator,
                 runbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
-                vulnerabilityQueryService, playbookQueryService, loggingService);
+                vulnerabilityQueryService, playbookQueryService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -142,13 +142,25 @@ class RunbookServiceImplUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private Runbook aStoredRunbookAtVersion(long version) {
+    private Runbook buildStoredRunbook(long version) {
         Runbook storedRunbook = Runbook.builder().id(runbookId).organizationId(organizationId)
                 .number(1).key("KRBK-01").title("Old").version(version).build();
         RunbookStep storedStep = RunbookStep.builder().id(UUID.randomUUID()).position(0).title("Old")
                 .instructions("Old").expectedOutcome("Old").runbook(storedRunbook).build();
         storedRunbook.getSteps().add(storedStep);
+        return storedRunbook;
+    }
+
+    private Runbook aStoredRunbookAtVersion(long version) {
+        Runbook storedRunbook = buildStoredRunbook(version);
         when(runbookRepository.findByIdAndOrganizationId(runbookId, organizationId))
+                .thenReturn(Optional.of(storedRunbook));
+        return storedRunbook;
+    }
+
+    private Runbook aLockedRunbookAtVersion(long version) {
+        Runbook storedRunbook = buildStoredRunbook(version);
+        when(runbookRepository.findByIdAndOrganizationIdForUpdate(runbookId, organizationId))
                 .thenReturn(Optional.of(storedRunbook));
         return storedRunbook;
     }
@@ -240,7 +252,7 @@ class RunbookServiceImplUnitTest {
         @DisplayName("An update based on the stored version replaces the texts and steps and records the editor")
         void storedVersion_replacesTheContentAndRecordsTheEditor() {
             // Arrange: the runbook is stored at version 2 and the client read version 2.
-            aStoredRunbookAtVersion(2);
+            aLockedRunbookAtVersion(2);
             theSaveAnswersTheSavedRunbook();
             List<RunbookStepRequest> newSteps = new ArrayList<>();
             newSteps.add(new RunbookStepRequest("Notify", "Tell the officer", "mail officer", "Officer told"));
@@ -263,17 +275,36 @@ class RunbookServiceImplUnitTest {
                             tuple(null, 1, "Restore", null, runbook));
             assertThat(runbook.getUpdatedById()).isEqualTo(admin.getId());
             assertThat(runbook.getKey()).isEqualTo("KRBK-01");
-            // Assert: the version is raised before the save, so a step-only edit also hands out a new version.
-            InOrder order = inOrder(entityManager, runbookRepository);
-            order.verify(entityManager).lock(runbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-            order.verify(runbookRepository).saveAndFlush(runbook);
+            // Assert: the runbook was read under the row lock, and the save stamps the time of the edit, which always
+            // writes the row, so a step-only edit also hands out a new version.
+            verify(runbookRepository).findByIdAndOrganizationIdForUpdate(runbookId, organizationId);
+            assertThat(runbook.getUpdatedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("An update that changes only the steps still stamps the runbook row, so its version is raised")
+        void stepsOnly_stampsTheRunbookRow() {
+            // Arrange: the runbook is stored at version 2 with title "Old"; the edit keeps the texts and changes
+            // a step.
+            aLockedRunbookAtVersion(2);
+            theSaveAnswersTheSavedRunbook();
+            RunbookUpdateRequest request = new RunbookUpdateRequest("Old", null, oneStep(), 2);
+
+            // Act: an admin saves the edit.
+            service.updateRunbook(admin, organizationId, runbookId, request);
+
+            // Assert: the saved runbook carries the time of the edit and its editor.
+            ArgumentCaptor<Runbook> saved = ArgumentCaptor.forClass(Runbook.class);
+            verify(runbookRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getUpdatedAt()).isEqualTo(NOW);
+            assertThat(saved.getValue().getUpdatedById()).isEqualTo(admin.getId());
         }
 
         @Test
         @DisplayName("An update based on an older version is refused and nothing is saved")
         void olderVersion_isRefusedAndNothingIsSaved() {
             // Arrange: someone saved the runbook after the client read version 1.
-            aStoredRunbookAtVersion(2);
+            Runbook storedRunbook = aLockedRunbookAtVersion(2);
             RunbookUpdateRequest request = new RunbookUpdateRequest("New", null, oneStep(), 1);
 
             // Act and Assert: the edit is refused with the version conflict code.
@@ -282,7 +313,7 @@ class RunbookServiceImplUnitTest {
                     .satisfies(exception -> assertThat(codeOf(exception))
                             .isEqualTo(ExceptionDomainKazanError.STA_RUNBOOK_VERSION_OUTDATED.getCode()));
             verify(runbookRepository, never()).saveAndFlush(any(Runbook.class));
-            verifyNoInteractions(entityManager);
+            assertThat(storedRunbook.getTitle()).isEqualTo("Old");
         }
     }
 

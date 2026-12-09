@@ -93,6 +93,37 @@ public class PlaybookValidator {
 
     /**
      * Purpose:
+     * Returns the live playbook of the organization with this ID, locked until the transaction ends, or refuses with
+     * 404.
+     *
+     * Bigger picture:
+     * An edit locks the row before {@link #ensureVersion}, so a second edit based on the same version waits, then
+     * sees the raised version and is refused with 409. Another organization's or a deleted playbook reads as missing,
+     * so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param playbookId     the playbook ID
+     * @return the locked playbook
+     * @throws NotFoundException if the organization has no live playbook with this ID
+     */
+    public Playbook ensurePlaybookExistsForUpdate(UUID organizationId, UUID playbookId) {
+        Optional<Playbook> playbook = playbookRepository.findByIdAndOrganizationIdForUpdate(playbookId, organizationId);
+        // Another organization's playbook reads as missing, so its existence does not leak.
+        if (playbook.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PlaybookExceptionLogConstant.PLAYBOOK_NOT_FOUND, playbookId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_PLAYBOOK_FOUND,
+                    Map.of(PlaybookConstant.FIELD_PLAYBOOK_ID, playbookId));
+        }
+        return playbook.get();
+    }
+
+    /**
+     * Purpose:
      * Refuses an update based on another version than the stored one, with 409 and the stored version.
      *
      * Bigger picture:

@@ -105,6 +105,36 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
+     * Ensures the organization has the risk and returns it locked until the transaction ends.
+     *
+     * Bigger picture:
+     * Used by the risk edit and the risk review before {@link #ensureVersion}: a second write based on the same
+     * version waits for the first, then sees the raised version and is refused with 409. A risk of another
+     * organization or a deleted one reads as missing, so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId organization of the request
+     * @param riskId ID of the risk
+     * @return the locked risk
+     * @throws NotFoundException if the organization has no risk with the ID
+     */
+    public ComplianceRisk ensureRiskExistsForUpdate(UUID organizationId, UUID riskId) {
+        Optional<ComplianceRisk> risk = riskRepository.findByIdAndOrganizationIdForUpdate(riskId, organizationId);
+        // Another organization's risk reads as missing, so its existence does not leak.
+        if (risk.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.RISK_NOT_FOUND,
+                    riskId, organizationId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND,
+                    Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
+        }
+        return risk.get();
+    }
+
+    /**
+     * Purpose:
      * Ensures a client write of a risk is based on the version stored now.
      *
      * Bigger picture:

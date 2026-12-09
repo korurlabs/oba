@@ -5,11 +5,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -102,8 +102,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     // Stores the reviews of the risks.
     private final ComplianceRiskReviewRepository reviewRepository;
 
-    // Raises the version of a risk that a review changes, guarded by the version just checked.
-    private final EntityManager entityManager;
+    // UTC clock that stamps the last change of every edit, so the row is always written and its version raised once.
+    private final Clock clock;
 
     /**
      * Creates a risk of the organization on its assets, with the next key of its risk counter.
@@ -228,9 +228,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         // Record who starts to edit which risk.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATING, riskId, user.getId(), organizationId);
 
-        // 1. Load the risk and check its version
+        // 1. Lock the risk and check its version
+        // Lock the risk of this organization, so a second edit based on the same version waits for this one.
+        ComplianceRisk risk = riskValidator.ensureRiskExistsForUpdate(organizationId, riskId);
         // Refuse the edit when someone saved the risk after this client read it.
-        ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
         riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // 2. Copy the fields and check the assessment
@@ -249,8 +250,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
                 organizationId, risk, request.vulnerabilityIds());
 
         // 4. Save, log and return the risk
-        // Store the editor of this save.
+        // Store the editor and the time of this save; the new time always writes the row, so the version is raised
+        // exactly once, also when only the links changed or the same admin saved unchanged fields.
         risk.setUpdatedById(user.getId());
+        risk.setUpdatedAt(Instant.now(clock));
         risk = riskRepository.saveAndFlush(risk);
         // Record the score and how many links of each kind the risk keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
@@ -265,9 +268,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Step 1 - Load the risk and check the review:
      * A risk of another organization or a deleted one answers 404. One
      * {@link ComplianceRiskValidator#ensureReviewIsValid} call checks the version, the review day, the next review
-     * day and the reviewers, and returns the reviewers. The version is then raised under a row lock, so the review
-     * always hands out a new version even when it leaves every risk field as it was, and a second review sent with
-     * the same version is refused.
+     * day and the reviewers, and returns the reviewers. The risk is read under a row lock, so a second review sent
+     * with the same version waits for this one and is then refused with 409.
      *
      * Step 2 - Store the review:
      * The review is stored with the organization, the risk, the stripped note, the creator and the reviewer ids.
@@ -278,7 +280,9 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * as approvers, cut to the column; CHANGED and NO_CHANGE keep the approval as it is.
      *
      * Step 4 - Save, log and return the risk:
-     * The caller is recorded as the last editor, and the answer carries the new version and the review history.
+     * The caller and the time are recorded as the last change, which always writes the risk row, so the version is
+     * raised exactly once even when the review leaves every other risk field as it was. The answer carries the new
+     * version and the review history.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -299,14 +303,12 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         // Record who starts to review which risk.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_REVIEWING, riskId, user.getId(), organizationId);
 
-        // 1. Load the risk and check the review
-        // Load the live risk of this organization, so another organization's risk reads as missing.
-        ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+        // 1. Lock the risk and check the review
+        // Lock the live risk of this organization, so another organization's risk reads as missing and a second
+        // write based on the same version waits for this one.
+        ComplianceRisk risk = riskValidator.ensureRiskExistsForUpdate(organizationId, riskId);
         // Refuse a stale version, a review day in the future, a next review out of range or an outside reviewer.
         List<User> reviewers = riskValidator.ensureReviewIsValid(organizationId, risk, request, user);
-        // A review may leave every risk field as it was, so raise the version now, guarded by the version just
-        // checked, so every review hands out a new one and a client holding the old version is refused.
-        entityManager.lock(risk, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
         // 2. Store the review
         // Copy the review fields and add who wrote it, about which risk, and who took part.
@@ -320,8 +322,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         applyReview(risk, review, approvers);
 
         // 4. Save, log and return the risk
-        // Store the editor of this review.
+        // Store the editor and the time of this review; the new time always writes the row, so the version is
+        // raised exactly once, also when the review leaves every other risk field as it was.
         risk.setUpdatedById(user.getId());
+        risk.setUpdatedAt(Instant.now(clock));
         risk = riskRepository.saveAndFlush(risk);
         // Record the review, its outcome and what the risk's approval and next review are now.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_REVIEWED, riskId, organizationId, review.getId(),

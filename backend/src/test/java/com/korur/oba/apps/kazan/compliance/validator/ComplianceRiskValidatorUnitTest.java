@@ -200,6 +200,76 @@ class ComplianceRiskValidatorUnitTest {
 
     /**
      * Purpose:
+     * Groups the locked lookup of one risk that the risk edit and the risk review use.
+     *
+     * Bigger picture:
+     * The lock makes a second write based on the same version wait and then fail its version check, so it must
+     * answer the same risk and the same 404 as the plain lookup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     */
+    @Nested
+    @DisplayName("Locking one risk of the organization for a write")
+    class EnsureRiskExistsForUpdate {
+
+        /**
+         * Purpose:
+         * Checks that a risk of the organization is returned from the locked lookup.
+         *
+         * Bigger picture:
+         * The edit and the review work on the locked entity, so it must be the stored one.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk of the organization is returned from the locked lookup")
+        void riskOfTheOrganization_isReturnedLocked() {
+            // Arrange: the organization owns the risk, answered by the locked lookup.
+            ComplianceRisk storedRisk = ComplianceRisk.builder().id(riskId).build();
+            when(riskRepository.findByIdAndOrganizationIdForUpdate(riskId, organizationId))
+                    .thenReturn(Optional.of(storedRisk));
+
+            // Act: a risk write locks the risk.
+            ComplianceRisk foundRisk = validator.ensureRiskExistsForUpdate(organizationId, riskId);
+
+            // Assert: the stored risk comes back.
+            assertThat(foundRisk).isSameAs(storedRisk);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a risk the organization does not own answers not found (KAZ_NOT_026) under the lock too.
+         *
+         * Bigger picture:
+         * Answering not found instead of forbidden keeps another organization's risks invisible.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk the organization does not own reads as missing under the lock too")
+        void riskOfAnotherOrganization_readsAsMissing() {
+            // Arrange: the organization has no risk with the ID.
+            when(riskRepository.findByIdAndOrganizationIdForUpdate(riskId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the lookup answers not found with the risk code.
+            assertThatThrownBy(() -> validator.ensureRiskExistsForUpdate(organizationId, riskId))
+                    .isInstanceOf(NotFoundException.class)
+                    .satisfies(exception -> assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_RISK_FOUND));
+        }
+    }
+
+    /**
+     * Purpose:
      * Groups the rule that an approved risk has an approval date, not in the future, and approvers, and a draft has
      * neither.
      *

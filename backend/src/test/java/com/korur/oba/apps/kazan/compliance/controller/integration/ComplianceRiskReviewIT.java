@@ -230,7 +230,8 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
          * @throws Exception if the request cannot be performed
          */
         @Test
-        @DisplayName("An approving review by two members approves the risk, moves its review days and raises the version")
+        @DisplayName("An approving review by two members approves the risk, moves its review days and raises the "
+                + "version once")
         void approvingReview_approvesTheRiskAndListsTheReview() throws Exception {
             // Arrange: a draft risk and two members of the organization as reviewers.
             Tenant tenant = newTenant();
@@ -262,9 +263,9 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             // The approvers name both reviewers, and the review and its reviewers are stored.
             MvcResult result = review.andReturn();
             assertThat(read(result, "$.data.approvedBy")).contains(" and ");
-            // The answer carries the raised version, which is the one stored.
+            // The answer carries the version raised by exactly one, which is the one stored.
             long answeredVersion = Long.parseLong(read(result, "$.data.version"));
-            assertThat(answeredVersion).isGreaterThan(version).isEqualTo(riskVersion(risk));
+            assertThat(answeredVersion).isEqualTo(version + 1).isEqualTo(riskVersion(risk));
             assertThat(reviewCount(risk)).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM kazan.compliance_risk_review_reviewers reviewer "
                     + "JOIN kazan.compliance_risk_reviews review ON review.id = reviewer.review_id "
@@ -341,10 +342,53 @@ class ComplianceRiskReviewIT extends AbstractComplianceRegisterIT {
             // Act: a second review is sent with the same, now outdated, version.
             ResultActions second = postAsAdmin(tenant, reviews(risk), toJson(validReviewFields(firstVersion)));
 
-            // Assert: the review is refused as a conflict and only the first one is stored.
+            // Assert: the review is refused as a conflict, only the first one is stored and the version stays at
+            // the one the first review handed out.
             second.andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("KAZ_STA_033"));
             assertThat(reviewCount(risk)).isEqualTo(1);
+            assertThat(riskVersion(risk)).isEqualTo(firstVersion + 1);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a review which repeats the last one, so it changes no risk field, still raises the version by
+         * exactly one, and that the version it replaced is refused after it.
+         *
+         * Bigger picture:
+         * Every review is a new record a client must see, so it always hands out a new version; a double raise would
+         * make a client that adds one to its version think someone else changed the risk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @throws Exception if the request cannot be performed
+         */
+        @Test
+        @DisplayName("A review that changes no risk field still raises the version by exactly one")
+        void reviewWithoutFieldChanges_raisesTheVersionByOne() throws Exception {
+            // Arrange: a risk reviewed today with NO_CHANGE and a next review in twelve months, by the same admin.
+            Tenant tenant = newTenant();
+            String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today().plusMonths(12),
+                    riskVersion(risk))).andExpect(status().isCreated());
+            long versionAfterFirst = riskVersion(risk);
+
+            // Act: the same admin records the same review again, which leaves every risk field as it was.
+            MvcResult repeated = postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(),
+                    today().plusMonths(12), versionAfterFirst)).andExpect(status().isCreated()).andReturn();
+
+            // Assert
+            // The version moved by exactly one, in the answer and in the database.
+            long answeredVersion = Long.parseLong(read(repeated, "$.data.version"));
+            assertThat(answeredVersion).isEqualTo(versionAfterFirst + 1).isEqualTo(riskVersion(risk));
+            assertThat(reviewCount(risk)).isEqualTo(2);
+            // The version the repeated review replaced is refused after it.
+            postAsAdmin(tenant, reviews(risk), reviewBody("NO_CHANGE", "[]", today(), today().plusMonths(12),
+                    versionAfterFirst)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_STA_033"));
+            assertThat(riskVersion(risk)).isEqualTo(answeredVersion);
         }
 
         /**
