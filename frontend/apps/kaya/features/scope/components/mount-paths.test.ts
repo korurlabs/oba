@@ -26,9 +26,10 @@ import {
 } from "./mount-paths";
 import { fileOrigins, filesForTab, type ScopeFile } from "./scope-files";
 
-// The real English messages, so each issue is checked as the editor shows it.
+// The real English messages, so each issue and label is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "versions.rules" });
+const ts = createTranslator({ locale: "en", messages, namespace: "skills" });
 
 function owner(overrides: Partial<Owner> & Pick<Owner, "id" | "name">): Owner {
   return {
@@ -121,9 +122,10 @@ describe("origin badges", () => {
     expect(fileOrigins(tScope, [], OWNERS).size).toBe(0);
   });
 
+  /** A skill's origin names the pack it comes from, as an info badge. */
   test("a skill's origin names its pack", () => {
-    expect(skillOrigin({ originName: "kagi" })).toEqual({ text: "Pack kagi", variant: "info" });
-    expect(skillOrigin({ originName: "org" }).text).toBe("Pack org");
+    expect(skillOrigin(ts, { originName: "kagi" })).toEqual({ text: "Pack kagi", variant: "info" });
+    expect(skillOrigin(ts, { originName: "org" }).text).toBe("Pack org");
   });
 
   test("a folder's AGENTS.md is listed with the other agents files", () => {

@@ -1653,5 +1653,58 @@
       "notDelivered": "This scope does not deliver <code>{path}</code>.",
       "choosePack": "Choose a pack to add a file."
     }
+  },
+  "skills": {
+    "title": "Skills",
+    "description": "The skills a repository's release or a pack delivers, where each comes from, and their files.",
+    "list": {
+      "newSkill": "New skill",
+      "searchLabel": "Search skills",
+      "searchPlaceholder": "Search skills by name, description or origin",
+      "loadError": "Could not load the skills",
+      "loading": "Loading skills",
+      "readError": "Could not read SKILL.md: {reason}",
+      "emptyTitle": "No skills in this scope",
+      "emptyDescription": "No SKILL.md under .agents/skills/ or .claude/skills/ is delivered here.",
+      "filteredTitle": "No skill matches",
+      "filteredDescription": "No skill matches the search."
+    },
+    "newDialog": {
+      "description": "Your change of {pack} gets <code>.agents/skills/'<name>'/SKILL.md</code> with a frontmatter to fill in; a change is started when none is open.",
+      "name": "Name",
+      "mountedHint": "A skill of pack {pack}, which is mounted in a folder, is named {pack}-'<name>'.",
+      "cancel": "Cancel",
+      "create": "Create"
+    },
+    "table": {
+      "label": "Skills",
+      "name": "Name",
+      "description": "Description",
+      "origin": "Origin",
+      "files": "Files",
+      "noDescription": "No description."
+    },
+    "origin": "Pack {name}",
+    "detail": {
+      "back": "Back to Skills",
+      "appliesTo": "Applies to <mono>{paths}</mono>",
+      "addFile": "Add file",
+      "deleteSkill": "Delete skill",
+      "deleteTitle": "Delete {name}",
+      "deleteDescription": "The {count, plural, one {file} other {# files}} under <code>{directory}</code> are removed in a change that goes to review. The released version keeps them until it is approved.",
+      "submit": "Submit",
+      "deleteFromChangeTitle": "Delete {name} from your change",
+      "deleteFromChangeDescription": "The {count, plural, one {file} other {# files}} under <code>{directory}</code> are removed from your change. The released version keeps them until the change is approved.",
+      "delete": "Delete",
+      "filesOfSkill": "Files of the skill",
+      "fileList": "Files ({count})",
+      "searchFiles": "Search files",
+      "noFileMatches": "No file matches",
+      "files": "Files",
+      "skillFolder": "Skill folder",
+      "newFile": "New file",
+      "noFile": "The skill delivers no file in this scope.",
+      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>."
+    }
   }
 }

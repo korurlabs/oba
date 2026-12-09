@@ -1,15 +1,15 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
-import appMessages from "@/locales/en.json";
 
 import type { SkillRow } from "./skill-rows";
 
@@ -131,17 +131,22 @@ afterAll(() => {
 
 const { SkillDetail } = await import("./skill-detail");
 
-function render(directory: string, search = "scope=pack%3Ap-1"): string {
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
   return renderToStaticMarkup(
-    <NextIntlClientProvider
-      locale="en"
-      messages={{ ...sharedMessages, ...appMessages }}
-      timeZone="UTC"
-    >
-      <NuqsTestingAdapter searchParams={search}>
-        <SkillDetail directory={directory} />
-      </NuqsTestingAdapter>
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
     </NextIntlClientProvider>
+  );
+}
+
+function render(directory: string, search = "scope=pack%3Ap-1"): string {
+  return markup(
+    <NuqsTestingAdapter searchParams={search}>
+      <SkillDetail directory={directory} />
+    </NuqsTestingAdapter>
   );
 }
 

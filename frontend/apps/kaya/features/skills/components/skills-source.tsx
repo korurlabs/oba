@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import type { ReadyScope } from "@/features/scope/components";
@@ -31,29 +32,31 @@ function ServerSkills({
   versionIds: string[];
   children: RowsChildren;
 }) {
+  const t = useTranslations("skills.list");
   const skills = useSkills(versionIds);
   const list = skills.data?.data;
   if (skills.error !== null && list === undefined) {
     return (
       <LoadError
-        title="Could not load the skills"
+        title={t("loadError")}
         message={describeError(skills.error)}
         onRetry={() => void skills.refetch()}
       />
     );
   }
-  if (!list) return <TableLoading label="Loading skills" />;
+  if (!list) return <TableLoading label={t("loading")} />;
   return children(serverSkillRows(ready.files, ownerOf(ready), list));
 }
 
 /** A scope whose `SKILL.md` files sit in more versions than one list reads: they are parsed here. */
 function FileSkills({ ready, children }: { ready: ReadyScope; children: RowsChildren }) {
+  const t = useTranslations("skills.list");
   const skillFileList = skillsFromFiles(ready.files).map((location) => location.skillFile);
   const reads = useVersionFiles(skillFileList);
   const readOf = (skillFile: ScopeFile): SkillFileRead => {
     const index = skillFileList.findIndex((file: ScopeFile) => file.path === skillFile.path);
     const query = reads[index];
-    if (query?.error) return { error: `Could not read SKILL.md: ${describeError(query.error)}` };
+    if (query?.error) return { error: t("readError", { reason: describeError(query.error) }) };
     const content = query?.data?.data?.content;
     return typeof content === "string" ? { content } : null;
   };
