@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { MouseEvent } from "react";
 
 import {
@@ -20,19 +21,20 @@ import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
+import type { RulesTranslator } from "../schemas";
 import { ruleDetailHref } from "./rule-links";
-import { ROW_FIELD_LABELS, rowField, type FileListTab, type RuleTabRow } from "./rule-rows";
+import { ROW_FIELDS, rowField, type FileListTab, type RuleTabRow } from "./rule-rows";
 
 /**
  * The pack a row comes from, when another pack delivers it: in a pack scope
  * a file the pack inherits, in a repository scope every file, since each one
  * comes from one of the repository's packs. Null for the pack's own files.
  */
-function fromText(file: ScopeFile, ready: ReadyScope): string | null {
+function fromText(t: RulesTranslator, file: ScopeFile, ready: ReadyScope): string | null {
   if (ready.scope.kind === "PACK" && file.ownerId === ready.scope.packId) return null;
   const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
   // "pack" in lower case, since it follows "from"; it still names the owner a pack.
-  return owner ? `from pack ${owner.name}` : null;
+  return owner ? t("table.fromPack", { name: owner.name }) : null;
 }
 
 export type RulesTableProps = {
@@ -46,6 +48,7 @@ export type RulesTableProps = {
 
 /** A tab's files as a full-width table; a row opens the file's detail page. */
 export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
+  const t = useTranslations("rules");
   const router = useRouter();
   const searchParams = useSearchParams();
   const guard = useGuardedLink();
@@ -53,13 +56,13 @@ export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
   const current = new URLSearchParams(searchParams.toString());
 
   return (
-    <Table aria-label="Files">
+    <Table aria-label={t("table.label")}>
       <TableHeader>
         <TableRow>
-          <TableHead>Path</TableHead>
-          <TableHead>Title</TableHead>
-          <TableHead>{ROW_FIELD_LABELS[tab]}</TableHead>
-          <TableHead>From</TableHead>
+          <TableHead>{t("table.path")}</TableHead>
+          <TableHead>{t("table.title")}</TableHead>
+          <TableHead>{t(`table.${ROW_FIELDS[tab]}`)}</TableHead>
+          <TableHead>{t("table.from")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -69,7 +72,7 @@ export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
             ? detailHref(file.path, current)
             : ruleDetailHref(tab, file.path, current);
           const origin = ready.origins.get(file.path);
-          const field = rowField(tab, row);
+          const field = rowField(t, tab, row);
           return (
             <TableRow
               key={file.path}
@@ -103,7 +106,7 @@ export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
                 {field}
               </TableCell>
               <TableCell className="text-muted-foreground whitespace-nowrap">
-                {fromText(file, ready)}
+                {fromText(t, file, ready)}
               </TableCell>
             </TableRow>
           );

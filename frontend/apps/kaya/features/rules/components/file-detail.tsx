@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 
@@ -61,12 +62,7 @@ import { useVersion } from "@/features/versions/hooks/use-versions";
 import type { KindSummary } from "./rule-rows";
 
 /** The tabs of a file's read view, in order; Content is the default and stays out of the URL. */
-const DETAIL_TABS: readonly { id: EditorPanel; label: string }[] = [
-  { id: "content", label: "Content" },
-  { id: "links", label: "Links" },
-  { id: "history", label: "History" },
-  { id: "checks", label: "Checks" },
-];
+const DETAIL_TABS: readonly EditorPanel[] = ["content", "links", "history", "checks"];
 
 const DEFAULT_DETAIL_TAB: EditorPanel = "content";
 
@@ -182,15 +178,16 @@ export function DetailSteps({
   previous: Neighbour | null;
   /** Null at the end of the list. */
   next: Neighbour | null;
-  /** What the list holds, in the arrows' labels, such as "file" or "skill". */
-  noun: string;
+  /** What the list holds, which words the arrows' labels: "Previous file" or "Previous skill". */
+  noun: "file" | "skill";
 }) {
+  const t = useTranslations("rules.steps");
   return (
     <div className="flex items-center gap-1">
-      <StepLink to={previous?.to ?? null} name={previous?.name} label={`Previous ${noun}`}>
+      <StepLink to={previous?.to ?? null} name={previous?.name} label={t(`${noun}.previous`)}>
         <ChevronLeft aria-hidden />
       </StepLink>
-      <StepLink to={next?.to ?? null} name={next?.name} label={`Next ${noun}`}>
+      <StepLink to={next?.to ?? null} name={next?.name} label={t(`${noun}.next`)}>
         <ChevronRight aria-hidden />
       </StepLink>
     </div>
@@ -302,8 +299,9 @@ export function FilePartHeading({ name, parts }: { name: ReactNode; parts: FileH
 
 /** The folders and name of a part of a document, over its header. */
 function Breadcrumb({ segments }: { segments: readonly string[] }) {
+  const t = useTranslations("rules.detail");
   return (
-    <nav aria-label="Path" className="min-w-0">
+    <nav aria-label={t("breadcrumb")} className="min-w-0">
       <ol className="text-muted-foreground flex flex-wrap items-center gap-1 font-mono text-xs">
         {segments.map((segment: string, index: number) => (
           <li key={`${index}:${segment}`} className="flex items-center gap-1 break-all">
@@ -369,6 +367,7 @@ function ReadTabs({
   /** Each tab's count while it is known. */
   counts: Partial<Record<EditorPanel, number | null>>;
 }) {
+  const t = useTranslations("rules.detail.tabs");
   const [{ at, compare, panel }, setEditor] = useEditorParams();
   const session = useDraftSession(ready.scope, ready.owners);
   const confirmLeave = useConfirmLeave();
@@ -393,9 +392,9 @@ function ReadTabs({
       }}
     >
       <TabsList>
-        {DETAIL_TABS.map((entry) => (
-          <TabsTrigger key={entry.id} value={entry.id} className="tabular-nums">
-            {tabLabel(entry.label, counts[entry.id] ?? null)}
+        {DETAIL_TABS.map((id: EditorPanel) => (
+          <TabsTrigger key={id} value={id} className="tabular-nums">
+            {tabLabel(t(id), counts[id] ?? null)}
           </TabsTrigger>
         ))}
       </TabsList>
@@ -493,6 +492,7 @@ export function FileDetail({
   onDeleted,
   children,
 }: FileDetailProps) {
+  const t = useTranslations("rules.detail");
   const [{ at, view }, setEditor] = useEditorParams();
   const session = useDraftSession(ready.scope, ready.owners);
   const source = useEditSource(ready);
@@ -584,7 +584,7 @@ export function FileDetail({
                   disabled={source === null || source.kind === "locked"}
                 >
                   <Pencil aria-hidden />
-                  Edit
+                  {t("edit")}
                 </Button>
                 {source?.kind === "locked" && <ChangeLockTip packName={source.openPackName} />}
               </span>

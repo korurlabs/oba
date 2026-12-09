@@ -1706,5 +1706,132 @@
       "noFile": "The skill delivers no file in this scope.",
       "notDelivered": "This scope does not deliver the skill <code>{directory}</code>."
     }
+  },
+  "rules": {
+    "title": "Rules",
+    "description": "The rules and agent files a repository's release or a pack delivers.",
+    "helpLabel": "What is a rule?",
+    "help": {
+      "intro": "Rules are short do's and don'ts the agent must know before it starts. Claude Code gives them to the agent automatically.",
+      "rule": {
+        "name": "Rule",
+        "what": "A short must or must-not. Claude Code loads it on its own: at session start, or when the agent touches a file the rule's paths match. The agent cannot skip it, so keep it short.",
+        "example": "Never edit an existing Flyway migration."
+      },
+      "skill": {
+        "name": "Skill",
+        "what": "The how-to: the steps for doing one kind of task right, following the conventions. The agent sees only its one-line description and opens it when a task needs it.",
+        "example": "How to write a Flyway migration."
+      },
+      "guardrail": {
+        "name": "Guardrail",
+        "what": "A lock, not an instruction: code that checks every action and blocks a forbidden one. A rule can be ignored; a guardrail cannot.",
+        "example": "No git commit on the main branch."
+      },
+      "example": "Example: {example}",
+      "summary": "In short: a do or don't that always applies is a rule, a how-to is a skill, and anything that must never happen and that code can detect is also a guardrail."
+    },
+    "searchFiles": "Search files",
+    "searchFilesPlaceholder": "Search by path, title or description",
+    "searchHooks": "Search hooks",
+    "searchHooksPlaceholder": "Search by event, when it runs, script or provider",
+    "mountedRefusal": "A pack mounted in a folder cannot add hooks: they run on every developer's machine, so they stay with the packs at the repository root.",
+    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+    "tabs": {
+      "rules": {
+        "new": "New rule",
+        "loadFailed": "Could not load the rules",
+        "emptyTitle": "No rules yet",
+        "emptyDescription": "This scope delivers no rules.",
+        "filteredTitle": "No rules match",
+        "filteredDescription": "No rules match the search."
+      },
+      "agents-md": {
+        "new": "New AGENTS.md",
+        "loadFailed": "Could not load the AGENTS.md files",
+        "emptyTitle": "No AGENTS.md yet",
+        "emptyDescription": "This scope delivers no AGENTS.md.",
+        "filteredTitle": "No AGENTS.md match",
+        "filteredDescription": "No AGENTS.md match the search."
+      },
+      "roles": {
+        "new": "New role",
+        "loadFailed": "Could not load the roles",
+        "emptyTitle": "No roles yet",
+        "emptyDescription": "This scope delivers no roles.",
+        "filteredTitle": "No roles match",
+        "filteredDescription": "No roles match the search."
+      },
+      "subagents": {
+        "new": "New subagent",
+        "loadFailed": "Could not load the subagents",
+        "emptyTitle": "No subagents yet",
+        "emptyDescription": "This scope delivers no subagents.",
+        "filteredTitle": "No subagents match",
+        "filteredDescription": "No subagents match the search."
+      },
+      "workflows": {
+        "new": "New workflow",
+        "loadFailed": "Could not load the workflows",
+        "emptyTitle": "No workflows yet",
+        "emptyDescription": "This scope delivers no workflows.",
+        "filteredTitle": "No workflows match",
+        "filteredDescription": "No workflows match the search."
+      },
+      "templates": {
+        "new": "New template",
+        "loadFailed": "Could not load the templates",
+        "emptyTitle": "No templates yet",
+        "emptyDescription": "This scope delivers no templates.",
+        "filteredTitle": "No templates match",
+        "filteredDescription": "No templates match the search."
+      },
+      "hooks": {
+        "new": "New hook"
+      }
+    },
+    "table": {
+      "label": "Files",
+      "path": "Path",
+      "title": "Title",
+      "loaded": "Loaded",
+      "size": "Size",
+      "description": "Description",
+      "from": "From",
+      "fromPack": "from pack {name}"
+    },
+    "summary": {
+      "appliesTo": "Applies to {paths}",
+      "conventions": "{count, plural, one {Links 1 convention doc} other {Links # convention docs}}",
+      "model": "Model {model}",
+      "maxTurns": "At most {maxTurns} turns",
+      "tools": "Tools: {tools}",
+      "notExecutable": "Not executable, so it never runs",
+      "alwaysOn": "Always on",
+      "alwaysOnSized": "Always on, {size}"
+    },
+    "back": "Back to Rules",
+    "notDelivered": "This scope does not deliver <code>{path}</code>.",
+    "chooseNewPack": "Choose a pack to add a file.",
+    "detail": {
+      "breadcrumb": "Path",
+      "edit": "Edit",
+      "tabs": {
+        "content": "Content",
+        "links": "Links",
+        "history": "History",
+        "checks": "Checks"
+      }
+    },
+    "steps": {
+      "file": {
+        "previous": "Previous file",
+        "next": "Next file"
+      },
+      "skill": {
+        "previous": "Previous skill",
+        "next": "Next skill"
+      }
+    }
   }
 }

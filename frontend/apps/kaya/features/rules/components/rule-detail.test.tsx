@@ -1,14 +1,13 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import sharedMessages from "@oba/shared/locales/en";
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
-import appMessages from "@/locales/en.json";
 
 // The frame hands over a loaded scope; the reads of the query cache, the edit
 // source and the router are replaced. The header, the
@@ -222,22 +221,25 @@ afterAll(() => {
 
 const { RuleDetail } = await import("./rule-detail");
 
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(
   tab: "rules" | "agents-md" | "roles" | "subagents" | "workflows" | "templates" | "hooks",
   path: string | null,
   search = url
 ): string {
   url = search;
-  return renderToStaticMarkup(
-    <NextIntlClientProvider
-      locale="en"
-      messages={{ ...sharedMessages, ...appMessages }}
-      timeZone="UTC"
-    >
-      <NuqsTestingAdapter searchParams={search}>
-        <RuleDetail tab={tab} path={path} />
-      </NuqsTestingAdapter>
-    </NextIntlClientProvider>
+  return markup(
+    <NuqsTestingAdapter searchParams={search}>
+      <RuleDetail tab={tab} path={path} />
+    </NuqsTestingAdapter>
   );
 }
 

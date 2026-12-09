@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { parseAsStringEnum, useQueryStates } from "nuqs";
 
 import { InfoTip } from "@oba/ui/sky/info-tip";
@@ -23,7 +24,7 @@ import { useEditSource } from "@/features/versions/hooks/use-change-write";
 import { describeError } from "@/lib/api/error-text";
 
 import { RULE_KIND_VERSIONS_MAX, useRuleTabKind } from "../hooks/use-rule-kinds";
-import { RULE_NEW_LABELS, RULES_DESCRIPTION, newFileStart, ruleNewHref } from "./rule-links";
+import { newFileStart, ruleNewHref } from "./rule-links";
 import { filterRuleRows, ruleTabRows, tabVersionIds } from "./rule-rows";
 import { RulesHelp } from "./rules-help";
 import { RulesTable } from "./rules-table";
@@ -43,12 +44,12 @@ const NO_VERSIONS: readonly string[] = [];
 export function NewFileButton({
   ready,
   newHref,
-  label = "New file",
+  label,
   help,
 }: {
   ready: ReadyScope;
   newHref: (current: URLSearchParams) => string;
-  label?: string;
+  label: string;
   /** What the button creates, shown in its tooltip. */
   help?: ReactNode;
 }) {
@@ -67,17 +68,14 @@ export function NewFileButton({
   );
 }
 
-function tabNoun(label: string): string {
-  return label === "AGENTS.md" ? "AGENTS.md" : label.toLowerCase();
-}
-
 function RulesView({ ready }: { ready: ReadyScope }) {
+  const t = useTranslations("rules");
   const [{ tab }, setParams] = useQueryStates(ruleParams);
   const [search, setSearch] = useState("");
   // The Hooks tab lists the hook guardrails, not the scripts' kind rows.
   const versionIds = tab === "hooks" ? NO_VERSIONS : tabVersionIds(ready.files, tab);
   const tabKind = useRuleTabKind(tab, versionIds);
-  const rows = ruleTabRows(ready.files, tab, tabKind.kind);
+  const rows = ruleTabRows(t, ready.files, tab, tabKind.kind);
   const visible = filterRuleRows(rows, search);
   // The pack an edit changes; null in a repository scope, which is read only.
   const target = ready.edit?.target ?? editTarget(ready.scope, ready.owners);
@@ -86,7 +84,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
     target !== null && start !== null ? (
       <NewFileButton
         ready={ready}
-        label={RULE_NEW_LABELS[tab]}
+        label={t(`tabs.${tab}.new`)}
         newHref={(current: URLSearchParams) => ruleNewHref(tab, current)}
       />
     ) : null;
@@ -116,11 +114,8 @@ function RulesView({ ready }: { ready: ReadyScope }) {
         search={{
           value: search,
           onChange: setSearch,
-          label: tab === "hooks" ? "Search hooks" : "Search files",
-          placeholder:
-            tab === "hooks"
-              ? "Search by event, when it runs, script or provider"
-              : "Search by path, title or description",
+          label: tab === "hooks" ? t("searchHooks") : t("searchFiles"),
+          placeholder: tab === "hooks" ? t("searchHooksPlaceholder") : t("searchFilesPlaceholder"),
         }}
         create={create}
       />
@@ -129,10 +124,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
           {entry.id !== tab ? null : (
             <div className="flex flex-col gap-4">
               {target !== null && start === null && (
-                <p className="text-muted-foreground text-sm">
-                  A pack mounted in a folder cannot add hooks: they run on every developer&apos;s
-                  machine, so they stay with the packs at the repository root.
-                </p>
+                <p className="text-muted-foreground text-sm">{t("mountedRefusal")}</p>
               )}
               {entry.id === "hooks" ? (
                 <HookGuardrailsTab
@@ -145,15 +137,14 @@ function RulesView({ ready }: { ready: ReadyScope }) {
                 <>
                   {tabKind.error !== null && tabKind.kind === null && (
                     <LoadError
-                      title={`Could not load the ${entry.label === "AGENTS.md" ? "AGENTS.md files" : entry.label.toLowerCase()}`}
+                      title={t(`tabs.${entry.id}.loadFailed`)}
                       message={describeError(tabKind.error)}
                       onRetry={tabKind.refetch}
                     />
                   )}
                   {versionIds.length > RULE_KIND_VERSIONS_MAX && (
                     <p className="text-muted-foreground text-sm">
-                      These files come from more than {RULE_KIND_VERSIONS_MAX} versions, more than
-                      Kaya describes at once, so the list shows their paths only.
+                      {t("tooManyVersions", { max: RULE_KIND_VERSIONS_MAX })}
                     </p>
                   )}
                   {visible.length === 0 ? (
@@ -162,10 +153,10 @@ function RulesView({ ready }: { ready: ReadyScope }) {
                       onClearFilters={() => setSearch("")}
                       create={create}
                       labels={{
-                        emptyTitle: `No ${tabNoun(entry.label)} yet`,
-                        emptyDescription: `This scope delivers no ${tabNoun(entry.label)}.`,
-                        filteredTitle: `No ${tabNoun(entry.label)} match`,
-                        filteredDescription: `No ${tabNoun(entry.label)} match the search.`,
+                        emptyTitle: t(`tabs.${entry.id}.emptyTitle`),
+                        emptyDescription: t(`tabs.${entry.id}.emptyDescription`),
+                        filteredTitle: t(`tabs.${entry.id}.filteredTitle`),
+                        filteredDescription: t(`tabs.${entry.id}.filteredDescription`),
                         clearFilters: CLEAR_FILTERS_LABEL,
                       }}
                     />
@@ -184,13 +175,14 @@ function RulesView({ ready }: { ready: ReadyScope }) {
 
 /** The rules, `AGENTS.md`, roles, subagents, workflows, templates and hooks of a scope. */
 export function RulesPage() {
+  const t = useTranslations("rules");
   return (
     <ScopePage
-      title="Rules"
+      title={t("title")}
       description={
         <div className="text-muted-foreground flex items-center gap-2">
-          <p>{RULES_DESCRIPTION}</p>
-          <InfoTip label="What is a rule?" contentClassName="max-w-sm">
+          <p>{t("description")}</p>
+          <InfoTip label={t("helpLabel")} contentClassName="max-w-sm">
             <RulesHelp />
           </InfoTip>
         </div>

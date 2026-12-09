@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import {
   BackLink,
@@ -96,6 +97,7 @@ function GuardrailDetailView({
   path: string;
   ready: ReadyScope;
 }) {
+  const tRules = useTranslations("rules");
   const section = guardrailsSection(type);
   const files = section.files(ready.files);
   const kind = useRuleTabKind(section.tab, tabVersionIds(files, section.tab));
@@ -105,7 +107,7 @@ function GuardrailDetailView({
       (card: GuardrailCardData) => card.file.path
     )
   );
-  const rows = ruleTabRows(files, section.tab, kind.kind).filter((row: RuleTabRow) =>
+  const rows = ruleTabRows(tRules, files, section.tab, kind.kind).filter((row: RuleTabRow) =>
     listed.has(row.file.path)
   );
   const file =

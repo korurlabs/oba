@@ -1,26 +1,14 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { NextIntlClientProvider } from "next-intl";
-import { renderToStaticMarkup as renderStatic } from "react-dom/server";
+import type { ReactElement, ReactNode } from "react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { renderToStaticMarkup } from "react-dom/server";
 
+import { LOCALE, messages } from "@/lib/i18n/messages";
 import type { GuardrailListResponse } from "@/features/guardrails/schemas";
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import type { EditSource } from "@/features/versions/hooks/use-change-write";
-import sharedMessages from "@oba/shared/locales/en";
-import appMessages from "@/locales/en.json";
-
-const intlMessages = { ...sharedMessages, ...appMessages };
-
-/** A static render inside the app's real English messages, as its provider gives them. */
-function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
-  return renderStatic(
-    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
-      {node}
-    </NextIntlClientProvider>
-  );
-}
 
 // The page frame, the rule rows and the edit source read through the query
 // cache; the frame hands over a loaded scope in read mode, and the file
@@ -157,9 +145,18 @@ afterAll(() => {
 
 const { RulesPage } = await import("./rules-page");
 
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(search = url): string {
   url = search;
-  return renderToStaticMarkup(
+  return markup(
     <NuqsTestingAdapter searchParams={search}>
       <RulesPage />
     </NuqsTestingAdapter>
@@ -177,8 +174,9 @@ function reset() {
 }
 
 describe("RulesPage", () => {
+  /** Each row opens its file's detail page and keeps the scope and the inherited setting. */
   test("each row links to its file's detail page, keeping the scope and inherited setting", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <RulesPage />
       </NuqsTestingAdapter>
@@ -188,8 +186,9 @@ describe("RulesPage", () => {
     );
   });
 
+  /** The inherited view names each file's pack, whether it overrides one, and its lock. */
   test("the inherited view names each file's pack, its override status and its lock", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <NuqsTestingAdapter>
         <RulesPage />
       </NuqsTestingAdapter>

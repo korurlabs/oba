@@ -19,6 +19,7 @@ import type {
   HookListResponse,
   RoleListResponse,
   RuleListResponse,
+  RulesTranslator,
   SubagentListResponse,
   TemplateListResponse,
   WorkflowListResponse,
@@ -82,16 +83,12 @@ function fileKey(tab: RuleTab, file: ScopeFile): string {
   return keyOf(file.versionId, tab === "agents-md" ? placementOf(file.path) : file.path);
 }
 
-function toolsText(tools: readonly string[] | null | undefined): string | null {
-  return tools && tools.length > 0 ? `Tools: ${tools.join(", ")}` : null;
-}
-
 function present(...values: (string | null | undefined)[]): string[] {
   return values.filter((value): value is string => typeof value === "string" && value !== "");
 }
 
 /** The summary of every kind row, by version and repository path (by placement for `AGENTS.md`). */
-export function kindSummaries(kind: RuleKindRows): Map<string, KindSummary> {
+export function kindSummaries(t: RulesTranslator, kind: RuleKindRows): Map<string, KindSummary> {
   const summaries = new Map<string, KindSummary>();
   const put = (versionId: string, where: string, summary: KindSummary) =>
     summaries.set(keyOf(versionId, where), summary);
@@ -101,12 +98,10 @@ export function kindSummaries(kind: RuleKindRows): Map<string, KindSummary> {
         put(row.versionId, `${KIND_FOLDERS.rules}${row.path}`, {
           title: row.description ?? null,
           details: present(
-            row.alwaysOn ? null : `Applies to ${row.paths.join(", ")}`,
+            row.alwaysOn ? null : t("summary.appliesTo", { paths: row.paths.join(", ") }),
             row.conventions.length === 0
               ? null
-              : row.conventions.length === 1
-                ? "Links 1 convention doc"
-                : `Links ${row.conventions.length} convention docs`
+              : t("summary.conventions", { count: row.conventions.length })
           ),
           alwaysOn: row.alwaysOn,
           sizeBytes: row.sizeBytes,
@@ -132,9 +127,13 @@ export function kindSummaries(kind: RuleKindRows): Map<string, KindSummary> {
         put(row.versionId, `${KIND_FOLDERS.subagents}${row.path}`, {
           title: row.name,
           details: present(
-            row.model ? `Model ${row.model}` : null,
-            typeof row.maxTurns === "number" ? `At most ${row.maxTurns} turns` : null,
-            toolsText(row.tools)
+            row.model ? t("summary.model", { model: row.model }) : null,
+            typeof row.maxTurns === "number"
+              ? t("summary.maxTurns", { maxTurns: row.maxTurns })
+              : null,
+            row.tools && row.tools.length > 0
+              ? t("summary.tools", { tools: row.tools.join(", ") })
+              : null
           ),
           alwaysOn: null,
           sizeBytes: row.sizeBytes,
@@ -147,7 +146,7 @@ export function kindSummaries(kind: RuleKindRows): Map<string, KindSummary> {
       for (const row of kind.rows) {
         put(row.versionId, `${KIND_FOLDERS.hooks}${row.path}`, {
           title: null,
-          details: present(row.executable ? null : "Not executable, so it never runs"),
+          details: present(row.executable ? null : t("summary.notExecutable")),
           alwaysOn: null,
           sizeBytes: row.sizeBytes,
           paths: [],
@@ -182,11 +181,12 @@ export function tabVersionIds(files: readonly ScopeFile[], tab: RuleTab): string
 
 /** The rows of a tab: its delivered files, each with the summary its kind row gives. */
 export function ruleTabRows(
+  t: RulesTranslator,
   files: readonly ScopeFile[],
   tab: RuleTab,
   kind: RuleKindRows | null
 ): RuleTabRow[] {
-  const summaries = kind !== null && kind.tab === tab ? kindSummaries(kind) : new Map();
+  const summaries = kind !== null && kind.tab === tab ? kindSummaries(t, kind) : new Map();
   return filesForTab(files, tab).map((file: ScopeFile) => ({
     file,
     summary: summaries.get(fileKey(tab, file)) ?? null,
@@ -213,14 +213,14 @@ export function filterRuleRows(rows: readonly RuleTabRow[], search: string): Rul
  */
 export type FileListTab = Exclude<RuleTab, "hooks">;
 
-/** The column header of a tab's kind field. */
-export const ROW_FIELD_LABELS: Readonly<Record<FileListTab, string>> = {
-  rules: "Loaded",
-  "agents-md": "Loaded",
-  roles: "Size",
-  subagents: "Description",
-  workflows: "Size",
-  templates: "Size",
+/** The message of each tab's kind field column header, below `rules.table`. */
+export const ROW_FIELDS: Readonly<Record<FileListTab, "loaded" | "size" | "description">> = {
+  rules: "loaded",
+  "agents-md": "loaded",
+  roles: "size",
+  subagents: "description",
+  workflows: "size",
+  templates: "size",
 };
 
 /**
@@ -229,15 +229,21 @@ export const ROW_FIELD_LABELS: Readonly<Record<FileListTab, string>> = {
  * subagent's description, else the size. Null when the row has nothing to
  * say, such as before its kind list loads.
  */
-export function rowField(tab: FileListTab, { file, summary }: RuleTabRow): string | null {
+export function rowField(
+  t: RulesTranslator,
+  tab: FileListTab,
+  { file, summary }: RuleTabRow
+): string | null {
   const bytes = summary?.sizeBytes ?? file.size;
   const size = bytes === null ? null : formatBytes(bytes);
-  const alwaysOn = size === null ? "Always on" : `Always on, ${size}`;
+  const alwaysOn = size === null ? t("summary.alwaysOn") : t("summary.alwaysOnSized", { size });
   switch (tab) {
     case "rules": {
       const flag = summary?.alwaysOn ?? file.alwaysOn;
       if (flag === true) return alwaysOn;
-      if (flag === false && summary !== null) return `Applies to ${summary.paths.join(", ")}`;
+      if (flag === false && summary !== null) {
+        return t("summary.appliesTo", { paths: summary.paths.join(", ") });
+      }
       return size;
     }
     case "agents-md":
