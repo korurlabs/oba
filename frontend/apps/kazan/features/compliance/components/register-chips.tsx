@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { NO_VALUE } from "../lib/display";
 import { RISK_LEVEL_CHIP_CLASSES } from "../lib/risk-register";
+import { isReviewOverdue } from "../lib/risk-review";
 import { CiaLevel, RiskLevel, type CiaLevel as CiaLevelValue } from "../schemas";
 
 /** A risk level as a chip coloured by its band: low green up to critical red. */
@@ -12,6 +13,32 @@ export function RiskLevelChip({ level, className }: { level: RiskLevel; classNam
   return (
     <span className={cn("kazan-grid-chip", RISK_LEVEL_CHIP_CLASSES[level], className)}>
       {t(`levels.${level}`)}
+    </span>
+  );
+}
+
+/**
+ * A risk's next review day, with the overdue chip when it has passed or was
+ * never set: such a risk has gone unassessed past its planned interval.
+ */
+export function NextReviewValue({
+  nextReviewAt,
+  formatted,
+}: {
+  nextReviewAt: string | null;
+  /** The day as the caller shows it, in the reader's locale. */
+  formatted: string | null;
+}) {
+  const t = useTranslations("compliance.risks.review");
+  const overdue = isReviewOverdue(nextReviewAt);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="text-sm whitespace-nowrap">{formatted ?? NO_VALUE}</span>
+      {overdue && (
+        <span className={cn("kazan-grid-chip", RISK_LEVEL_CHIP_CLASSES[RiskLevel.HIGH])}>
+          {t("overdue")}
+        </span>
+      )}
     </span>
   );
 }

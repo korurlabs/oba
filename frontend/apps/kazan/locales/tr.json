@@ -2540,6 +2540,7 @@
       "scoreFormula": "{likelihood} × {impact} = {score}",
       "residualNotAssessed": "Henüz değerlendirilmedi",
       "approvedOnBy": "{date} tarihinde {by} tarafından onaylandı",
+      "inReviewSince": "İncelemede, en son {date} tarihinde {by} tarafından onaylandı",
       "columns": {
         "key": "Anahtar",
         "title": "Risk",
@@ -2555,7 +2556,9 @@
         "impactFull": "Etki",
         "residual": "Artık",
         "approval": "Onay",
-        "actions": "İşlemler"
+        "actions": "İşlemler",
+        "lastReview": "Son inceleme",
+        "nextReview": "Sonraki inceleme"
       },
       "filter": {
         "search": "Risk ara",
@@ -2564,7 +2567,10 @@
         "treatment": "İşleme",
         "approval": "Onay",
         "asset": "Varlık",
-        "control": "Kontrol"
+        "control": "Kontrol",
+        "review": "İnceleme",
+        "reviewOverdue": "Gecikmiş",
+        "reviewOnSchedule": "Zamanında"
       },
       "fields": {
         "title": "Başlık",
@@ -2634,6 +2640,7 @@
       },
       "approvals": {
         "DRAFT": "Taslak",
+        "IN_REVIEW": "İncelemede",
         "APPROVED": "Onaylandı"
       },
       "errors": {
@@ -2650,12 +2657,13 @@
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu risk artık yok.",
-        "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir.",
+        "approvalInconsistent": "Onay tarihi ve onaylayanlar onay durumuyla uyuşmuyor.",
         "vulnerabilityNotFound": "Bağlı bir zafiyet artık yok.",
         "assetNotFound": "Bağlı bir varlık artık yok.",
         "stale": "Bu risk başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın.",
         "assetNotInInventory": "Bağlı bir varlık, envanterde olmayan keşfedilmiş bir bulgu.",
-        "controlNotFound": "Bağlı bir kontrol bu kuruluşa ait değil."
+        "controlNotFound": "Bağlı bir kontrol bu kuruluşa ait değil.",
+        "approvalPairIncomplete": "Onay tarihini ve onaylayanları birlikte girin ya da ikisini de boş bırakın."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2664,6 +2672,53 @@
         "saveError": "Risk kaydedilemedi.",
         "deleteError": "Risk silinemedi.",
         "linksFailed": "{key} kaydedildi, ancak kontrol veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+      },
+      "review": {
+        "open": "İncele",
+        "title": "{key} incelemesi",
+        "description": "Bu riskin incelemesini kaydedin. İşleme planının onaylanması veya artık riskin kabul edilmesi riski inceleyenler adına onaylar.",
+        "submit": "İncelemeyi kaydet",
+        "overdue": "Gecikmiş",
+        "never": "Henüz incelenmedi",
+        "fields": {
+          "reviewedOn": "İnceleme tarihi",
+          "outcome": "Sonuç",
+          "outcomePlaceholder": "Bir sonuç seçin",
+          "outcomeHint": "Riskin kendisindeki bir değişiklik, örneğin yeni bir derecelendirme, Riski düzenle ile kaydedilir.",
+          "reviewers": "İnceleyenler",
+          "reviewersHint": "Boş bırakılırsa inceleyen olarak siz kaydedilirsiniz.",
+          "reviewersPlaceholder": "İnceleyenleri seçin",
+          "note": "Not",
+          "noteHint": "Denetim kaydı için neyin konuşulup karara bağlandığı.",
+          "nextReviewAt": "Sonraki inceleme",
+          "nextReviewHint": "İnceleme gününden sonra ve en fazla 24 ay içinde."
+        },
+        "outcomes": {
+          "APPROVED": "İşleme planı onaylandı",
+          "RESIDUAL_ACCEPTED": "Artık risk kabul edildi",
+          "CHANGED": "Yeniden değerlendirildi",
+          "NO_CHANGE": "Değişiklik yok"
+        },
+        "history": {
+          "title": "İncelemeler",
+          "empty": "Henüz inceleme kaydedilmedi.",
+          "nextReview": "Sonraki inceleme {date}",
+          "reviewers": "İnceleyenler: {names}"
+        },
+        "errors": {
+          "outcomeRequired": "Bir sonuç seçin.",
+          "noteRequired": "Bir not girin.",
+          "tooManyReviewers": "En fazla 10 inceleyen seçin.",
+          "reviewedOnRequired": "İnceleme tarihini girin.",
+          "reviewedOnFuture": "İnceleme tarihi gelecekte olamaz.",
+          "nextReviewRequired": "Sonraki inceleme tarihini girin.",
+          "nextReviewNotAfter": "Sonraki inceleme, inceleme tarihinden sonra olmalıdır.",
+          "nextReviewTooLate": "Sonraki inceleme, inceleme tarihinden en fazla 24 ay sonra olabilir."
+        },
+        "toast": {
+          "recorded": "İnceleme kaydedildi",
+          "error": "İnceleme kaydedilemedi."
+        }
       }
     },
     "policies": {

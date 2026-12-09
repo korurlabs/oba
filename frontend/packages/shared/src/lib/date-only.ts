@@ -135,6 +135,24 @@ export function addDaysToDateOnly(value: string, days: number): string {
 }
 
 /**
+ * The calendar day `months` after (or before, when negative) a `YYYY-MM-DD`
+ * value. A day the target month lacks becomes its last day (31 January plus
+ * one month is 28 or 29 February), as the backend's calendar counts it, so a
+ * limit such as "at most 24 months later" agrees on both sides. Returns an
+ * empty string for a value that is not a day.
+ */
+export function addMonthsToDateOnly(value: string, months: number): string {
+  const fields: DayFields | null = parseDayFields(value);
+  if (!fields) return "";
+  const monthIndex: number = fields.year * 12 + (fields.month - 1) + months;
+  const year: number = Math.floor(monthIndex / 12);
+  const month: number = monthIndex - year * 12 + 1;
+  const lastDay: Date = new Date(0);
+  lastDay.setUTCFullYear(year, month, 0);
+  return formatDayFields({ year, month, day: Math.min(fields.day, lastDay.getUTCDate()) });
+}
+
+/**
  * The UTC calendar day of `now`. The backend judges milestone health and the
  * home deadline window on the UTC day, so text shown next to that health uses
  * this day to agree with it for every viewer.

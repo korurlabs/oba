@@ -38,11 +38,15 @@ import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter
 import { RegisterLoadError } from "./register-load-error";
 import { RiskDialog } from "./risk-dialog";
 
+/** The values of the review filter: the risks due for review, or the others. */
+const REVIEW_OVERDUE = "overdue";
+const REVIEW_ON_SCHEDULE = "onSchedule";
+
 /**
  * The risk register: what can go wrong with the organization's assets, each
  * risk rated for likelihood and impact, with its treatment and status.
- * Search, the status, treatment, approval, asset and control filters and the
- * sort live in the URL and run on the server. A row leads to the risk's page
+ * Search, the status, treatment, approval, asset, control and review filters
+ * and the sort live in the URL and run on the server. A row leads to the risk's page
  * with its controls, the requirements they meet and its vulnerabilities.
  * Members read; organization admins add, edit and delete.
  */
@@ -64,7 +68,8 @@ export function RiskRegister() {
     params.treatment ||
     params.approval ||
     params.assetId ||
-    params.controlId
+    params.controlId ||
+    params.reviewOverdue !== undefined
   );
 
   // The filtered asset is read by id, so a link to it shows its label
@@ -178,6 +183,25 @@ export function RiskRegister() {
         onChange: (value) => void setFilters({ control: value }),
         search: { isLoading: controlsQuery.isPending, isError: controlsQuery.isError },
       },
+      {
+        key: "reviewOverdue",
+        label: t("filter.review"),
+        options: [
+          { value: REVIEW_OVERDUE, label: t("filter.reviewOverdue") },
+          { value: REVIEW_ON_SCHEDULE, label: t("filter.reviewOnSchedule") },
+        ],
+        chosen:
+          filters.reviewOverdue === null
+            ? null
+            : filters.reviewOverdue
+              ? REVIEW_OVERDUE
+              : REVIEW_ON_SCHEDULE,
+        onChange: (value) => {
+          const reviewOverdue =
+            value === REVIEW_OVERDUE ? true : value === REVIEW_ON_SCHEDULE ? false : null;
+          void setFilters({ reviewOverdue });
+        },
+      },
     ];
   }, [
     t,
@@ -186,6 +210,7 @@ export function RiskRegister() {
     filters.approval,
     filters.asset,
     filters.control,
+    filters.reviewOverdue,
     setFilters,
     assetPicker.options,
     assetPicker.onSearchChange,
@@ -209,6 +234,7 @@ export function RiskRegister() {
       approval: null,
       asset: null,
       control: null,
+      reviewOverdue: null,
     });
   };
 
@@ -263,6 +289,7 @@ export function RiskRegister() {
               approval: null,
               asset: null,
               control: null,
+              reviewOverdue: null,
             })
           }
         />

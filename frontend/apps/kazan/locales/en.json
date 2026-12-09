@@ -2540,6 +2540,7 @@
       "scoreFormula": "{likelihood} × {impact} = {score}",
       "residualNotAssessed": "Not assessed yet",
       "approvedOnBy": "Approved on {date} by {by}",
+      "inReviewSince": "In review, last approved on {date} by {by}",
       "columns": {
         "key": "Key",
         "title": "Risk",
@@ -2555,7 +2556,9 @@
         "impactFull": "Impact",
         "residual": "Residual",
         "approval": "Approval",
-        "actions": "Actions"
+        "actions": "Actions",
+        "lastReview": "Last review",
+        "nextReview": "Next review"
       },
       "filter": {
         "search": "Search risks",
@@ -2564,7 +2567,10 @@
         "treatment": "Treatment",
         "approval": "Approval",
         "asset": "Asset",
-        "control": "Control"
+        "control": "Control",
+        "review": "Review",
+        "reviewOverdue": "Overdue",
+        "reviewOnSchedule": "On schedule"
       },
       "fields": {
         "title": "Title",
@@ -2634,6 +2640,7 @@
       },
       "approvals": {
         "DRAFT": "Draft",
+        "IN_REVIEW": "In review",
         "APPROVED": "Approved"
       },
       "errors": {
@@ -2650,12 +2657,13 @@
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This risk no longer exists.",
-        "approvalInconsistent": "Approval date and approvers belong to an approved risk only.",
+        "approvalInconsistent": "Approval date and approvers do not match the approval.",
         "vulnerabilityNotFound": "A linked vulnerability no longer exists.",
         "assetNotFound": "A linked asset no longer exists.",
         "stale": "This risk was changed by someone else. The latest version is loaded; make your change again.",
         "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory.",
-        "controlNotFound": "A linked control is not a control of this organization."
+        "controlNotFound": "A linked control is not a control of this organization.",
+        "approvalPairIncomplete": "Enter both the approval date and the approvers, or neither."
       },
       "toast": {
         "created": "Risk added",
@@ -2664,6 +2672,53 @@
         "saveError": "Could not save the risk.",
         "deleteError": "Could not delete the risk.",
         "linksFailed": "{key} is saved, but its control or vulnerability links were not. Save again to retry them."
+      },
+      "review": {
+        "open": "Review",
+        "title": "Review {key}",
+        "description": "Record the review of this risk. Approving the treatment plan or accepting the residual risk approves the risk in the reviewers' names.",
+        "submit": "Record review",
+        "overdue": "Overdue",
+        "never": "Not reviewed yet",
+        "fields": {
+          "reviewedOn": "Reviewed on",
+          "outcome": "Outcome",
+          "outcomePlaceholder": "Choose an outcome",
+          "outcomeHint": "A change of the risk itself, such as a new rating, is saved through Edit risk.",
+          "reviewers": "Reviewers",
+          "reviewersHint": "Left empty, you are recorded as the reviewer.",
+          "reviewersPlaceholder": "Choose reviewers",
+          "note": "Note",
+          "noteHint": "What was discussed and decided, for the audit record.",
+          "nextReviewAt": "Next review",
+          "nextReviewHint": "After the review day and at most 24 months later."
+        },
+        "outcomes": {
+          "APPROVED": "Treatment plan approved",
+          "RESIDUAL_ACCEPTED": "Residual risk accepted",
+          "CHANGED": "Reassessed",
+          "NO_CHANGE": "No change"
+        },
+        "history": {
+          "title": "Reviews",
+          "empty": "No reviews recorded yet.",
+          "nextReview": "Next review {date}",
+          "reviewers": "Reviewers: {names}"
+        },
+        "errors": {
+          "outcomeRequired": "Choose an outcome.",
+          "noteRequired": "Enter a note.",
+          "tooManyReviewers": "Choose at most 10 reviewers.",
+          "reviewedOnRequired": "Enter the review date.",
+          "reviewedOnFuture": "The review date cannot be in the future.",
+          "nextReviewRequired": "Enter the next review date.",
+          "nextReviewNotAfter": "The next review must be after the review date.",
+          "nextReviewTooLate": "The next review can be at most 24 months after the review date."
+        },
+        "toast": {
+          "recorded": "Review recorded",
+          "error": "Could not record the review."
+        }
       }
     },
     "policies": {
