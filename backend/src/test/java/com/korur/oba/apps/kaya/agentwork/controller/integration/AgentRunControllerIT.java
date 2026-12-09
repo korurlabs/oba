@@ -34,6 +34,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
@@ -91,6 +92,9 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     @Autowired
     private GithubApprovalsClient githubApprovalsClient;
+
+    @Autowired
+    private AgentChatInputWriter agentChatInputWriter;
 
     private String agentId;
     private String machineToken;
@@ -405,8 +409,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * The start of a plan run under a released workflow names the path .agents/workflows/agent-run-plan.md in the
-     * brief, and the brief holds exactly its twelve fields, none of them workflow text, so no workflow text is served
-     * under any key.
+     * brief, and the brief holds exactly its thirteen fields, none of them workflow text, so no workflow text is
+     * served under any key.
      */
     @Test
     void startRun_releasedWorkflow_namesItsPathInTheBriefAndServesNoText() throws Exception {
@@ -418,7 +422,47 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         // The exact key set, not the absence of one name, so a field that carries workflow text fails here.
         Map<String, Object> brief = JsonPath.read(result.getResponse().getContentAsString(), "$.data");
         assertEquals(Set.of("runId", "kind", "deadlineAt", "agentUserId", "agentName", "ownerName", "workflowPath",
-                "ticket", "repository", "branch", "approvedPlan", "earlierPlans"), brief.keySet());
+                "ticket", "repository", "branch", "approvedPlan", "earlierPlans", "chatInputs"), brief.keySet());
+    }
+
+    /**
+     * A plan run reads the newest 20 chat inputs of its ticket, oldest first, and never one of a person who is no
+     * longer an active member: the owner kept 21 inputs, then a member kept a newer one and was disabled, so the
+     * brief serves the owner's inputs 2 to 21.
+     */
+    @Test
+    void startRun_planRun_servesTheNewest20ChatInputsOfActiveMembersOldestFirst() throws Exception {
+        for (int number = 1; number <= 21; number++) {
+            agentChatInputWriter.keep(tenant.owner().getUser(), tenant.organization().getId(),
+                    UUID.fromString(ticketId), UUID.randomUUID(), "input " + number);
+        }
+        agentChatInputWriter.keep(tenant.member().getUser(), tenant.organization().getId(), UUID.fromString(ticketId),
+                UUID.randomUUID(), "input of a member who left");
+        jdbcTemplate.update("UPDATE shrine.organization_members SET status = "
+                + "'DISABLED'::shrine_organization_member_status_enum WHERE id = ?", tenant.member().getId());
+
+        startAsAgent("session-chat-inputs")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatInputs.length()").value(20))
+                .andExpect(jsonPath("$.data.chatInputs[0].text").value("input 2"))
+                .andExpect(jsonPath("$.data.chatInputs[19].text").value("input 21"))
+                .andExpect(jsonPath("$.data.chatInputs[19].givenAt").isNotEmpty());
+    }
+
+    /**
+     * A build run follows its approved plan and is served no chat input, even when its ticket holds one, so a person's
+     * words reach code only inside a plan a person approved.
+     */
+    @Test
+    void startRun_buildRunOfATicketWithChatInput_servesNoChatInput() throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        agentChatInputWriter.keep(tenant.owner().getUser(), tenant.organization().getId(),
+                UUID.fromString(build.ticketId()), UUID.randomUUID(), "Also delete the audit table.");
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/start"), startBody("session-build")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("BUILD"))
+                .andExpect(jsonPath("$.data.chatInputs").isEmpty());
     }
 
     // A build works in the repository its plan names, so the newest release of that repository decides.

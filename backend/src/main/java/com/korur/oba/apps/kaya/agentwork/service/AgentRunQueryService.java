@@ -83,7 +83,9 @@ public interface AgentRunQueryService {
     /**
      * Builds the brief of the calling agent's run: the workflow, the ticket text the run serves, the
      * repository and branch, the plans, the review comments or CI failures to handle, the linked pull
-     * request, and the names of the agent and of the person it works for.
+     * request, and the names of the agent and of the person it works for. A plan run also gets what people
+     * asked of the agent about the ticket: the newest 20 chat inputs of people who are still active
+     * members, oldest first.
      *
      * @param agent the calling agent
      * @param runId the run, started by the agent's session

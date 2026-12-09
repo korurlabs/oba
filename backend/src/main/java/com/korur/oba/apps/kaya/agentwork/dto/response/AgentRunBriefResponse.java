@@ -18,6 +18,9 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
  * of the workflow to follow, the ticket text, the repository and branch, the plans with their feedback, and
  * the names of the agent and of the person it works for, which every comment the run posts starts with.
  *
+ * A plan run is also served what people asked of the agent about the ticket in Updates, see
+ * {@link AgentChatInputRef}. A build or fix run never is: input reaches code only inside a plan a person approved.
+ *
  * The workflow itself reaches the session through the signed release of its repository, which restores a
  * delivered file a branch changed, so the brief names its path and carries no text of its own.
  */
@@ -49,6 +52,9 @@ public record AgentRunBriefResponse(
         AgentPlanVersionRef approvedPlan,
         @Schema(description = "Every earlier plan version of the ticket with all feedback given on it; empty for "
                 + "other runs")
-        List<AgentPlanVersionRef> earlierPlans
+        List<AgentPlanVersionRef> earlierPlans,
+        @Schema(description = "What people asked of the agent about this ticket in Updates, newest 20, oldest first; "
+                + "empty for every run but a plan run")
+        List<AgentChatInputRef> chatInputs
 ) {
 }

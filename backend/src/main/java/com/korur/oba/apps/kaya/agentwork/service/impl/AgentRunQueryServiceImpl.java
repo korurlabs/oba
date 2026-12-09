@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,10 +25,12 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -41,6 +44,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -59,6 +63,8 @@ import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Implementation of agent run read operations.
@@ -84,6 +90,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubClient githubClient;
     private final LoggingService loggingService;
+    private final AgentChatInputRepository agentChatInputRepository;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -133,6 +141,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * answers the requested changes and the line comments. Every other run serves the approved plan, its
      * repository and the run's branch.
      *
+     * Only a plan run is served what people asked of the agent about the ticket in Updates; a build or fix run
+     * gets none, so their words reach code only inside a plan a person approved.
+     *
      * Every run is served the path of its kind's workflow; its start checked that the repository's current
      * signed release delivers that file.
      */
@@ -149,6 +160,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         List<AgentPlanVersionRef> earlierPlans = planRun
                 ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
+        // A plan run reads what people asked of the agent about the ticket; every other run reads none.
+        List<AgentChatInputRef> chatInputs = findChatInputsForPlanRun(run);
 
         return new AgentRunBriefResponse(
                 run.getId(),
@@ -162,7 +175,28 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
                 planRun ? null : branchOf(ticket),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
-                earlierPlans);
+                earlierPlans,
+                chatInputs);
+    }
+
+    /**
+     * The newest 20 chat inputs of the run's ticket, oldest first, for a plan run; none for a build or fix run, which
+     * follows its plan. Only inputs of people who are still active members count, from
+     * {@link OrganizationMemberQueryService#findActiveHumanUserIdsByRoles}, so an author who left never takes a place
+     * among the 20.
+     */
+    private List<AgentChatInputRef> findChatInputsForPlanRun(AgentRun run) {
+        // Only a plan, which a person approves before any build, may take up what people asked in Updates.
+        if (run.getKind() != AgentRunKind.PLAN) {
+            return List.of();
+        }
+        Set<UUID> activePeople = organizationMemberQueryService.findActiveHumanUserIdsByRoles(run.getOrganizationId(),
+                EnumSet.allOf(OrganizationMemberRole.class));
+        List<AgentChatInput> newestInputs = agentChatInputRepository
+                .findTop20ByOrganizationIdAndTicketIdAndAuthorUserIdInOrderByCreatedAtDescIdDesc(
+                        run.getOrganizationId(), run.getTicketId(), activePeople);
+        // The agent reads the inputs like the thread, oldest first.
+        return agentRunMapper.toChatInputRefs(newestInputs.reversed());
     }
 
     @Override
