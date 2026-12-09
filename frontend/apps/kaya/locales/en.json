@@ -31,5 +31,107 @@
       "fired": "{count, plural, one {Fired once so far; the next fire is pending.} other {Fired # times so far; the next fire is pending.}}",
       "notFired": "Not fired yet: its agent may be at its limit of open runs or fires."
     }
+  },
+  "pages": {
+    "description": "The agents log of your organization: every Claude Code session, its subagents and the skills they loaded.",
+    "titles": {
+      "machines": "Machines",
+      "machine": "Machine",
+      "sessions": "Sessions",
+      "session": "Session",
+      "plans": "Plans",
+      "plan": "Plan",
+      "runs": "Runs",
+      "ticketRuns": "Agent runs",
+      "lessons": "Lessons",
+      "lesson": "Lesson",
+      "accounts": "Accounts",
+      "account": "Account",
+      "repositories": "Repositories",
+      "packs": "Packs",
+      "skills": "Skills",
+      "skill": "Skill",
+      "rules": "Rules",
+      "rulesFile": "Rules file",
+      "newFile": "New file",
+      "conventions": "Conventions",
+      "conventionDoc": "Convention doc",
+      "newConvention": "New convention",
+      "pathMapping": "Path mapping",
+      "guardrails": "Guardrails",
+      "permissions": "Permissions",
+      "hooks": "Hooks",
+      "guardrail": "Guardrail",
+      "newGuardrail": "New guardrail",
+      "changes": "Changes",
+      "change": "Change"
+    },
+    "newRuleFile": {
+      "rules": "New rule",
+      "agents-md": "New AGENTS.md",
+      "roles": "New role",
+      "subagents": "New subagent",
+      "workflows": "New workflow",
+      "templates": "New template",
+      "hooks": "New hook"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "This page does not exist or has moved.",
+    "back": "Back to the sessions"
+  },
+  "shell": {
+    "homeLabel": "Kaya home",
+    "sections": {
+      "activity": "Activity",
+      "configuration": "Configuration",
+      "guardrails": "Guardrails"
+    },
+    "nav": {
+      "machines": "Machines",
+      "sessions": "Sessions",
+      "plans": "Plans",
+      "runs": "Runs",
+      "lessons": "Lessons",
+      "accounts": "Accounts",
+      "repositories": "Repositories",
+      "packs": "Packs",
+      "skills": "Skills",
+      "rules": "Rules",
+      "conventions": "Conventions",
+      "pathMapping": "Path mapping",
+      "permissions": "Permissions",
+      "hooks": "Hooks",
+      "changes": "Changes"
+    }
+  },
+  "identityGate": {
+    "notMember": {
+      "title": "You are not a member of an organization on Kaya",
+      "description": "Kaya opens the organizations you belong to on Oba. Ask an admin of your organization to invite you, or sign in with another account. Signing in with another account signs you out of every Oba app."
+    },
+    "noApp": {
+      "title": "Kaya is not open to you",
+      "description": "Kaya opens the organizations where an owner or admin granted it to you. Ask them for access, or sign in with another account. Signing in with another account signs you out of every Oba app."
+    },
+    "openAccount": "Open your account",
+    "signInOther": "Sign in with another account",
+    "disabled": {
+      "title": "Your account is disabled",
+      "description": "An admin of your organization can enable it again. Signing out signs you out of every Oba app.",
+      "signOut": "Sign out"
+    },
+    "signInFailed": {
+      "title": "Signing in failed",
+      "description": "Keycloak reported {reason}."
+    },
+    "tryAgain": "Try again",
+    "sessionRejected": {
+      "title": "Kaya did not accept your session",
+      "description": "You signed in, but Kaya's API refused the session. Sign out and sign in again; if this keeps happening, ask an admin to check the Kaya API.",
+      "signOutAndIn": "Sign out and sign in again"
+    },
+    "loadFailed": "Kaya could not load your account"
   }
 }

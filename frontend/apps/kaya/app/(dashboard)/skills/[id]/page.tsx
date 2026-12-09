@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { pathOfSegment } from "@/features/rules/components/rule-links";
 import { SkillDetail } from "@/features/skills/components";
 
-export const metadata: Metadata = {
-  title: "Skill",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pages.titles");
+  return { title: t("skill") };
+}
 
 type SkillRouteProps = {
   params: Promise<{ id: string }>;

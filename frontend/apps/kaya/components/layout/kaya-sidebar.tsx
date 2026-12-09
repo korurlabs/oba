@@ -1,5 +1,6 @@
 "use client";
 
+import type { useTranslations } from "next-intl";
 import type { ComponentType, MouseEvent } from "react";
 import {
   BookOpen,
@@ -24,9 +25,13 @@ import { matchesPath, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/ap
 import { mayLeavePage } from "@/features/versions/components/draft-context";
 
 /** The menu sections: what the agents did, what steers them, and what they may not do. */
-type NavSection = "Activity" | "Configuration" | "Guardrails";
+type NavSection = "activity" | "configuration" | "guardrails";
+
+/** The translator of the `shell` messages, the words of the menu. */
+export type ShellTranslator = ReturnType<typeof useTranslations<"shell">>;
 
 type NavItem = {
+  /** The name of its words in the `shell.nav` messages. */
   label: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
@@ -36,42 +41,42 @@ type NavItem = {
 };
 
 /** The pages in the menu, section by section; a page joins it once it reads Kaya's API. */
-export const NAV_ITEMS: readonly NavItem[] = [
-  { label: "Machines", href: "/machines", icon: Cpu, section: "Activity" },
+const NAV_ITEMS: readonly NavItem[] = [
+  { label: "machines", href: "/machines", icon: Cpu, section: "activity" },
   {
-    label: "Sessions",
+    label: "sessions",
     href: "/",
     icon: MessagesSquare,
-    section: "Activity",
+    section: "activity",
     alsoActiveOn: ["/sessions"],
   },
-  { label: "Plans", href: "/plans", icon: ClipboardList, section: "Activity" },
-  { label: "Runs", href: "/runs", icon: Bot, section: "Activity" },
-  { label: "Lessons", href: "/lessons", icon: Lightbulb, section: "Activity" },
-  { label: "Accounts", href: "/accounts", icon: CreditCard, section: "Activity" },
-  { label: "Repositories", href: "/repositories", icon: FolderGit2, section: "Activity" },
-  { label: "Packs", href: "/packs", icon: Boxes, section: "Configuration" },
-  { label: "Skills", href: "/skills", icon: Sparkles, section: "Configuration" },
-  { label: "Rules", href: "/rules", icon: ScrollText, section: "Configuration" },
-  { label: "Conventions", href: "/conventions", icon: BookOpen, section: "Configuration" },
-  { label: "Path mapping", href: "/path-mapping", icon: FolderTree, section: "Configuration" },
+  { label: "plans", href: "/plans", icon: ClipboardList, section: "activity" },
+  { label: "runs", href: "/runs", icon: Bot, section: "activity" },
+  { label: "lessons", href: "/lessons", icon: Lightbulb, section: "activity" },
+  { label: "accounts", href: "/accounts", icon: CreditCard, section: "activity" },
+  { label: "repositories", href: "/repositories", icon: FolderGit2, section: "activity" },
+  { label: "packs", href: "/packs", icon: Boxes, section: "configuration" },
+  { label: "skills", href: "/skills", icon: Sparkles, section: "configuration" },
+  { label: "rules", href: "/rules", icon: ScrollText, section: "configuration" },
+  { label: "conventions", href: "/conventions", icon: BookOpen, section: "configuration" },
+  { label: "pathMapping", href: "/path-mapping", icon: FolderTree, section: "configuration" },
   {
-    label: "Permissions",
+    label: "permissions",
     href: "/guardrails/permissions",
     icon: ShieldCheck,
-    section: "Guardrails",
+    section: "guardrails",
   },
-  { label: "Hooks", href: "/guardrails/hooks", icon: Webhook, section: "Guardrails" },
+  { label: "hooks", href: "/guardrails/hooks", icon: Webhook, section: "guardrails" },
 ];
 
-const NAV_SECTIONS: readonly NavSection[] = ["Activity", "Configuration", "Guardrails"];
+const NAV_SECTIONS: readonly NavSection[] = ["activity", "configuration", "guardrails"];
 
 /**
  * Changes sit apart below the sections: a change is how every edit of a pack
  * reaches review, whichever page it was made on.
  */
 const CHANGES_ITEM: NavItem = {
-  label: "Changes",
+  label: "changes",
   href: "/changes",
   icon: GitPullRequest,
 };
@@ -89,10 +94,10 @@ export function guardNavigation(
 }
 
 /** A menu entry as the shell takes it: active on its own page and on every prefix it also owns. */
-function toSkyItem(item: NavItem): SkyNavItem {
+function toSkyItem(t: ShellTranslator, item: NavItem): SkyNavItem {
   const prefixes: readonly string[] = [item.href, ...(item.alsoActiveOn ?? [])];
   return {
-    label: item.label,
+    label: t(`nav.${item.label}`),
     href: item.href,
     icon: item.icon,
     isActive: (pathname: string) =>
@@ -101,12 +106,16 @@ function toSkyItem(item: NavItem): SkyNavItem {
 }
 
 /** The menu of the shell, section by section. */
-export const KAYA_NAV_SECTIONS: readonly SkyNavSection[] = NAV_SECTIONS.map(
-  (section: NavSection) => ({
-    label: section,
-    items: NAV_ITEMS.filter((item: NavItem) => item.section === section).map(toSkyItem),
-  })
-);
+export function kayaNavSections(t: ShellTranslator): SkyNavSection[] {
+  return NAV_SECTIONS.map((section: NavSection) => ({
+    label: t(`sections.${section}`),
+    items: NAV_ITEMS.filter((item: NavItem) => item.section === section).map((item: NavItem) =>
+      toSkyItem(t, item)
+    ),
+  }));
+}
 
 /** Changes, set apart at the foot of the menu. */
-export const KAYA_CHANGES_ITEM: SkyNavItem = toSkyItem(CHANGES_ITEM);
+export function kayaChangesItem(t: ShellTranslator): SkyNavItem {
+  return toSkyItem(t, CHANGES_ITEM);
+}

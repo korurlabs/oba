@@ -1,16 +1,26 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator } from "next-intl";
 
 import { isNavItemActive, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
 
-const { KAYA_CHANGES_ITEM, KAYA_NAV_SECTIONS, NAV_ITEMS } = await import("./kaya-sidebar");
+import { LOCALE, messages } from "@/lib/i18n/messages";
+
+const { kayaChangesItem, kayaNavSections } = await import("./kaya-sidebar");
+
+// The real English messages, so each label is checked as a reader sees it.
+const t = createTranslator({ locale: LOCALE, messages, namespace: "shell" });
+const SECTIONS: readonly SkyNavSection[] = kayaNavSections(t);
+const CHANGES_ITEM: SkyNavItem = kayaChangesItem(t);
+const NAV_ITEMS: readonly SkyNavItem[] = SECTIONS.flatMap((section) => section.items);
 
 function itemsOf(label: string): readonly SkyNavItem[] {
-  return KAYA_NAV_SECTIONS.find((section: SkyNavSection) => section.label === label)?.items ?? [];
+  return SECTIONS.find((section: SkyNavSection) => section.label === label)?.items ?? [];
 }
 
 describe("the menu", () => {
+  /** The menu shows its sections and their items in this order, with the words a reader sees. */
   test("the sections are Activity, Configuration and Guardrails, each in its order", () => {
-    expect(KAYA_NAV_SECTIONS.map((section: SkyNavSection) => section.label)).toEqual([
+    expect(SECTIONS.map((section: SkyNavSection) => section.label)).toEqual([
       "Activity",
       "Configuration",
       "Guardrails",
@@ -49,9 +59,10 @@ describe("the menu", () => {
     expect(hrefOf("Hooks")).toBe("/guardrails/hooks");
   });
 
+  /** Changes sits apart in the footer, linking its own page, and not among the sections. */
   test("Changes is the only footer item", () => {
-    expect(KAYA_CHANGES_ITEM.label).toBe("Changes");
-    expect(KAYA_CHANGES_ITEM.href).toBe("/changes");
+    expect(CHANGES_ITEM.label).toBe("Changes");
+    expect(CHANGES_ITEM.href).toBe("/changes");
     expect(NAV_ITEMS.map((item) => item.label)).not.toContain("Changes");
   });
 
