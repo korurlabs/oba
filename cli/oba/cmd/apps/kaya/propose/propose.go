@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/apps/kaya/packlookup"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/propose"
@@ -25,6 +26,7 @@ type proposeOptions struct {
 	from   string
 	remove []string
 	dryRun bool
+	pack   string
 }
 
 var proposeOpts proposeOptions
@@ -50,7 +52,15 @@ in letter case, files that break a size limit (unless the release already held t
 they do not grow), and settings that hold hooks or permissions.allow, ask or deny. Kaya generates
 those keys from the guardrails: to change one, write a guardrail with oba kaya guardrail new and
 propose its file (see oba kaya guardrail --help). Without --reason it asks for one (10 to 1000
-characters) when run in a terminal.`,
+characters) when run in a terminal.
+
+Each path goes to the pack that delivered it. --pack names the pack every path goes to instead,
+by name or id, so a child pack overrides a file its parent pack delivers: in a repository that
+composes oba, a child of korur, --pack oba proposes a change of a korur file into oba, and the
+reviewer compares it with korur's file. Kaya refuses a pack the release does not compose, and one
+that is neither the pack that delivered a path nor a child of it. When the parent changed the file
+since your release, Kaya refuses the override as stale: sync and propose again. Resolving the name
+reads the organization's packs as the user of 'oba login'.`,
 		RunE: runPropose,
 	}
 
@@ -59,6 +69,7 @@ characters) when run in a terminal.`,
 	flags.StringVar(&proposeOpts.from, "from", "", "directory with the repository's layout to read the named paths from, instead of the checkout")
 	flags.StringArrayVar(&proposeOpts.remove, "remove", nil, "delivered path to remove (repeatable)")
 	flags.BoolVar(&proposeOpts.dryRun, "dry-run", false, "list and check the changes without sending them")
+	flags.StringVar(&proposeOpts.pack, "pack", "", "pack name or id every path goes to, to override a parent pack's file from a child pack")
 	return proposeCmd
 }
 
@@ -90,6 +101,10 @@ func runPropose(cmd *cobra.Command, args []string) error {
 	if err := propose.Check(src, changes); err != nil {
 		return err
 	}
+	targetPackID, err := resolveTargetPack(cmd)
+	if err != nil {
+		return err
+	}
 	if proposeOpts.dryRun {
 		_, _ = fmt.Fprintln(w, "Dry run: Kaya would accept these paths; nothing was sent.")
 		return nil
@@ -109,12 +124,39 @@ func runPropose(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	request.TargetPackID = targetPackID
 	proposal, err := propose.Send(cmd.Context(), request)
 	if err != nil {
 		return propose.Explain(err, release)
 	}
 	printProposal(w, proposal, release)
 	return nil
+}
+
+// resolveTargetPack turns --pack into the id of exactly one pack of the organization, with the
+// lookup `oba kaya repository add --pack` uses, so an unknown or ambiguous pack stops the command
+// before anything is sent. Without --pack it reads nothing and returns no id: each path then goes
+// to the pack that delivered it.
+//
+// Example: `--pack oba` in an organization with the packs korur and oba gives the id of oba;
+// `--pack frontend` there exits 2 and lists korur and oba.
+func resolveTargetPack(cmd *cobra.Command) (string, error) {
+	if !cmd.Flags().Changed("pack") {
+		return "", nil
+	}
+	api, err := client.ForOrganization()
+	if err != nil {
+		return "", err
+	}
+	organizationPacks, err := api.Packs(cmd.Context())
+	if err != nil {
+		return "", err
+	}
+	pack, err := packlookup.FindPackByIDThenExactNameThenNameIgnoringCase(organizationPacks, proposeOpts.pack)
+	if err != nil {
+		return "", err
+	}
+	return pack.ID, nil
 }
 
 // proposalReason is --reason, else a line read from a terminal.

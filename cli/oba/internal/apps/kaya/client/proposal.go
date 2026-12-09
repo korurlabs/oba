@@ -29,6 +29,9 @@ type ProposalRequest struct {
 	ReleaseNumber int            `json:"releaseNumber"`
 	Reason        string         `json:"reason"`
 	Files         []ProposalFile `json:"files"`
+	// TargetPackID is the pack every path goes to, so a child pack overrides a file its parent
+	// pack delivers; empty sends each path to the pack that delivered it.
+	TargetPackID string `json:"targetPackId,omitempty"`
 }
 
 // Proposal is the version a proposal created, in review. PackID names the pack that owns it and
