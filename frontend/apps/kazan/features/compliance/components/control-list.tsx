@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { cn } from "@/lib/utils";
 import { useControls, useSetControlOutcome, useSetControlStatus } from "../hooks/use-controls";
 import {
   CONTROL_VIEWS,
@@ -361,15 +360,10 @@ export function ControlList() {
     </div>
   );
 
-  // The board needs every column side by side, so it takes the full width
-  // up to the sidebar; cards and rows read best at the compact width.
+  // Every view takes the full width up to the sidebar, like the ticket pages:
+  // the board needs its columns side by side and the rows need room for their fields.
   return (
-    <div
-      className={cn(
-        "flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8",
-        view !== "kanban" && "mx-auto max-w-6xl"
-      )}
-    >
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
         <Link href={COMPLIANCE_ROUTES.score}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

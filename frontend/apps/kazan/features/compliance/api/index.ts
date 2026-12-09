@@ -59,7 +59,7 @@ export async function getComplianceScoreTrend(days: number) {
 
 export async function listControls(params?: ControlListParams) {
   const res = await api.get<ApiResponse<ControlListResponse[]>>(API_ROUTES.compliance.controls, {
-    params: params?.status ? { status: params.status } : undefined,
+    params: filterEmptyValues(params),
   });
   return res.data;
 }

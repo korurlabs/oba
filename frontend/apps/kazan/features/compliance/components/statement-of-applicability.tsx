@@ -6,9 +6,8 @@ import { ArrowLeft, FileSearch, FilterX, Info, ShieldCheck } from "lucide-react"
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
-import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -20,9 +19,8 @@ import {
   APPLICABLE_FILTERS,
   toRequirementListParams,
   useSoaFilterParams,
-  type ApplicableFilter,
 } from "../hooks/use-soa-filter-params";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { COMPLIANCE_ROUTES, requirementHref } from "../lib/compliance-routes";
 import {
   ISO27001_FRAMEWORK_KEY,
   RequirementSortBySchema,
@@ -30,6 +28,7 @@ import {
 } from "../schemas";
 import { ApplicabilityDialog } from "./applicability-dialog";
 import { ComplianceLoadError } from "./compliance-load-error";
+import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter-panel";
 import { ReadinessTile, ReadinessTileSkeleton } from "./readiness-tile";
 
 /** The readiness tile: a skeleton, an error with retry, or the framework's readiness. */
@@ -69,7 +68,8 @@ function ReadinessSection() {
  * under a readiness tile. Search, the applicable filter and the sort live in
  * the URL and run on the server. Every member reads it; only an OWNER or
  * ADMIN gets the button that sets applicability, which the server enforces
- * as well. Linked controls are shown here and edited elsewhere.
+ * as well. Linked controls are shown here and edited elsewhere. A row leads
+ * to the requirement's page.
  */
 export function StatementOfApplicability() {
   const t = useTranslations("compliance.soa");
@@ -77,6 +77,7 @@ export function StatementOfApplicability() {
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
+  const router = useRouter();
 
   const [filters, setFilters] = useSoaFilterParams();
   const params = useMemo(() => toRequirementListParams(filters), [filters]);
@@ -90,23 +91,7 @@ export function StatementOfApplicability() {
     setEditing(requirement);
     setIsDialogOpen(true);
   }, []);
-  // Which rows are open is view state of this visit, not a filter, so it
-  // stays out of the URL.
-  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const handleToggleExpanded = useCallback((requirementId: string) => {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (next.has(requirementId)) next.delete(requirementId);
-      else next.add(requirementId);
-      return next;
-    });
-  }, []);
-  const columns = useRequirementColumns({
-    canManage,
-    onEditApplicability: handleEdit,
-    expandedIds,
-    onToggleExpanded: handleToggleExpanded,
-  });
+  const columns = useRequirementColumns({ canManage, onEditApplicability: handleEdit });
 
   const sorting = useMemo(
     (): SortingState => [{ id: filters.sortBy, desc: filters.sortDirection === "desc" }],
@@ -124,10 +109,20 @@ export function StatementOfApplicability() {
     [setFilters]
   );
 
-  const applicableOptions = useMemo(
-    (): SelectOption[] =>
-      APPLICABLE_FILTERS.map((value) => ({ value, label: t(`applicable.${value}`) })),
-    [t]
+  const filterFields = useMemo(
+    (): RegisterFilterField[] => [
+      {
+        key: "applicable",
+        label: t("columns.applicable"),
+        options: APPLICABLE_FILTERS.map((value) => ({ value, label: t(`applicable.${value}`) })),
+        chosen: filters.applicable,
+        onChange: (value) =>
+          void setFilters({
+            applicable: APPLICABLE_FILTERS.find((candidate) => candidate === value) ?? null,
+          }),
+      },
+    ],
+    [t, filters.applicable, setFilters]
   );
 
   // Bumped to empty the search box at once; its typed text is held inside it
@@ -150,7 +145,7 @@ export function StatementOfApplicability() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
         <Link href={COMPLIANCE_ROUTES.score}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -162,7 +157,7 @@ export function StatementOfApplicability() {
 
       <ReadinessSection />
 
-      <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         <SenseySearchInput
           value={filters.search}
           onSearchChange={(value) => void setFilters({ search: value ?? null })}
@@ -170,21 +165,10 @@ export function StatementOfApplicability() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <div className="w-full sm:w-56">
-          <SelectFieldStandalone
-            value={filters.applicable ?? ""}
-            onValueChange={(value) =>
-              void setFilters({
-                applicable: APPLICABLE_FILTERS.includes(value as ApplicableFilter)
-                  ? (value as ApplicableFilter)
-                  : null,
-              })
-            }
-            options={applicableOptions}
-            placeholder={t("filter.applicableAll")}
-            clearable
-          />
-        </div>
+        <RegisterFilterPanel
+          fields={filterFields}
+          onClearAll={() => void setFilters({ applicable: null })}
+        />
       </div>
 
       {!canManage && (
@@ -209,6 +193,8 @@ export function StatementOfApplicability() {
           onSortingChange={handleSortingChange}
           isLoading={isPending}
           emptyMessage={emptyMessage}
+          onRowClick={(requirement) => router.push(requirementHref(requirement.code))}
+          rowClassName="cursor-pointer"
           virtualized={false}
           enableColumnResizing={false}
           getRowId={(row) => row.id}

@@ -60,8 +60,6 @@ function columnsFor(canManage: boolean): ColumnDef<RequirementListResponse, unkn
     captured = useRequirementColumns({
       canManage,
       onEditApplicability: () => undefined,
-      expandedIds: new Set(),
-      onToggleExpanded: () => undefined,
     });
     return null;
   }
@@ -145,14 +143,14 @@ describe("useRequirementColumns", () => {
     expect(withoutReason).not.toContain(soa.exclusionReason);
   });
 
-  test("linked controls open the control list searched by key; none says so", () => {
+  test("linked controls open the control page; none says so", () => {
     const html = cellMarkup(
       "controls",
       makeRequirement({
         controls: [{ id: "c-51", key: "KCTL-51", name: "Backups", outcome: "PASS" }],
       })
     );
-    expect(html).toContain('href="/compliance/controls?key=KCTL-51"');
+    expect(html).toContain('href="/compliance/controls/KCTL-51"');
     expect(cellMarkup("controls", makeRequirement())).toContain(soa.noControls);
   });
 

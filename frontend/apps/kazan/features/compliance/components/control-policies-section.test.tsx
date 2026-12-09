@@ -82,14 +82,14 @@ describe("ControlPoliciesSection", () => {
     expect(html).not.toContain("<ul");
   });
 
-  test("each covering policy links to its panel in the register", () => {
+  test("each covering policy links to its page", () => {
     policies = [
       makePolicyRow(),
       makePolicyRow({ id: "policy 2", key: "KPOL-04", title: "Backup policy" }),
     ];
     const html = render();
-    expect(html).toContain('href="/compliance/policies?selected=policy-1"');
-    expect(html).toContain('href="/compliance/policies?selected=policy%202"');
+    expect(html).toContain('href="/compliance/policies/KPOL-03"');
+    expect(html).toContain('href="/compliance/policies/KPOL-04"');
     expect(html).toContain("KPOL-03");
     expect(html).toContain("Access control policy");
     expect(html).toContain("Backup policy");

@@ -5,13 +5,13 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRisksOfVulnerability } from "../hooks/use-risks";
-import { riskDetailHref } from "../lib/compliance-routes";
+import { riskHref } from "../lib/compliance-routes";
 import { RiskLevelChip } from "./register-chips";
 import { RegisterLoadError } from "./register-load-error";
 
 /**
  * The risks a vulnerability makes more likely, read from the risk register
- * filtered by the vulnerability. Each opens the risk's panel. The links are
+ * filtered by the vulnerability. Each links to the risk's page. The links are
  * set on the risk, so this section only shows them.
  */
 export function LinkedRisksSection({ vulnerabilityId }: { vulnerabilityId: string }) {
@@ -37,7 +37,7 @@ export function LinkedRisksSection({ vulnerabilityId }: { vulnerabilityId: strin
           {risks.map((risk) => (
             <li key={risk.id} className="flex items-center gap-3 py-2">
               <Link
-                href={riskDetailHref(risk.id)}
+                href={riskHref(risk.key)}
                 className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
               >
                 {risk.key}

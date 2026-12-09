@@ -5,17 +5,12 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePoliciesOfControl } from "../hooks/use-policies";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { policyHref } from "../lib/compliance-routes";
 import { RegisterLoadError } from "./register-load-error";
-
-/** The policy list with one policy's panel open. */
-function policyDetailHref(policyId: string): string {
-  return `${COMPLIANCE_ROUTES.policies}?selected=${encodeURIComponent(policyId)}`;
-}
 
 /**
  * The policies that cover a control, read from the policy register filtered
- * by the control. Each opens the policy's panel. The links are set on the
+ * by the control. Each links to the policy's page. The links are set on the
  * policy, so this section only shows them.
  */
 export function ControlPoliciesSection({ controlId }: { controlId: string }) {
@@ -41,7 +36,7 @@ export function ControlPoliciesSection({ controlId }: { controlId: string }) {
           {policies.map((policy) => (
             <li key={policy.id} className="flex items-center gap-3 py-2">
               <Link
-                href={policyDetailHref(policy.id)}
+                href={policyHref(policy.key)}
                 className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
               >
                 {policy.key}

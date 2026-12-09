@@ -51,9 +51,7 @@ import {
 /*
  * The URL state of the Assets, Risks, Policies and Evidence pages. Kept out of a
  * "use client" module so a server page can parse the same keys. Search,
- * filters and sort go to the server; the heat map cell (`likelihood`,
- * `impact`) narrows the loaded risks in the browser. `selected` is the id of
- * the item whose detail panel is open, so a link opens it too.
+ * filters and sort go to the server.
  */
 
 /*
@@ -63,7 +61,7 @@ import {
  * server accepts ids without an RFC 9562 version.
  */
 const idSchema = z.guid();
-const parseAsId = createParser({
+export const parseAsId = createParser({
   parse: (value: string) => (idSchema.safeParse(value).success ? value : null),
   serialize: (value: string) => value,
 });
@@ -90,7 +88,6 @@ export const assetFilterParams = {
   missing: parseAsBoolean,
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
-  selected: parseAsId,
 };
 
 /** The highest score first, as the register is read: the risks that need action lead. */
@@ -101,11 +98,8 @@ export const riskFilterParams = {
   approval: parseAsStringEnum<RiskApproval>([...RISK_APPROVALS]),
   asset: parseAsId,
   control: parseAsId,
-  likelihood: parseAsInteger,
-  impact: parseAsInteger,
   sortBy: parseAsStringEnum<RiskSortBy>([...RISK_SORT_BY]).withDefault("score"),
   sortDirection: sortDirection("desc"),
-  selected: parseAsId,
 };
 
 /** In key order, as policies are cited. */
@@ -113,7 +107,6 @@ export const policyFilterParams = {
   search: parseAsString,
   sortBy: parseAsStringEnum<PolicySortBy>([...POLICY_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
-  selected: parseAsId,
 };
 
 /** The latest collected first. */
@@ -172,7 +165,7 @@ export function toAssetListParams(filters: AssetFilterParams): AssetListParams {
   return params;
 }
 
-/** The risk list request of the URL state; the heat map cell stays in the browser. */
+/** The risk list request of the URL state; a missing filter is left out. */
 export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   const params: RiskListParams = { sortBy: filters.sortBy, sortDirection: filters.sortDirection };
   const search = searchOf(filters.search);

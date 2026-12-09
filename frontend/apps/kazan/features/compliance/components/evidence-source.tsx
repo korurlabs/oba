@@ -6,6 +6,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { PULL_REQUESTS_PATH } from "@/features/chat/lib/chat-route";
 import { NO_VALUE } from "../lib/display";
+import { stopRowClick } from "./detail/item-link";
 import { githubPullRequestUrl, joinSourceParts, pullRequestLabel } from "../lib/evidence-source";
 import { EvidenceType, type EvidenceListResponse } from "../schemas";
 
@@ -30,7 +31,14 @@ function PullRequestSource({ evidence }: { evidence: EvidenceListResponse }) {
   const url = githubPullRequestUrl(evidence.pullRequestRepository, evidence.pullRequestNumber);
   if (url) {
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className={LINK_CLASS} title={label}>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={LINK_CLASS}
+        onClick={stopRowClick}
+        title={label}
+      >
         <span className="truncate">{label}</span>
         <ExternalLink className="size-3 shrink-0" aria-hidden />
       </a>
@@ -38,7 +46,7 @@ function PullRequestSource({ evidence }: { evidence: EvidenceListResponse }) {
   }
   if (evidence.pullRequestId) {
     return (
-      <Link href={PULL_REQUESTS_PATH} className={LINK_CLASS} title={label}>
+      <Link href={PULL_REQUESTS_PATH} className={LINK_CLASS} onClick={stopRowClick} title={label}>
         <span className="truncate">{label}</span>
       </Link>
     );
@@ -63,6 +71,7 @@ function TicketSource({ evidence }: { evidence: EvidenceListResponse }) {
     <Link
       href={`/ticket/${encodeURIComponent(evidence.ticketKey)}`}
       className={LINK_CLASS}
+      onClick={stopRowClick}
       title={label}
     >
       <span className="truncate">{label}</span>
@@ -79,7 +88,7 @@ function BackupRunSource({ evidence }: { evidence: EvidenceListResponse }) {
   const label = joinSourceParts([evidence.backupRunName, completedAt]);
   if (!label) return <NoSource />;
   return (
-    <Link href="/backup-runs" className={LINK_CLASS} title={label}>
+    <Link href="/backup-runs" className={LINK_CLASS} onClick={stopRowClick} title={label}>
       <span className="truncate">{label}</span>
     </Link>
   );

@@ -72,7 +72,7 @@ import { useSprints } from "@/features/sprints/hooks/use-sprints";
 import { useMilestoneOptions } from "@/features/milestones/hooks/use-milestone-options";
 import { useControls } from "@/features/compliance/hooks/use-controls";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
-import { controlKeyHref } from "@/features/compliance/lib/compliance-routes";
+import { controlHref } from "@/features/compliance/lib/compliance-routes";
 import { PickerLoadError } from "@/features/compliance/components/picker-load-error";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
@@ -819,7 +819,7 @@ export function TicketFormFields({
       )}
       {currentControl && (
         <Link
-          href={controlKeyHref(currentControl.key)}
+          href={controlHref(currentControl.key)}
           title={currentControl.name}
           className="text-primary self-start font-mono text-xs font-semibold underline-offset-2 hover:underline"
         >

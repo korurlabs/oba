@@ -5,11 +5,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
+import { controlHref, evidenceHref } from "../lib/compliance-routes";
 import type { EvidenceListResponse } from "../schemas";
-import { controlKeyHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { EvidenceSource } from "../components/evidence-source";
 
@@ -44,7 +44,7 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
         header: t("columns.title"),
         meta: { flex: true },
         cell: ({ row }) => (
-          <span className="text-foreground text-sm font-medium">{row.original.title}</span>
+          <ItemTitleLink href={evidenceHref(row.original.key)}>{row.original.title}</ItemTitleLink>
         ),
       },
       {
@@ -103,13 +103,9 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
             <ul className="flex flex-wrap gap-1">
               {row.original.controls.map((control) => (
                 <li key={control.id}>
-                  <Link
-                    href={controlKeyHref(control.key)}
-                    title={control.name}
-                    className="text-primary font-mono text-xs underline-offset-2 hover:underline"
-                  >
+                  <ItemKeyLink href={controlHref(control.key)} title={control.name}>
                     {control.key}
-                  </Link>
+                  </ItemKeyLink>
                 </li>
               ))}
             </ul>
@@ -128,7 +124,11 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
               variant="ghost"
               size="icon"
               aria-label={t("editTitle", { key: row.original.key })}
-              onClick={() => onEdit(row.original)}
+              onClick={(event) => {
+                // The row leads to the item's page; the button only edits.
+                event.stopPropagation();
+                onEdit(row.original);
+              }}
             >
               <Pencil className="size-4" aria-hidden />
             </Button>
@@ -136,7 +136,10 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
               variant="ghost"
               size="icon"
               aria-label={t("deleteTitle", { key: row.original.key })}
-              onClick={() => onDelete(row.original)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete(row.original);
+              }}
             >
               <Trash2 className="size-4" aria-hidden />
             </Button>
