@@ -47,8 +47,7 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
                                 + "\"Promote the replica.\",\"expectedOutcome\":\"Writes succeed.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         return read(mockMvc.perform(in(owner, post("/kazan/playbooks"), ownerJwt(owner),
-                        "{\"title\":\"" + title + "\",\"runbooks\":[{\"runbookId\":\"" + runbookId
-                                + "\",\"condition\":\"If the primary is down\"}]}"))
+                        "{\"title\":\"" + title + "\",\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 

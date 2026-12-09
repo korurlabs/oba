@@ -55,8 +55,7 @@ class AlertRoutePlaybookIT extends AbstractAgentIT {
                                 + "\"Promote the replica.\",\"expectedOutcome\":\"Writes succeed.\"}]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         MvcResult playbook = mockMvc.perform(in(tenant, post("/kazan/playbooks"), ownerJwt(tenant),
-                        "{\"title\":\"Database outage\",\"runbooks\":[{\"runbookId\":\"" + runbookId
-                                + "\",\"condition\":\"When the primary is unreachable\"}]}"))
+                        "{\"title\":\"Database outage\",\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn();
         playbookId = read(playbook, "$.data.id");
         playbookKey = read(playbook, "$.data.key");
