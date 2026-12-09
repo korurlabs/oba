@@ -31,8 +31,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * Posts the notice an agent owes the people who must act on its ticket, in the agent's own name, in the
  * organization's Updates channel. A ticket comment reaches nobody by itself, so agent work publishes an
  * {@link AgentTicketNoticeRequestedEvent} when a person must act, and
- * {@link DailyUpdateService#postAgentNotice} posts it as a reply under the agent's root message of the day,
- * mentioning each recipient after the event's label.
+ * {@link DailyUpdateService#postAgentNotice} shows the event's phase on the agent's daily update card and posts
+ * the notice as a reply under the card, or under the agent's plain root of the day when it has no card, mentioning
+ * each recipient after the event's label.
  *
  * The server posts the notice, so no request passes
  * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor} for it.
@@ -76,8 +77,9 @@ public class AgentTicketNoticeListener {
             User agent = dailyUpdateValidator.ensureAgentMayPost(event.organizationId(), event.agentUserId());
             // The notice names the ticket by its key; a ticket deleted since gets no notice.
             Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
-            // Post the notice in the agent's thread of the day in the Updates channel, naming the recipients.
-            dailyUpdateService.postAgentNotice(agent, event.organizationId(), ticket.getKey(), event.text(),
+            // Show the phase on the agent's card and post the notice in the card's thread of the day in the Updates
+            // channel, naming the recipients.
+            dailyUpdateService.postAgentNotice(agent, event.organizationId(), ticket, event.phase(), event.text(),
                     event.recipientLabel(), event.recipientUserIds());
             // Record that the notice was handled; the service logs whether it was posted and whom it named.
             loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AGENT_NOTICE_HANDLED, event.ticketId(),
@@ -89,7 +91,7 @@ public class AgentTicketNoticeListener {
             loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, AGENT_NOTICE_SKIPPED_AGENT_MAY_NOT_POST,
                     event.ticketId(), event.agentUserId());
         } catch (NotFoundException agentOrTicketGone) {
-            // rule-10-no-op -- reason: an agent, membership, organization, ticket or root of the day deleted since
+            // rule-10-no-op -- reason: an agent, membership, organization, ticket or day's entry deleted since
             // the notice, or an Updates channel the agent cannot read, is an expected outcome; there is nobody to
             // post in the name of, nothing to post about, or nowhere to post it.
             loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, AGENT_NOTICE_SKIPPED_GONE, event.ticketId(),

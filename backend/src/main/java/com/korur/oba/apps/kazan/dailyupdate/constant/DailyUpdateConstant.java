@@ -7,9 +7,11 @@ package com.korur.oba.apps.kazan.dailyupdate.constant;
 // 3. Java SDK
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -212,8 +214,10 @@ public final class DailyUpdateConstant {
     public static final DateTimeFormatter NUDGE_DEADLINE_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     /**
-     * Text of an agent's root message of a business day in the Updates channel, with the day as YYYY-MM-DD, the
-     * form of a date without a time zone. Every notice of the agent on that day is a reply in its thread.
+     * Text of an agent's plain root message of a business day in the Updates channel, with the day as YYYY-MM-DD,
+     * the form of a date without a time zone. A notice or reminder of the agent replies under the agent's daily
+     * update card of that day; it replies in the thread of this root only while the agent has no card, such as when
+     * the agent may not name the ticket on one, so a notice is never lost because of the card.
      */
     public static final String AGENT_NOTICE_ROOT = "Updates of %s";
 
@@ -249,4 +253,74 @@ public final class DailyUpdateConstant {
      * Separator between the mentions of the people an agent's notice names.
      */
     public static final String AGENT_NOTICE_MENTION_SEPARATOR = " ";
+
+    /**
+     * Focus of an agent's daily update card. A card is written from the agent's runs, not by a person, so its
+     * focus says what its lines show.
+     */
+    public static final String AGENT_CARD_FOCUS = "The tickets I work on today; each line says where my work stands.";
+
+    /**
+     * Percentage of a ticket's line on an agent's card in each phase of the agent's work. The card writes it to
+     * the ticket as a person's update writes theirs, so the ticket shows how far the agent's work is.
+     */
+    public static final Map<AgentWorkPhase, Integer> AGENT_PERCENTAGE_OF_PHASE = Map.ofEntries(
+            Map.entry(AgentWorkPhase.NOT_STARTED, 0),
+            Map.entry(AgentWorkPhase.PLANNING, 10),
+            Map.entry(AgentWorkPhase.PLAN_WAITING, 25),
+            Map.entry(AgentWorkPhase.BUILD_QUEUED, 35),
+            Map.entry(AgentWorkPhase.BUILD_WAITING, 35),
+            Map.entry(AgentWorkPhase.BUILDING, 50),
+            Map.entry(AgentWorkPhase.PR_OPEN, 75),
+            Map.entry(AgentWorkPhase.FIXING, 75),
+            Map.entry(AgentWorkPhase.IN_REVIEW, 90),
+            Map.entry(AgentWorkPhase.DONE, 100),
+            Map.entry(AgentWorkPhase.BACK_TO_TODO, 0));
+
+    /**
+     * Note of a ticket's line on an agent's card in each phase of the agent's work, so a reader sees what the
+     * agent does or waits for. Each fits the note limit of a line.
+     */
+    public static final Map<AgentWorkPhase, String> AGENT_NOTE_OF_PHASE = Map.ofEntries(
+            Map.entry(AgentWorkPhase.NOT_STARTED, "Assigned; no plan run has started."),
+            Map.entry(AgentWorkPhase.PLANNING, "Writing a plan."),
+            Map.entry(AgentWorkPhase.PLAN_WAITING, "The plan waits for a decision."),
+            Map.entry(AgentWorkPhase.BUILD_QUEUED, "The build of the approved plan is queued."),
+            Map.entry(AgentWorkPhase.BUILD_WAITING, "The build waits for another ticket's build on the same files."),
+            Map.entry(AgentWorkPhase.BUILDING, "Building the approved plan."),
+            Map.entry(AgentWorkPhase.PR_OPEN, "The pull request is open; its checks run."),
+            Map.entry(AgentWorkPhase.FIXING, "Fixing review comments or failed checks."),
+            Map.entry(AgentWorkPhase.IN_REVIEW, "The pull request waits for a review."),
+            Map.entry(AgentWorkPhase.DONE, "The pull request was merged."),
+            Map.entry(AgentWorkPhase.BACK_TO_TODO, "My work stopped; the ticket is back in To Do."));
+
+    /**
+     * Key of the advisory lock that one agent's card writes, notices and reminder take for their transaction, with
+     * the agent's ID. Several instances and the async executor can handle the same agent at once, and without the
+     * lock two of them could each find no card and post two cards of one day.
+     */
+    public static final String AGENT_CARD_LOCK_KEY = "daily-update-agent-card:%s";
+
+    /**
+     * Client nonce of an agent's morning reminder: the agent's ID, the business day and a suffix, 56 characters,
+     * within the chat's 64. Every instance runs the reminder job, and the same nonce makes the chat answer a
+     * second run's reply with the first one's, so the card gets one reminder per day.
+     */
+    public static final String AGENT_REMINDER_NONCE = "%s:%s:reminder";
+
+    /**
+     * First line of an agent's morning reminder, above one block per ticket that waits for people.
+     */
+    public static final String AGENT_REMINDER_HEADER = "Still waiting for people this morning:";
+
+    /**
+     * Last line of a reminder whose blocks do not all fit in one chat message, with the number left out.
+     */
+    public static final String AGENT_REMINDER_MORE = "And %d more.";
+
+    /**
+     * Separator between the header, the blocks and the last line of a reminder: an empty line, so each block
+     * reads on its own.
+     */
+    public static final String AGENT_REMINDER_BLOCK_SEPARATOR = "\n\n";
 }

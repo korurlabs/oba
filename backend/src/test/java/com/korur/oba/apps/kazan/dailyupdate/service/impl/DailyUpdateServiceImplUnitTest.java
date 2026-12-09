@@ -45,6 +45,7 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
@@ -72,6 +73,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
+import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -103,6 +106,8 @@ class DailyUpdateServiceImplUnitTest {
     @Mock
     private ChatMessageService chatMessageService;
     @Mock
+    private ChatMessageQueryService chatMessageQueryService;
+    @Mock
     private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private ChatThreadService chatThreadService;
@@ -127,8 +132,8 @@ class DailyUpdateServiceImplUnitTest {
                 boardMemberQueryService, organizationMemberQueryService, organizationAccessService,
                 appAccessQueryService, businessCalendar, new SortResolver(new LoggingService()));
         service = new DailyUpdateServiceImpl(dailyUpdateRepository, queryService, validator, mapper, mapperHelper,
-                ticketService, organizationMemberQueryService, chatMessageService,
-                chatChannelQueryService, chatThreadService, new ChatTokenParser(), appAccessQueryService,
+                ticketService, ticketQueryService, organizationMemberQueryService, chatMessageService,
+                chatMessageQueryService, chatChannelQueryService, chatThreadService, new ChatTokenParser(), appAccessQueryService,
                 new BusinessCalendar(Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"), ZoneOffset.UTC)),
                 loggingService);
 
@@ -189,6 +194,15 @@ class DailyUpdateServiceImplUnitTest {
 
     private static DailyUpdateUpdateRequest edit(String focus, String questions, DailyUpdateTicketRequest... lines) {
         return new DailyUpdateUpdateRequest(List.of(lines), focus, questions);
+    }
+
+    /**
+     * The agent's card of today, as the repository finds it: the agent's first update in the organization since
+     * 00:00 of 2026-12-08 in Istanbul, the business day of the fixed clock.
+     */
+    private void givenTodaysCard(DailyUpdate card) {
+        when(dailyUpdateRepository.findFirstByAuthor_IdAndOrganizationIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(
+                user.getId(), organizationId, Instant.parse("2026-12-07T21:00:00Z"))).thenReturn(Optional.of(card));
     }
 
     @Nested
@@ -835,10 +849,19 @@ class DailyUpdateServiceImplUnitTest {
         private static final String NOTICE = "Plan v2 is waiting for approval";
         private static final String LABEL = "Reviewer";
         private static final String TODAY = "2026-12-08";
+        private static final AgentWorkPhase PHASE = AgentWorkPhase.PLAN_WAITING;
 
         private final UUID updatesChannelId = UUID.randomUUID();
         private final UUID reviewerId = UUID.randomUUID();
         private final UUID rootId = UUID.randomUUID();
+
+        /**
+         * A ticket of the agent's work with the given key. The agent is no member of its board, so the ticket
+         * gets no line on a card and the notice goes under the agent's plain root of the day.
+         */
+        private Ticket aTicket(String key) {
+            return DailyUpdateMocks.ticket(board, key, "Agent work", 0);
+        }
 
         /** The chat's own parser, which reads the tokens of a stored message. */
         private final ChatTokenParser chatParser = new ChatTokenParser();
@@ -889,7 +912,7 @@ class DailyUpdateServiceImplUnitTest {
             givenReplyStored();
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert
             // The root names the day in the Updates channel under the agent's nonce of the day.
@@ -935,7 +958,7 @@ class DailyUpdateServiceImplUnitTest {
                     + ">";
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithTokens, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, textWithTokens, LABEL, List.of(reviewerId));
 
             // Assert: each token of the text starts with the look-alike, and the reviewer is the only mention.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -964,7 +987,7 @@ class DailyUpdateServiceImplUnitTest {
             String textWithDoubledBrackets = "Session: https://s/<<@everyone>> https://s/<<@here>>";
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithDoubledBrackets, LABEL,
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, textWithDoubledBrackets, LABEL,
                     List.of(reviewerId));
 
             // Assert: the chat reads the reviewer's mention and nothing else in the reply.
@@ -995,7 +1018,7 @@ class DailyUpdateServiceImplUnitTest {
                     + "x".repeat(2000) + "`";
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, textWithALongCodeSpan, LABEL,
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, textWithALongCodeSpan, LABEL,
                     List.of(reviewerId));
 
             // Assert
@@ -1027,7 +1050,7 @@ class DailyUpdateServiceImplUnitTest {
             String keyWithTheHereToken = "<@here>-7";
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, keyWithTheHereToken, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(keyWithTheHereToken), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -1058,7 +1081,7 @@ class DailyUpdateServiceImplUnitTest {
             String longText = "x".repeat(2000);
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, longText, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, longText, LABEL, List.of(reviewerId));
 
             // Assert: the reply fills the chat's 2000 characters: the mention, the key, the cut text and the ellipsis.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -1077,7 +1100,7 @@ class DailyUpdateServiceImplUnitTest {
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.empty());
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert: no reader is checked and nothing is posted.
             verify(chatChannelQueryService, never()).canRead(any(), any(), any());
@@ -1100,7 +1123,7 @@ class DailyUpdateServiceImplUnitTest {
             givenReplyStored();
 
             // Act: the agent posts the notice for both.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId, outsiderId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId, outsiderId));
 
             // Assert: only the reviewer is mentioned.
             ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -1132,7 +1155,7 @@ class DailyUpdateServiceImplUnitTest {
             givenReplyStored();
 
             // Act: the agent posts the notice for both.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL,
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL,
                     List.of(reviewerId, adminWithoutKazanId));
 
             // Assert: only the reviewer is mentioned.
@@ -1155,7 +1178,7 @@ class DailyUpdateServiceImplUnitTest {
             when(chatChannelQueryService.canRead(organizationId, reviewerId, updatesChannelId)).thenReturn(false);
 
             // Act: the agent posts the notice.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert: no Kazan access is read and nothing is posted.
             verifyNoInteractions(appAccessQueryService, chatMessageService, chatThreadService);
@@ -1177,8 +1200,8 @@ class DailyUpdateServiceImplUnitTest {
             givenReplyStored();
 
             // Act: two notices on the same day.
-            service.postAgentNotice(user, organizationId, TICKET_KEY, NOTICE, LABEL, List.of(reviewerId));
-            service.postAgentNotice(user, organizationId, "KZN-8", NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL, List.of(reviewerId));
+            service.postAgentNotice(user, organizationId, aTicket("KZN-8"), PHASE, NOTICE, LABEL, List.of(reviewerId));
 
             // Assert: both root sends carry the same nonce, and both replies go under the same root.
             ArgumentCaptor<ChatMessageCreateRequest> sentRoots =
@@ -1189,6 +1212,422 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(roots.get(1).clientNonce()).isEqualTo(roots.get(0).clientNonce());
             verify(chatThreadService, times(2)).replyInThread(eq(user), eq(organizationId),
                     eq(rootId), any(), any());
+        }
+
+        /**
+         * When the agent has a card of today, the notice replies under the card's entry in the Updates channel, so
+         * the day's notices and the card read as one entry, and no plain root is posted.
+         */
+        @Test
+        @DisplayName("With a card of today the notice replies under the card's entry and posts no root")
+        void cardOfToday_noticeGoesUnderTheCardsEntry() {
+            // Arrange
+            // The channel exists, and the reviewer can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheReviewerCanReadTheChannelWithKazan();
+            // The agent has a card of today with its entry in the channel.
+            DailyUpdate card = storedUpdate(user, "The tickets I work on today; each line says where my work stands.",
+                    null);
+            givenTodaysCard(card);
+            UUID cardEntryId = UUID.randomUUID();
+            when(chatMessageQueryService.findDailyUpdateEntryId(card.getId())).thenReturn(Optional.of(cardEntryId));
+            // The chat stores the reply under the card's entry.
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(cardEntryId), any(), any()))
+                    .thenReturn(storedReply);
+
+            // Act: the agent posts the notice.
+            service.postAgentNotice(user, organizationId, aTicket(TICKET_KEY), PHASE, NOTICE, LABEL,
+                    List.of(reviewerId));
+
+            // Assert
+            // The reply under the card's entry leads with the label and the mention, then the key and the text.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(cardEntryId), content.capture(),
+                    any());
+            assertThat(content.getValue())
+                    .isEqualTo(LABEL + ": <@" + reviewerId + ">\n" + TICKET_KEY + ": " + NOTICE);
+            // No plain root is posted.
+            verify(chatMessageService, never()).postMessage(any(), any(), any(), anyList());
+        }
+    }
+
+    @Nested
+    @DisplayName("Recording where an agent's work on a ticket stands on the agent's card of today")
+    class RecordAgentTicketPhase {
+
+        private static final String CARD_FOCUS = "The tickets I work on today; each line says where my work stands.";
+
+        private Ticket workedTicket;
+
+        @BeforeEach
+        void setUpTheWorkedTicket() {
+            workedTicket = DailyUpdateMocks.ticket(board, "KZN-7", "Agent work", 0, user);
+        }
+
+        /** A card of today that already names the given number of other tickets, each at 50 percent. */
+        private DailyUpdate aCardNaming(int ticketCount) {
+            List<DailyUpdateTicket> items = new ArrayList<>();
+            // One line per other ticket, in card order.
+            for (int position = 0; position < ticketCount; position++) {
+                Ticket otherTicket = DailyUpdateMocks.ticket(board, "KZN-" + (100 + position), "Other", 50, user);
+                items.add(DailyUpdateMocks.item(otherTicket, 50, "Building the approved plan.", position));
+            }
+            return storedUpdate(user, CARD_FOCUS, null, items.toArray(new DailyUpdateTicket[0]));
+        }
+
+        /**
+         * The agent's first phase of the business day posts its card, under the agent's card lock, with the
+         * ticket's line at the phase's percentage and note, and writes that percentage to the ticket as a person's
+         * update would.
+         */
+        @Test
+        @DisplayName("The first phase of the day posts the card with the ticket's line and writes the percentage to the ticket")
+        void firstPhaseOfTheDay_postsTheCardAndWritesThePercentage() {
+            // Arrange
+            // The agent is a contributor on the ticket's board and has no card today.
+            givenAccessible(workedTicket);
+            givenContributorOn(board);
+            givenSaveReturnsArgument();
+
+            // Act: the agent's plan waits for a decision.
+            service.recordAgentTicketPhase(user, organizationId, workedTicket.getId(), AgentWorkPhase.PLAN_WAITING);
+
+            // Assert
+            // The agent's card lock is taken, and today's card is looked for from the start of the business day.
+            verify(dailyUpdateRepository).lockAgentCard("daily-update-agent-card:" + user.getId());
+            verify(dailyUpdateRepository)
+                    .findFirstByAuthor_IdAndOrganizationIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(
+                            user.getId(), organizationId, Instant.parse("2026-12-07T21:00:00Z"));
+            // The card is posted with the card's focus and one line for the ticket at the phase.
+            ArgumentCaptor<DailyUpdate> savedCard = ArgumentCaptor.forClass(DailyUpdate.class);
+            verify(dailyUpdateRepository).save(savedCard.capture());
+            assertThat(savedCard.getValue().getFocus()).isEqualTo(CARD_FOCUS);
+            assertThat(savedCard.getValue().getQuestions()).isNull();
+            assertThat(savedCard.getValue().getOrganizationId()).isEqualTo(organizationId);
+            assertThat(savedCard.getValue().getItems()).singleElement().satisfies((DailyUpdateTicket line) -> {
+                assertThat(line.getTicketId()).isEqualTo(workedTicket.getId());
+                assertThat(line.getPercentage()).isEqualTo(25);
+                assertThat(line.getNote()).isEqualTo("The plan waits for a decision.");
+            });
+            // The ticket shows the phase's percentage.
+            verify(ticketService).syncTicketPercentage(user, organizationId, workedTicket.getId(), 25);
+        }
+
+        /**
+         * A later phase edits the card of today: the ticket's line shows the new phase and its percentage goes to
+         * the ticket, while every other line keeps its place, percentage and note.
+         */
+        @Test
+        @DisplayName("A later phase edits the ticket's line and keeps the other lines")
+        void laterPhase_editsTheTicketsLineAndKeepsTheOthers() {
+            // Arrange
+            // The card of today shows another ticket in review and the worked ticket's plan waiting.
+            Ticket otherTicket = DailyUpdateMocks.ticket(board, "KZN-1", "Other", 90, user);
+            DailyUpdateTicket otherLine = DailyUpdateMocks.item(otherTicket, 90,
+                    "The pull request waits for a review.", 0);
+            DailyUpdateTicket workedLine = DailyUpdateMocks.item(workedTicket, 25, "The plan waits for a decision.", 1);
+            DailyUpdate card = storedUpdate(user, CARD_FOCUS, null, otherLine, workedLine);
+            givenTodaysCard(card);
+            givenVisible(card);
+            // The agent is a contributor on both tickets' board.
+            givenAccessible(workedTicket, otherTicket);
+            givenContributorOn(board);
+            givenSaveReturnsArgument();
+
+            // Act: the agent builds the approved plan.
+            service.recordAgentTicketPhase(user, organizationId, workedTicket.getId(), AgentWorkPhase.BUILDING);
+
+            // Assert
+            // The other line stays first and unchanged; the worked line shows building.
+            assertThat(card.getItems()).containsExactly(otherLine, workedLine);
+            assertThat(otherLine.getPercentage()).isEqualTo(90);
+            assertThat(otherLine.getNote()).isEqualTo("The pull request waits for a review.");
+            assertThat(workedLine.getPercentage()).isEqualTo(50);
+            assertThat(workedLine.getNote()).isEqualTo("Building the approved plan.");
+            assertThat(card.getEditedAt()).isNotNull();
+            // Only the worked ticket's percentage is written, and the card's entry is marked edited.
+            verify(ticketService).syncTicketPercentage(user, organizationId, workedTicket.getId(), 50);
+            verify(ticketService, never()).syncTicketPercentage(any(), any(), eq(otherTicket.getId()), anyInt());
+            verify(chatMessageService).touchDailyUpdateMessage(card);
+        }
+
+        /**
+         * A ticket on a board the agent is not a member of cannot be named on an update, so it gets no line: no card
+         * is posted and no percentage is written.
+         */
+        @Test
+        @DisplayName("A ticket the agent may not name gets no line")
+        void ticketTheAgentMayNotName_writesNoLine() {
+            // Arrange: the ticket is on a board the agent is not a member of, so no ticket is accessible.
+
+            // Act: the agent's plan waits for a decision.
+            service.recordAgentTicketPhase(user, organizationId, workedTicket.getId(), AgentWorkPhase.PLAN_WAITING);
+
+            // Assert: nothing is saved, written to the ticket or posted.
+            verify(dailyUpdateRepository, never()).save(any(DailyUpdate.class));
+            verifyNoInteractions(ticketService, chatMessageService);
+        }
+
+        /** A line that already shows the phase is not written again, so the card is not marked edited. */
+        @Test
+        @DisplayName("A line that already shows the phase is not written again")
+        void lineAlreadyShowsThePhase_writesNothing() {
+            // Arrange: the card of today already shows the worked ticket's plan waiting.
+            DailyUpdate card = storedUpdate(user, CARD_FOCUS, null,
+                    DailyUpdateMocks.item(workedTicket, 25, "The plan waits for a decision.", 0));
+            givenTodaysCard(card);
+            givenAccessible(workedTicket);
+
+            // Act: the same phase is reported again.
+            service.recordAgentTicketPhase(user, organizationId, workedTicket.getId(), AgentWorkPhase.PLAN_WAITING);
+
+            // Assert: the card is not edited.
+            verify(dailyUpdateRepository, never()).save(any(DailyUpdate.class));
+            assertThat(card.getEditedAt()).isNull();
+            verifyNoInteractions(ticketService, chatMessageService);
+        }
+
+        /**
+         * A card that already names the most tickets an update may name gets no new line, because the edit would be
+         * refused and take the agent's notice with it.
+         */
+        @Test
+        @DisplayName("A full card gets no new line")
+        void fullCard_getsNoNewLine() {
+            // Arrange: the card of today names 30 other tickets.
+            DailyUpdate card = aCardNaming(30);
+            givenTodaysCard(card);
+            givenAccessible(workedTicket);
+
+            // Act: the agent starts on one more ticket.
+            service.recordAgentTicketPhase(user, organizationId, workedTicket.getId(), AgentWorkPhase.PLANNING);
+
+            // Assert: the card is not edited.
+            verify(dailyUpdateRepository, never()).save(any(DailyUpdate.class));
+            assertThat(card.getItems()).hasSize(30);
+        }
+    }
+
+    @Nested
+    @DisplayName("Posting an agent's morning reminder of its tickets that wait for people")
+    class PostAgentReminder {
+
+        private static final String HEADER = "Still waiting for people this morning:";
+
+        private final UUID updatesChannelId = UUID.randomUUID();
+        private final UUID rootId = UUID.randomUUID();
+        private final UUID deciderId = UUID.randomUUID();
+        private final UUID ownerId = UUID.randomUUID();
+
+        /** The chat's own parser, which reads the tokens of a stored message. */
+        private final ChatTokenParser chatParser = new ChatTokenParser();
+
+        /** The organization has an Updates channel. */
+        private void givenUpdatesChannel() {
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
+                    .thenReturn(Optional.of(updatesChannelId));
+        }
+
+        /** The chat stores the plain root of the day and every reply under it. */
+        private void givenRootAndReplyStored() {
+            ChatMessageResponse storedRoot = mock(ChatMessageResponse.class);
+            when(storedRoot.id()).thenReturn(rootId);
+            when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
+                    eq(List.of()))).thenReturn(storedRoot);
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(rootId), any(), any()))
+                    .thenReturn(storedReply);
+        }
+
+        /** The given people, in this order, can read the Updates channel and may open Kazan. */
+        private void givenReadersWithKazan(List<UUID> readers) {
+            // Each reader can read the channel.
+            for (UUID readerId : readers) {
+                when(chatChannelQueryService.canRead(organizationId, readerId, updatesChannelId)).thenReturn(true);
+            }
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, readers))
+                    .thenReturn(Set.copyOf(readers));
+        }
+
+        /** A ticket whose plan waits for the given people, with the given label and text. */
+        private AgentWaitingItem aWaitingTicket(String key, String label, String text, UUID... recipients) {
+            return new AgentWaitingItem(UUID.randomUUID(), key, AgentWorkPhase.PLAN_WAITING, text, label,
+                    Set.of(recipients));
+        }
+
+        /** The reply the chat was asked to store under the plain root of the day, with its nonce. */
+        private ArgumentCaptor<String> sentReply(ArgumentCaptor<String> nonce) {
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(rootId), content.capture(),
+                    nonce.capture());
+            return content;
+        }
+
+        /**
+         * Two waiting tickets give one reply: the header, then one block per ticket written as a notice is, with
+         * its label and mention first and the key and text below, under the agent's reminder nonce of the day.
+         * Each ticket's phase is recorded on the card first.
+         */
+        @Test
+        @DisplayName("Two waiting tickets give one reply with a block each, under the reminder nonce of the day")
+        void twoWaitingTickets_giveOneReplyWithABlockEach() {
+            // Arrange
+            // The channel exists, the decider and the owner can read it, and the chat stores the root and reply.
+            givenUpdatesChannel();
+            givenReadersWithKazan(List.of(deciderId, ownerId));
+            givenRootAndReplyStored();
+            // One plan waits for the decider, one build for the owner.
+            AgentWaitingItem waitingPlan = aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId);
+            AgentWaitingItem waitingBuild = aWaitingTicket("KZN-8", "Owner", "Approve the build", ownerId);
+
+            // Act: the agent posts its reminder.
+            service.postAgentReminder(user, organizationId, List.of(waitingPlan, waitingBuild));
+
+            // Assert
+            // Each ticket's phase was recorded on the card, under the agent's card lock.
+            verify(ticketQueryService).getAccessibleTickets(user.getId(), organizationId,
+                    List.of(waitingPlan.ticketId()));
+            verify(ticketQueryService).getAccessibleTickets(user.getId(), organizationId,
+                    List.of(waitingBuild.ticketId()));
+            verify(dailyUpdateRepository, times(3)).lockAgentCard("daily-update-agent-card:" + user.getId());
+            // One reply with the header and a block per ticket, under the nonce of the agent and the day.
+            ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+            assertThat(sentReply(nonce).getValue()).isEqualTo(HEADER
+                    + "\n\nDecider: <@" + deciderId + ">\nKZN-7: Decide the plan"
+                    + "\n\nOwner: <@" + ownerId + ">\nKZN-8: Approve the build");
+            assertThat(nonce.getValue()).isEqualTo(user.getId() + ":2026-12-08:reminder");
+        }
+
+        /** A ticket none of whose people can read the Updates channel gets no block, and the others stay. */
+        @Test
+        @DisplayName("A ticket whose people cannot read the Updates channel gets no block")
+        void ticketWhosePeopleCannotRead_getsNoBlock() {
+            // Arrange
+            // The channel exists, only the decider can read it, and the chat stores the root and reply.
+            UUID outsiderId = UUID.randomUUID();
+            givenUpdatesChannel();
+            givenReadersWithKazan(List.of(deciderId));
+            when(chatChannelQueryService.canRead(organizationId, outsiderId, updatesChannelId)).thenReturn(false);
+            givenRootAndReplyStored();
+
+            // Act: the agent reminds the decider and the outsider of a ticket each.
+            service.postAgentReminder(user, organizationId, List.of(
+                    aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId),
+                    aWaitingTicket("KZN-8", "Owner", "Approve the build", outsiderId)));
+
+            // Assert: only the decider's block is written, with no last line.
+            assertThat(sentReply(ArgumentCaptor.forClass(String.class)).getValue()).isEqualTo(HEADER
+                    + "\n\nDecider: <@" + deciderId + ">\nKZN-7: Decide the plan");
+        }
+
+        /**
+         * Blocks that do not all fit in one chat message: the first is written whole, a later one with its text
+         * cut, and the last line counts the blocks left out, all within the chat's 2000 characters.
+         */
+        @Test
+        @DisplayName("Blocks beyond one chat message are counted in the last line")
+        void blocksBeyondOneMessage_areCountedInTheLastLine() {
+            // Arrange
+            // The channel exists, the decider can read it, and the chat stores the root and reply.
+            givenUpdatesChannel();
+            givenReadersWithKazan(List.of(deciderId));
+            givenRootAndReplyStored();
+            // Three plans wait for the decider, each with a long text.
+            String longText = "x".repeat(1200);
+
+            // Act: the agent reminds the decider of all three.
+            service.postAgentReminder(user, organizationId, List.of(
+                    aWaitingTicket("KZN-1", "Decider", longText, deciderId),
+                    aWaitingTicket("KZN-2", "Decider", longText, deciderId),
+                    aWaitingTicket("KZN-3", "Decider", longText, deciderId)));
+
+            // Assert: two blocks, the second cut, then the last line, within the chat's limit.
+            String reply = sentReply(ArgumentCaptor.forClass(String.class)).getValue();
+            assertThat(reply).hasSizeLessThanOrEqualTo(2000);
+            assertThat(reply).contains("\nKZN-1: " + longText + "\n\n");
+            assertThat(reply).contains("\nKZN-2: x");
+            assertThat(reply).contains("x…\n\nAnd 1 more.");
+            assertThat(reply).doesNotContain("KZN-3");
+            assertThat(reply).endsWith("\n\nAnd 1 more.");
+        }
+
+        /**
+         * The chat refuses a message that mentions more than 20 people, so after 20 mentioned people the later
+         * blocks are counted in the last line instead.
+         */
+        @Test
+        @DisplayName("Blocks that would mention more than 20 people are counted in the last line")
+        void moreThanTwentyPeople_areCountedInTheLastLine() {
+            // Arrange
+            // 21 tickets, each waiting for a person of its own who can read the channel.
+            List<UUID> people = new ArrayList<>();
+            List<AgentWaitingItem> waitingTickets = new ArrayList<>();
+            // One person and one waiting ticket per number.
+            for (int number = 1; number <= 21; number++) {
+                UUID personId = UUID.randomUUID();
+                people.add(personId);
+                waitingTickets.add(aWaitingTicket("KZN-" + number, "Decider", "Decide.", personId));
+            }
+            givenUpdatesChannel();
+            givenReadersWithKazan(people);
+            givenRootAndReplyStored();
+
+            // Act: the agent reminds all 21 people.
+            service.postAgentReminder(user, organizationId, waitingTickets);
+
+            // Assert: the reply mentions the first 20 people and counts the 21st ticket in the last line.
+            String reply = sentReply(ArgumentCaptor.forClass(String.class)).getValue();
+            assertThat(chatParser.parse(reply).userIds()).containsExactlyElementsOf(people.subList(0, 20));
+            assertThat(reply).doesNotContain("KZN-21:");
+            assertThat(reply).endsWith("\n\nAnd 1 more.");
+        }
+
+        /** When nobody the reminder names can read the Updates channel, it tells nobody, so nothing is posted. */
+        @Test
+        @DisplayName("When nobody can read the Updates channel nothing is posted")
+        void nobodyCanRead_postsNothing() {
+            // Arrange: the channel exists, and the decider cannot read it.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, deciderId, updatesChannelId)).thenReturn(false);
+
+            // Act: the agent reminds the decider.
+            service.postAgentReminder(user, organizationId,
+                    List.of(aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId)));
+
+            // Assert: no Kazan access is read and nothing is posted.
+            verifyNoInteractions(appAccessQueryService, chatMessageService, chatThreadService);
+        }
+
+        /** When the agent has a card of today, the reminder replies under the card's entry and posts no root. */
+        @Test
+        @DisplayName("With a card of today the reminder replies under the card's entry and posts no root")
+        void cardOfToday_reminderGoesUnderTheCardsEntry() {
+            // Arrange
+            // The channel exists, and the decider can read it.
+            givenUpdatesChannel();
+            givenReadersWithKazan(List.of(deciderId));
+            // The agent has a card of today with its entry in the channel, and the chat stores the reply under it.
+            DailyUpdate card = storedUpdate(user, "The tickets I work on today; each line says where my work stands.",
+                    null);
+            givenTodaysCard(card);
+            UUID cardEntryId = UUID.randomUUID();
+            when(chatMessageQueryService.findDailyUpdateEntryId(card.getId())).thenReturn(Optional.of(cardEntryId));
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(cardEntryId), any(), any()))
+                    .thenReturn(storedReply);
+
+            // Act: the agent reminds the decider.
+            service.postAgentReminder(user, organizationId,
+                    List.of(aWaitingTicket("KZN-7", "Decider", "Decide the plan", deciderId)));
+
+            // Assert: the reply goes under the card's entry, and no plain root is posted.
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(cardEntryId), any(),
+                    eq(user.getId() + ":2026-12-08:reminder"));
+            verify(chatMessageService, never()).postMessage(any(), any(), any(), anyList());
         }
     }
 }

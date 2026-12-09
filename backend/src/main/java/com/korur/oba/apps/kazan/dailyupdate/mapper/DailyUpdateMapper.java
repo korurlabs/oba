@@ -90,10 +90,11 @@ public interface DailyUpdateMapper {
     ChatMessageCreateRequest toChatMessageCreateRequest(DailyUpdate dailyUpdate, UUID channelId);
 
     /**
-     * Builds the chat send request of an agent's root message of a business day in the Updates channel, which
-     * the agent's notices of that day reply under. The text is {@link DailyUpdateConstant#AGENT_NOTICE_ROOT} with
-     * the day, written by {@link #toAgentNoticeRootContent(LocalDate)}. The client nonce is the same for every
-     * notice of the agent on that day, so the chat answers a repeated send with the stored root.
+     * Builds the chat send request of an agent's plain root message of a business day in the Updates channel,
+     * which the agent's notices and reminder of that day reply under while the agent has no daily update card that
+     * day. The text is {@link DailyUpdateConstant#AGENT_NOTICE_ROOT} with the day, written by
+     * {@link #toAgentNoticeRootContent(LocalDate)}. The client nonce is the same for every notice and reminder of
+     * the agent on that day, so the chat answers a repeated send with the stored root.
      *
      * @param day         the business day the root gathers
      * @param clientNonce {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE} of the agent and the day
@@ -107,6 +108,27 @@ public interface DailyUpdateMapper {
     @Mapping(target = "pullRequestShareId", ignore = true)
     @Mapping(target = "clientNonce", source = "clientNonce")
     ChatMessageCreateRequest toAgentNoticeRootRequest(LocalDate day, String clientNonce, UUID channelId);
+
+    /**
+     * Builds the create request of an agent's daily update card from its ticket lines. Nobody writes the card's
+     * focus, so it is {@link DailyUpdateConstant#AGENT_CARD_FOCUS}, and the card asks no questions. Written by hand,
+     * because MapStruct maps a lone list source only to another list.
+     *
+     * @param tickets the card's ticket lines, from {@link DailyUpdateMapperHelper#buildAgentCardLines}
+     */
+    default DailyUpdateCreateRequest toAgentCardCreateRequest(List<DailyUpdateTicketRequest> tickets) {
+        return new DailyUpdateCreateRequest(tickets, DailyUpdateConstant.AGENT_CARD_FOCUS, null);
+    }
+
+    /**
+     * Builds the edit request of an agent's daily update card from its rebuilt ticket lines, with the same focus
+     * and no questions as {@link #toAgentCardCreateRequest}.
+     *
+     * @param tickets the card's ticket lines, from {@link DailyUpdateMapperHelper#buildAgentCardLines}
+     */
+    default DailyUpdateUpdateRequest toAgentCardUpdateRequest(List<DailyUpdateTicketRequest> tickets) {
+        return new DailyUpdateUpdateRequest(tickets, DailyUpdateConstant.AGENT_CARD_FOCUS, null);
+    }
 
     /**
      * Replaces focus and questions with the edit request's values; the request

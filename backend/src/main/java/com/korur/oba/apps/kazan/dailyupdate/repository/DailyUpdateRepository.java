@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -56,4 +57,28 @@ public interface DailyUpdateRepository extends SoftDeleteRepository<DailyUpdate,
     List<DailyUpdateFirstPostProjection> findFirstPostsByAuthors(@Param("authorIds") Collection<UUID> authorIds,
                                                                  @Param("from") Instant from,
                                                                  @Param("to") Instant to);
+
+    /**
+     * Finds an author's first live update in an organization created at or after a moment. For an agent this is
+     * its daily update card of the business day that starts at that moment, which its runs write.
+     *
+     * @param authorId       ID of the author
+     * @param organizationId the organization the update was posted in
+     * @param from           the start of the business day, inclusive
+     * @return the oldest such update, empty when there is none
+     */
+    Optional<DailyUpdate> findFirstByAuthor_IdAndOrganizationIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(
+            UUID authorId, UUID organizationId, Instant from);
+
+    /**
+     * Serialises one agent's card writes, notices and reminder until the caller's transaction ends, so two of
+     * them at once, on several instances or on the async executor, cannot both find no card and post two cards of
+     * one day.
+     *
+     * @param lockKey the key of the lock, derived from the agent's ID
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS card_lock",
+            nativeQuery = true)
+    long lockAgentCard(@Param("lockKey") String lockKey);
 }

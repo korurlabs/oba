@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateUpdateRequest;
@@ -32,6 +33,7 @@ import com.korur.oba.apps.kazan.dailyupdate.helper.DailyUpdateSummaryRenderer;
 import com.korur.oba.apps.kazan.dailyupdate.validator.DailyUpdateValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -132,6 +134,27 @@ public class DailyUpdateMapperHelper {
             items.add(dailyUpdateMapper.toItemEntity(line, ticketsById.get(line.ticketId()), position));
         }
         return items;
+    }
+
+    /**
+     * Builds the ticket lines of an agent's daily update card after its work on one ticket moved to a phase:
+     * every other line as the card shows it, in its order, and the ticket's line with the phase's percentage and
+     * note in its place, or last when the card has no line for the ticket yet. A line whose ticket row was
+     * removed is left out, because an edit keeps such a line by itself ({@link #setUpdateRelations}).
+     *
+     * @param items    the card's stored lines in position order; empty for a card not posted yet
+     * @param ticketId the ticket whose line shows the phase
+     * @param phase    where the agent's work on the ticket stands now
+     * @return the lines of the create or edit request, in card order
+     */
+    public List<DailyUpdateTicketRequest> buildAgentCardLines(List<DailyUpdateTicket> items, UUID ticketId,
+                                                              AgentWorkPhase phase) {
+        // The ticket's line shows the phase as its percentage and note, as a person reports progress.
+        DailyUpdateTicketRequest phaseLine = new DailyUpdateTicketRequest(ticketId,
+                DailyUpdateConstant.AGENT_PERCENTAGE_OF_PHASE.get(phase),
+                DailyUpdateConstant.AGENT_NOTE_OF_PHASE.get(phase));
+        // The other lines stay as the card shows them, and the ticket's line takes its place or comes last.
+        return buildCardLinesWithThePhaseLine(items, phaseLine);
     }
 
     /**
@@ -472,6 +495,35 @@ public class DailyUpdateMapperHelper {
                 .note(item.getNote())
                 .position(item.getPosition())
                 .build();
+    }
+
+    /**
+     * The card's lines with the phase line in the place of its ticket's line, or last when the card has none;
+     * every other line keeps its percentage and note.
+     */
+    private static List<DailyUpdateTicketRequest> buildCardLinesWithThePhaseLine(List<DailyUpdateTicket> items,
+                                                                                DailyUpdateTicketRequest phaseLine) {
+        List<DailyUpdateTicketRequest> cardLines = new ArrayList<>();
+        boolean phaseLineAdded = false;
+        // Restate every line of the card in its order.
+        for (DailyUpdateTicket item : items) {
+            // A line whose ticket row is gone cannot be named in a request; the edit keeps it at its place.
+            if (item.getTicketId() == null) {
+                continue;
+            }
+            // The ticket's own line takes the phase; any other line stays as it is.
+            if (item.getTicketId().equals(phaseLine.ticketId())) {
+                cardLines.add(phaseLine);
+                phaseLineAdded = true;
+            } else {
+                cardLines.add(new DailyUpdateTicketRequest(item.getTicketId(), item.getPercentage(), item.getNote()));
+            }
+        }
+        // A ticket the card has no line for yet gets its line last.
+        if (!phaseLineAdded) {
+            cardLines.add(phaseLine);
+        }
+        return cardLines;
     }
 
     /**

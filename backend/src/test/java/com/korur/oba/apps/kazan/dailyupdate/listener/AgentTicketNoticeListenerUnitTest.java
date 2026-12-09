@@ -77,11 +77,12 @@ class AgentTicketNoticeListenerUnitTest {
 
         /**
          * An agent that may still write in Kazan, about a ticket that still exists, posts the notice through the
-         * daily update service, with the ticket's key, the text, the label and the recipients of the event.
+         * daily update service, with the ticket, the phase of the event for the agent's card, the text, the label
+         * and the recipients of the event.
          */
         @Test
-        @DisplayName("An agent that may still write posts the notice with the ticket's key, text, label and recipients")
-        void agentMayPost_postsTheNoticeWithTheTicketsKey() {
+        @DisplayName("An agent that may still write posts the notice with the ticket, phase, text, label and recipients")
+        void agentMayPost_postsTheNoticeWithTheTicketAndPhase() {
             // Arrange
             // The agent passes the checks, and the ticket still exists.
             when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenReturn(agent);
@@ -92,9 +93,9 @@ class AgentTicketNoticeListenerUnitTest {
             // Act: the notice is delivered.
             listener.onAgentTicketNoticeRequested(notice);
 
-            // Assert: the service posts it in the agent's name, led by the ticket's key.
-            verify(dailyUpdateService).postAgentNotice(agent, organizationId, TICKET_KEY, NOTICE_TEXT, LABEL,
-                    Set.of(deciderId));
+            // Assert: the service posts it in the agent's name, about the ticket, with the event's phase.
+            verify(dailyUpdateService).postAgentNotice(agent, organizationId, ticket, AgentWorkPhase.PLAN_WAITING,
+                    NOTICE_TEXT, LABEL, Set.of(deciderId));
         }
 
         /**
