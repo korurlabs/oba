@@ -66,6 +66,29 @@ func TestCreateRepository_omitsAnEmptyName(t *testing.T) {
 	}
 }
 
+func TestCreateRepository_postsThePacksInTheOrderGivenAtTheRoot(t *testing.T) {
+	var sent map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		_, _ = w.Write([]byte(`{"success":true,"data":{"repository":{},"release":{}}}`))
+	}))
+	defer server.Close()
+	api := New(server.URL, "org-1", tokenFunc)
+
+	if _, err := api.CreateRepository(context.Background(), "https://github.com/o/n.git", "N", "p2", "p1"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]any{
+		"remoteUrl": "https://github.com/o/n.git",
+		"name":      "N",
+		"packs":     []any{map[string]any{"packId": "p2"}, map[string]any{"packId": "p1"}},
+	}
+	if !reflect.DeepEqual(sent, want) {
+		t.Errorf("body = %v, want %v", sent, want)
+	}
+}
+
 func TestCreateRepository_aRefusalKeepsItsCodeAndErrorValues(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusConflict)
