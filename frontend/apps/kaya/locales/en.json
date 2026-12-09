@@ -1189,6 +1189,24 @@
     }
   },
   "editor": {
+    "document": {
+      "toolbar": "Document",
+      "edit": "Edit"
+    },
+    "state": {
+      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Superseded} other {{status}}}, version {number}",
+      "current": "Current",
+      "openChange": "Open change",
+      "changesRequested": "Changes requested",
+      "inReview": "In review, version {number}",
+      "older": "Older version",
+      "inherited": "Inherited",
+      "sentBack": "{name} sent this change back on {date}.",
+      "sentBackUnnamed": "A reviewer sent this change back. Change it and submit it again.",
+      "inReviewSince": "In review since {date}, version {number}",
+      "inReviewNote": "A change to this file waits for review; this is the current version.",
+      "openTheChange": "Open the change"
+    },
     "history": {
       "versions": "Versions",
       "menuLabel": "Versions of this file",
@@ -1209,6 +1227,42 @@
       "approved": "Approved",
       "sentBack": "Sent back",
       "reviews": "Reviews"
+    },
+    "view": {
+      "label": "View",
+      "edit": "Edit",
+      "preview": "Preview",
+      "split": "Split"
+    },
+    "older": {
+      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "unnamed": "An older version",
+      "readOnly": "You are reading an older version of this file; it cannot be edited.",
+      "compareCurrent": "Compare with current",
+      "compareChange": "Compare with my change",
+      "restore": "Restore this version",
+      "restoreTitle": "Restore version {number}",
+      "restoreDescription": "A new change with the files of version {number}, based on the current version. Nothing changes until that change is approved.",
+      "restoreConfirm": "Restore",
+      "restoreUnnamed": "Kaya restored the version but did not name the change.",
+      "back": "Back to the file",
+      "loadError": "Could not load this version of the file",
+      "notText": "This version of the file is not text.",
+      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "contentLabelUnnamed": "Content of {path} in an older version"
+    },
+    "compare": {
+      "loadError": "Could not load the comparison",
+      "loading": "Loading the comparison",
+      "emptyTitle": "No difference",
+      "emptyDescription": "This file is the same in {side, select, change {your change} other {the current version}} and in the version you opened.",
+      "from": "From the version you opened to {side, select, change {your change} other {the current version}}."
+    },
+    "preview": {
+      "label": "Preview",
+      "frontmatterSummary": "Frontmatter, {count, plural, one {# field} other {# fields}}",
+      "frontmatter": "Frontmatter",
+      "noBody": "The file has no body."
     },
     "sharedPart": {
       "loading": "Kaya is still reading which skills share this part. A save changes every skill made of it.",

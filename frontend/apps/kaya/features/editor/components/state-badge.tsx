@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
@@ -9,7 +10,8 @@ import { stateBadge, type DocumentState } from "./document-state";
 
 /** The document's state in its header. */
 export function StateBadge({ state }: { state: DocumentState }) {
-  const { label, variant } = stateBadge(state);
+  const t = useTranslations("editor.state");
+  const { label, variant } = stateBadge(t, state);
   return <Badge variant={variant}>{label}</Badge>;
 }
 
@@ -24,24 +26,27 @@ export function StateNote({
   state: DocumentState;
   memberNames: ReadonlyMap<string, string>;
 }) {
+  const t = useTranslations("editor.state");
   if (state.kind === "CHANGES_REQUESTED") {
     const review = state.review;
     return (
       <Alert>
-        <AlertTitle>Changes requested</AlertTitle>
+        <AlertTitle>{t("changesRequested")}</AlertTitle>
         <AlertDescription>
           {review ? (
             <>
               <p>
-                {memberName(review.reviewerId, memberNames)} sent this change back on{" "}
-                {dateTimeText(review.createdAt)}.
+                {t("sentBack", {
+                  name: memberName(review.reviewerId, memberNames),
+                  date: dateTimeText(review.createdAt),
+                })}
               </p>
               {review.comment && (
                 <p className="text-foreground break-words whitespace-pre-wrap">{review.comment}</p>
               )}
             </>
           ) : (
-            <p>A reviewer sent this change back. Change it and submit it again.</p>
+            <p>{t("sentBackUnnamed")}</p>
           )}
         </AlertDescription>
       </Alert>
@@ -52,16 +57,16 @@ export function StateNote({
     return (
       <Alert>
         <AlertTitle>
-          In review since {dateTimeText(entry.submittedAt)}, version {entry.number}
+          {t("inReviewSince", { date: dateTimeText(entry.submittedAt), number: entry.number })}
         </AlertTitle>
         <AlertDescription>
           <p>
-            A change to this file waits for review; this is the current version.{" "}
+            {t("inReviewNote")}{" "}
             <Link
               href={`/changes/${encodeURIComponent(entry.versionId)}`}
               className="text-foreground underline underline-offset-2"
             >
-              Open the change
+              {t("openTheChange")}
             </Link>
           </p>
         </AlertDescription>

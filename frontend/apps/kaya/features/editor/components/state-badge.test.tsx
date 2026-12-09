@@ -24,8 +24,9 @@ function markup(node: ReactElement): string {
 const NAMES = new Map([["user-2", "Ada"]]);
 
 describe("StateNote", () => {
+  /** StateNote names who sent the draft back and shows the comment as plain text. */
   test("a draft sent back shows the reviewer and the comment", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <StateNote
         state={{
           kind: "CHANGES_REQUESTED",
@@ -45,8 +46,9 @@ describe("StateNote", () => {
     expect(html).toContain("Name the &lt;script&gt; path.");
   });
 
+  /** StateNote of a file in review names the version and links to its change. */
   test("a file in review links to its change", () => {
-    const html = renderToStaticMarkup(
+    const html = markup(
       <StateNote
         state={{
           kind: "IN_REVIEW",
@@ -69,13 +71,10 @@ describe("StateNote", () => {
     expect(html).toContain('href="/changes/v-9"');
   });
 
+  /** StateNote adds nothing for the other states, and their badge still names them. */
   test("the other states say nothing beyond their badge", () => {
-    expect(renderToStaticMarkup(<StateNote state={{ kind: "DRAFT" }} memberNames={NAMES} />)).toBe(
-      ""
-    );
-    expect(renderToStaticMarkup(<StateBadge state={{ kind: "INHERITED" }} />)).toContain(
-      "Inherited"
-    );
+    expect(markup(<StateNote state={{ kind: "DRAFT" }} memberNames={NAMES} />)).toBe("");
+    expect(markup(<StateBadge state={{ kind: "INHERITED" }} />)).toContain("Inherited");
   });
 });
 

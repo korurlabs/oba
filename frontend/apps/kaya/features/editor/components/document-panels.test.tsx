@@ -175,19 +175,19 @@ describe("DependencyPanel", () => {
 });
 
 describe("CompareView", () => {
+  /** CompareView asks for the diff of its one path between the two versions. */
   test("reads the diff of one path between the two versions", () => {
     diffCalls.length = 0;
     diff = [];
-    renderToStaticMarkup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="your draft" />
-    );
+    markup(<CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="change" />);
     expect(diffCalls).toEqual([["v-9", "v-3", "AGENTS.md"]]);
   });
 
+  /** CompareView says there is no difference and names the side it compares with. */
   test("an empty diff says there is no difference", () => {
     diff = [];
-    const html = renderToStaticMarkup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="the current version" />
+    const html = markup(
+      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="current" />
     );
     expect(html).toContain("No difference");
     expect(html).toContain("the current version");
@@ -204,9 +204,9 @@ describe("CompareView", () => {
       },
     ];
     const html = markup(
-      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" label="your draft" />
+      <CompareView versionId="v-9" against="v-3" path="AGENTS.md" side="change" />
     );
-    expect(html).toContain("From the version you opened to your draft.");
+    expect(html).toContain("From the version you opened to your change.");
     expect(html).toContain("AGENTS.md");
     expect(html).toContain("new");
   });
