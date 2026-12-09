@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { Owner } from "@/features/scope/schemas";
 import type { VersionDetailResponse } from "../schemas";
@@ -13,6 +14,11 @@ import {
   skillNameIssue,
 } from "./draft-rules";
 import { editTarget, scopeOfOwner } from "@/features/scope/components/scope-data";
+import en from "@/locales/en.json";
+
+// The real English messages, so each issue is checked as the editor shows it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "versions.rules" });
 
 const rules = (issues: { rule: string }[]) => issues.map((issue) => issue.rule);
 
@@ -67,79 +73,93 @@ describe("checkFile", () => {
     content: body,
   });
 
+  /** checkFile reports a path off the allow-list as the only issue. */
   test("a path off the allow-list is the only issue", () => {
-    expect(rules(checkFile({ path: "docs/x.md", mode: "FILE", content: "x" }, null))).toEqual([
+    expect(rules(checkFile(t, { path: "docs/x.md", mode: "FILE", content: "x" }, null))).toEqual([
       "PATH_NOT_ALLOWED",
     ]);
   });
 
+  /** checkFile refuses a new file over 5 MiB. */
   test("a new file over 5 MiB is refused", () => {
     const big = "a".repeat(5_242_881);
     expect(
-      rules(checkFile({ path: ".agents/rules/a.md", mode: "FILE", content: big }, null))
+      rules(checkFile(t, { path: ".agents/rules/a.md", mode: "FILE", content: big }, null))
     ).toEqual(["FILE_TOO_LARGE"]);
   });
 
+  /** checkFile lets a file the base held over a limit keep its size, but not grow. */
   test("a file the base already held over a limit may stay as large, not grow", () => {
     const big = "a".repeat(5_242_900);
     const base = measureOf(big);
     const path = ".agents/rules/a.md";
-    expect(checkFile({ path, mode: "FILE", content: big }, base)).toEqual([]);
-    expect(checkFile({ path, mode: "FILE", content: big.slice(1) }, base)).toEqual([]);
-    expect(rules(checkFile({ path, mode: "FILE", content: `${big}a` }, base))).toEqual([
+    expect(checkFile(t, { path, mode: "FILE", content: big }, base)).toEqual([]);
+    expect(checkFile(t, { path, mode: "FILE", content: big.slice(1) }, base)).toEqual([]);
+    expect(rules(checkFile(t, { path, mode: "FILE", content: `${big}a` }, base))).toEqual([
       "FILE_TOO_LARGE",
     ]);
   });
 
+  /** checkFile gives no waiver when the base file was under the limit. */
   test("a base under the limit gives no waiver", () => {
     const path = ".agents/rules/a.md";
     expect(
-      rules(checkFile({ path, mode: "FILE", content: "a".repeat(5_242_881) }, measureOf("small")))
+      rules(
+        checkFile(t, { path, mode: "FILE", content: "a".repeat(5_242_881) }, measureOf("small"))
+      )
     ).toEqual(["FILE_TOO_LARGE"]);
   });
 
+  /** checkFile does not refuse a large file while the base measure is still loading. */
   test("an unknown base measure is not refused before it loads", () => {
     expect(
       checkFile(
+        t,
         { path: ".agents/rules/a.md", mode: "FILE", content: "a".repeat(5_242_881) },
         undefined
       )
     ).toEqual([]);
   });
 
+  /** checkFile refuses a skill of 1500 lines unless the base was as long and it did not grow. */
   test("a skill of 1500 lines is too long unless it was and did not grow", () => {
     const long = `---\nname: k\n---\n${"line\n".repeat(1497)}`;
     expect(lineCount(long)).toBe(1500);
-    expect(rules(checkFile(skill(long), null))).toEqual(["SKILL_TOO_LONG"]);
-    expect(checkFile(skill(long), measureOf(long))).toEqual([]);
-    expect(rules(checkFile(skill(`${long}more\n`), measureOf(long)))).toEqual(["SKILL_TOO_LONG"]);
+    expect(rules(checkFile(t, skill(long), null))).toEqual(["SKILL_TOO_LONG"]);
+    expect(checkFile(t, skill(long), measureOf(long))).toEqual([]);
+    expect(rules(checkFile(t, skill(`${long}more\n`), measureOf(long)))).toEqual([
+      "SKILL_TOO_LONG",
+    ]);
   });
 
+  /** checkFile names unknown frontmatter keys and an unclosed frontmatter block. */
   test("unknown frontmatter keys and an unclosed block are named", () => {
-    expect(rules(checkFile(skill("---\nname: k\ncolour: red\n---\n"), null))).toEqual([
+    expect(rules(checkFile(t, skill("---\nname: k\ncolour: red\n---\n"), null))).toEqual([
       "FRONTMATTER_KEY_UNKNOWN",
     ]);
-    expect(rules(checkFile(skill("---\nname: k\n"), null))).toEqual(["FRONTMATTER_INVALID"]);
-    expect(checkFile(skill("---\nname: k\ndescription: d\nwhen_to_use: w\n---\n"), null)).toEqual(
-      []
-    );
+    expect(rules(checkFile(t, skill("---\nname: k\n"), null))).toEqual(["FRONTMATTER_INVALID"]);
+    expect(
+      checkFile(t, skill("---\nname: k\ndescription: d\nwhen_to_use: w\n---\n"), null)
+    ).toEqual([]);
   });
 
+  /** checkFile refuses a description and when_to_use longer than 1536 code points together. */
   test("description and when_to_use over 1536 code points are too long", () => {
     const text = `---\ndescription: ${"é".repeat(1000)}\nwhen_to_use: ${"x".repeat(537)}\n---\n`;
     expect(listingLength(text)).toBe(1537);
-    expect(rules(checkFile(skill(text), null))).toEqual(["SKILL_DESCRIPTION_TOO_LONG"]);
+    expect(rules(checkFile(t, skill(text), null))).toEqual(["SKILL_DESCRIPTION_TOO_LONG"]);
   });
 
+  /** checkFile refuses a settings file that is not a JSON object. */
   test("the settings file must be a JSON object", () => {
     const settings = (content: string) => ({
       path: ".claude/settings.json",
       mode: "FILE" as const,
       content,
     });
-    expect(rules(checkFile(settings("[1]"), null))).toEqual(["SETTINGS_INVALID_JSON"]);
-    expect(rules(checkFile(settings("{"), null))).toEqual(["SETTINGS_INVALID_JSON"]);
-    expect(checkFile(settings('{"permissions": {}}'), null)).toEqual([]);
+    expect(rules(checkFile(t, settings("[1]"), null))).toEqual(["SETTINGS_INVALID_JSON"]);
+    expect(rules(checkFile(t, settings("{"), null))).toEqual(["SETTINGS_INVALID_JSON"]);
+    expect(checkFile(t, settings('{"permissions": {}}'), null)).toEqual([]);
   });
 });
 
@@ -152,9 +172,11 @@ describe("skillNameIssue", () => {
     expect(skillNameIssue("kazan", ["kazan"])).not.toBeNull();
   });
 
+  /** The SKILL.md template of a new skill passes the skill checks. */
   test("the template passes the skill checks", () => {
     expect(
       checkFile(
+        t,
         {
           path: ".agents/skills/kazan/SKILL.md",
           mode: "FILE",

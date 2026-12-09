@@ -1404,6 +1404,47 @@
       "openPack": "Open {pack}",
       "lockedNote": "{lock}, so this pack cannot override it.",
       "override": "Override"
+    },
+    "editor": {
+      "loadError": "Could not load the file",
+      "overrides": "This file overrides <code>{path}</code> in the folders this pack is mounted at. Once approved, files under those folders follow this version only.",
+      "path": "Path",
+      "pathHint": "A new path renames the file.",
+      "executable": "Executable",
+      "binary": "A binary file; it can be renamed or deleted here, not edited.",
+      "binarySized": "A binary file of {size}; it can be renamed or deleted here, not edited.",
+      "contentLabel": "Content of {path}",
+      "contentLabelNew": "Content of the new file",
+      "stats": "{size}, {lines} lines.{shortcut, select, submit { Ctrl+S submits.} save { Ctrl+S saves.} other {}}",
+      "executableWarning": "An executable file runs on developers' machines; a change to it needs an owner's approval.",
+      "ruleChecks": "Rule checks",
+      "pathTakenPack": "The pack has a file at this path; open that file instead.",
+      "pathTakenChange": "The change has a file at this path; open that file instead.",
+      "submit": "Submit",
+      "saveToChange": "Save to change",
+      "discard": "Discard",
+      "cancel": "Cancel",
+      "deleteFile": "Delete file",
+      "deleteFromChangeTitle": "Delete this file from the change",
+      "deleteFromChangeDescription": "<code>{path}</code> is removed from your change. The released version keeps it until the change is approved.",
+      "delete": "Delete",
+      "deleteTitle": "Delete this file",
+      "deleteDescription": "A change that deletes <code>{path}</code> goes to review. The released version keeps the file until the change is approved.",
+      "unsaved": "Unsaved changes.",
+      "submitTitle": "Submit this change for review",
+      "submitDescription": "<code>{path}</code> goes to review as a change of its own. Nothing reaches a repository until the change is approved.",
+      "otherOwner": "This file comes from {owner}, so it is edited there.",
+      "otherOwnerUnknown": "This file comes from another pack, so it is edited there.",
+      "editThere": "Edit it there"
+    },
+    "rules": {
+      "pathNotAllowed": "Kaya delivers only AGENTS.md, .claude/settings.json, files under .agents/'{rules,skills,roles,workflows,templates,hooks}'/ and .claude/'{agents,skills}'/, Markdown files under docs/private/conventions/, and the AGENTS.md of a folder at most four levels deep, with no empty, . or .. segment.",
+      "fileTooLarge": "The file has {bytes, number} bytes; the limit is {limit, number}.",
+      "skillTooLong": "The skill has {lines} lines; it must stay under {limit}.",
+      "frontmatterNotClosed": "The frontmatter block is not closed by a line of ---.",
+      "frontmatterKeyUnknown": "The frontmatter key {key} is not a skill key.",
+      "listingTooLong": "The description and when_to_use have {listing} characters; the limit is {limit}.",
+      "settingsInvalid": "The settings file is not a JSON object."
     }
   }
 }

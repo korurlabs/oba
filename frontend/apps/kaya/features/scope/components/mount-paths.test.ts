@@ -26,6 +26,10 @@ import {
 } from "./mount-paths";
 import { fileOrigins, filesForTab, type ScopeFile } from "./scope-files";
 
+// The real English messages, so each issue is checked as the editor shows it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "versions.rules" });
+
 function owner(overrides: Partial<Owner> & Pick<Owner, "id" | "name">): Owner {
   return {
     parentPackId: null,
@@ -175,8 +179,10 @@ describe("mount paths", () => {
     }
   });
 
+  /** checkFile refuses a path outside a mounted pack's namespace with the server's message. */
   test("a draft of a mounted pack names a path outside the namespace in the server's words", () => {
     const issues = checkFile(
+      t,
       { path: ".agents/rules/core.md", mode: "FILE", content: "# Core\n" },
       null,
       KAGI
@@ -188,10 +194,11 @@ describe("mount paths", () => {
       "The path is outside the namespace of pack kagi, which is mounted in a folder; its files go under .agents/rules/kagi/, .agents/skills/kagi-*, docs/private/conventions/projects/kagi/ or AGENTS.md"
     );
     expect(
-      checkFile({ path: ".agents/rules/core.md", mode: "FILE", content: "# Core\n" }, null)
+      checkFile(t, { path: ".agents/rules/core.md", mode: "FILE", content: "# Core\n" }, null)
     ).toEqual([]);
     expect(
       checkFile(
+        t,
         {
           path: ".agents/rules/kagi/api.md",
           mode: "FILE",
@@ -203,6 +210,7 @@ describe("mount paths", () => {
     ).toEqual([]);
   });
 
+  /** A rule of a mounted pack needs paths under its folder, checked before the save. */
   test("a rule of a mounted pack without paths under its folder is refused before the save", () => {
     const rule = ".agents/rules/kagi/api.md";
     const message = `The rule ${rule} of pack kagi needs paths frontmatter whose every pattern lies under projects/kagi/`;
@@ -217,7 +225,7 @@ describe("mount paths", () => {
     expect(mountRuleRefusal("AGENTS.md", "# A\n", KAGI)).toBeNull();
     expect(mountRuleRefusal(".agents/rules/kazan/api.md", "# A\n", KAGI)).toBeNull();
     expect(
-      checkFile({ path: rule, mode: "FILE", content: "# Api\n" }, null, KAGI).map(
+      checkFile(t, { path: rule, mode: "FILE", content: "# Api\n" }, null, KAGI).map(
         (issue) => issue.rule
       )
     ).toEqual(["MOUNT_RULE_SCOPE"]);

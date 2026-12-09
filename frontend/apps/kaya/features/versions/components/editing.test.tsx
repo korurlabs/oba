@@ -8,9 +8,8 @@ import type { Owner } from "@/features/scope/schemas";
 import type { VersionDetailResponse } from "../schemas";
 import en from "@/locales/en.json";
 import sharedMessages from "@oba/shared/locales/en";
-import appMessages from "@/locales/en.json";
 
-const intlMessages = { ...sharedMessages, ...appMessages };
+const intlMessages = { ...sharedMessages, ...en };
 
 /** A static render inside the app's real English messages, as its provider gives them. */
 function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
