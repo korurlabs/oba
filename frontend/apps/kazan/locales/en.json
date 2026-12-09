@@ -1728,7 +1728,7 @@
   },
   "playbooks": {
     "title": "Playbooks",
-    "description": "The response to one scenario, such as ransomware or a lost region: the runbooks to consider, in order, each with when to run it.",
+    "description": "The response to one scenario, such as ransomware or a lost region: the runbooks the agent may use. The agent picks which apply and their order; the description carries any guidance.",
     "emptyTitle": "No playbooks yet",
     "emptyDescription": "Write a playbook for a scenario, and alert routes, incidents and response exercises can name it.",
     "emptyDescriptionReader": "An owner or admin of the organization writes the playbooks.",
@@ -1736,7 +1736,7 @@
     "add": "New playbook",
     "addDescription": "The key is given when you save, and it never changes.",
     "editTitle": "Edit {key}",
-    "editDescription": "Change the title, the scenario or the runbooks. The runbooks are saved in the order shown.",
+    "editDescription": "Change the title, the scenario or the runbooks. The agent picks which runbooks apply and their order; put any guidance in the scenario.",
     "edit": "Edit",
     "delete": "Delete",
     "deleteTitle": "Delete {key}?",
@@ -1744,13 +1744,6 @@
     "backToList": "All playbooks",
     "editorUnknown": "Unknown",
     "runbookCount": "{count, plural, one {# runbook} other {# runbooks}}",
-    "entryLimit": "{count} of {max}",
-    "entryNumber": "Runbook {number}",
-    "addEntry": "Add runbook",
-    "entriesFull": "A playbook holds at most {max} runbooks",
-    "moveEntryUp": "Move runbook {number} up",
-    "moveEntryDown": "Move runbook {number} down",
-    "removeEntry": "Remove runbook {number}",
     "runbooksLoadError": "The runbooks could not be loaded. Reload the page to try again.",
     "columns": {
       "key": "Key",
@@ -1761,13 +1754,10 @@
     "fields": {
       "title": "Title",
       "description": "Scenario",
-      "descriptionHint": "The situation this playbook answers and how to recognise it, in Markdown.",
+      "descriptionHint": "The situation this playbook answers, how to recognise it and any guidance for the agent, such as \"contain first\", in Markdown. The agent picks the runbooks and their order.",
       "runbooks": "Runbooks",
-      "runbook": "Runbook",
-      "runbookPlaceholder": "Choose a runbook",
-      "condition": "When to run it",
-      "conditionHint": "Plain text the agent reads to decide whether this runbook applies.",
-      "conditionPlaceholder": "For example: when the alert names the orders database."
+      "runbooksHint": "1 to 20 runbooks the agent may choose from, each once. The agent decides which apply and in what order.",
+      "runbooksPlaceholder": "Choose runbooks"
     },
     "detail": {
       "updatedAt": "Updated",
@@ -1808,11 +1798,7 @@
       "descriptionTooLong": "The scenario can have at most 20000 characters.",
       "runbooksRequired": "Add at least one runbook.",
       "runbooksTooMany": "A playbook holds at most 20 runbooks.",
-      "runbookRequired": "Choose a runbook.",
-      "runbookDuplicate": "This runbook is already in the playbook.",
-      "runbookRefused": "This runbook cannot be used. Choose another runbook.",
-      "conditionRequired": "Describe when to run this runbook.",
-      "conditionTooLong": "The condition can have at most 2000 characters."
+      "runbookRefused": "These runbooks cannot be used: {keys}. Remove them and choose others."
     },
     "noAccess": {
       "title": "Playbooks are for organization members",

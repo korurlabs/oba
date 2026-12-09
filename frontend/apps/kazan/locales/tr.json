@@ -1728,7 +1728,7 @@
   },
   "playbooks": {
     "title": "Playbook'lar",
-    "description": "Fidye yazılımı veya kaybedilen bir bölge gibi tek bir senaryoya müdahale: sırayla değerlendirilecek runbook'lar, her biri ne zaman çalıştırılacağıyla.",
+    "description": "Fidye yazılımı veya kaybedilen bir bölge gibi tek bir senaryoya müdahale: ajanın kullanabileceği runbook'lar. Hangilerinin geçerli olduğunu ve sıralarını ajan seçer; açıklama varsa yönlendirmeleri taşır.",
     "emptyTitle": "Henüz playbook yok",
     "emptyDescription": "Bir senaryo için bir playbook yazın; uyarı yönlendirmeleri, olaylar ve müdahale tatbikatları onu adlandırabilsin.",
     "emptyDescriptionReader": "Playbook'ları organizasyonun sahibi veya yöneticisi yazar.",
@@ -1736,7 +1736,7 @@
     "add": "Yeni playbook",
     "addDescription": "Anahtar kaydettiğinizde verilir ve hiç değişmez.",
     "editTitle": "{key} düzenle",
-    "editDescription": "Başlığı, senaryoyu veya runbook'ları değiştirin. Runbook'lar gösterilen sırayla kaydedilir.",
+    "editDescription": "Başlığı, senaryoyu veya runbook'ları değiştirin. Hangi runbook'ların geçerli olduğunu ve sıralarını ajan seçer; yönlendirmeleri senaryoya yazın.",
     "edit": "Düzenle",
     "delete": "Sil",
     "deleteTitle": "{key} silinsin mi?",
@@ -1744,13 +1744,6 @@
     "backToList": "Tüm playbook'lar",
     "editorUnknown": "Bilinmiyor",
     "runbookCount": "{count, plural, one {# runbook} other {# runbook}}",
-    "entryLimit": "{count} / {max}",
-    "entryNumber": "Runbook {number}",
-    "addEntry": "Runbook ekle",
-    "entriesFull": "Bir playbook'ta en fazla {max} runbook olur",
-    "moveEntryUp": "Runbook {number} yukarı taşı",
-    "moveEntryDown": "Runbook {number} aşağı taşı",
-    "removeEntry": "Runbook {number} kaldır",
     "runbooksLoadError": "Runbook'lar yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
     "columns": {
       "key": "Anahtar",
@@ -1761,13 +1754,10 @@
     "fields": {
       "title": "Başlık",
       "description": "Senaryo",
-      "descriptionHint": "Bu playbook'un yanıtladığı durum ve nasıl tanınacağı, Markdown ile.",
+      "descriptionHint": "Bu playbook'un yanıtladığı durum, nasıl tanınacağı ve \"önce sınırla\" gibi ajan için yönlendirmeler, Markdown ile. Runbook'ları ve sıralarını ajan seçer.",
       "runbooks": "Runbook'lar",
-      "runbook": "Runbook",
-      "runbookPlaceholder": "Bir runbook seçin",
-      "condition": "Ne zaman çalıştırılır",
-      "conditionHint": "Ajanın bu runbook'un geçerli olup olmadığına karar vermek için okuduğu düz metin.",
-      "conditionPlaceholder": "Örneğin: uyarı sipariş veritabanını adlandırdığında."
+      "runbooksHint": "Ajanın seçebileceği 1 ila 20 runbook, her biri bir kez. Hangilerinin geçerli olduğuna ve sıralarına ajan karar verir.",
+      "runbooksPlaceholder": "Runbook'ları seçin"
     },
     "detail": {
       "updatedAt": "Güncellendi",
@@ -1808,11 +1798,7 @@
       "descriptionTooLong": "Senaryo en fazla 20000 karakter olabilir.",
       "runbooksRequired": "En az bir runbook ekleyin.",
       "runbooksTooMany": "Bir playbook'ta en fazla 20 runbook olur.",
-      "runbookRequired": "Bir runbook seçin.",
-      "runbookDuplicate": "Bu runbook zaten playbook'ta.",
-      "runbookRefused": "Bu runbook kullanılamaz. Başka bir runbook seçin.",
-      "conditionRequired": "Bu runbook'un ne zaman çalıştırılacağını yazın.",
-      "conditionTooLong": "Koşul en fazla 2000 karakter olabilir."
+      "runbookRefused": "Bu runbook'lar kullanılamaz: {keys}. Bunları kaldırıp başkalarını seçin."
     },
     "noAccess": {
       "title": "Playbook'lar organizasyon üyeleri içindir",

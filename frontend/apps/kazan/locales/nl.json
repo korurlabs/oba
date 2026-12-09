@@ -1728,7 +1728,7 @@
   },
   "playbooks": {
     "title": "Playbooks",
-    "description": "De respons op één scenario, zoals ransomware of een uitgevallen regio: de runbooks om te overwegen, op volgorde, elk met wanneer het moet draaien.",
+    "description": "De respons op één scenario, zoals ransomware of een uitgevallen regio: de runbooks die de agent mag gebruiken. De agent kiest welke van toepassing zijn en in welke volgorde; de beschrijving bevat eventuele aanwijzingen.",
     "emptyTitle": "Nog geen playbooks",
     "emptyDescription": "Schrijf een playbook voor een scenario, zodat meldingsroutes, incidenten en responsoefeningen het kunnen noemen.",
     "emptyDescriptionReader": "Een eigenaar of beheerder van de organisatie schrijft de playbooks.",
@@ -1736,7 +1736,7 @@
     "add": "Nieuw playbook",
     "addDescription": "De sleutel wordt bij het opslaan gegeven en verandert nooit.",
     "editTitle": "{key} bewerken",
-    "editDescription": "Wijzig de titel, het scenario of de runbooks. De runbooks worden opgeslagen in de getoonde volgorde.",
+    "editDescription": "Wijzig de titel, het scenario of de runbooks. De agent kiest welke runbooks van toepassing zijn en in welke volgorde; zet eventuele aanwijzingen in het scenario.",
     "edit": "Bewerken",
     "delete": "Verwijderen",
     "deleteTitle": "{key} verwijderen?",
@@ -1744,13 +1744,6 @@
     "backToList": "Alle playbooks",
     "editorUnknown": "Onbekend",
     "runbookCount": "{count, plural, one {# runbook} other {# runbooks}}",
-    "entryLimit": "{count} van {max}",
-    "entryNumber": "Runbook {number}",
-    "addEntry": "Runbook toevoegen",
-    "entriesFull": "Een playbook heeft hoogstens {max} runbooks",
-    "moveEntryUp": "Runbook {number} omhoog",
-    "moveEntryDown": "Runbook {number} omlaag",
-    "removeEntry": "Runbook {number} verwijderen",
     "runbooksLoadError": "De runbooks konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
     "columns": {
       "key": "Sleutel",
@@ -1761,13 +1754,10 @@
     "fields": {
       "title": "Titel",
       "description": "Scenario",
-      "descriptionHint": "De situatie waarop dit playbook antwoordt en hoe je die herkent, in Markdown.",
+      "descriptionHint": "De situatie waarop dit playbook antwoordt, hoe je die herkent en eventuele aanwijzingen voor de agent, zoals \"eerst indammen\", in Markdown. De agent kiest de runbooks en hun volgorde.",
       "runbooks": "Runbooks",
-      "runbook": "Runbook",
-      "runbookPlaceholder": "Kies een runbook",
-      "condition": "Wanneer uitvoeren",
-      "conditionHint": "Gewone tekst die de agent leest om te bepalen of dit runbook van toepassing is.",
-      "conditionPlaceholder": "Bijvoorbeeld: als de melding de ordersdatabase noemt."
+      "runbooksHint": "1 tot 20 runbooks waaruit de agent mag kiezen, elk één keer. De agent bepaalt welke van toepassing zijn en in welke volgorde.",
+      "runbooksPlaceholder": "Kies runbooks"
     },
     "detail": {
       "updatedAt": "Bijgewerkt",
@@ -1808,11 +1798,7 @@
       "descriptionTooLong": "Het scenario mag hoogstens 20000 tekens hebben.",
       "runbooksRequired": "Voeg minstens één runbook toe.",
       "runbooksTooMany": "Een playbook heeft hoogstens 20 runbooks.",
-      "runbookRequired": "Kies een runbook.",
-      "runbookDuplicate": "Dit runbook staat al in het playbook.",
-      "runbookRefused": "Dit runbook kan niet worden gebruikt. Kies een ander runbook.",
-      "conditionRequired": "Beschrijf wanneer dit runbook moet draaien.",
-      "conditionTooLong": "De voorwaarde mag hoogstens 2000 tekens hebben."
+      "runbookRefused": "Deze runbooks kunnen niet worden gebruikt: {keys}. Haal ze weg en kies andere."
     },
     "noAccess": {
       "title": "Playbooks zijn voor leden van de organisatie",

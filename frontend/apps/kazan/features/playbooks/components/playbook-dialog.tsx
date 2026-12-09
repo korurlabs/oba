@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { FormProvider, useFieldArray, useForm } from "react-hook-form";
+import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
   SelectField,
   TextField,
@@ -24,12 +23,9 @@ import { useRunbooks } from "@/features/runbooks/hooks/use-runbooks";
 import { RunbookSortBy, type RunbookListParams } from "@/features/runbooks/schemas";
 import { useCreatePlaybook, useUpdatePlaybook } from "../hooks/use-playbooks";
 import { refusedRunbookIds } from "../lib/playbook-errors";
-import { emptyPlaybookEntry, playbookFormDefaults, playbookFormToRequest } from "../lib/playbook-form";
+import { playbookFormDefaults, playbookFormToRequest } from "../lib/playbook-form";
 import {
-  PLAYBOOK_CONDITION_MAX_LENGTH,
   PLAYBOOK_DESCRIPTION_MAX_LENGTH,
-  PLAYBOOK_RUNBOOKS_MAX,
-  PLAYBOOK_RUNBOOKS_MIN,
   PLAYBOOK_TITLE_MAX_LENGTH,
   createPlaybookFormSchema,
   type Playbook,
@@ -37,7 +33,7 @@ import {
   type PlaybookFormValues,
 } from "../schemas";
 
-/** Every runbook, by key: the entry picker searches them in the browser. */
+/** Every runbook, by key: the picker searches them in the browser. */
 const RUNBOOK_PICKER_PARAMS: RunbookListParams = {
   sortBy: RunbookSortBy.key,
   sortDirection: "asc",
@@ -53,12 +49,13 @@ interface PlaybookDialogProps {
 }
 
 /**
- * Writes or edits a playbook: its title, its scenario and 1 to 20 entries in
- * the order the agent considers them, each a runbook and the condition under
- * which to run it. A runbook appears once per playbook. An edit sends the
- * version it was opened on; if someone else saved the playbook meanwhile,
- * the server refuses it and the error toast says so. A runbook the server
- * refuses (deleted meanwhile, or listed twice) is marked on its row.
+ * Writes or edits a playbook: its title, its scenario with any guidance for
+ * the agent, and the 1 to 20 runbooks the agent may choose from. The agent
+ * decides which of them apply and in what order, so the dialog keeps no order
+ * and no condition per runbook. An edit sends the version it was opened on;
+ * if someone else saved the playbook meanwhile, the server refuses it and the
+ * error toast says so. Runbooks the server refuses (deleted meanwhile, or
+ * listed twice) are named by key under the runbook select.
  */
 export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: PlaybookDialogProps) {
   const t = useTranslations("playbooks");
@@ -74,11 +71,6 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
     defaultValues: playbookFormDefaults(playbook),
     mode: "onChange",
   });
-  const { fields, append, remove, swap } = useFieldArray({
-    control: form.control,
-    name: "runbooks",
-    keyName: "fieldKey",
-  });
 
   // The dialog stays mounted between uses, so each opening starts from the
   // playbook it was opened for.
@@ -86,31 +78,34 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
     if (open) form.reset(playbookFormDefaults(playbook));
   }, [open, playbook, form]);
 
-  // The stored entries stay listed even before the runbook list loads, so a
-  // row never shows a blank runbook.
-  const runbookOptions = useMemo((): SelectOption[] => {
-    const byId = new Map<string, SelectOption>();
-    for (const entry of playbook?.runbooks ?? []) {
-      byId.set(entry.runbookId, {
-        value: entry.runbookId,
-        label: `${entry.runbookKey} · ${entry.runbookTitle}`,
-      });
+  // The stored runbooks stay listed even before the runbook list loads, so a
+  // selected runbook never shows blank.
+  const runbooksById = useMemo((): Map<string, { key: string; title: string }> => {
+    const byId = new Map<string, { key: string; title: string }>();
+    for (const runbook of playbook?.runbooks ?? []) {
+      byId.set(runbook.runbookId, { key: runbook.runbookKey, title: runbook.runbookTitle });
     }
     for (const runbook of runbooksQuery.data?.data ?? []) {
-      byId.set(runbook.id, { value: runbook.id, label: `${runbook.key} · ${runbook.title}` });
+      byId.set(runbook.id, { key: runbook.key, title: runbook.title });
     }
-    return [...byId.values()];
+    return byId;
   }, [playbook, runbooksQuery.data]);
 
-  /** Marks each row whose runbook the server refused, after the error toast. */
+  const runbookOptions = useMemo(
+    (): SelectOption[] =>
+      [...runbooksById.entries()].map(([id, runbook]) => ({
+        value: id,
+        label: `${runbook.key} · ${runbook.title}`,
+      })),
+    [runbooksById]
+  );
+
+  /** Names the runbooks the server refused under the select, after the error toast. */
   const markRefusedRunbooks = (error: Error) => {
-    const refused = new Set(refusedRunbookIds(error));
-    if (refused.size === 0) return;
-    form.getValues("runbooks").forEach((entry, index) => {
-      if (refused.has(entry.runbookId)) {
-        form.setError(`runbooks.${index}.runbookId`, { message: t("errors.runbookRefused") });
-      }
-    });
+    const refused = refusedRunbookIds(error);
+    if (refused.length === 0) return;
+    const keys = refused.map((id) => runbooksById.get(id)?.key ?? id).join(", ");
+    form.setError("runbookIds", { message: t("errors.runbookRefused", { keys }) });
   };
 
   // A failed request is surfaced by the mutation's error toast; the dialog
@@ -137,12 +132,9 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
     onOpenChange(isOpen);
   };
 
-  const canAddEntry = fields.length < PLAYBOOK_RUNBOOKS_MAX;
-  const canRemoveEntry = fields.length > PLAYBOOK_RUNBOOKS_MIN;
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[760px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{playbook ? t("editTitle", { key: playbook.key }) : t("add")}</DialogTitle>
           <DialogDescription>
@@ -172,106 +164,27 @@ export function PlaybookDialog({ playbook, open, onOpenChange, onSaved }: Playbo
               disabled={isPending}
             />
 
-            <section className="flex flex-col gap-3" aria-label={t("fields.runbooks")}>
-              <h3 className="kazan-grid-heading">
-                {t("fields.runbooks")}{" "}
-                <span className="text-muted-foreground font-mono text-xs tabular-nums">
-                  {t("entryLimit", { count: fields.length, max: PLAYBOOK_RUNBOOKS_MAX })}
-                </span>
-              </h3>
+            <div className="flex flex-col gap-1">
+              <SelectField
+                isMulti
+                name="runbookIds"
+                label={t("fields.runbooks")}
+                description={t("fields.runbooksHint")}
+                control={form.control}
+                required
+                options={runbookOptions}
+                placeholder={t("fields.runbooksPlaceholder")}
+                searchPlaceholder={tCommon("search")}
+                isLoading={runbooksQuery.isPending}
+                contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+                disabled={isPending}
+              />
               {runbooksQuery.isError && (
                 <p role="alert" className="text-destructive text-xs">
                   {t("runbooksLoadError")}
                 </p>
               )}
-
-              <ol className="flex flex-col gap-3">
-                {fields.map((field, index) => (
-                  <li
-                    key={field.fieldKey}
-                    className="kazan-grid-frame bg-card flex flex-col gap-3 p-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="kazan-grid-label">
-                        {t("entryNumber", { number: index + 1 })}
-                      </span>
-                      <div className="ml-auto flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("moveEntryUp", { number: index + 1 })}
-                          title={t("moveEntryUp", { number: index + 1 })}
-                          disabled={isPending || index === 0}
-                          onClick={() => swap(index, index - 1)}
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("moveEntryDown", { number: index + 1 })}
-                          title={t("moveEntryDown", { number: index + 1 })}
-                          disabled={isPending || index === fields.length - 1}
-                          onClick={() => swap(index, index + 1)}
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("removeEntry", { number: index + 1 })}
-                          title={t("removeEntry", { number: index + 1 })}
-                          className="text-destructive hover:text-destructive hover:[&_svg]:text-destructive"
-                          disabled={isPending || !canRemoveEntry}
-                          onClick={() => remove(index)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    <SelectField
-                      name={`runbooks.${index}.runbookId`}
-                      label={t("fields.runbook")}
-                      control={form.control}
-                      options={runbookOptions}
-                      placeholder={t("fields.runbookPlaceholder")}
-                      searchPlaceholder={tCommon("search")}
-                      isLoading={runbooksQuery.isPending}
-                      contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
-                      required
-                      disabled={isPending}
-                    />
-                    <TextareaField
-                      name={`runbooks.${index}.condition`}
-                      label={t("fields.condition")}
-                      description={t("fields.conditionHint")}
-                      placeholder={t("fields.conditionPlaceholder")}
-                      control={form.control}
-                      required
-                      rows={2}
-                      maxLength={PLAYBOOK_CONDITION_MAX_LENGTH}
-                      disabled={isPending}
-                    />
-                  </li>
-                ))}
-              </ol>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={isPending || !canAddEntry}
-                onClick={() => append(emptyPlaybookEntry())}
-              >
-                <Plus className="h-4 w-4" />
-                {canAddEntry ? t("addEntry") : t("entriesFull", { max: PLAYBOOK_RUNBOOKS_MAX })}
-              </Button>
-            </section>
+            </div>
 
             <DialogFooter>
               <Button

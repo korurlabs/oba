@@ -36,7 +36,7 @@ export function usePlaybooks(params: PlaybookListParams, options?: { enabled?: b
   });
 }
 
-/** One playbook with its ordered runbooks and the version an edit sends back. */
+/** One playbook with its runbooks, by runbook number, and the version an edit sends back. */
 export function usePlaybook(playbookId: string | undefined) {
   return useQuery({
     queryKey: PLAYBOOK_KEYS.detail(playbookId ?? ""),
@@ -46,7 +46,7 @@ export function usePlaybook(playbookId: string | undefined) {
 }
 
 /*
- * Every write can change a row's title, runbook count or place in the order,
+ * Every write can change a row's title, runbook count or place in a sorted list,
  * so each one refreshes every loaded list. Error toasts name a known refusal
  * (gone, changed meanwhile, runbook gone, role too low, invalid field) in the
  * app's words and fall back to the server's message for anything else. A

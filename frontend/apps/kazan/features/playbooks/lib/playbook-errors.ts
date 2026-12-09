@@ -52,16 +52,16 @@ export function playbookUsage(error: unknown): PlaybookUsage {
 
 /**
  * The runbook ids a write was refused for: a runbook deleted or of another
- * organization (`KAZ_VAL_095`, `runbookIds`), or a runbook listed twice
- * (`GEN_VAL_001`, `runbooks`). Empty for any other failure.
+ * organization (`KAZ_VAL_095`), or a runbook listed twice (`GEN_VAL_001`).
+ * Both name them in errorValues `runbookIds`. Empty for any other failure.
  */
 export function refusedRunbookIds(error: unknown): string[] {
   if (!isApiError(error)) return [];
-  if (error.code === PLAYBOOK_ERROR_CODES.runbookNotFound) {
+  if (
+    error.code === PLAYBOOK_ERROR_CODES.runbookNotFound ||
+    error.code === PLAYBOOK_ERROR_CODES.invalid
+  ) {
     return keysOf(error.errorValues.runbookIds);
-  }
-  if (error.code === PLAYBOOK_ERROR_CODES.invalid) {
-    return keysOf(error.errorValues.runbooks);
   }
   return [];
 }
