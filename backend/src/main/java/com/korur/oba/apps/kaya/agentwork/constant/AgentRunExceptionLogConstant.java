@@ -72,6 +72,9 @@ public final class AgentRunExceptionLogConstant {
     public static final String RUN_OF_PULL_REQUEST_MISSING =
             "The run that opened an agent pull request is gone, nothing is written in its name: pullRequestId={}, "
                     + "runId={}";
+    public static final String PUSH_WITHOUT_SESSION_ID =
+            "Push asked without a session id: organizationId={}, agentUserId={}, repository={}, branch={}, "
+                    + "required={}";
     public static final String GITHUB_NOT_CONFIGURED =
             "Agent run finish refused, GitHub is not connected for the organization: runId={}, organizationId={}";
     public static final String GITHUB_REPOSITORY_NOT_FOUND =

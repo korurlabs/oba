@@ -323,7 +323,8 @@ public interface AgentRunService {
      * @param agent      the calling agent
      * @param repository repository as "owner/name", in any case
      * @param branch     the branch the session pushes
+     * @param sessionId  the id of the session that pushes; null when an older oba sent none
      * @return the answer of the query
      */
-    AgentPushAllowanceResponse allowPush(User agent, String repository, String branch);
+    AgentPushAllowanceResponse allowPush(User agent, String repository, String branch, String sessionId);
 }

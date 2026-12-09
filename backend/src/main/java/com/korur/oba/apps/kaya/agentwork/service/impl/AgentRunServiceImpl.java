@@ -673,8 +673,9 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public AgentPushAllowanceResponse allowPush(User agent, String repository, String branch) {
-        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, repository, branch);
+    public AgentPushAllowanceResponse allowPush(User agent, String repository, String branch, String sessionId) {
+        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, repository, branch,
+                sessionId);
         // A push allowed onto the agent's own open pull request is stamped on that pull request, so the head
         // move the push brings finds an allowance given since the move before it. The other answers stamp
         // nothing: they refuse the push, or no agent pull request is open on the branch yet.

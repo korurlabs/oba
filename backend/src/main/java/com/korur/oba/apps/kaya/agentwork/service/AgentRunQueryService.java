@@ -96,16 +96,21 @@ public interface AgentRunQueryService {
      * the push once any of its heads changed agent configuration, and while GitHub reported a head Kaya could
      * not check yet, no approvals App is configured to check heads with, or the main GitHub App is not set up
      * for the organization. Another agent's open pull request
-     * and every other branch refuse the push. Pull requests and runs are read in the agent's own
+     * and every other branch refuse the push. On its own branch only the session of the run that owns the
+     * branch may push: the run that opened the pull request, or else the running build run served the
+     * branch; a request without a session id is decided as before or refused, as
+     * {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequirePushSessionId} says.
+     * Pull requests and runs are read in the agent's own
      * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *
      * @param agent      the calling agent
      * @param repository repository as "owner/name", in any case
      * @param branch     the branch the session pushes
+     * @param sessionId  the id of the session that pushes; null when an older oba sent none
      * @return whether the push is allowed and why, the pushes the caller's pull request used and the most it
      *         may get
      */
-    AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch);
+    AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch, String sessionId);
 
     /**
      * Lists every ticket, across organizations, on which an agent's work waits for people, for the morning

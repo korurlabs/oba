@@ -624,8 +624,57 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A blank repository or branch, or one longer than its stored column, is refused with 422 GEN_VAL_001
-     * before any pull request is read, and a missing one with 400.
+     * The branch served to a running build run is allowed to the session that started the run, and refused as
+     * NOT_THE_RUN_SESSION to another session of the same agent, such as a plan run's, that sends its own id.
+     */
+    @Test
+    void getPushAllowance_branchOfARunningBuildRun_isAllowedOnlyToTheRunsSession() throws Exception {
+        // Arrange: the agent's session starts a build run, which records its session id.
+        String buildRunId = queuedBuildRun(agentId).runId();
+        String body = mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + buildRunId + "/start"),
+                        startBody("session-build-run")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String servedRepository = JsonPath.read(body, "$.data.repository");
+        String servedBranch = JsonPath.read(body, "$.data.branch");
+
+        // Act and assert: the run's own session may push, another session of the agent may not.
+        askPushAllowance(machineToken, servedRepository, servedBranch, "session-build-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.reason").value("OWN_RUN"));
+        askPushAllowance(machineToken, servedRepository, servedBranch, "session-plan-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.reason").value("NOT_THE_RUN_SESSION"));
+    }
+
+    /**
+     * The head of the agent's open pull request is refused as NOT_THE_RUN_SESSION to a session other than the one
+     * of the run that opened it; that run's session, which watches the pull request, passes the session check and
+     * meets the next one, HEAD_NOT_CHECKED in this environment without an approvals App.
+     */
+    @Test
+    void getPushAllowance_ownPullRequestFromAnotherSession_isRefusedAsNotTheRunSession() throws Exception {
+        // Arrange: the agent's open pull request, opened by a build run started from the watch session.
+        String pullRequestId = openPullRequestOf(agentId, 0);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET session_id = 'session-watch' WHERE id = "
+                + "(SELECT agent_run_id FROM kaya.agent_pull_requests WHERE id = ?::uuid)", pullRequestId);
+
+        // Act and assert
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH, "session-plan-run")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0))
+                .andExpect(jsonPath("$.data.reason").value("NOT_THE_RUN_SESSION"));
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH, "session-watch")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reason").value("HEAD_NOT_CHECKED"));
+    }
+
+    /**
+     * A blank repository or branch, or one longer than its stored column, and a session id longer than its
+     * column, is refused with 422 GEN_VAL_001 before any pull request is read, and a missing one with 400.
      */
     @Test
     void getPushAllowance_blankOrOverlongParameters_answer422AndAMissingOne400() throws Exception {
@@ -636,6 +685,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
         askPushAllowance(machineToken, " ", BRANCH)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH,
+                "s".repeat(AgentRunConstant.MAX_SESSION_ID_LENGTH + 1))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
         mockMvc.perform(asAgent(machineToken, get(PUSH_ALLOWANCE).param("repository", APPROVAL_REPOSITORY), null))
@@ -708,6 +761,13 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     private ResultActions askPushAllowance(String token, String repository, String branch) throws Exception {
         return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
                 .param("branch", branch), null));
+    }
+
+    /** Asks for the push allowance as {@link #askPushAllowance(String, String, String)}, sending a session id. */
+    private ResultActions askPushAllowance(String token, String repository, String branch, String sessionId)
+            throws Exception {
+        return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
+                .param("branch", branch).param("sessionId", sessionId), null));
     }
 
     /**

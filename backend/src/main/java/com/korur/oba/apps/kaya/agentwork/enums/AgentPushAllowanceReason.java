@@ -33,5 +33,9 @@ public enum AgentPushAllowanceReason {
     OTHER_AGENT,
 
     // Any other branch: not this agent's to push to.
-    NOT_OWN_BRANCH
+    NOT_OWN_BRANCH,
+
+    // The branch is this agent's, but the push comes from another session than the one of the run that owns
+    // it, such as a plan run's session; or the request carries no session id while one is required.
+    NOT_THE_RUN_SESSION
 }

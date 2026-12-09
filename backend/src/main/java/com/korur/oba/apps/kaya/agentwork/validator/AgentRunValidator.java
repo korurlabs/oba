@@ -55,8 +55,9 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * a run of another agent, a start on a run that is not QUEUED or whose ticket is closed or whose agent
  * is busy, a session call on a run that is not RUNNING, a plan or a pull request report the run may
  * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
- * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, and whether an
- * assignment of an agent starts a plan run, and logs a merge or an assignment that does not.
+ * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
+ * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
+ * branch, and logs a merge or an assignment that does not and a push request without a session id.
  */
 @Component
 @RequiredArgsConstructor
@@ -902,6 +903,38 @@ public class AgentRunValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_PULL_REQUEST_MISSING,
                 pullRequest.getId(), pullRequest.getAgentRunId());
         return false;
+    }
+
+    /**
+     * Whether a push to an agent's own branch comes from the session of the run that owns the branch: the run
+     * that opened the pull request on it, whose session keeps watching that pull request after the run ended,
+     * or else the running build run that was served the branch. Every session of an agent sends the same
+     * machine token, so the session id is the only thing that keeps another session of the agent, such as a
+     * plan run's, from pushing there. Not refused with an exception, because the push allowance answers with a
+     * reason instead.
+     *
+     * A request without a session id comes from an oba older than the one that sends it. It is decided as
+     * before while {@link com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties#isRequirePushSessionId}
+     * is false, and refused once it is true; it is logged either way, so the switch can wait until the warnings
+     * stop.
+     *
+     * @param sessionId         the session id the push allowance request carried; null when it carried none
+     * @param run               the run that owns the branch, whose {@link AgentRun#getSessionId} the session
+     *                          recorded at its start
+     * @param sessionIdRequired whether a request without a session id is refused
+     * @param repository        the repository of the push, named in the log
+     * @param branch            the branch of the push, named in the log
+     * @return true when the session id is the run's, or is missing while not required; false otherwise
+     */
+    public boolean isPushFromRunSession(String sessionId, AgentRun run, boolean sessionIdRequired, String repository,
+                                        String branch) {
+        // A session that sends its id may push only when it is the session the run recorded at its start.
+        if (sessionId != null) {
+            return sessionId.equals(run.getSessionId());
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PUSH_WITHOUT_SESSION_ID,
+                run.getOrganizationId(), run.getAgentUserId(), repository, branch, sessionIdRequired);
+        return !sessionIdRequired;
     }
 
     /**

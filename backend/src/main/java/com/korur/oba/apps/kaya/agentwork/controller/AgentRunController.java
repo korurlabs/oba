@@ -145,8 +145,9 @@ public class AgentRunController {
      * was served in its brief, and once the pull request is open, that pull request's head while it has pushes
      * left. It may never push the default branch, a colleague's branch or another agent's pull request. Its own
      * pull request is refused once a push changed agent configuration, which a person must review, or while
-     * Kaya cannot check and count its heads on GitHub yet. Each answer carries its reason as a
-     * {@link com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason}.
+     * Kaya cannot check and count its heads on GitHub yet. The hook sends its session id, so only the session
+     * of the run that owns the branch may push it, not a plan run's session of the same agent. Each answer
+     * carries its reason as a {@link com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason}.
      *
      * {@link AgentRunQueryService#findPushAllowance} decides; {@link AgentRunService#allowPush} also stamps an
      * allowance onto the agent's own open pull request, so a later push that skipped this check is noticed.
@@ -156,7 +157,8 @@ public class AgentRunController {
     @Operation(summary = "Get push allowance",
             description = "Tells the calling agent whether it may push to a branch, and why: allowed on the head of "
                     + "the agent's own open pull request while it has pushes left, and on the branch of a running run "
-                    + "of the agent before its pull request is open; refused once the agent's pull request changed "
+                    + "of the agent before its pull request is open, each only from the session of the run that owns "
+                    + "the branch; refused once the agent's pull request changed "
                     + "agent configuration on any head, while a head of it could not be checked on GitHub yet, no "
                     + "approvals App is configured or the main GitHub App is not set up for the organization, on "
                     + "another agent's pull request and on any other branch. A "
@@ -171,7 +173,8 @@ public class AgentRunController {
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
                     + "Kaya access"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository blank or longer than 200 "
-                    + "characters, or branch blank or longer than 255 characters"),
+                    + "characters, branch blank or longer than 255 characters, or session id longer than 200 "
+                    + "characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPushAllowanceResponse>> getPushAllowance(
@@ -186,10 +189,15 @@ public class AgentRunController {
             @RequestParam
             @NotBlank(message = AgentRunConstant.BRANCH_REQUIRED_MESSAGE)
             @Size(max = AgentRunConstant.MAX_HEAD_BRANCH_LENGTH, message = AgentRunConstant.BRANCH_SIZE_MESSAGE)
-            String branch) {
+            String branch,
+            @Parameter(description = "ID of the session that pushes, from CLAUDE_CODE_REMOTE_SESSION_ID; an older "
+                    + "oba sends none", example = "session_01AbCdEfGhIjKlMnOpQrStUv")
+            @RequestParam(required = false)
+            @Size(max = AgentRunConstant.MAX_SESSION_ID_LENGTH, message = AgentRunConstant.SESSION_ID_SIZE_MESSAGE)
+            String sessionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_REQUEST);
 
-        AgentPushAllowanceResponse response = agentRunService.allowPush(user, repository, branch);
+        AgentPushAllowanceResponse response = agentRunService.allowPush(user, repository, branch, sessionId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_COMPLETED);
 

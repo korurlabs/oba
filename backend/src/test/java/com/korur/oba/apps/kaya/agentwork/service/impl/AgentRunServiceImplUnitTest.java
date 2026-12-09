@@ -3355,10 +3355,11 @@ class AgentRunServiceImplUnitTest {
             User caller = agent();
             AgentPushAllowanceResponse answer =
                     new AgentPushAllowanceResponse(true, 2, 10, AgentPushAllowanceReason.OWN_PULL_REQUEST);
-            when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
+            when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12", "session-1"))
                     .thenReturn(answer);
 
-            AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+            AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12",
+                    "session-1");
 
             assertThat(result).isSameAs(answer);
             verify(agentPullRequestRepository).recordPushAllowance(organizationId, "korurlabs/sandbox",
@@ -3378,10 +3379,12 @@ class AgentRunServiceImplUnitTest {
                 }
                 AgentPushAllowanceResponse answer =
                         new AgentPushAllowanceResponse(reason == AgentPushAllowanceReason.OWN_RUN, 0, 10, reason);
-                when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
+                when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12",
+                        "session-1"))
                         .thenReturn(answer);
 
-                AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+                AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12",
+                        "session-1");
 
                 assertThat(result).isSameAs(answer);
             }

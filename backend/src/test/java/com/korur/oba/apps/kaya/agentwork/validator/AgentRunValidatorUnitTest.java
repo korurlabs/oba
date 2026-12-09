@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -47,6 +49,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
@@ -316,6 +319,49 @@ class AgentRunValidatorUnitTest {
 
             // Assert: it does not.
             assertThat(runFound).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether a push comes from the session of the run that owns the branch")
+    class IsPushFromRunSession {
+
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .agentUserId(agentId).sessionId("session-build").build();
+
+        /** Protects the push of the run's own session, which must keep working. */
+        @Test
+        @DisplayName("The session the run recorded at its start may push")
+        void sameSession_isTrue() {
+            // Act and assert: the run's own session id is accepted.
+            assertThat(validator.isPushFromRunSession("session-build", run, true, "o/r", "b")).isTrue();
+        }
+
+        /** Protects the branch from another session of the same agent, such as a plan run's. */
+        @Test
+        @DisplayName("Another session of the same agent may not push")
+        void otherSession_isFalse() {
+            // Act and assert: another session id is refused, whatever the setting.
+            assertThat(validator.isPushFromRunSession("session-plan", run, false, "o/r", "b")).isFalse();
+        }
+
+        /** Protects older oba versions while the session id is not required yet, and logs them. */
+        @Test
+        @DisplayName("A request without a session id is decided as before while not required, with a warning")
+        void noSessionWhileNotRequired_isTrueAndWarns() {
+            // Act and assert: accepted, and the warning names the agent and the branch.
+            assertThat(validator.isPushFromRunSession(null, run, false, "o/r", "b")).isTrue();
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.PUSH_WITHOUT_SESSION_ID), eq(organizationId), eq(agentId),
+                    eq("o/r"), eq("b"), eq(false));
+        }
+
+        /** Protects the switch: once required, a request without a session id is refused. */
+        @Test
+        @DisplayName("A request without a session id is refused once the session id is required")
+        void noSessionWhileRequired_isFalse() {
+            // Act and assert: refused.
+            assertThat(validator.isPushFromRunSession(null, run, true, "o/r", "b")).isFalse();
         }
     }
 
