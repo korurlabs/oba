@@ -5,9 +5,6 @@ import type { MachineAccount, MachineAgent, MachineResponse } from "../schemas";
 /** The translator of the `machines` messages, for the machine texts built outside a component. */
 export type MachinesTranslator = ReturnType<typeof useTranslations<"machines">>;
 
-/** The text for a value the machine never sent. */
-export const NOT_REPORTED = "Not reported";
-
 /** "Korur · max · claude_max_20x"-style text of the account's subscription, or null. */
 export function accountSubscriptionText(account: MachineAccount | null | undefined): string | null {
   if (account === null || account === undefined) return null;
@@ -27,9 +24,6 @@ export const TOKEN_COMMAND =
 
 /** What the developer types into TOKEN_COMMAND before pasting the token. */
 export const TOKEN_LINE_START = "KAYA_RECORDER_TOKEN=";
-
-/** What an agent's machine is called: the key its hosted runs record with. */
-export const CLOUD_KEY_LABEL = "Cloud key";
 
 /** The agents by their user id, which is the `userId` of their machines. */
 export function agentsByUserId(agents: readonly MachineAgent[]): ReadonlyMap<string, MachineAgent> {

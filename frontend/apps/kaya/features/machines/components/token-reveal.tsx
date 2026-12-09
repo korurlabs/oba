@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Check, Copy, KeyRound } from "lucide-react";
 
@@ -15,7 +16,17 @@ import {
 
 import { TOKEN_COMMAND, TOKEN_LINE_START } from "./machine-text";
 
-function CopyBlock({ label, value }: { label: string; value: string }) {
+/** A value to copy, with its label and the copy button's name for assistive technology. */
+function CopyBlock({
+  label,
+  copyLabel,
+  value,
+}: {
+  label: string;
+  copyLabel: string;
+  value: string;
+}) {
+  const t = useTranslations("machines");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const copy = async () => {
@@ -25,7 +36,7 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
       setError(null);
     } catch (failure: unknown) {
       console.warn("[machines] Copy to the clipboard failed", failure);
-      setError("Copying failed. Select the text and copy it by hand.");
+      setError(t("tokenReveal.copyFailed"));
     }
   };
   return (
@@ -35,12 +46,7 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
         <code className="bg-muted min-w-0 flex-1 rounded-md px-2 py-1.5 font-mono text-xs break-all select-all">
           {value}
         </code>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => void copy()}
-          aria-label={`Copy ${label.toLowerCase()}`}
-        >
+        <Button variant="outline" size="icon-sm" onClick={() => void copy()} aria-label={copyLabel}>
           {copied ? (
             <Check className="size-4" aria-hidden />
           ) : (
@@ -82,6 +88,7 @@ export type TokenRevealProps = {
  * is left out there.
  */
 export function TokenReveal({ token, machineName, agentName = null, onClose }: TokenRevealProps) {
+  const t = useTranslations("machines");
   const cloudKey = agentName !== null;
   return (
     <Dialog open={token !== null} onOpenChange={(open: boolean) => !open && onClose()}>
@@ -89,35 +96,45 @@ export function TokenReveal({ token, machineName, agentName = null, onClose }: T
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="size-5" aria-hidden />
-            {cloudKey ? `Cloud key for ${agentName}` : `Machine token for ${machineName}`}
+            {cloudKey
+              ? t("tokenReveal.keyTitle", { agent: agentName })
+              : t("tokenReveal.tokenTitle", { name: machineName })}
           </DialogTitle>
-          {cloudKey ? (
-            <DialogDescription>
-              Copy it now: Kaya shows this key only once. Store it as a secret of the environment
-              that {agentName}&apos;s runs start in, never in a repository or a file. The runs
-              record their sessions with it as {agentName}.
-            </DialogDescription>
-          ) : (
-            <DialogDescription>
-              Copy it now: Kaya shows this token only once. On {machineName}, run the command in any
-              directory, type <code className="font-mono break-all">{TOKEN_LINE_START}</code>, paste
-              the token, and press Enter and then Ctrl-D. kagi stores it in your personal Kagi
-              environment and reads it from the terminal, so it stays out of your shell history and
-              out of the process list.
-            </DialogDescription>
-          )}
+          <DialogDescription>
+            {cloudKey
+              ? t("tokenReveal.keyDescription", { agent: agentName })
+              : t.rich("tokenReveal.tokenDescription", {
+                  name: machineName,
+                  line: TOKEN_LINE_START,
+                  code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+                })}
+          </DialogDescription>
         </DialogHeader>
         {token !== null &&
           (cloudKey ? (
-            <CopyBlock label="Key" value={token} />
+            <CopyBlock
+              label={t("tokenReveal.key")}
+              copyLabel={t("tokenReveal.copyKey")}
+              value={token}
+            />
           ) : (
             <>
-              <CopyBlock label="Token" value={token} />
-              <CopyBlock label="Command" value={TOKEN_COMMAND} />
+              <CopyBlock
+                label={t("tokenReveal.token")}
+                copyLabel={t("tokenReveal.copyToken")}
+                value={token}
+              />
+              <CopyBlock
+                label={t("tokenReveal.command")}
+                copyLabel={t("tokenReveal.copyCommand")}
+                value={TOKEN_COMMAND}
+              />
             </>
           ))}
         <DialogFooter>
-          <Button onClick={onClose}>{cloudKey ? "I stored the key" : "I stored the token"}</Button>
+          <Button onClick={onClose}>
+            {t(cloudKey ? "tokenReveal.storedKey" : "tokenReveal.storedToken")}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

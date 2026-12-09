@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Cloud } from "lucide-react";
 
@@ -19,7 +20,7 @@ import {
 import { Field, Input, NativeSelect } from "@oba/ui/sky/field";
 
 import { useAgents, useCreateMachine } from "../hooks/use-machines";
-import { cloudKeyCreateRequestSchema, type MachineAgent } from "../schemas";
+import { createCloudKeyCreateRequestSchema, type MachineAgent } from "../schemas";
 import { cloudKeyAgentOptions } from "./machine-text";
 import type { IssuedToken } from "./token-reveal";
 
@@ -28,29 +29,28 @@ const NO_AGENT = "";
 
 /** The agent select: the organization's active agents, or why there is none to choose. */
 function AgentSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useTranslations("machines");
   const agents = useAgents();
   const options = cloudKeyAgentOptions(agents.data?.data ?? []);
   const loaded = agents.data !== undefined;
   return (
     <Field
-      label="Agent"
+      label={t("table.agent")}
       error={
         agents.error === null
           ? null
-          : `The agents could not be loaded: ${describeError(agents.error)}`
+          : t("newCloudKey.agentsFailed", { reason: describeError(agents.error) })
       }
-      hint={
-        loaded && options.length === 0
-          ? "The organization has no active agent."
-          : "The agent whose hosted runs record with this key."
-      }
+      hint={t(loaded && options.length === 0 ? "newCloudKey.noAgent" : "newCloudKey.agentHint")}
     >
       <NativeSelect
         value={value}
         disabled={!loaded}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value={NO_AGENT}>{loaded ? "Choose an agent" : "Loading agents"}</option>
+        <option value={NO_AGENT}>
+          {t(loaded ? "newCloudKey.chooseAgent" : "newCloudKey.loadingAgents")}
+        </option>
         {options.map((agent: MachineAgent) => (
           <option key={agent.id} value={agent.id}>
             {agent.name}
@@ -73,6 +73,7 @@ export type NewCloudKeyDialogProps = {
  * same agent brings that key back with a new value.
  */
 export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
+  const t = useTranslations("machines");
   const { can } = useIdentity();
   const create = useCreateMachine();
   const [open, setOpen] = useState(false);
@@ -87,7 +88,7 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
   // per-call callbacks of an unmounted mutate, which would lose the key.
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = cloudKeyCreateRequestSchema.safeParse({ machineName, userId: agentId });
+    const parsed = createCloudKeyCreateRequestSchema(t).safeParse({ machineName, userId: agentId });
     if (!parsed.success) {
       setError(firstIssue(parsed.error));
       return;
@@ -97,7 +98,7 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
       const response = await create.mutateAsync(parsed.data);
       const data = response.data;
       if (data === null || data === undefined) {
-        setError("Kaya registered the cloud key but sent no key. Rotate the key on its page.");
+        setError(t("newCloudKey.noKey"));
         return;
       }
       setOpen(false);
@@ -127,27 +128,21 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
       <DialogTrigger asChild>
         <Button variant="outline">
           <Cloud className="size-4" aria-hidden />
-          New cloud key
+          {t("newCloudKey.title")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New cloud key</DialogTitle>
-            <DialogDescription>
-              A cloud key lets an agent&apos;s hosted runs record their sessions in Kaya as that
-              agent. Kaya shows the key once; you store it with the agent&apos;s runs.
-            </DialogDescription>
+            <DialogTitle>{t("newCloudKey.title")}</DialogTitle>
+            <DialogDescription>{t("newCloudKey.description")}</DialogDescription>
           </DialogHeader>
           <AgentSelect value={agentId} onChange={setAgentId} />
-          <Field
-            label="Key name"
-            hint="A label for the key. The name of a retired key of the same agent brings that key back with a new value."
-          >
+          <Field label={t("newCloudKey.name")} hint={t("newCloudKey.nameHint")}>
             <Input
               value={machineName}
               maxLength={255}
-              placeholder="cloud"
+              placeholder={t("newCloudKey.namePlaceholder")}
               onChange={(event) => setMachineName(event.target.value)}
             />
           </Field>
@@ -163,10 +158,10 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
               onClick={() => setOpen(false)}
               disabled={create.isPending}
             >
-              Cancel
+              {t("cancel")}
             </Button>
             <Button type="submit" disabled={create.isPending}>
-              Register
+              {t("register")}
             </Button>
           </DialogFooter>
         </form>
