@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { listFrameworks, listRequirements, setRequirementApplicability } from "../api";
 import { applicabilityErrorKey } from "../lib/applicability-errors";
+import { requirementByCodeParams } from "../lib/compliance-detail-params";
 import type { ApplicabilityUpdateRequest, RequirementListParams } from "../schemas";
 import { FRAMEWORK_KEYS, REQUIREMENT_KEYS } from "./query-keys";
 
@@ -19,11 +20,17 @@ export function useFramework(key: string) {
 }
 
 /** The Statement of Applicability rows, filtered and sorted on the server. */
-export function useRequirements(params: RequirementListParams) {
+export function useRequirements(params: RequirementListParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: REQUIREMENT_KEYS.list(params),
     queryFn: () => listRequirements(params),
+    enabled: options?.enabled ?? true,
   });
+}
+
+/** The ISO 27001 requirement with exactly this code, such as A.8.13: a list of at most one row. */
+export function useRequirementByCode(code: string) {
+  return useRequirements(requirementByCodeParams(code));
 }
 
 /*

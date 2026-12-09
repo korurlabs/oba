@@ -85,6 +85,7 @@ describe("useControlColumns", () => {
       "key",
       "name",
       "category",
+      "requirements",
       "weight",
       "outcome",
       "status",
@@ -101,11 +102,12 @@ describe("useControlColumns", () => {
     expect(markup).not.toContain('aria-label="Delete');
   });
 
-  test("the key cell shows the key and the name cell the plain name", () => {
+  test("the key and the name link to the control's page; the name cell holds the plain name", () => {
     const control = makeControl(23, "No immutable backup");
-    expect(cellMarkup("key", control)).toContain(">KCTL-23</span>");
-    expect(cellMarkup("name", control)).toContain(">No immutable backup</span>");
-    expect(cellMarkup("name", control)).not.toContain("KCTL-23");
+    expect(cellMarkup("key", control)).toContain(">KCTL-23</a>");
+    expect(cellMarkup("key", control)).toContain("/compliance/controls/KCTL-23");
+    expect(cellMarkup("name", control)).toContain(">No immutable backup</a>");
+    expect(cellMarkup("name", control)).not.toContain(">KCTL-23<");
   });
 
   test("the key column sorts by number, not by text", () => {

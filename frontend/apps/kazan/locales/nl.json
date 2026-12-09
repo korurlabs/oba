@@ -1900,6 +1900,7 @@
       "columns": {
         "key": "Sleutel",
         "name": "Beheersmaatregel",
+        "requirements": "Eisen",
         "category": "Categorie",
         "weight": "Gewicht",
         "outcome": "Uitkomst",
@@ -1930,7 +1931,9 @@
         "outcomePlaceholder": "Kies een uitkomst",
         "status": "Status",
         "statusHint": "Ingevuld op basis van de uitkomst. Je kunt hem wijzigen; de status telt niet mee in de score."
-      }
+      },
+      "noRequirement": "Geen eis",
+      "requirementsUnavailable": "De eisen konden niet worden geladen"
     },
     "errors": {
       "nameRequired": "Vul een naam in.",
@@ -2003,7 +2006,6 @@
       },
       "filter": {
         "search": "Zoek op code of titel",
-        "applicableAll": "Alle eisen",
         "clear": "Filters wissen"
       },
       "readiness": {
@@ -2081,14 +2083,15 @@
       },
       "filter": {
         "search": "Assets zoeken",
-        "categoryAll": "Alle categorieën",
-        "statusAll": "Alle statussen",
         "clear": "Filters wissen",
-        "sourceAll": "Alle bronnen",
-        "resourceTypeAll": "Alle typen",
-        "missingAll": "Gezien of niet gezien",
         "missingOnly": "Niet meer gezien",
-        "stillSeen": "Nog gezien"
+        "stillSeen": "Nog gezien",
+        "category": "Categorie",
+        "status": "Status",
+        "source": "Bron",
+        "resourceType": "Type",
+        "discoveryStatus": "Beoordelingsstatus",
+        "missing": "Gezien door bron"
       },
       "fields": {
         "name": "Naam",
@@ -2108,7 +2111,6 @@
       "detail": {
         "risks": "Risico's op deze asset",
         "noRisks": "Nog geen risico's op deze asset.",
-        "provider": "Van de provider",
         "externalId": "Provider-ID",
         "openIn": {
           "AZURE": "Openen in de Azure-portal",
@@ -2120,7 +2122,8 @@
         "noParts": "Er zijn geen vondsten aan deze asset gekoppeld.",
         "moreParts": "{shown} van {total} onderdelen getoond.",
         "unlink": "Ontkoppelen",
-        "unlinkTitle": "{name} ontkoppelen"
+        "unlinkTitle": "{name} ontkoppelen",
+        "noControls": "Nog geen beheersmaatregelen beschermen deze asset."
       },
       "categories": {
         "SOFTWARE": "Software",
@@ -2310,19 +2313,12 @@
       },
       "filter": {
         "search": "Risico's zoeken",
-        "statusAll": "Alle statussen",
-        "approvalAll": "Alle goedkeuringen",
-        "treatmentAll": "Alle behandelingen",
-        "assetAll": "Alle assets",
-        "controlAll": "Alle maatregelen",
-        "cell": "Kans {likelihood} × impact {impact}",
-        "clear": "Filters wissen"
-      },
-      "heatMap": {
-        "title": "Heatmap",
-        "likelihood": "Kans",
-        "impact": "Impact",
-        "cell": "Kans {likelihood}, impact {impact}: {count, plural, =0 {geen risico's} one {# risico} other {# risico's}}, {level}"
+        "clear": "Filters wissen",
+        "status": "Status",
+        "treatment": "Behandeling",
+        "approval": "Goedkeuring",
+        "asset": "Asset",
+        "control": "Beheersmaatregel"
       },
       "fields": {
         "title": "Titel",
@@ -2515,8 +2511,8 @@
       },
       "filter": {
         "search": "Bewijs zoeken",
-        "typeAll": "Alle typen",
-        "clear": "Filters wissen"
+        "clear": "Filters wissen",
+        "type": "Type"
       },
       "source": {
         "backupRun": "Back-uprun",
@@ -2576,6 +2572,33 @@
         "filesFailedHint": "Het uploaden is mislukt. Het bewijs blijft bewaard; alleen de bestanden ontbreken.",
         "controlsFailed": "{key} is opgeslagen, maar de beheersmaatregelen niet. Sla opnieuw op om het nog eens te proberen."
       }
+    },
+    "detail": {
+      "properties": "Eigenschappen",
+      "notFoundTitle": "Niet gevonden",
+      "notFoundDescription": "Dit item bestaat niet of is verwijderd.",
+      "backTo": "Terug naar {register}",
+      "edit": "Bewerken",
+      "createdAt": "Aangemaakt",
+      "updatedAt": "Bijgewerkt",
+      "collectedBy": "Verzameld door",
+      "decidedBy": "Toepasselijkheid bepaald door",
+      "risks": "Risico's",
+      "noRisks": "Geen risico's gekoppeld.",
+      "requirementRisksHint": "Risico's die de beheersmaatregelen van deze eis behandelen.",
+      "assets": "Assets",
+      "noAssets": "Geen assets gekoppeld.",
+      "evidence": "Bewijs",
+      "noEvidence": "Geen bewijs gekoppeld.",
+      "requirements": "ISO 27001-eisen",
+      "noRequirements": "Geen eisen gekoppeld.",
+      "tickets": "Tickets",
+      "noTickets": "Geen tickets gekoppeld."
+    },
+    "filterPanel": {
+      "loadingOptions": "Opties laden…",
+      "noOptions": "Geen opties gevonden.",
+      "optionsUnavailable": "De opties konden niet worden geladen."
     }
   },
   "metadata": {

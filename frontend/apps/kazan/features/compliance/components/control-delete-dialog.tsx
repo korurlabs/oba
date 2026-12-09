@@ -19,13 +19,20 @@ interface ControlDeleteDialogProps {
   control?: ControlListResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Called once the control is deleted, such as to leave the deleted control's page. */
+  onDeleted?: () => void;
 }
 
 /**
  * Confirms the deletion of a control. Deleting recalculates the score, so the
  * confirmation says so. A failure is reported by the mutation's error toast.
  */
-export function ControlDeleteDialog({ control, open, onOpenChange }: ControlDeleteDialogProps) {
+export function ControlDeleteDialog({
+  control,
+  open,
+  onOpenChange,
+  onDeleted,
+}: ControlDeleteDialogProps) {
   const t = useTranslations("compliance");
   const tCommon = useTranslations("common");
   const deleteControl = useDeleteControl();
@@ -40,7 +47,12 @@ export function ControlDeleteDialog({ control, open, onOpenChange }: ControlDele
     // The dialog stays open until the server answers.
     event.preventDefault();
     if (!control) return;
-    deleteControl.mutate(control.id, { onSuccess: () => onOpenChange(false) });
+    deleteControl.mutate(control.id, {
+      onSuccess: () => {
+        onOpenChange(false);
+        onDeleted?.();
+      },
+    });
   };
 
   return (

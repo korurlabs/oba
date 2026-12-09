@@ -2,28 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { ArrowLeft, Info, Plus } from "lucide-react";
 import type { RowSelectionState, SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
-import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { useAssetDetail, useAssets, useDeleteAsset } from "../hooks/use-assets";
+import { useAssets, useDeleteAsset } from "../hooks/use-assets";
 import { useAssetColumns } from "../hooks/use-asset-columns";
 import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
 import { useNewFindCount } from "../hooks/use-discovery";
+import { useLegacyAssetRedirect } from "../hooks/use-legacy-selected-redirect";
 import { toAssetListParams } from "../hooks/register-filter-params";
 import { assetLabel } from "../lib/asset-inventory";
 import { isDiscoveredAsset } from "../lib/asset-review";
-import { assetErrorKey } from "../lib/register-errors";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { COMPLIANCE_ROUTES, assetHref } from "../lib/compliance-routes";
 import {
   ASSET_CATEGORIES,
   ASSET_DISCOVERY_STATUSES,
@@ -46,11 +44,11 @@ import {
   SortDirection,
   type AssetListResponse,
 } from "../schemas";
-import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetDialog } from "./asset-dialog";
 import { AssetReviewDialog } from "./asset-review-dialog";
 import { DiscoverySyncBar } from "./discovery-sync-bar";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
+import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter-panel";
 import { RegisterLoadError } from "./register-load-error";
 
 /** The values of the missing filter: the finds gone from their source, or the others. */
@@ -64,15 +62,17 @@ const STILL_SEEN = "seen";
  * what discovery brought from Azure and GitHub, new ones first, with the
  * sync state of each source; there the rows are selected and reviewed in
  * bulk. The tab, search, filters, sort and page live in the URL and run on
- * the server. A row opens the asset's panel, read by id, so a link opens it
- * whatever page is shown. Members read; organization admins add, edit,
- * delete, review and sync.
+ * the server. A row leads to the asset's page, by key, or by id for a find
+ * without one. Members read; organization admins add, edit, delete, review
+ * and sync.
  */
 export function AssetRegister() {
   const t = useTranslations("compliance.assets");
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
+  const router = useRouter();
+  useLegacyAssetRedirect();
 
   const [filters, setFilters] = useAssetFilterParams();
   const params = useMemo(() => toAssetListParams(filters), [filters]);
@@ -91,22 +91,6 @@ export function AssetRegister() {
   const assets = useMemo((): AssetListResponse[] => query.data?.data ?? [], [query.data?.data]);
   const totalPages = query.data?.pagination?.totalPages ?? 0;
   const totalElements = query.data?.pagination?.totalElements ?? 0;
-  const selectedQuery = useAssetDetail(filters.selected);
-  const selectedAsset = selectedQuery.data?.data;
-  const tRegister = useTranslations("compliance.register");
-
-  // A link to an asset that is gone, or a read that failed, says so and
-  // closes the panel instead of leaving the reader with nothing.
-  const selectedError = selectedQuery.error;
-  useEffect(() => {
-    if (!selectedError) return;
-    toast.error(
-      assetErrorKey(selectedError) === "notFound"
-        ? t("errors.notFound")
-        : tRegister("detailLoadError")
-    );
-    void setFilters({ selected: null });
-  }, [selectedError, t, tRegister, setFilters]);
 
   // A delete or a narrower filter elsewhere can leave the page in the URL
   // past the last one; the list then moves to the last page that exists.
@@ -189,44 +173,102 @@ export function AssetRegister() {
     [setFilters]
   );
 
-  const categoryOptions = useMemo(
-    (): SelectOption[] =>
-      ASSET_CATEGORIES.map((value) => ({ value, label: t(`categories.${value}`) })),
-    [t]
-  );
-  const statusOptions = useMemo(
-    (): SelectOption[] => ASSET_STATUSES.map((value) => ({ value, label: t(`statuses.${value}`) })),
-    [t]
-  );
-  // A find comes from a provider, never by hand.
-  const sourceOptions = useMemo(
-    (): SelectOption[] =>
-      ASSET_SOURCES.filter((value) => !isFindsTab || value !== AssetSource.MANUAL).map((value) => ({
-        value,
-        label: t(`sources.${value}`),
-      })),
-    [t, isFindsTab]
-  );
-  const resourceTypeOptions = useMemo(
-    (): SelectOption[] =>
-      ASSET_RESOURCE_TYPES.map((value) => ({ value, label: t(`resourceTypes.${value}`) })),
-    [t]
-  );
-  const discoveryStatusOptions = useMemo(
-    (): SelectOption[] =>
-      ASSET_DISCOVERY_STATUSES.map((value) => ({
-        value,
-        label: t(`discoveryStatuses.${value}`),
-      })),
-    [t]
-  );
-  const missingOptions = useMemo(
-    (): SelectOption[] => [
-      { value: MISSING_ONLY, label: t("filter.missingOnly") },
-      { value: STILL_SEEN, label: t("filter.stillSeen") },
-    ],
-    [t]
-  );
+  const filterFields = useMemo((): RegisterFilterField[] => {
+    const toOptions = <V extends string>(values: readonly V[], label: (value: V) => string) =>
+      values.map((value) => ({ value, label: label(value) }));
+    const inventoryFields: RegisterFilterField[] = [
+      {
+        key: "category",
+        label: t("filter.category"),
+        options: toOptions(ASSET_CATEGORIES, (value) => t(`categories.${value}`)),
+        chosen: filters.category,
+        onChange: (value) => {
+          const parsed = AssetCategorySchema.safeParse(value);
+          void setFilters({ category: parsed.success ? parsed.data : null, page: 1 });
+        },
+      },
+      {
+        key: "status",
+        label: t("filter.status"),
+        options: toOptions(ASSET_STATUSES, (value) => t(`statuses.${value}`)),
+        chosen: filters.status,
+        onChange: (value) => {
+          const parsed = AssetStatusSchema.safeParse(value);
+          void setFilters({ status: parsed.success ? parsed.data : null, page: 1 });
+        },
+      },
+    ];
+    const sharedFields: RegisterFilterField[] = [
+      {
+        key: "source",
+        label: t("filter.source"),
+        // A find comes from a provider, never by hand.
+        options: toOptions(
+          ASSET_SOURCES.filter((value) => !isFindsTab || value !== AssetSource.MANUAL),
+          (value) => t(`sources.${value}`)
+        ),
+        chosen: filters.source,
+        onChange: (value) => {
+          const parsed = AssetSourceSchema.safeParse(value);
+          void setFilters({ source: parsed.success ? parsed.data : null, page: 1 });
+        },
+      },
+      {
+        key: "resourceType",
+        label: t("filter.resourceType"),
+        options: toOptions(ASSET_RESOURCE_TYPES, (value) => t(`resourceTypes.${value}`)),
+        chosen: filters.resourceType,
+        onChange: (value) => {
+          const parsed = AssetResourceTypeSchema.safeParse(value);
+          void setFilters({ resourceType: parsed.success ? parsed.data : null, page: 1 });
+        },
+        search: {},
+      },
+    ];
+    if (!isFindsTab) return [...inventoryFields, ...sharedFields];
+    return [
+      ...sharedFields,
+      {
+        key: "discoveryStatus",
+        label: t("filter.discoveryStatus"),
+        options: toOptions(ASSET_DISCOVERY_STATUSES, (value) => t(`discoveryStatuses.${value}`)),
+        // The review queue shows the new finds until another state is chosen.
+        chosen: filters.discoveryStatus ?? AssetDiscoveryStatus.NEW,
+        defaultValue: AssetDiscoveryStatus.NEW,
+        onChange: (value) => {
+          const parsed = AssetDiscoveryStatusSchema.safeParse(value);
+          const status = parsed.success ? parsed.data : null;
+          void setFilters({
+            discoveryStatus: status === AssetDiscoveryStatus.NEW ? null : status,
+            page: 1,
+          });
+        },
+      },
+      {
+        key: "missing",
+        label: t("filter.missing"),
+        options: [
+          { value: MISSING_ONLY, label: t("filter.missingOnly") },
+          { value: STILL_SEEN, label: t("filter.stillSeen") },
+        ],
+        chosen: filters.missing === null ? null : filters.missing ? MISSING_ONLY : STILL_SEEN,
+        onChange: (value) => {
+          const missing = value === MISSING_ONLY ? true : value === STILL_SEEN ? false : null;
+          void setFilters({ missing, page: 1 });
+        },
+      },
+    ];
+  }, [
+    t,
+    isFindsTab,
+    filters.category,
+    filters.status,
+    filters.source,
+    filters.resourceType,
+    filters.discoveryStatus,
+    filters.missing,
+    setFilters,
+  ]);
 
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
@@ -295,7 +337,7 @@ export function AssetRegister() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
         <Link href={COMPLIANCE_ROUTES.score}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -330,7 +372,7 @@ export function AssetRegister() {
         </TabsList>
       </Tabs>
 
-      <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         <SenseySearchInput
           value={filters.search}
           onSearchChange={(value) => void setFilters({ search: value ?? null, page: 1 })}
@@ -338,88 +380,20 @@ export function AssetRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        {!isFindsTab && (
-          <>
-            <div className="w-full sm:w-52">
-              <SelectFieldStandalone
-                value={filters.category ?? ""}
-                onValueChange={(value) => {
-                  const parsed = AssetCategorySchema.safeParse(value);
-                  void setFilters({ category: parsed.success ? parsed.data : null, page: 1 });
-                }}
-                options={categoryOptions}
-                placeholder={t("filter.categoryAll")}
-                clearable
-              />
-            </div>
-            <div className="w-full sm:w-44">
-              <SelectFieldStandalone
-                value={filters.status ?? ""}
-                onValueChange={(value) => {
-                  const parsed = AssetStatusSchema.safeParse(value);
-                  void setFilters({ status: parsed.success ? parsed.data : null, page: 1 });
-                }}
-                options={statusOptions}
-                placeholder={t("filter.statusAll")}
-                clearable
-              />
-            </div>
-          </>
-        )}
-        <div className="w-full sm:w-40">
-          <SelectFieldStandalone
-            value={filters.source ?? ""}
-            onValueChange={(value) => {
-              const parsed = AssetSourceSchema.safeParse(value);
-              void setFilters({ source: parsed.success ? parsed.data : null, page: 1 });
-            }}
-            options={sourceOptions}
-            placeholder={t("filter.sourceAll")}
-            clearable
-          />
-        </div>
-        <div className="w-full sm:w-52">
-          <SelectFieldStandalone
-            value={filters.resourceType ?? ""}
-            onValueChange={(value) => {
-              const parsed = AssetResourceTypeSchema.safeParse(value);
-              void setFilters({ resourceType: parsed.success ? parsed.data : null, page: 1 });
-            }}
-            options={resourceTypeOptions}
-            placeholder={t("filter.resourceTypeAll")}
-            clearable
-          />
-        </div>
-        {isFindsTab && (
-          <div className="w-full sm:w-44">
-            <SelectFieldStandalone
-              value={params.discoveryStatus ?? AssetDiscoveryStatus.NEW}
-              onValueChange={(value) => {
-                const parsed = AssetDiscoveryStatusSchema.safeParse(value);
-                const status = parsed.success ? parsed.data : null;
-                void setFilters({
-                  discoveryStatus: status === AssetDiscoveryStatus.NEW ? null : status,
-                  page: 1,
-                });
-              }}
-              options={discoveryStatusOptions}
-            />
-          </div>
-        )}
-        {isFindsTab && (
-          <div className="w-full sm:w-44">
-            <SelectFieldStandalone
-              value={filters.missing === null ? "" : filters.missing ? MISSING_ONLY : STILL_SEEN}
-              onValueChange={(value) => {
-                const missing = value === MISSING_ONLY ? true : value === STILL_SEEN ? false : null;
-                void setFilters({ missing, page: 1 });
-              }}
-              options={missingOptions}
-              placeholder={t("filter.missingAll")}
-              clearable
-            />
-          </div>
-        )}
+        <RegisterFilterPanel
+          fields={filterFields}
+          onClearAll={() =>
+            void setFilters({
+              category: null,
+              status: null,
+              source: null,
+              discoveryStatus: null,
+              resourceType: null,
+              missing: null,
+              page: 1,
+            })
+          }
+        />
       </div>
 
       {isFindsTab && <DiscoverySyncBar canManage={canManage} />}
@@ -466,7 +440,7 @@ export function AssetRegister() {
           onSortingChange={handleSortingChange}
           isLoading={query.isPending}
           emptyMessage={emptyMessage}
-          onRowClick={(asset) => void setFilters({ selected: asset.id })}
+          onRowClick={(asset) => router.push(assetHref(asset.key ?? asset.id))}
           rowClassName="cursor-pointer"
           enableSelection={isReviewable}
           rowSelection={rowSelection}
@@ -476,16 +450,6 @@ export function AssetRegister() {
           getRowId={(row) => row.id}
         />
       )}
-
-      <AssetDetailSheet
-        asset={selectedAsset}
-        open={!!selectedAsset}
-        canManage={canManage}
-        onOpenChange={(open) => {
-          if (!open) void setFilters({ selected: null });
-        }}
-        onEdit={handleEdit}
-      />
 
       {canManage && (
         <>
@@ -529,10 +493,7 @@ export function AssetRegister() {
             onConfirm={() => {
               if (!deleting) return;
               deleteAsset.mutate(deleting.id, {
-                onSuccess: () => {
-                  if (filters.selected === deleting.id) void setFilters({ selected: null });
-                  setDeleting(undefined);
-                },
+                onSuccess: () => setDeleting(undefined),
               });
             }}
           />

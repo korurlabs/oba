@@ -10,12 +10,15 @@ import {
 } from "@oba/shared/features/attachments";
 import { createEvidence, deleteEvidence, getEvidence, listEvidence, updateEvidence } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
+import { evidenceByKeyParams } from "../lib/compliance-detail-params";
 import { evidenceErrorKey } from "../lib/register-errors";
-import type {
-  EvidenceCreateRequest,
-  EvidenceDetailResponse,
-  EvidenceListParams,
-  EvidenceUpdateRequest,
+import {
+  EvidenceSortBy,
+  SortDirection,
+  type EvidenceCreateRequest,
+  type EvidenceDetailResponse,
+  type EvidenceListParams,
+  type EvidenceUpdateRequest,
 } from "../schemas";
 import type { ApiResponse } from "@oba/shared/schema";
 import { EVIDENCE_KEYS } from "./query-keys";
@@ -26,11 +29,25 @@ export { EVIDENCE_KEYS };
 const EVIDENCE_STALE_TOAST_ID = "compliance-evidence-stale";
 
 /** The organization's evidence, filtered and sorted on the server. */
-export function useEvidenceList(params: EvidenceListParams) {
+export function useEvidenceList(params: EvidenceListParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: EVIDENCE_KEYS.list(params),
     queryFn: () => listEvidence(params),
+    enabled: options?.enabled ?? true,
   });
+}
+
+/** The evidence item with exactly this key, case ignored: a list of at most one row. */
+export function useEvidenceByKey(key: string) {
+  return useEvidenceList(evidenceByKeyParams(key));
+}
+
+/** The evidence that supports one control, latest collected first; idle while there is no control. */
+export function useEvidenceOfControl(controlId: string | undefined) {
+  return useEvidenceList(
+    { controlId, sortBy: EvidenceSortBy.collectedAt, sortDirection: SortDirection.desc },
+    { enabled: !!controlId }
+  );
 }
 
 /** One evidence item with its control ids and version, as an edit is based on; idle while there is no id. */

@@ -27,10 +27,10 @@ interface RisksPageProps {
 /**
  * Risks Page
  *
- * The organization's risk register with its heat map. Server-prefetches the
+ * The organization's risk register. Server-prefetches the
  * "me" query, which decides whether the write buttons show, and the risk
  * list under the URL's filters, parsed with the client's own parsers, so the
- * heat map and table render with data in the first HTML payload. A guest
+ * table renders with data in the first HTML payload. A guest
  * gets the gate's no-access state instead.
  */
 export default async function RisksPage({ searchParams }: RisksPageProps) {

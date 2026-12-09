@@ -7,7 +7,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
+import { controlHref } from "../lib/compliance-routes";
 import { ControlOutcomeChip } from "../components/control-outcome-chip";
+import { ControlRequirementChips } from "../components/control-requirement-chips";
 import { ControlOutcomeSelect, ControlStatusSelect } from "../components/control-row-selects";
 import type { ControlListResponse, ControlOutcome, ControlStatus } from "../schemas";
 
@@ -79,7 +82,8 @@ function ControlTextPopover({ control }: { control: ControlListResponse }) {
  * control's number, so KCTL-09 comes before KCTL-10. The name column takes
  * the free width and cuts the name and description to one line each, with
  * the full text one click away; every other column has a fixed width so the
- * rows line up.
+ * rows line up. The requirements column shows the Annex A requirements the
+ * control meets, each a link.
  * Outcome and status are selects for an organization admin and read-only
  * chips for every other reader, who may not change them. The actions column
  * holds edit and delete for an admin and a view button for every other
@@ -105,9 +109,12 @@ export function useControlColumns({
         size: 110,
         sortingFn: "basic",
         cell: ({ row }) => (
-          <span className="text-foreground font-mono text-xs font-semibold tracking-[0.08em] whitespace-nowrap">
+          <ItemKeyLink
+            href={controlHref(row.original.key)}
+            className="text-foreground tracking-[0.08em] whitespace-nowrap"
+          >
             {row.original.key}
-          </span>
+          </ItemKeyLink>
         ),
       },
       {
@@ -122,9 +129,9 @@ export function useControlColumns({
                 column; the column takes the table's free width instead. */}
             <div className="relative h-10 min-w-0 flex-1">
               <div className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5">
-                <span className="text-foreground truncate text-sm font-medium">
+                <ItemTitleLink href={controlHref(row.original.key)} className="truncate">
                   {row.original.name}
-                </span>
+                </ItemTitleLink>
                 <span className="text-muted-foreground truncate text-xs">
                   {row.original.description ?? row.original.expected}
                 </span>
@@ -144,6 +151,13 @@ export function useControlColumns({
             {t(`categories.${row.original.category ?? "NONE"}`)}
           </span>
         ),
+      },
+      {
+        id: "requirements",
+        header: t("controls.columns.requirements"),
+        size: 170,
+        enableSorting: false,
+        cell: ({ row }) => <ControlRequirementChips controlId={row.original.id} />,
       },
       {
         id: "weight",
