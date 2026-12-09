@@ -20,14 +20,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskReviewOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -36,11 +39,16 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
  * Pins the risk rules: a lookup never leaks another organization's risk, an approval has its date (not in the future)
- * and approvers and a draft neither, an acceptance has a justification, and an edit is based on the stored version.
+ * and approvers, a draft neither and a risk in review both or neither, an acceptance has a justification, an edit is
+ * based on the stored version, and a review has a past day, a next review in range and member reviewers.
  *
  * Bigger picture:
  * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment; the validator
@@ -68,6 +76,10 @@ class ComplianceRiskValidatorUnitTest {
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Answers whether a reviewer is a member of the organization.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     // Takes the refusal logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -90,7 +102,7 @@ class ComplianceRiskValidatorUnitTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-06T23:30:00Z"), ZoneOffset.UTC);
-        validator = new ComplianceRiskValidator(riskRepository, clock, loggingService);
+        validator = new ComplianceRiskValidator(riskRepository, clock, organizationMemberQueryService, loggingService);
     }
 
     /**
@@ -307,6 +319,61 @@ class ComplianceRiskValidatorUnitTest {
             assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.DRAFT, null, "CISO"))
                     .isInstanceOf(ValidationException.class);
         }
+
+        /**
+         * Purpose:
+         * Checks that a risk in review passes with its last approval, or with no approval at all.
+         *
+         * Bigger picture:
+         * A risk under reassessment keeps the approval it had, and a risk never approved has none to keep.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk in review with both the approval date and approvers, or with neither, is accepted")
+        void inReviewWithBothOrNeither_isAccepted() {
+            // Act and Assert: a risk in review that keeps its last approval passes.
+            assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.IN_REVIEW, TODAY, "CISO"))
+                    .doesNotThrowAnyException();
+
+            // Act and Assert: a risk in review without any approval passes.
+            assertThatCode(() -> validator.validateApproval(ComplianceRiskApproval.IN_REVIEW, null, null))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that a risk in review with only one of the two approval values, or a future date, fails with
+         * KAZ_VAL_069.
+         *
+         * Bigger picture:
+         * Half an approval is no traceable approval, and an approval cannot be dated after today.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A risk in review with only a date, only approvers, or a date tomorrow is refused")
+        void inReviewWithHalfAnApprovalOrFutureDate_isRefused() {
+            // Act and Assert: a risk in review with only a date is refused with the approval code.
+            assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.IN_REVIEW, TODAY, null))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT));
+
+            // Act and Assert: a risk in review with only approvers is refused.
+            assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.IN_REVIEW, null, "CISO"))
+                    .isInstanceOf(ValidationException.class);
+
+            // Act and Assert: a risk in review with an approval dated tomorrow is refused.
+            assertThatThrownBy(() -> validator.validateApproval(ComplianceRiskApproval.IN_REVIEW, TODAY.plusDays(1),
+                    "CISO"))
+                    .isInstanceOf(ValidationException.class);
+        }
     }
 
     /**
@@ -481,6 +548,259 @@ class ComplianceRiskValidatorUnitTest {
             // Act and Assert: an edit based on version 4 is refused.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedRisk, 4L))
                     .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of a review: the version, the review day, the next review day and the reviewers.
+     *
+     * Bigger picture:
+     * A review approves a risk on behalf of its owners, so it must be dated, planned and signed by members.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     */
+    @Nested
+    @DisplayName("Checking a review of a risk")
+    class EnsureReviewIsValid {
+
+        // The member who records the review.
+        private final User actor = aUser();
+
+        // The reviewed risk, stored at version 2.
+        private final ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(2L).build();
+
+        /**
+         * Purpose:
+         * Builds a user with a fresh ID.
+         *
+         * Bigger picture:
+         * Reviewers and the actor differ only by ID in these cases.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @return the user
+         */
+        private static User aUser() {
+            return User.builder().id(UUID.randomUUID()).build();
+        }
+
+        /**
+         * Purpose:
+         * Makes the user an active member of the organization of the test.
+         *
+         * Bigger picture:
+         * The validator asks the organization domain for every reviewer.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param user the user
+         * @param status the membership status
+         */
+        private void givenMember(User user, OrganizationMemberStatus status) {
+            OrganizationMember member = OrganizationMember.builder().user(user).status(status).build();
+            when(organizationMemberQueryService.findMember(organizationId, user.getId())).thenReturn(Optional.of(member));
+        }
+
+        /**
+         * Purpose:
+         * Builds a review request at version 2 with the given days and reviewers.
+         *
+         * Bigger picture:
+         * Each case changes one field of an otherwise valid review.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         * @param reviewedOn the review day
+         * @param nextReviewAt the next review day
+         * @param reviewerIds the reviewer IDs, null for none
+         * @return the request
+         */
+        private static ComplianceRiskReviewCreateRequest aReview(LocalDate reviewedOn, LocalDate nextReviewAt,
+                                                                 List<UUID> reviewerIds) {
+            return new ComplianceRiskReviewCreateRequest(reviewedOn, ComplianceRiskReviewOutcome.NO_CHANGE,
+                    "Reviewed in the risk meeting.", reviewerIds, nextReviewAt, 2L);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a review without named reviewers is signed by the actor alone.
+         *
+         * Bigger picture:
+         * A member who reviews alone need not name themself.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A review today without named reviewers is signed by the member who records it")
+        void noReviewers_isSignedByTheActor() {
+            // Arrange: the actor is an active member and names no reviewer.
+            givenMember(actor, OrganizationMemberStatus.ACTIVE);
+
+            // Act: the review is checked.
+            List<User> reviewers = validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY.plusMonths(12), null), actor);
+
+            // Assert: the actor is the only reviewer.
+            assertThat(reviewers).containsExactly(actor);
+        }
+
+        /**
+         * Purpose:
+         * Checks that named reviewers are returned once each in the order of the request.
+         *
+         * Bigger picture:
+         * A double-clicked reviewer must not appear twice in the approvers.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("Named reviewers are returned once each, in the order sent")
+        void namedReviewers_areReturnedOnceInOrder() {
+            // Arrange: two active members, the second named twice.
+            User first = aUser();
+            User second = aUser();
+            givenMember(first, OrganizationMemberStatus.ACTIVE);
+            givenMember(second, OrganizationMemberStatus.ACTIVE);
+
+            // Act: the review is checked.
+            List<User> reviewers = validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY.plusMonths(24), List.of(first.getId(), second.getId(), second.getId())),
+                    actor);
+
+            // Assert: each reviewer appears once, in the order sent.
+            assertThat(reviewers).containsExactly(first, second);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a review based on an older version is refused with KAZ_STA_033.
+         *
+         * Bigger picture:
+         * A review changes the risk, so it follows the same version rule as an edit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A review based on an older version is refused as a conflict")
+        void olderVersion_isRefused() {
+            // Arrange: the risk is now at version 3.
+            ComplianceRisk changedRisk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            // Act and Assert: the review based on version 2 is refused.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, changedRisk,
+                    aReview(TODAY, TODAY.plusMonths(12), null), actor))
+                    .isInstanceOfSatisfying(ConflictException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED));
+        }
+
+        /**
+         * Purpose:
+         * Checks that a review dated tomorrow in UTC fails with KAZ_VAL_097 naming the day.
+         *
+         * Bigger picture:
+         * A review records a meeting that took place.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A review dated tomorrow is refused naming the review day")
+        void reviewTomorrow_isRefused() {
+            // Act and Assert: a review dated after today in UTC is refused.
+            LocalDate tomorrow = TODAY.plusDays(1);
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(tomorrow, tomorrow.plusMonths(1), null), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_DATE_IN_FUTURE);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_REVIEWED_ON, tomorrow.toString()));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a next review on the review day, or more than 24 months after it, fails with KAZ_VAL_098.
+         *
+         * Bigger picture:
+         * Risks are reassessed at planned intervals, so the plan lies after the review and within two years.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A next review on the review day, or one day past 24 months, is refused naming the next review")
+        void nextReviewOutOfRange_isRefused() {
+            // Act and Assert: a next review on the review day is refused.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY, null), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT, TODAY.toString()));
+                    });
+
+            // Act and Assert: a next review one day past 24 months is refused.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY.plusMonths(24).plusDays(1), null), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE));
+        }
+
+        /**
+         * Purpose:
+         * Checks that reviewers without a membership, or with a disabled one, fail with KAZ_VAL_099 naming them.
+         *
+         * Bigger picture:
+         * Only active members of the organization review its risks.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A reviewer outside the organization or with a disabled membership is refused naming both")
+        void outsideOrDisabledReviewers_areRefusedByName() {
+            // Arrange: one active member, one disabled member and one user of another organization.
+            User member = aUser();
+            User disabled = aUser();
+            UUID outsiderId = UUID.randomUUID();
+            givenMember(member, OrganizationMemberStatus.ACTIVE);
+            givenMember(disabled, OrganizationMemberStatus.DISABLED);
+            when(organizationMemberQueryService.findMember(organizationId, outsiderId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the review is refused naming the disabled member and the outsider.
+            assertThatThrownBy(() -> validator.ensureReviewIsValid(organizationId, risk,
+                    aReview(TODAY, TODAY.plusMonths(6), List.of(member.getId(), disabled.getId(), outsiderId)), actor))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER);
+                        assertThat(exception.getErrorValues()).isEqualTo(Map.of(
+                                ComplianceRiskConstant.FIELD_REVIEWER_IDS,
+                                List.of(disabled.getId().toString(), outsiderId.toString())));
+                    });
         }
     }
 }

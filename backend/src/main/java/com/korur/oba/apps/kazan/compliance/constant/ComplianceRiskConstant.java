@@ -80,6 +80,9 @@ public final class ComplianceRiskConstant {
     // Last change time, offered as a sort.
     public static final String FIELD_UPDATED_AT = "updatedAt";
 
+    // Day of the next review, for the overdue filter and offered as a sort.
+    public static final String FIELD_NEXT_REVIEW_AT = "nextReviewAt";
+
     // Assets association of the risk, for the asset filter.
     public static final String FIELD_ASSETS = "assets";
 
@@ -119,6 +122,12 @@ public final class ComplianceRiskConstant {
 
     // Names the vulnerability list of a risk update that holds a foreign or deleted vulnerability.
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
+
+    // Names the review day of a review dated in the future.
+    public static final String FIELD_REVIEWED_ON = "reviewedOn";
+
+    // Names the reviewer list of a review that holds a user who is no active member of the organization.
+    public static final String FIELD_REVIEWER_IDS = "reviewerIds";
 
     // The name of sortBy that sorts by number, since the text of a key puts KRSK-100 before KRSK-99.
     public static final String SORT_BY_KEY = FIELD_KEY;
@@ -162,6 +171,18 @@ public final class ComplianceRiskConstant {
 
     // Most assets, controls or vulnerabilities in one replace of a risk's links.
     public static final int LINK_IDS_MAX_SIZE = 200;
+
+    // Longest review note; the column uses the same limit.
+    public static final int REVIEW_NOTE_MAX_LENGTH = 2000;
+
+    // Most reviewers named in one review.
+    public static final int REVIEWER_IDS_MAX_SIZE = 10;
+
+    // Furthest the next review may lie after the review, in months, so a risk is reassessed at least every two years.
+    public static final int NEXT_REVIEW_MAX_MONTHS = 24;
+
+    // Joins the reviewers' names into the approvers text of a risk a review approves.
+    public static final String APPROVERS_SEPARATOR = " and ";
 
     // -------------------------------------------------------------------------
     // Validation Messages
@@ -230,6 +251,25 @@ public final class ComplianceRiskConstant {
 
     // The key filter cannot be longer than any key.
     public static final String KEY_FILTER_SIZE_MESSAGE = "Key filter must be at most " + KEY_MAX_LENGTH + " characters";
+
+    // A review always records its day.
+    public static final String REVIEWED_ON_REQUIRED_MESSAGE = "Reviewed on is required";
+
+    // A review always records what the owners decided.
+    public static final String REVIEW_OUTCOME_REQUIRED_MESSAGE = "Outcome is required";
+
+    // A review always says what was discussed.
+    public static final String REVIEW_NOTE_REQUIRED_MESSAGE = "Note is required";
+
+    // The note fits its column.
+    public static final String REVIEW_NOTE_SIZE_MESSAGE = "Note must not exceed " + REVIEW_NOTE_MAX_LENGTH
+            + " characters";
+
+    // Bounds the reviewers of one review.
+    public static final String REVIEWER_IDS_SIZE_MESSAGE = "At most " + REVIEWER_IDS_MAX_SIZE + " reviewers";
+
+    // Every review plans the next one.
+    public static final String NEXT_REVIEW_AT_REQUIRED_MESSAGE = "Next review at is required";
 
     // The owner role filter cannot be longer than any owner role.
     public static final String OWNER_ROLE_FILTER_SIZE_MESSAGE = "Owner role filter must be at most " + OWNER_ROLE_MAX_LENGTH

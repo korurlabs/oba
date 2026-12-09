@@ -69,6 +69,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param vulnerabilityIds IDs of every vulnerability linked to the risk, sorted; empty when none
  * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
+ * @param lastReviewedAt the day of the last review, or null before the first
+ * @param nextReviewAt the day planned for the next review, or null before the first review
+ * @param reviews the review history, newest review day first, then newest record first
  */
 @Schema(description = "Risk detail response")
 public record ComplianceRiskDetailResponse(
@@ -216,6 +219,23 @@ public record ComplianceRiskDetailResponse(
 
         // When the risk was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+
+        // The day of the last review by the risk owners, or null before the first.
+        @Schema(description = "Day of the last review; null before the first", nullable = true, example = "2026-12-09")
+        LocalDate lastReviewedAt,
+
+        // The day planned for the next review, or null before the first review.
+        @Schema(description = "Day of the next review; null before the first review, which counts as overdue",
+                nullable = true, example = "2027-06-09")
+        LocalDate nextReviewAt,
+
+        // The review history, newest review day first, then newest record first.
+        @Schema(description = "Reviews of the risk, newest reviewedOn first, then newest createdAt",
+                example = "[{\"id\": \"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d\", \"reviewedOn\": \"2026-12-09\", "
+                        + "\"outcome\": \"APPROVED\", \"note\": \"Approved\", \"nextReviewAt\": \"2027-06-09\", "
+                        + "\"reviewers\": [], \"createdById\": \"0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b\", "
+                        + "\"createdAt\": \"2026-12-09T10:15:00Z\"}]")
+        List<ComplianceRiskReviewResponse> reviews
 ) {
 }

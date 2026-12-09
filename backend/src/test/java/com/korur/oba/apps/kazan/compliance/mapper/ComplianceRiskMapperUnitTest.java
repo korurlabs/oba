@@ -387,7 +387,7 @@ class ComplianceRiskMapperUnitTest {
             // Act: the detail of the risk is built.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, editor,
                     ComplianceRiskLevel.LOW, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                    List.of());
+                    List.of(), List.of());
 
             // Assert: the editor and the version are shown.
             assertThat(riskDetail.updatedById()).isEqualTo(editor.getId());
@@ -407,7 +407,7 @@ class ComplianceRiskMapperUnitTest {
             // Act: the detail of the risk is built with those IDs.
             ComplianceRiskDetailResponse riskDetail = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
                     List.of(), List.of(), List.of(), List.of(), List.of(firstId, secondId), List.of(secondId),
-                    List.of());
+                    List.of(), List.of());
 
             // Assert: the IDs keep the caller's order and the empty list stays an empty list.
             assertThat(riskDetail.assetIds()).containsExactly(firstId, secondId);

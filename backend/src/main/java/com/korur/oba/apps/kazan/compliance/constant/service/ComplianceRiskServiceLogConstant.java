@@ -50,6 +50,13 @@ public final class ComplianceRiskServiceLogConstant {
     // Logged when an admin starts to delete a risk.
     public static final String RISK_DELETING = "Deleting risk: id={}, userId={}, organizationId={}";
 
+    // Logged when an admin starts to record a review of a risk.
+    public static final String RISK_REVIEWING = "Recording risk review: id={}, userId={}, organizationId={}";
+
+    // Logged after a review is stored and the risk's approval and review dates are set.
+    public static final String RISK_REVIEWED = "Risk reviewed: id={}, organizationId={}, reviewId={}, outcome={}, "
+            + "reviewers={}, approval={}, nextReviewAt={}";
+
     // Logged when the risk register is asked for.
     public static final String RISKS_LISTING = "Listing risks: organizationId={}";
 

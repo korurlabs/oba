@@ -10,14 +10,19 @@ import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskExceptionLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskReviewCreateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
@@ -29,16 +34,21 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks risk lookups and the approval and acceptance rules.
+ * Checks risk lookups, the approval and acceptance rules and the reviews of a risk.
  *
  * Bigger picture:
- * Holds the business rules of the risk register, so the risk and risk link services ask one place. It reads no
- * other domain, so the risk query service can use {@link #ensureRiskExists} while the vulnerability domain reads
- * risks through that query service; the control and vulnerability links of a risk are checked by
- * {@link ComplianceRiskLinkValidator} instead.
+ * Holds the business rules of the risk register, so the risk and risk link services ask one place. Of the other
+ * domains it reads only the organization members, through {@link OrganizationMemberQueryService}, to check the
+ * reviewers of a review; it reads no vulnerability or control service, so the risk query service can use
+ * {@link #ensureRiskExists} while the vulnerability domain reads risks through that query service. The control and
+ * vulnerability links of a risk are checked by {@link ComplianceRiskLinkValidator} instead.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,8 +65,11 @@ public class ComplianceRiskValidator {
     // Reads live risks scoped by organization.
     private final ComplianceRiskRepository riskRepository;
 
-    // UTC clock that decides what today is for the approval date.
+    // UTC clock that decides what today is for the approval and review dates.
     private final Clock clock;
+
+    // Answers whether a reviewer is an active member of the organization.
+    private final OrganizationMemberQueryService organizationMemberQueryService;
 
     // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
@@ -131,31 +144,38 @@ public class ComplianceRiskValidator {
 
     /**
      * Purpose:
-     * Ensures an approved risk has its approval date, not after today in UTC, and its approvers, and a draft neither.
-     * The database checks the presence too, but not the date.
+     * Ensures an approved risk has its approval date, not after today in UTC, and its approvers, a draft neither, and
+     * a risk under review both or neither. The database checks the presence too, but not the date.
      *
      * Bigger picture:
      * Approval by the risk owners is what ISO/IEC 27001 asks of the risk treatment plan, so an approved risk must say
-     * when and by whom. A date in the future would claim an approval that has not happened yet.
+     * when and by whom. A date in the future would claim an approval that has not happened yet. A risk under review
+     * keeps its last approval visible while the owners reassess it, or has none when it was never approved.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-09
      * @param approval the approval state
      * @param approvedOn the approval date, or null
      * @param approvedBy the stripped approvers, null when none or blank
      * @throws ValidationException if the fields do not match the approval state
      */
     public void validateApproval(ComplianceRiskApproval approval, LocalDate approvedOn, String approvedBy) {
+        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        // A full approval has a date that is not in the future and an approver; no approval has neither.
+        boolean fullApproval = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
+        boolean noApproval = approvedOn == null && approvedBy == null;
         boolean consistent;
-        // An approved risk needs an approval date that is not in the future and an approver.
         if (approval == ComplianceRiskApproval.APPROVED) {
-            LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
-            consistent = approvedOn != null && !approvedOn.isAfter(today) && approvedBy != null;
+            // An approved risk needs the full approval.
+            consistent = fullApproval;
+        } else if (approval == ComplianceRiskApproval.IN_REVIEW) {
+            // A risk under review keeps its last full approval or has none.
+            consistent = fullApproval || noApproval;
         } else {
-            // A risk that is not approved carries neither an approval date nor an approver.
-            consistent = approvedOn == null && approvedBy == null;
+            // A draft carries neither an approval date nor an approver.
+            consistent = noApproval;
         }
         // A consistent approval passes.
         if (consistent) {
@@ -194,5 +214,177 @@ public class ComplianceRiskValidator {
                 ComplianceRiskExceptionLogConstant.RISK_ACCEPTANCE_JUSTIFICATION_MISSING, treatment);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED,
                 Map.of(ComplianceRiskConstant.FIELD_TREATMENT, treatment));
+    }
+
+    /**
+     * Checks a review of a risk and returns its reviewers.
+     *
+     * Step 1 - Check the version:
+     * The review changes the risk's approval and review dates, so it is refused with 409 like an edit when the risk
+     * changed since the client read it, through {@link #ensureVersion}.
+     *
+     * Step 2 - Check the review day:
+     * A review records a meeting that took place, so its day is not after today in UTC (KAZ_VAL_097).
+     *
+     * Step 3 - Check the next review day:
+     * Risks are reassessed at planned intervals: the next review lies after the review day and at most 24 months
+     * after it (KAZ_VAL_098).
+     *
+     * Step 4 - Resolve the reviewers:
+     * The requested reviewers, duplicates collapsed, or the member who records the review when none are named. Each
+     * must be an active member of the organization; the review is refused naming every one who is not
+     * (KAZ_VAL_099), and an unknown user reads the same way, so the check reveals nothing about other organizations.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param risk the loaded risk
+     * @param request the review
+     * @param actor the member who records the review
+     * @return the reviewers, in the order of the request
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if the
+     *         risk changed since the client read it
+     * @throws ValidationException if a date is out of range or a reviewer is no active member of the organization
+     */
+    public List<User> ensureReviewIsValid(UUID organizationId, ComplianceRisk risk,
+                                          ComplianceRiskReviewCreateRequest request, User actor) {
+        // 1. Refuse a review based on an older version of the risk.
+        ensureVersion(organizationId, risk, request.version());
+        // 2. Refuse a review dated after today in UTC.
+        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        ensureReviewDayHasPassed(risk, request.reviewedOn(), today);
+        // 3. Refuse a next review that is not after the review or lies too far after it.
+        ensureNextReviewIsPlannedInRange(risk, request.reviewedOn(), request.nextReviewAt());
+        // 4. Take the named reviewers, or the actor when none are named, and keep only active members.
+        List<UUID> wantedReviewers = selectWantedReviewers(request.reviewerIds(), actor);
+        return findReviewersOfTheOrganization(organizationId, wantedReviewers);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a review day is not after today in UTC.
+     *
+     * Bigger picture:
+     * A review in the future would record an approval that has not happened yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param risk the reviewed risk, for the log
+     * @param reviewedOn the review day
+     * @param today the current day in UTC
+     * @throws ValidationException if the review day is after today
+     */
+    private void ensureReviewDayHasPassed(ComplianceRisk risk, LocalDate reviewedOn, LocalDate today) {
+        // A review on or before today passes.
+        if (!reviewedOn.isAfter(today)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.REVIEW_DATE_IN_FUTURE,
+                risk.getId(), reviewedOn, today);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEW_DATE_IN_FUTURE,
+                Map.of(ComplianceRiskConstant.FIELD_REVIEWED_ON, reviewedOn.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Ensures the next review lies after the review day and at most 24 months after it.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 asks for risk assessment at planned intervals; a plan that ends before the review, or lies more
+     * than two years away, is no plan the register should accept.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param risk the reviewed risk, for the log
+     * @param reviewedOn the review day
+     * @param nextReviewAt the planned day of the next review
+     * @throws ValidationException if the next review is not in range
+     */
+    private void ensureNextReviewIsPlannedInRange(ComplianceRisk risk, LocalDate reviewedOn, LocalDate nextReviewAt) {
+        LocalDate latestNextReview = reviewedOn.plusMonths(ComplianceRiskConstant.NEXT_REVIEW_MAX_MONTHS);
+        // A next review after the review day and not past the latest allowed day passes.
+        if (nextReviewAt.isAfter(reviewedOn) && !nextReviewAt.isAfter(latestNextReview)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                ComplianceRiskExceptionLogConstant.NEXT_REVIEW_OUT_OF_RANGE, risk.getId(), reviewedOn, nextReviewAt);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE,
+                Map.of(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT, nextReviewAt.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Lists the users a review names, each once in the order of the request, or the actor when it names none.
+     *
+     * Bigger picture:
+     * A member who records a review alone need not name themself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param reviewerIds the requested reviewer ids, null or empty when none
+     * @param actor the member who records the review
+     * @return the wanted reviewer ids, never empty
+     */
+    private static List<UUID> selectWantedReviewers(List<UUID> reviewerIds, User actor) {
+        Set<UUID> wantedReviewers = new LinkedHashSet<>();
+        // No named reviewer means the member who records the review reviewed alone.
+        if (reviewerIds == null || reviewerIds.isEmpty()) {
+            wantedReviewers.add(actor.getId());
+            return new ArrayList<>(wantedReviewers);
+        }
+        // Keep each named reviewer once, in the order of the request.
+        for (UUID reviewerId : reviewerIds) {
+            wantedReviewers.add(reviewerId);
+        }
+        return new ArrayList<>(wantedReviewers);
+    }
+
+    /**
+     * Purpose:
+     * Returns the users behind the wanted reviewer ids when every one is an active member of the organization, and
+     * refuses the review naming those who are not.
+     *
+     * Bigger picture:
+     * Only members of the organization review its risks. A disabled membership counts as none, and an unknown user
+     * reads the same as a member of another organization, so the answer reveals nothing outside the tenant.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param wantedReviewers the wanted reviewer ids, each once
+     * @return the reviewers, in the order of the ids
+     * @throws ValidationException naming the reviewerIds that are no active member of the organization
+     */
+    private List<User> findReviewersOfTheOrganization(UUID organizationId, List<UUID> wantedReviewers) {
+        List<User> reviewers = new ArrayList<>();
+        List<String> outsiders = new ArrayList<>();
+        // Look up each wanted reviewer's membership; a missing or disabled one makes the user an outsider.
+        for (UUID reviewerId : wantedReviewers) {
+            Optional<OrganizationMember> membership = organizationMemberQueryService.findMember(organizationId,
+                    reviewerId);
+            if (membership.isPresent() && membership.get().getStatus() == OrganizationMemberStatus.ACTIVE) {
+                reviewers.add(membership.get().getUser());
+            } else {
+                outsiders.add(reviewerId.toString());
+            }
+        }
+        // Every reviewer is a member, so the review may name them.
+        if (outsiders.isEmpty()) {
+            return reviewers;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.REVIEWERS_NOT_MEMBERS,
+                outsiders, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER,
+                Map.of(ComplianceRiskConstant.FIELD_REVIEWER_IDS, outsiders));
     }
 }

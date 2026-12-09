@@ -71,6 +71,9 @@ import com.korur.oba.support.ObaIntegrationTest;
  */
 class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
 
+    // The UTC day the list filters treat as today; the overdue filter compares the next review with it.
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
+
     // The organization of this test; a fresh one per test keeps tests independent.
     private final UUID organizationId = UUID.randomUUID();
 
@@ -374,7 +377,7 @@ class ComplianceRiskRepositoryIT extends ObaIntegrationTest {
         List<UUID> listedRisks = new ArrayList<>();
         // Note every risk the register would show for these filters.
         for (ComplianceRisk risk : riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId,
-                request))) {
+                request, TODAY))) {
             listedRisks.add(risk.getId());
         }
         return listedRisks;

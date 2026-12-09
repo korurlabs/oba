@@ -99,7 +99,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
     // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
-    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither; a risk in review has both or neither.", ExceptionCategory.VAL),
 
     // Accepting a risk is a management decision that must be justified.
     VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
@@ -164,6 +164,15 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Only an incident is worked by a playbook; a drill names its playbook in its drill details.
     VAL_TICKET_PLAYBOOK_NOT_ALLOWED("KAZ_VAL_096", "Only an Incident ticket has a playbook. A response exercise names its playbook in its drill details.", ExceptionCategory.VAL),
+
+    // A review records a meeting that took place, so its day cannot lie in the future; errorValues reviewedOn names the day.
+    VAL_COMPLIANCE_RISK_REVIEW_DATE_IN_FUTURE("KAZ_VAL_097", "The review date must not be in the future.", ExceptionCategory.VAL),
+
+    // Risks are reassessed at planned intervals, so the next review lies after the review and at most 24 months after it; errorValues nextReviewAt names the day.
+    VAL_COMPLIANCE_RISK_NEXT_REVIEW_OUT_OF_RANGE("KAZ_VAL_098", "The next review must be after the review date and at most 24 months after it.", ExceptionCategory.VAL),
+
+    // Only members of the organization review its risks; errorValues reviewerIds lists the users who are not.
+    VAL_COMPLIANCE_RISK_REVIEWER_NOT_MEMBER("KAZ_VAL_099", "Every reviewer must be an active member of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

@@ -55,6 +55,7 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskReviewRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
@@ -62,6 +63,7 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -100,6 +102,14 @@ class ComplianceRiskQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Answers the review history of a risk; empty unless a test says otherwise.
+    @Mock
+    private ComplianceRiskReviewRepository reviewRepository;
+
+    // Answers the reviewer memberships, which no read asks for.
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
     /**
      * Purpose:
      * Builds the service with mocked repositories and the real mappers, calculators, link grouper, sort resolver and
@@ -121,8 +131,9 @@ class ComplianceRiskQueryServiceImplUnitTest {
                 new ComplianceRiskLevelCalculator(loggingService), new ComplianceAssetCriticalityCalculator(),
                 new ComplianceLinkGrouper(), new ComplianceUserLookup(userQueryService),
                 new SortResolver(new LoggingService()),
-                new ComplianceRiskValidator(riskRepository, Clock.systemUTC(), loggingService),
-                loggingService);
+                new ComplianceRiskValidator(riskRepository, Clock.systemUTC(), organizationMemberQueryService,
+                        loggingService),
+                loggingService, reviewRepository, Clock.systemUTC());
     }
 
     /**

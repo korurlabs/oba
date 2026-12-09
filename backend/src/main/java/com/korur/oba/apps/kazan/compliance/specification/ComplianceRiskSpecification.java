@@ -9,6 +9,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -165,6 +166,39 @@ public final class ComplianceRiskSpecification {
             return noOp();
         }
         return (root, query, cb) -> cb.equal(root.get(ComplianceRiskConstant.FIELD_APPROVAL), approval);
+    }
+
+    /**
+     * Purpose:
+     * Keeps the risks whose review is overdue, or those whose review is not. Returns no-op if reviewOverdue is null.
+     *
+     * Bigger picture:
+     * ISO/IEC 27001 asks for risk assessment at planned intervals, so the register lists the risks whose next
+     * review day lies before today or was never planned. A review planned for today is not overdue yet. Today is the
+     * UTC day the caller passes in from its clock, so the filter does not depend on the database's zone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param reviewOverdue true for the overdue risks, false for the others, null for all
+     * @param today the current day in UTC
+     * @return the overdue filter
+     */
+    private static Specification<ComplianceRisk> byReviewOverdue(Boolean reviewOverdue, LocalDate today) {
+        // No choice means every risk is shown, so the filter adds no condition.
+        if (reviewOverdue == null) {
+            return noOp();
+        }
+        // An overdue risk was never reviewed or its next review day has passed.
+        if (reviewOverdue) {
+            return (root, query, cb) -> cb.or(
+                    cb.isNull(root.get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT)),
+                    cb.lessThan(root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT), today));
+        }
+        // A risk that is not overdue has a next review planned for today or later.
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(
+                root.<LocalDate>get(ComplianceRiskConstant.FIELD_NEXT_REVIEW_AT), today);
     }
 
     /**
@@ -397,12 +431,14 @@ public final class ComplianceRiskSpecification {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-09
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
+     * @param today          the current day in UTC, for the overdue filter
      * @return combined specification with all applicable filters
      */
-    public static Specification<ComplianceRisk> filterBy(UUID organizationId, ComplianceRiskQueryRequest request) {
+    public static Specification<ComplianceRisk> filterBy(UUID organizationId, ComplianceRiskQueryRequest request,
+                                                         LocalDate today) {
         Specification<ComplianceRisk> spec = byOrganization(organizationId);
         // Without a query request only the organization filter applies.
         if (request == null) {
@@ -412,6 +448,7 @@ public final class ComplianceRiskSpecification {
                 .and(byStatus(request.getStatus()))
                 .and(byTreatment(request.getTreatment()))
                 .and(byApproval(request.getApproval()))
+                .and(byReviewOverdue(request.getReviewOverdue(), today))
                 .and(byKey(request.getKey()))
                 .and(byOwnerRole(request.getOwnerRole()))
                 .and(bySearch(request.getSearch()))
