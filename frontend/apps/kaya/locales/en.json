@@ -425,5 +425,90 @@
       "files": "{count, plural, one {{count} file} other {{count} files}}",
       "notReadNote": "not read ({note})"
     }
+  },
+  "repositories": {
+    "page": {
+      "title": "Repositories",
+      "description": "Every repository Kaya delivers to, with the packs it receives. An owner connects a repository here; one is also connected when its first session is recorded.",
+      "search": "Search repositories",
+      "searchPlaceholder": "Name or remote",
+      "connect": "Connect repository",
+      "loadFailed": "Could not load the repositories",
+      "loading": "Loading repositories",
+      "emptyTitle": "No repositories yet",
+      "emptyDescription": "An owner connects a repository here, or it appears once a session in it is recorded.",
+      "filteredTitle": "No repository matches",
+      "filteredDescription": "No repository matches the search and filters.",
+      "reloadFailed": "The latest reload failed, showing the previous list: {reason}",
+      "actions": "Actions",
+      "noTemplate": "None"
+    },
+    "fields": {
+      "name": "Name",
+      "remote": "Remote",
+      "ticketUrlTemplate": "Ticket URL template",
+      "status": "Status"
+    },
+    "statuses": {
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived"
+    },
+    "edit": {
+      "title": "Edit {name}",
+      "templateHint": "An https URL with '{key}' where the ticket key goes; empty for no ticket links.",
+      "statusHint": "Kaya refuses new sessions of an archived repository; its old sessions stay.",
+      "cancel": "Cancel"
+    },
+    "connect": {
+      "title": "Connect a repository",
+      "description": "Kaya delivers the organization's required packs and the packs you choose.",
+      "remoteHint": "An HTTPS or SSH git remote, such as git@github.com:owner/name.git.",
+      "nameHint": "Leave empty to use the last part of the remote.",
+      "packs": "Packs",
+      "noRequired": "No pack is required.",
+      "required": "Every repository receives: <mono>{names}</mono>.",
+      "cancel": "Cancel",
+      "submit": "Connect",
+      "noRelease": "Kaya connected the repository but sent no release. Reload the page.",
+      "nothingApproved": "No pack the repository would receive has an approved version yet, so it would get no release. Choose a pack with an approved version, or approve a version first.",
+      "connected": "Connected {name}. Release {number} delivers {files} files.",
+      "sync": "Run <code>oba kaya sync</code> in a checkout of <mono>{remote}</mono> to deliver it.",
+      "close": "Close"
+    },
+    "packs": {
+      "title": "Packs of {name}",
+      "button": "Packs",
+      "description": "The repository receives each pack with its parent packs. Saving publishes a new release.",
+      "loadFailed": "Could not load the packs",
+      "loading": "Loading the packs",
+      "required": "Required packs",
+      "everyRepository": "Every repository",
+      "cancel": "Cancel"
+    },
+    "rows": {
+      "none": "The repository uses no pack of its own.",
+      "list": "Packs of the repository",
+      "pack": "Pack",
+      "choosePack": "Choose a pack",
+      "folder": "Mount folder",
+      "folderPlaceholder": "Repository root",
+      "remove": "Remove the pack",
+      "add": "Add pack",
+      "hint": "Leave the folder empty to use a pack at the repository root. A folder such as projects/kagi mounts the pack there: its AGENTS.md lands in that folder and its rules must be scoped to it.",
+      "packMissing": "Choose a pack in every row.",
+      "checkFolder": "Check the folder.",
+      "folderTwice": "The folder {folder} is given twice.",
+      "foldersNested": "The folders {first} and {second} lie inside one another.",
+      "checkValues": "Check the values entered."
+    },
+    "form": {
+      "remoteRequired": "Enter the git remote.",
+      "remoteTooLong": "A remote has at most 500 characters.",
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "A name has at most 100 characters.",
+      "packsTooMany": "A repository uses at most {max} packs.",
+      "templateTooLong": "A template has at most 500 characters.",
+      "templateInvalid": "Use an https URL that contains '{key}', such as https://tickets.example.com/browse/'{key}'."
+    }
   }
 }

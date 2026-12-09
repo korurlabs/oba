@@ -1,3 +1,5 @@
+import type { useTranslations } from "next-intl";
+
 import { flattenPackTree, ownersOf, packTree } from "@/features/scope/components/owners";
 import {
   mountFolderSchema,
@@ -7,6 +9,9 @@ import {
   type RepositoryPackUpdateRequest,
 } from "@/features/scope/schemas";
 import { KayaApiError } from "@/lib/api/errors";
+
+/** The translator of the `repositories` messages, for the row checks built outside a component. */
+export type RepositoriesTranslator = ReturnType<typeof useTranslations<"repositories">>;
 
 /** One editable row of a repository's pack list; an empty folder means the repository root. */
 export type PackRow = { key: string; packId: string; folder: string };
@@ -79,11 +84,11 @@ function inside(folder: string, other: string): boolean {
  * mounted pack that another used pack inherits, a rule not scoped to its
  * folder), so its refusal is shown too.
  */
-export function checkRows(rows: readonly PackRow[]): RowsCheck {
+export function checkRows(t: RepositoriesTranslator, rows: readonly PackRow[]): RowsCheck {
   const folders: { key: string; folder: string }[] = [];
   for (const row of rows) {
     if (row.packId === "") {
-      return { ok: false, message: "Choose a pack in every row.", rowKey: row.key };
+      return { ok: false, message: t("rows.packMissing"), rowKey: row.key };
     }
     const typed = row.folder.trim();
     if (typed === "") continue;
@@ -91,7 +96,7 @@ export function checkRows(rows: readonly PackRow[]): RowsCheck {
     if (!parsed.success) {
       return {
         ok: false,
-        message: parsed.error.issues[0]?.message ?? "Check the folder.",
+        message: parsed.error.issues[0]?.message ?? t("rows.checkFolder"),
         rowKey: row.key,
       };
     }
@@ -106,8 +111,8 @@ export function checkRows(rows: readonly PackRow[]): RowsCheck {
         ok: false,
         message:
           clash.folder === parsed.data
-            ? `The folder ${parsed.data} is given twice.`
-            : `The folders ${clash.folder} and ${parsed.data} lie inside one another.`,
+            ? t("rows.folderTwice", { folder: parsed.data })
+            : t("rows.foldersNested", { first: clash.folder, second: parsed.data }),
         rowKey: row.key,
       };
     }
@@ -122,7 +127,7 @@ export function checkRows(rows: readonly PackRow[]): RowsCheck {
   if (!parsed.success) {
     return {
       ok: false,
-      message: parsed.error.issues[0]?.message ?? "Check the values entered.",
+      message: parsed.error.issues[0]?.message ?? t("rows.checkValues"),
       rowKey: null,
     };
   }

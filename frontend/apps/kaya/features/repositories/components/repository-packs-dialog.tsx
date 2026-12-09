@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Layers } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -33,13 +34,14 @@ import {
 type Failure = { message: string; rowKey: string | null };
 
 function RequiredRows({ entries }: { entries: readonly RepositoryPackEntryResponse[] }) {
+  const t = useTranslations("repositories.packs");
   if (entries.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1" aria-label="Required packs">
+    <ul className="flex flex-col gap-1" aria-label={t("required")}>
       {entries.map((entry: RepositoryPackEntryResponse) => (
         <li key={entry.id} className="flex items-center gap-2 text-sm">
           <span className="font-mono">{entry.name}</span>
-          <Badge variant="muted">Every repository</Badge>
+          <Badge variant="muted">{t("everyRepository")}</Badge>
         </li>
       ))}
     </ul>
@@ -61,6 +63,8 @@ function PacksForm({
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const t = useTranslations("repositories");
+  const tRoot = useTranslations();
   const update = useUpdateRepositoryPacks();
   const [rows, setRows] = useState<PackRow[]>(() =>
     addPackId === undefined ? rowsOf(entries) : rowsWith(entries, addPackId)
@@ -76,7 +80,7 @@ function PacksForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const checked = checkRows(rows);
+    const checked = checkRows(t, rows);
     if (!checked.ok) {
       setFailure({ message: checked.message, rowKey: checked.rowKey });
       return;
@@ -109,10 +113,10 @@ function PacksForm({
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("packs.cancel")}
         </Button>
         <Button type="submit" disabled={busy}>
-          Save
+          {tRoot("save")}
         </Button>
       </DialogFooter>
     </form>
@@ -146,6 +150,7 @@ export function RepositoryPacksDialog({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const t = useTranslations("repositories.packs");
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = openProp !== undefined;
   const open = controlled ? openProp : ownOpen;
@@ -165,8 +170,8 @@ export function RepositoryPacksDialog({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Packs of ${repositoryName}`}
-            title="Packs"
+            aria-label={t("title", { name: repositoryName })}
+            title={t("button")}
           >
             <Layers aria-hidden />
           </Button>
@@ -174,19 +179,17 @@ export function RepositoryPacksDialog({
       )}
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Packs of {repositoryName}</DialogTitle>
-          <DialogDescription>
-            The repository receives each pack with its parent packs. Saving publishes a new release.
-          </DialogDescription>
+          <DialogTitle>{t("title", { name: repositoryName })}</DialogTitle>
+          <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
         {failed ? (
           <LoadError
-            title="Could not load the packs"
+            title={t("loadFailed")}
             message={describeError(failed.error)}
             onRetry={() => void failed.refetch()}
           />
         ) : packData === undefined || listData === undefined ? (
-          <TableLoading label="Loading the packs" />
+          <TableLoading label={t("loading")} />
         ) : (
           <PacksForm
             key={`${repositoryId}-${list.dataUpdatedAt}`}

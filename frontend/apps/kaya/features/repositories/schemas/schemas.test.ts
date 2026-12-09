@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
-import { repositoryUpdateRequestSchema } from ".";
+import en from "@/locales/en.json";
+
+import { createRepositoryUpdateRequestSchema } from ".";
+
+// The real English messages, typed as the app's provider types them, so each
+// message is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "repositories" });
+const repositoryUpdateRequestSchema = createRepositoryUpdateRequestSchema(t);
 
 describe("repositoryUpdateRequestSchema", () => {
   test("accepts an empty template, which removes it", () => {

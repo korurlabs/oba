@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect } from "@oba/ui/sky/field";
@@ -38,17 +39,18 @@ function PackRowFields({
   onChange: (next: PackRow) => void;
   onRemove: () => void;
 }) {
+  const t = useTranslations("repositories.rows");
   return (
     <li className="flex items-start gap-2">
       <NativeSelect
-        aria-label="Pack"
+        aria-label={t("pack")}
         className="w-44 shrink-0 font-mono"
         value={row.packId}
         disabled={disabled}
         aria-invalid={invalid && row.packId === "" ? true : undefined}
         onChange={(event) => onChange({ ...row, packId: event.target.value })}
       >
-        <option value="">Choose a pack</option>
+        <option value="">{t("choosePack")}</option>
         {options.map((option: PackOption) => (
           <option key={option.id} value={option.id}>
             {`${LEVEL_INDENT.repeat(option.depth)}${option.name}`}
@@ -56,8 +58,8 @@ function PackRowFields({
         ))}
       </NativeSelect>
       <Input
-        aria-label="Mount folder"
-        placeholder="Repository root"
+        aria-label={t("folder")}
+        placeholder={t("folderPlaceholder")}
         className="font-mono"
         value={row.folder}
         maxLength={PACK_LIMITS.rootMax}
@@ -69,7 +71,7 @@ function PackRowFields({
         type="button"
         variant="ghost"
         size="icon"
-        aria-label="Remove the pack"
+        aria-label={t("remove")}
         disabled={disabled}
         onClick={onRemove}
       >
@@ -104,12 +106,13 @@ export function PackRowsEditor({
   disabled: boolean;
   onChange: (next: PackRow[]) => void;
 }) {
+  const t = useTranslations("repositories.rows");
   return (
     <>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">The repository uses no pack of its own.</p>
+        <p className="text-muted-foreground text-sm">{t("none")}</p>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label="Packs of the repository">
+        <ul className="flex flex-col gap-2" aria-label={t("list")}>
           {rows.map((row: PackRow) => (
             <PackRowFields
               key={row.key}
@@ -136,13 +139,9 @@ export function PackRowsEditor({
         }
       >
         <Plus aria-hidden />
-        Add pack
+        {t("add")}
       </Button>
-      <p className="text-muted-foreground text-xs">
-        Leave the folder empty to use a pack at the repository root. A folder such as projects/kagi
-        mounts the pack there: its AGENTS.md lands in that folder and its rules must be scoped to
-        it.
-      </p>
+      <p className="text-muted-foreground text-xs">{t("hint")}</p>
     </>
   );
 }

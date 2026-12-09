@@ -11,53 +11,55 @@ export const RepositoryStatus = RepositoryStatusSchema.enum;
 // ── Request Schemas ─────────────────────────────────────────────────
 /**
  * `POST /repositories`: the client checks presence and length of the remote
- * only; the server alone decides whether it has an accepted git form.
+ * only; the server alone decides whether it has an accepted git form. `t` is
+ * the `repositories` translator.
  */
-export const repositoryCreateRequestSchema = z.object({
-  remoteUrl: z
-    .string()
-    .trim()
-    .min(1, "Enter the git remote.")
-    .max(500, "A remote has at most 500 characters."),
-  /** Empty leaves the name to the server, which takes the last part of the remote. */
-  name: z
-    .string()
-    .trim()
-    .max(100, "A name has at most 100 characters.")
-    .transform((name) => (name === "" ? undefined : name))
-    .optional(),
-  /**
-   * The repository's own packs in display order, each at the root or in a
-   * folder; left out, the first release composes the required packs only.
-   */
-  packs: z
-    .array(repositoryPackItemRequestSchema)
-    .max(
-      PACK_LIMITS.repositoryPacksMax,
-      `A repository uses at most ${PACK_LIMITS.repositoryPacksMax} packs.`
-    )
-    .optional(),
-});
+export const createRepositoryCreateRequestSchema = (
+  t: (key: string, values?: Record<string, number>) => string
+) =>
+  z.object({
+    remoteUrl: z.string().trim().min(1, t("form.remoteRequired")).max(500, t("form.remoteTooLong")),
+    /** Empty leaves the name to the server, which takes the last part of the remote. */
+    name: z
+      .string()
+      .trim()
+      .max(100, t("form.nameTooLong"))
+      .transform((name) => (name === "" ? undefined : name))
+      .optional(),
+    /**
+     * The repository's own packs in display order, each at the root or in a
+     * folder; left out, the first release composes the required packs only.
+     */
+    packs: z
+      .array(repositoryPackItemRequestSchema)
+      .max(
+        PACK_LIMITS.repositoryPacksMax,
+        t("form.packsTooMany", { max: PACK_LIMITS.repositoryPacksMax })
+      )
+      .optional(),
+  });
 
-export const repositoryUpdateRequestSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter a name.")
-    .max(100, "A name has at most 100 characters.")
-    .optional(),
-  /** "" removes the template. */
-  ticketUrlTemplate: z
-    .string()
-    .trim()
-    .max(500, "A template has at most 500 characters.")
-    .refine(
-      (value: string) => value === "" || /^https:\/\/\S*\{key\}\S*$/.test(value),
-      "Use an https URL that contains {key}, such as https://tickets.example.com/browse/{key}."
-    )
-    .optional(),
-  status: RepositoryStatusSchema.optional(),
-});
+/** `PATCH /repositories/{id}`; `t` is the `repositories` translator. */
+export const createRepositoryUpdateRequestSchema = (t: (key: string) => string) =>
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t("form.nameRequired"))
+      .max(100, t("form.nameTooLong"))
+      .optional(),
+    /** "" removes the template. */
+    ticketUrlTemplate: z
+      .string()
+      .trim()
+      .max(500, t("form.templateTooLong"))
+      .refine(
+        (value: string) => value === "" || /^https:\/\/\S*\{key\}\S*$/.test(value),
+        t("form.templateInvalid")
+      )
+      .optional(),
+    status: RepositoryStatusSchema.optional(),
+  });
 
 // ── Response Schemas ────────────────────────────────────────────────
 /** A repository of `GET /repositories`, archived ones included. */
@@ -78,7 +80,11 @@ export const repositoryCreateResponseSchema = z.object({
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
-export type RepositoryCreateRequest = z.infer<typeof repositoryCreateRequestSchema>;
+export type RepositoryCreateRequest = z.infer<
+  ReturnType<typeof createRepositoryCreateRequestSchema>
+>;
 export type RepositoryCreateResponse = z.infer<typeof repositoryCreateResponseSchema>;
-export type RepositoryUpdateRequest = z.infer<typeof repositoryUpdateRequestSchema>;
+export type RepositoryUpdateRequest = z.infer<
+  ReturnType<typeof createRepositoryUpdateRequestSchema>
+>;
 export type RepositoryListResponse = z.infer<typeof repositoryListResponseSchema>;

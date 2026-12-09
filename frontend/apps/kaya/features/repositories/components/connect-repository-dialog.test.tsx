@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 
 // Radix renders a dialog's content in a portal, which a server render skips; the
 // dialog parts are replaced by plain wrappers so the form is in the markup. The
@@ -42,6 +46,17 @@ afterAll(() => {
 
 const { ConnectRepositoryDialog } = await import("./connect-repository-dialog");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** The node inside the app's real English messages, as its provider gives them. */
+function intl(node: ReactElement): ReactElement {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 const pack = (name: string, required: boolean) => ({
   id: `id-${name}`,
   name,
@@ -54,7 +69,7 @@ const render = (open: boolean, isPending = false, list?: PackList) => {
   pending = isPending;
   packList = list ?? { data: { data: [] }, error: null };
   return renderToStaticMarkup(
-    <ConnectRepositoryDialog open={open} onOpenChange={() => undefined} />
+    intl(<ConnectRepositoryDialog open={open} onOpenChange={() => undefined} />)
   );
 };
 
