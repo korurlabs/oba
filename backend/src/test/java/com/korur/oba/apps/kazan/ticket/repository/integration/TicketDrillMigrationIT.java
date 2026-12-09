@@ -10,42 +10,47 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_195 and V1_2_196 (playbooks, their steps and the drill fields of a ticket) on the
- * schema the application runs on: the playbook step table, the DRILL ticket check, the drill field checks, the one
- * live successor per ticket, the ticket risk and control join tables, and the playbook foreign keys.
+ * Proves the constraints of V1_2_195 and V1_2_196 (runbooks, their steps and the drill fields of a ticket) on the
+ * schema the application runs on: the runbook step table, the DRILL ticket check, the per-type runbook check, the
+ * chaos experiment columns and checks, the drill type values, the absence of the drill join tables, the one live
+ * successor per ticket, and the runbook foreign keys.
  */
 class TicketDrillMigrationIT extends ObaIntegrationTest {
 
+    /** Hypothesis, scope, allowed faults, abort conditions and rollback of a valid chaos experiment. */
+    private static final String[] EXPERIMENT = {"hypothesis", "scope", "faults", "abort", "rollback"};
+
     private UUID organizationId;
     private UUID userId;
-    private UUID playbookId;
+    private UUID runbookId;
     private UUID boardId;
 
     @BeforeEach
     void seed() {
         organizationId = insertOrganization();
         userId = insertUser();
-        playbookId = insertPlaybook(organizationId, 1);
+        runbookId = insertRunbook(organizationId, 1);
         boardId = insertBoard(organizationId);
     }
 
     @Test
-    void playbookKeySequenceRowCanBeStored() {
+    void runbookKeySequenceRowCanBeStored() {
         jdbcTemplate.update(
-                "INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) VALUES (?, 'PLAYBOOK'::shrine_key_sequence_kind_enum, 'KPBK', 1)",
+                "INSERT INTO shrine.key_sequences (organization_id, kind, prefix, counter) VALUES (?, 'RUNBOOK'::shrine_key_sequence_kind_enum, 'KRBK', 1)",
                 organizationId);
 
         String prefix = jdbcTemplate.queryForObject(
-                "SELECT prefix FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'PLAYBOOK'::shrine_key_sequence_kind_enum",
+                "SELECT prefix FROM shrine.key_sequences WHERE organization_id = ? AND kind = 'RUNBOOK'::shrine_key_sequence_kind_enum",
                 String.class, organizationId);
 
-        assertEquals("KPBK", prefix);
+        assertEquals("KRBK", prefix);
     }
 
     @Test
@@ -70,80 +75,80 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void playbookStepsAreRowsNotAColumn() {
+    void runbookStepsAreRowsNotAColumn() {
         Integer stepsColumns = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kazan' AND table_name = 'playbooks' AND column_name = 'steps'",
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kazan' AND table_name = 'runbooks' AND column_name = 'steps'",
                 Integer.class);
-        insertStep(playbookId, 0, "first", null);
-        insertStep(playbookId, 1, "second", "echo ok");
+        insertStep(runbookId, 0, "first", null);
+        insertStep(runbookId, 1, "second", "echo ok");
 
         Integer steps = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM kazan.playbook_steps WHERE playbook_id = ?", Integer.class, playbookId);
+                "SELECT count(*) FROM kazan.runbook_steps WHERE runbook_id = ?", Integer.class, runbookId);
 
         assertEquals(0, stepsColumns);
         assertEquals(2, steps);
     }
 
     @Test
-    void secondStepAtTheSamePositionOfAPlaybookIsRefused() {
-        UUID otherPlaybookId = insertPlaybook(organizationId, 2);
-        insertStep(playbookId, 0, "first", null);
-        insertStep(otherPlaybookId, 0, "first", null);
+    void secondStepAtTheSamePositionOfARunbookIsRefused() {
+        UUID otherRunbookId = insertRunbook(organizationId, 2);
+        insertStep(runbookId, 0, "first", null);
+        insertStep(otherRunbookId, 0, "first", null);
 
-        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "again", null));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(runbookId, 0, "again", null));
     }
 
     @Test
     void stepPositionsAreCheckedAtCommitSoStepsCanTradePlaces() {
-        insertStep(playbookId, 0, "first", null);
-        insertStep(playbookId, 1, "second", null);
+        insertStep(runbookId, 0, "first", null);
+        insertStep(runbookId, 1, "second", null);
 
-        jdbcTemplate.update("UPDATE kazan.playbook_steps SET position = 1 - position WHERE playbook_id = ?", playbookId);
+        jdbcTemplate.update("UPDATE kazan.runbook_steps SET position = 1 - position WHERE runbook_id = ?", runbookId);
 
         String firstTitle = jdbcTemplate.queryForObject(
-                "SELECT title FROM kazan.playbook_steps WHERE playbook_id = ? AND position = 0", String.class, playbookId);
+                "SELECT title FROM kazan.runbook_steps WHERE runbook_id = ? AND position = 0", String.class, runbookId);
         assertEquals("second", firstTitle);
     }
 
     @Test
     void stepWithABlankTextOrANegativePositionIsRefused() {
-        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "  ", null));
-        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, 0, "title", "  "));
-        assertThrows(DataIntegrityViolationException.class, () -> insertStep(playbookId, -1, "title", null));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(runbookId, 0, "  ", null));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(runbookId, 0, "title", "  "));
+        assertThrows(DataIntegrityViolationException.class, () -> insertStep(runbookId, -1, "title", null));
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', ' ', 'expected')",
-                playbookId));
+                "INSERT INTO kazan.runbook_steps (runbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', ' ', 'expected')",
+                runbookId));
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', 'instructions', '')",
-                playbookId));
+                "INSERT INTO kazan.runbook_steps (runbook_id, position, title, instructions, expected_outcome) VALUES (?, 0, 'title', 'instructions', '')",
+                runbookId));
     }
 
     @Test
-    void hardDeletingAPlaybookDeletesItsSteps() {
-        UUID unusedPlaybookId = insertPlaybook(organizationId, 2);
-        insertStep(unusedPlaybookId, 0, "first", null);
+    void hardDeletingARunbookDeletesItsSteps() {
+        UUID unusedRunbookId = insertRunbook(organizationId, 2);
+        insertStep(unusedRunbookId, 0, "first", null);
 
-        jdbcTemplate.update("DELETE FROM kazan.playbooks WHERE id = ?", unusedPlaybookId);
+        jdbcTemplate.update("DELETE FROM kazan.runbooks WHERE id = ?", unusedRunbookId);
 
         Integer steps = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM kazan.playbook_steps WHERE playbook_id = ?", Integer.class, unusedPlaybookId);
+                "SELECT count(*) FROM kazan.runbook_steps WHERE runbook_id = ?", Integer.class, unusedRunbookId);
         assertEquals(0, steps);
     }
 
     @Test
-    void drillTicketNeedsItsDrillTypeAndPlaybook() {
+    void drillTicketNeedsItsDrillTypeAndRunbook() {
         assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", null, null, null, null, false));
-        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", "BACKUP_RESTORE", null, null, null, false));
-        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", null, playbookId, null, null, false));
+        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", "PROCEDURE_TEST", null, null, null, false));
+        assertThrows(DataIntegrityViolationException.class, () -> insertTicket("DRILL", null, runbookId, null, null, false));
         assertThrows(DataIntegrityViolationException.class,
-                () -> insertTicket("FEATURE", "BACKUP_RESTORE", playbookId, null, null, false));
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, null, null, false);
+                () -> insertTicket("FEATURE", "PROCEDURE_TEST", runbookId, null, null, false));
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, null, null, false);
         insertTicket("FEATURE", null, null, null, null, false);
     }
 
     @Test
     void intervalAndPreviousTicketBelongToDrillTicketsOnly() {
-        UUID previousId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, null, false);
+        UUID previousId = insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, null, false);
 
         assertThrows(DataIntegrityViolationException.class, () -> insertTicket("FEATURE", null, null, 3, null, false));
         assertThrows(DataIntegrityViolationException.class, () -> insertTicket("FEATURE", null, null, null, previousId, false));
@@ -152,28 +157,28 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     @Test
     void drillIntervalOutsideOneToThirtySixMonthsIsRefused() {
         assertThrows(DataIntegrityViolationException.class,
-                () -> insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 0, null, false));
+                () -> insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 0, null, false));
         assertThrows(DataIntegrityViolationException.class,
-                () -> insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 37, null, false));
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 1, null, false);
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 36, null, false);
+                () -> insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 37, null, false));
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 1, null, false);
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 36, null, false);
     }
 
     @Test
     void secondLiveSuccessorOfOneTicketIsRefused() {
-        UUID previousId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, null, false);
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, previousId, false);
+        UUID previousId = insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, null, false);
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, previousId, false);
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, previousId, false));
+                () -> insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, previousId, false));
     }
 
     @Test
     void deletedSuccessorAllowsANewOne() {
-        UUID previousId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, null, false);
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, previousId, true);
+        UUID previousId = insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, null, false);
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, previousId, true);
 
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, previousId, false);
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, previousId, false);
 
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM kazan.tickets WHERE drill_previous_ticket_id = ?", Integer.class, previousId);
@@ -182,8 +187,8 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
 
     @Test
     void hardDeletingAPreviousTicketClearsTheLinkOfItsSuccessor() {
-        UUID previousId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, null, false);
-        UUID successorId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, 3, previousId, false);
+        UUID previousId = insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, null, false);
+        UUID successorId = insertTicket("DRILL", "PROCEDURE_TEST", runbookId, 3, previousId, false);
 
         jdbcTemplate.update("DELETE FROM kazan.tickets WHERE id = ?", previousId);
 
@@ -193,51 +198,107 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
-    void playbookUsedByADrillTicketCannotBeHardDeleted() {
-        insertTicket("DRILL", "BACKUP_RESTORE", playbookId, null, null, false);
+    void runbookUsedByADrillTicketCannotBeHardDeleted() {
+        insertTicket("DRILL", "PROCEDURE_TEST", runbookId, null, null, false);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "DELETE FROM kazan.playbooks WHERE id = ?", playbookId));
+                "DELETE FROM kazan.runbooks WHERE id = ?", runbookId));
     }
 
     @Test
-    void ticketRiskLinksAreUniqueAndGoWithTheTicket() {
-        UUID ticketId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, null, null, false);
-        UUID riskId = insertRisk(organizationId, 1);
-        jdbcTemplate.update("INSERT INTO kazan.ticket_risks (ticket_id, risk_id) VALUES (?, ?)", ticketId, riskId);
+    void drillJoinTablesDoNotExistAndTheTicketControlColumnServesDrills() {
+        Integer joinTables = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'kazan' AND table_name IN ('ticket_risks', 'ticket_controls')",
+                Integer.class);
+        Integer controlColumns = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'kazan' AND table_name = 'tickets' AND column_name = 'control_id'",
+                Integer.class);
 
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.ticket_risks (ticket_id, risk_id) VALUES (?, ?)", ticketId, riskId));
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.ticket_risks (ticket_id, risk_id) VALUES (?, ?)", ticketId, UUID.randomUUID()));
-
-        jdbcTemplate.update("DELETE FROM kazan.tickets WHERE id = ?", ticketId);
-        Integer links = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM kazan.ticket_risks WHERE risk_id = ?", Integer.class, riskId);
-        assertEquals(0, links);
+        assertEquals(0, joinTables);
+        assertEquals(1, controlColumns);
     }
 
     @Test
-    void ticketControlLinksAreUniqueAndGoWithTheControl() {
-        UUID ticketId = insertTicket("DRILL", "BACKUP_RESTORE", playbookId, null, null, false);
-        UUID controlId = insertControl(organizationId, 1);
-        jdbcTemplate.update("INSERT INTO kazan.ticket_controls (ticket_id, control_id) VALUES (?, ?)", ticketId, controlId);
+    void drillTypeEnumHoldsExactlyProcedureTestAndChaosExperiment() {
+        List<String> labels = jdbcTemplate.queryForList(
+                "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'kazan_ticket_drill_type_enum' ORDER BY e.enumsortorder",
+                String.class);
 
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.ticket_controls (ticket_id, control_id) VALUES (?, ?)", ticketId, controlId));
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kazan.ticket_controls (ticket_id, control_id) VALUES (?, ?)", UUID.randomUUID(), controlId));
-
-        jdbcTemplate.update("DELETE FROM kazan.compliance_controls WHERE id = ?", controlId);
-        Integer links = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM kazan.ticket_controls WHERE ticket_id = ?", Integer.class, ticketId);
-        assertEquals(0, links);
+        assertEquals(List.of("PROCEDURE_TEST", "CHAOS_EXPERIMENT"), labels);
     }
 
     @Test
-    void vulnerabilityPlaybookOfAnotherOrganizationIsRefused() {
+    void oldDrillTypeValuesAreRefused() {
+        assertThrows(DataIntegrityViolationException.class,
+                () -> insertTicket("DRILL", "BACKUP_RESTORE", null, null, null, false));
+    }
+
+    @Test
+    void runbookCheckRefusesAProcedureTestWithoutARunbookAndAChaosRowWithOne() {
+        assertThrows(DataIntegrityViolationException.class,
+                () -> insertTicket("DRILL", "PROCEDURE_TEST", null, null, null, false));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", runbookId, EXPERIMENT));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> insertTicket("FEATURE", null, runbookId, null, null, false));
+    }
+
+    @Test
+    void chaosExperimentNeedsAllFiveFieldsAndStoresThem() {
+        UUID id = insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null, EXPERIMENT);
+
+        String hypothesis = jdbcTemplate.queryForObject(
+                "SELECT drill_hypothesis FROM kazan.tickets WHERE id = ?", String.class, id);
+        assertEquals("hypothesis", hypothesis);
+        for (int missing = 0; missing < EXPERIMENT.length; missing++) {
+            String[] fields = EXPERIMENT.clone();
+            fields[missing] = null;
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null, fields),
+                    "a chaos row with field " + missing + " null must be refused");
+        }
+    }
+
+    @Test
+    void experimentFieldsAreRefusedOnProcedureTestAndOnOtherTickets() {
+        for (int set = 0; set < EXPERIMENT.length; set++) {
+            String[] fields = new String[EXPERIMENT.length];
+            fields[set] = "value";
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> insertExperimentTicket("DRILL", "PROCEDURE_TEST", runbookId, fields),
+                    "a PROCEDURE_TEST row with field " + set + " set must be refused");
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> insertExperimentTicket("FEATURE", null, null, fields),
+                    "a FEATURE row with field " + set + " set must be refused");
+        }
+    }
+
+    @Test
+    void everyExperimentFieldRefusesABlankValue() {
+        for (int blank = 0; blank < EXPERIMENT.length; blank++) {
+            String[] fields = EXPERIMENT.clone();
+            fields[blank] = "  ";
+            assertThrows(DataIntegrityViolationException.class,
+                    () -> insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null, fields),
+                    "a blank field " + blank + " must be refused");
+        }
+    }
+
+    @Test
+    void experimentFieldLengthsFollowTheColumns() {
+        String[] atLimit = {"h".repeat(2000), "s".repeat(5000), "f".repeat(2000), "a".repeat(2000), "r".repeat(5000)};
+        insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null, atLimit);
+
+        String[] overLimit = atLimit.clone();
+        overLimit[1] = "s".repeat(5001);
+        assertThrows(DataIntegrityViolationException.class,
+                () -> insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null, overLimit));
+    }
+
+    @Test
+    void vulnerabilityRunbookOfAnotherOrganizationIsRefused() {
         UUID otherOrganizationId = insertOrganization();
-        UUID otherPlaybookId = insertPlaybook(otherOrganizationId, 1);
+        UUID otherRunbookId = insertRunbook(otherOrganizationId, 1);
         UUID vulnerabilityId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.vulnerabilities (id, organization_id, number, key, title, impact_score)
@@ -245,19 +306,19 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
                 """, vulnerabilityId, organizationId);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "UPDATE kazan.vulnerabilities SET playbook_id = ? WHERE id = ?", otherPlaybookId, vulnerabilityId));
-        jdbcTemplate.update("UPDATE kazan.vulnerabilities SET playbook_id = ? WHERE id = ?", playbookId, vulnerabilityId);
+                "UPDATE kazan.vulnerabilities SET runbook_id = ? WHERE id = ?", otherRunbookId, vulnerabilityId));
+        jdbcTemplate.update("UPDATE kazan.vulnerabilities SET runbook_id = ? WHERE id = ?", runbookId, vulnerabilityId);
     }
 
     @Test
-    void playbookUsedByAVulnerabilityCannotBeHardDeleted() {
+    void runbookUsedByAVulnerabilityCannotBeHardDeleted() {
         jdbcTemplate.update("""
-                INSERT INTO kazan.vulnerabilities (id, organization_id, number, key, title, impact_score, playbook_id)
+                INSERT INTO kazan.vulnerabilities (id, organization_id, number, key, title, impact_score, runbook_id)
                 VALUES (?, ?, 1, 'KVLN-01', 't', 1.0, ?)
-                """, UUID.randomUUID(), organizationId, playbookId);
+                """, UUID.randomUUID(), organizationId, runbookId);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "DELETE FROM kazan.playbooks WHERE id = ?", playbookId));
+                "DELETE FROM kazan.runbooks WHERE id = ?", runbookId));
     }
 
     private UUID insertOrganization() {
@@ -272,42 +333,20 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    private UUID insertRisk(UUID organization, int number) {
+    private UUID insertRunbook(UUID organization, int number) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_risks (id, organization_id, number, key, title, owner_role, likelihood, impact,
-                                                    treatment, status, approval)
-                VALUES (?, ?, ?, ?, 'risk', 'CTO', 2, 3,
-                        'REDUCTION'::kazan_compliance_risk_treatment_enum,
-                        'OPEN'::kazan_compliance_risk_status_enum,
-                        'DRAFT'::kazan_compliance_risk_approval_enum)
-                """, id, organization, number, "KRSK-" + number);
+                INSERT INTO kazan.runbooks (id, organization_id, number, key, title)
+                VALUES (?, ?, ?, ?, 'runbook')
+                """, id, organization, number, "KRBK-" + number);
         return id;
     }
 
-    private UUID insertControl(UUID organization, int number) {
-        UUID id = UUID.randomUUID();
+    private void insertStep(UUID runbook, int position, String title, String command) {
         jdbcTemplate.update("""
-                INSERT INTO kazan.compliance_controls (id, organization_id, number, key, name, expected, weight)
-                VALUES (?, ?, ?, ?, 'control', 'expected', 5)
-                """, id, organization, number, "KCTL-" + number);
-        return id;
-    }
-
-    private UUID insertPlaybook(UUID organization, int number) {
-        UUID id = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO kazan.playbooks (id, organization_id, number, key, title)
-                VALUES (?, ?, ?, ?, 'playbook')
-                """, id, organization, number, "KPBK-" + number);
-        return id;
-    }
-
-    private void insertStep(UUID playbook, int position, String title, String command) {
-        jdbcTemplate.update("""
-                INSERT INTO kazan.playbook_steps (playbook_id, position, title, instructions, command, expected_outcome)
+                INSERT INTO kazan.runbook_steps (runbook_id, position, title, instructions, command, expected_outcome)
                 VALUES (?, ?, ?, 'instructions', ?, 'expected')
-                """, playbook, position, title, command);
+                """, runbook, position, title, command);
     }
 
     private UUID insertBoard(UUID organization) {
@@ -318,16 +357,29 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    private UUID insertTicket(String type, String drillType, UUID drillPlaybookId, Integer intervalMonths,
+    private UUID insertTicket(String type, String drillType, UUID drillRunbookId, Integer intervalMonths,
                               UUID previousTicketId, boolean deleted) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id, deleted,
-                                           drill_type, drill_playbook_id, drill_interval_months, drill_previous_ticket_id)
+                                           drill_type, drill_runbook_id, drill_interval_months, drill_previous_ticket_id)
                 VALUES (?, 'ticket', ?, ?::kazan_ticket_type_enum, 'TODO'::kazan_ticket_status_enum,
                         'M'::kazan_mission_rank_enum, ?, ?, ?, ?::kazan_ticket_drill_type_enum, ?, ?, ?)
-                """, id, "KEY-" + id, type, boardId, userId, deleted, drillType, drillPlaybookId, intervalMonths,
+                """, id, "KEY-" + id, type, boardId, userId, deleted, drillType, drillRunbookId, intervalMonths,
                 previousTicketId);
+        return id;
+    }
+
+    private UUID insertExperimentTicket(String type, String drillType, UUID drillRunbookId, String[] experiment) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id, deleted,
+                                           drill_type, drill_runbook_id, drill_hypothesis, drill_scope,
+                                           drill_allowed_faults, drill_abort_conditions, drill_rollback)
+                VALUES (?, 'ticket', ?, ?::kazan_ticket_type_enum, 'TODO'::kazan_ticket_status_enum,
+                        'M'::kazan_mission_rank_enum, ?, ?, FALSE, ?::kazan_ticket_drill_type_enum, ?, ?, ?, ?, ?, ?)
+                """, id, "KEY-" + id, type, boardId, userId, drillType, drillRunbookId,
+                experiment[0], experiment[1], experiment[2], experiment[3], experiment[4]);
         return id;
     }
 }
