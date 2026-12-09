@@ -222,6 +222,34 @@ class TicketDrillValidatorUnitTest {
                     });
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"hypothesis", "scope", "allowedFaults", "abortConditions", "rollback"})
+        @DisplayName("A chaos experiment missing or blanking one field is refused naming that field")
+        void chaosExperimentWithoutOneField_throwsFieldsRequiredNamingIt(String field) {
+            // Arrange: the complete experiment with one field blanked, then the same with it removed.
+            TicketDrillRequest complete = chaosExperiment();
+            for (String value : new String[] {null, " "}) {
+                TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null,
+                        pick("hypothesis", field, value, complete.hypothesis()),
+                        pick("scope", field, value, complete.scope()),
+                        pick("allowedFaults", field, value, complete.allowedFaults()),
+                        pick("abortConditions", field, value, complete.abortConditions()),
+                        pick("rollback", field, value, complete.rollback()));
+
+                // Act and Assert
+                assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
+                        .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_DRILL_FIELDS_REQUIRED.getCode());
+                            assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_FIELDS, List.of(field));
+                        });
+            }
+        }
+
+        private String pick(String name, String field, String replacement, String stored) {
+            return name.equals(field) ? replacement : stored;
+        }
+
         @Test
         @DisplayName("A chaos experiment missing fields is refused naming all of them, blank ones included")
         void chaosExperimentMissingSeveral_throwsFieldsRequiredNamingAll() {
