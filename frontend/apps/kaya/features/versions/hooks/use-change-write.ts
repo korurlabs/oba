@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { listChanges } from "@/features/changes/api";
@@ -36,19 +37,17 @@ export type SubmittedChange = { id: string; number: number };
 /** A member rarely holds more open changes of one pack than one page lists. */
 const OWN_DRAFTS_PAGE = 50;
 
-const READ_ONLY = "A repository is read only; choose a pack to edit.";
-const REASON_MISSING = "Say why the change is needed before it is submitted.";
-const UNNAMED = "Kaya created the change but did not name it.";
-const IN_REVIEW_HINT = "Start a change to keep this edit and submit it later.";
+/** The translator of the `versions.write` messages, the refusals of a change write. */
+export type WriteTranslator = ReturnType<typeof useTranslations<"versions.write">>;
 
 /** Why a continued change cannot take over an unsaved edit of a file it no longer has. */
-export function missingEditText(path: string): string {
-  return `Your open change of this pack no longer has ${path}; save or discard your edit first.`;
+export function missingEditText(t: WriteTranslator, path: string): string {
+  return t("missingEdit", { path });
 }
 
 /** Why a continued change cannot take over an unsaved edit of a file it already changed. */
-export function changedEditText(path: string): string {
-  return `Your open change of this pack already changed ${path}; save or discard your edit first.`;
+export function changedEditText(t: WriteTranslator, path: string): string {
+  return t("changedEdit", { path });
 }
 
 /**
@@ -56,13 +55,14 @@ export function changedEditText(path: string): string {
  * holds; null when the change holds the file as the edit started from it.
  */
 export function editTakeoverRefusal(
+  t: WriteTranslator,
   files: readonly VersionFileResponse[],
   edited: EditOrigin
 ): string | null {
   const held = files.find((file: VersionFileResponse) => file.path === edited.path);
-  if (edited.isNew) return held === undefined ? null : changedEditText(edited.path);
-  if (held === undefined) return missingEditText(edited.path);
-  return (held.sha256 ?? null) === edited.sha256 ? null : changedEditText(edited.path);
+  if (edited.isNew) return held === undefined ? null : changedEditText(t, edited.path);
+  if (held === undefined) return missingEditText(t, edited.path);
+  return (held.sha256 ?? null) === edited.sha256 ? null : changedEditText(t, edited.path);
 }
 
 /** Another change of the pack is already in review, so a new one cannot be submitted now. */
@@ -82,6 +82,7 @@ export class ChangeWriteError extends Error {
  * pack's current version is the one the page already shows.
  */
 export function useEditSource(ready: ReadyScope): EditSource | null {
+  const t = useTranslations("changes.detail");
   const session = useDraftSession(ready.scope, ready.owners);
   const { change } = useOpenChange();
   const { target } = session;
@@ -90,7 +91,7 @@ export function useEditSource(ready: ReadyScope): EditSource | null {
   if (change.packId === target.id) return { kind: "change", draft: change };
   return {
     kind: "locked",
-    openPackName: ownerById(ready.owners, change.packId)?.name ?? "another pack",
+    openPackName: ownerById(ready.owners, change.packId)?.name ?? t("anotherPack"),
   };
 }
 
@@ -122,6 +123,8 @@ export function newestOwnDraft(
  * starts from the current version, which the editor started from as well.
  */
 export function useChangeWrite(source: EditSource | null) {
+  const t = useTranslations("versions.write");
+  const tl = useTranslations("versions.lock");
   const { me, organization } = useIdentity();
   const queryClient = useQueryClient();
   const { change, setChangeId } = useOpenChange();
@@ -133,12 +136,12 @@ export function useChangeWrite(source: EditSource | null) {
   const cleanUp = async (failure: unknown, created: SubmittedChange): Promise<ChangeWriteError> => {
     const notes = [describeError(failure)];
     if (failure instanceof KayaApiError && failure.code === IN_REVIEW_CODE)
-      notes.push(IN_REVIEW_HINT);
+      notes.push(t("inReviewHint"));
     try {
       await remove.mutateAsync(created.id);
     } catch (deleteFailure: unknown) {
       console.warn("[versions] A refused one-edit change could not be deleted", deleteFailure);
-      notes.push(`Version ${created.number} was kept; delete it under Changes.`);
+      notes.push(t("kept", { number: created.number }));
     }
     return new ChangeWriteError(notes.join(" "), failure);
   };
@@ -147,16 +150,16 @@ export function useChangeWrite(source: EditSource | null) {
     write: (draftId: string) => Promise<unknown>,
     reason?: string
   ): Promise<SubmittedChange | null> => {
-    if (source === null) throw new Error(READ_ONLY);
-    if (source.kind === "locked") throw new Error(changeLockText(source.openPackName));
+    if (source === null) throw new Error(t("readOnly"));
+    if (source.kind === "locked") throw new Error(changeLockText(tl, source.openPackName));
     if (source.kind === "change") {
       await write(source.draft.id);
       return null;
     }
-    if (reason === undefined) throw new Error(REASON_MISSING);
+    if (reason === undefined) throw new Error(t("reasonMissing"));
     const response = await create.mutateAsync({ packId: source.packId });
     const version = response.data;
-    if (!version?.id) throw new Error(UNNAMED);
+    if (!version?.id) throw new Error(t("unnamed"));
     const created: SubmittedChange = { id: version.id, number: version.number };
     try {
       await write(created.id);
@@ -168,10 +171,10 @@ export function useChangeWrite(source: EditSource | null) {
   };
 
   const startChange = async (packId: string, edited: EditOrigin | null = null): Promise<string> => {
-    if (source?.kind === "locked") throw new Error(changeLockText(source.openPackName));
+    if (source?.kind === "locked") throw new Error(changeLockText(tl, source.openPackName));
     if (change !== null) {
       if (change.packId === packId) return change.id;
-      throw new Error(changeLockText("another pack"));
+      throw new Error(changeLockText(tl, null));
     }
     setStarting(true);
     try {
@@ -186,7 +189,7 @@ export function useChangeWrite(source: EditSource | null) {
       if (id === null) {
         const response = await create.mutateAsync({ packId });
         id = response.data?.id ?? null;
-        if (id === null) throw new Error(UNNAMED);
+        if (id === null) throw new Error(t("unnamed"));
       }
       // Read before it becomes the open change: an open change still loading
       // gives a page no edit source, which unmounts its editor and loses the
@@ -197,7 +200,7 @@ export function useChangeWrite(source: EditSource | null) {
         queryFn: () => getVersion(changeId),
       });
       if (continued && edited !== null) {
-        const refusal = editTakeoverRefusal(detail.data?.files ?? [], edited);
+        const refusal = editTakeoverRefusal(t, detail.data?.files ?? [], edited);
         if (refusal !== null) throw new Error(refusal);
       }
       setChangeId(id);

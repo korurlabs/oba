@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ComponentProps, ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 
 import type { ReadyScope } from "@/features/scope/components";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -10,6 +11,19 @@ import type {
   EffectiveOverrideResponse,
   Owner,
 } from "@/features/scope/schemas";
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
+
+const intlMessages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 // The note and the dialog run their writes through hooks and the API; those
 // are replaced by recorders. The Button records its props so a test can press

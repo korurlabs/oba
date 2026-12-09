@@ -1306,5 +1306,104 @@
       "clean": "Your change breaks no rule, so it may be submitted.",
       "violations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}"
     }
+  },
+  "versions": {
+    "viewer": {
+      "executable": "Executable",
+      "symlink": "Symlink",
+      "alwaysOn": "Always on",
+      "overrides": "Overrides",
+      "pointsTo": "Points to <code>{target}</code>",
+      "pointsToUnknown": "Points to <code>an unknown target</code>",
+      "loadError": "Could not load the file",
+      "binary": "A binary file; its content is not shown.",
+      "binarySized": "A binary file of {size}; its content is not shown.",
+      "contentLabel": "Content of {path}"
+    },
+    "lock": {
+      "why": "Why is this disabled?",
+      "text": "Submit or close your change of {pack} first.",
+      "textOther": "Submit or close your change of another pack first."
+    },
+    "changeControl": {
+      "start": {
+        "trigger": "Start change",
+        "title": "Start a change",
+        "collects": "Every edit you make to files of this pack collects in the change.",
+        "approval": "Nothing reaches a repository until the change is submitted and approved.",
+        "submit": "Submit and close it from the top bar.",
+        "pack": "Pack",
+        "loadingPacks": "Loading packs",
+        "choosePack": "Choose a pack",
+        "cancel": "Cancel",
+        "confirm": "Start"
+      },
+      "bar": {
+        "changeOf": "Change of {pack}",
+        "changeOfUnknown": "Change of a pack",
+        "fileCount": "{count, plural, one {# file} other {# files}}",
+        "rebaseNeeded": "Rebase needed",
+        "submit": "Submit",
+        "submitTitle": "Submit this change for review",
+        "submitDescription": "An admin or owner other than you reviews it{executable, select, yes {; it touches executable code, hooks or permissions, so an owner} other {}}. Say why the change is needed; the reviewer reads it.",
+        "close": "Close change"
+      },
+      "staleBlocker": "Rebase the change onto the current version first.",
+      "unsavedBlocker": "Save or discard your open edit first.",
+      "submitted": "Version {number} is in review.",
+      "openTheChange": "Open the change",
+      "rebase": {
+        "trigger": "Rebase",
+        "title": "Rebase this change",
+        "description": "The change moves onto the current version and keeps your edits. When a path changed on both sides, choose which side wins.",
+        "conflicts": "Conflicts",
+        "conflictSides": "Your change {draft, select, added {added} modified {changed} deleted {deleted} none {left as delivered} other {{draft}}} it; the current version {current, select, added {added} modified {changed} deleted {deleted} none {left as delivered} other {{current}}} it.",
+        "keepMine": "Keep mine",
+        "takeCurrent": "Take the current version's",
+        "cancel": "Cancel",
+        "confirmChoices": "Rebase with these choices",
+        "confirm": "Rebase"
+      }
+    },
+    "write": {
+      "missingEdit": "Your open change of this pack no longer has {path}; save or discard your edit first.",
+      "changedEdit": "Your open change of this pack already changed {path}; save or discard your edit first.",
+      "readOnly": "A repository is read only; choose a pack to edit.",
+      "reasonMissing": "Say why the change is needed before it is submitted.",
+      "unnamed": "Kaya created the change but did not name it.",
+      "inReviewHint": "Start a change to keep this edit and submit it later.",
+      "kept": "Version {number} was kept; delete it under Changes."
+    },
+    "override": {
+      "lockedLabel": "Locked: {lock}",
+      "locked": "Locked",
+      "parentUpdated": "Parent updated",
+      "parentRemoved": "Parent removed",
+      "noVersion": "Kaya did not return the version.",
+      "noAncestor": "No ancestor gives this item any more.",
+      "noSource": "Kaya did not name the version that gives this item.",
+      "noFile": "Kaya did not return {path}.",
+      "baseUnknown": "The version your override is based on is not known, so no comparison can be shown.",
+      "loadError": "Could not load the parent's change",
+      "loading": "Loading the parent's change",
+      "emptyTitle": "No difference",
+      "emptyDescription": "The parent's item has the same text.",
+      "removedHelp": "Keep as own leaves the item in your pack without a parent.",
+      "updatedHelp": "Update override moves the base in your open change, where you then take the parent's change. Keep override only moves the base. Drop override deletes your item, so the parent's is inherited again.",
+      "reviewHelp": "Each goes to review as a change of its own; Update override starts a change you submit from the top bar.",
+      "openChangeHelp": "Each goes into your open change.",
+      "reason": "Reason",
+      "reasonHint": "{count} of 10 to 1000 characters; sent with the change for review.",
+      "keepAsOwn": "Keep as own",
+      "drop": "Drop override",
+      "keep": "Keep override",
+      "update": "Update override",
+      "review": "Review",
+      "inheritedFrom": "Inherited from pack {pack}.",
+      "inheritedUnknown": "Inherited from an ancestor pack.",
+      "openPack": "Open {pack}",
+      "lockedNote": "{lock}, so this pack cannot override it.",
+      "override": "Override"
+    }
   }
 }

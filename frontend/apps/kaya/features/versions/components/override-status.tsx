@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Lock } from "lucide-react";
 
@@ -69,14 +70,15 @@ export function ItemStatusBadges({
   item: EffectiveItemResponse | undefined;
   owners: readonly Owner[];
 }) {
+  const t = useTranslations("versions.override");
   if (!item) return null;
   if (!item.own) {
     const lock = lockText(item, owners);
     if (lock === null) return null;
     return (
-      <Badge variant="muted" title={lock} aria-label={`Locked: ${lock}`}>
+      <Badge variant="muted" title={lock} aria-label={t("lockedLabel", { lock })}>
         <Lock aria-hidden />
-        Locked
+        {t("locked")}
       </Badge>
     );
   }
@@ -85,8 +87,12 @@ export function ItemStatusBadges({
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <Badge variant="info">{overridesLabel(override, owners)}</Badge>
-      {override.status === "PARENT_UPDATED" && <Badge variant="warning">Parent updated</Badge>}
-      {override.status === "PARENT_REMOVED" && <Badge variant="warning">Parent removed</Badge>}
+      {override.status === "PARENT_UPDATED" && (
+        <Badge variant="warning">{t("parentUpdated")}</Badge>
+      )}
+      {override.status === "PARENT_REMOVED" && (
+        <Badge variant="warning">{t("parentRemoved")}</Badge>
+      )}
     </span>
   );
 }
@@ -109,6 +115,7 @@ function packOf(source: EditSource | null): string | null {
  * open change, else into a one-edit change submitted with `reason`.
  */
 function useOverrideActions(ready: ReadyScope) {
+  const t = useTranslations("versions.override");
   const source = useEditSource(ready);
   const change = useChangeWrite(source);
   const save = useSaveDraftFile();
@@ -141,7 +148,7 @@ function useOverrideActions(ready: ReadyScope) {
   /** The files of an item a version holds; links are rendered by Kaya and never copied. */
   const filesOf = async (versionId: string, item: string): Promise<VersionFileResponse[]> => {
     const version = (await getVersion(versionId)).data;
-    if (!version) throw new Error("Kaya did not return the version.");
+    if (!version) throw new Error(t("noVersion"));
     return version.files.filter(
       (file: VersionFileResponse) => itemOf(file.path) === item && file.mode !== "SYMLINK"
     );
@@ -149,7 +156,7 @@ function useOverrideActions(ready: ReadyScope) {
 
   const moveBase =
     (path: string, override: EffectiveOverrideResponse) => async (draftId: string) => {
-      if (!override.parentVersionId) throw new Error("No ancestor gives this item any more.");
+      if (!override.parentVersionId) throw new Error(t("noAncestor"));
       await setBase.mutateAsync({
         draftId,
         data: { path, baseVersionId: override.parentVersionId },
@@ -165,10 +172,10 @@ function useOverrideActions(ready: ReadyScope) {
     override: (item: EffectiveItemResponse) =>
       inOpenChange(async (draftId: string) => {
         const sourceId = item.sourceVersionId;
-        if (!sourceId) throw new Error("Kaya did not name the version that gives this item.");
+        if (!sourceId) throw new Error(t("noSource"));
         for (const file of await filesOf(sourceId, item.path)) {
           const content = (await getVersionFile(sourceId, file.path)).data;
-          if (!content) throw new Error(`Kaya did not return ${file.path}.`);
+          if (!content) throw new Error(t("noFile", { path: file.path }));
           await save.mutateAsync({
             draftId,
             data: {
@@ -201,6 +208,7 @@ function useOverrideActions(ready: ReadyScope) {
 
 /** What the ancestor changed in the item between the override's base and its current version. */
 function ParentChange({ item, override }: { item: string; override: EffectiveOverrideResponse }) {
+  const t = useTranslations("versions.override");
   const directory = item.endsWith("/");
   const diff = useVersionDiff(
     override.parentVersionId ?? "",
@@ -208,27 +216,23 @@ function ParentChange({ item, override }: { item: string; override: EffectiveOve
     directory ? undefined : item
   );
   if (!override.parentVersionId || !override.baseVersionId) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        The version your override is based on is not known, so no comparison can be shown.
-      </p>
-    );
+    return <p className="text-muted-foreground text-sm">{t("baseUnknown")}</p>;
   }
   if (diff.error !== null && diff.data === undefined) {
     return (
       <LoadError
-        title="Could not load the parent's change"
+        title={t("loadError")}
         message={describeError(diff.error)}
         onRetry={() => void diff.refetch()}
       />
     );
   }
-  if (diff.data === undefined) return <TableLoading label="Loading the parent's change" />;
+  if (diff.data === undefined) return <TableLoading label={t("loading")} />;
   const files = (diff.data.data ?? []).filter(
     (file: FileDiffResponse) => itemOf(file.path) === item
   );
   if (files.length === 0) {
-    return <EmptyState title="No difference" description="The parent's item has the same text." />;
+    return <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />;
   }
   return (
     <div className="flex flex-col gap-3">
@@ -260,6 +264,7 @@ function OverrideDialog({
   onOpenChange: (open: boolean) => void;
   onSubmitted: (submitted: SubmittedChange) => void;
 }) {
+  const t = useTranslations("versions.override");
   const actions = useOverrideActions(ready);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -293,7 +298,7 @@ function OverrideDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{removed ? "Parent removed" : "Parent updated"}</DialogTitle>
+          <DialogTitle>{removed ? t("parentRemoved") : t("parentUpdated")}</DialogTitle>
           <DialogDescription>{overrideStatusText(override, ready.owners)}</DialogDescription>
         </DialogHeader>
         {!removed && (
@@ -302,18 +307,11 @@ function OverrideDialog({
           </div>
         )}
         <p className="text-muted-foreground text-sm">
-          {removed
-            ? "Keep as own leaves the item in your pack without a parent."
-            : "Update override moves the base in your open change, where you then take the parent's change. Keep override only moves the base. Drop override deletes your item, so the parent's is inherited again."}{" "}
-          {actions.needsReason
-            ? "Each goes to review as a change of its own; Update override starts a change you submit from the top bar."
-            : "Each goes into your open change."}
+          {removed ? t("removedHelp") : t("updatedHelp")}{" "}
+          {actions.needsReason ? t("reviewHelp") : t("openChangeHelp")}
         </p>
         {actions.needsReason && (
-          <Field
-            label="Reason"
-            hint={`${reason.trim().length} of 10 to 1000 characters; sent with the change for review.`}
-          >
+          <Field label={t("reason")} hint={t("reasonHint", { count: reason.trim().length })}>
             <Textarea
               value={reason}
               maxLength={1000}
@@ -333,7 +331,7 @@ function OverrideDialog({
               disabled={disabled}
               onClick={() => void run(withReason((given) => actions.keepAsOwn(item, given)))}
             >
-              Keep as own
+              {t("keepAsOwn")}
             </Button>
           ) : (
             <>
@@ -342,20 +340,20 @@ function OverrideDialog({
                 disabled={disabled}
                 onClick={() => void run(withReason((given) => actions.drop(item, given)))}
               >
-                Drop override
+                {t("drop")}
               </Button>
               <Button
                 variant="outline"
                 disabled={disabled}
                 onClick={() => void run(withReason((given) => actions.keep(item, override, given)))}
               >
-                Keep override
+                {t("keep")}
               </Button>
               <Button
                 disabled={disabled}
                 onClick={() => void run(() => actions.update(item, override))}
               >
-                Update override
+                {t("update")}
               </Button>
             </>
           )}
@@ -367,6 +365,7 @@ function OverrideDialog({
 
 /** An own item's override that waits for a decision, with the dialog that makes it. */
 export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadyScope }) {
+  const t = useTranslations("versions.override");
   const [open, setOpen] = useState(false);
   const [submitted, setSubmitted] = useState<SubmittedChange | null>(null);
   const confirmLeave = useConfirmLeave();
@@ -376,7 +375,7 @@ export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadySco
   return (
     <Alert>
       <AlertTitle>
-        {override.status === "PARENT_REMOVED" ? "Parent removed" : "Parent updated"}
+        {override.status === "PARENT_REMOVED" ? t("parentRemoved") : t("parentUpdated")}
       </AlertTitle>
       <AlertDescription>
         <p>{overrideStatusText(override, ready.owners)}</p>
@@ -389,7 +388,7 @@ export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadySco
             if (confirmLeave()) setOpen(true);
           }}
         >
-          Review
+          {t("review")}
         </Button>
       </AlertDescription>
       <OverrideDialog
@@ -410,6 +409,7 @@ export function OverrideNote({ file, ready }: { file: ScopeFile; ready: ReadySco
  * of the pack, or names the lock that forbids it.
  */
 export function InheritedNote({ file, ready }: { file: ScopeFile; ready: ReadyScope }) {
+  const t = useTranslations("versions.override");
   const pathname = usePathname();
   const guard = useGuardedLink();
   const confirmLeave = useConfirmLeave();
@@ -424,21 +424,21 @@ export function InheritedNote({ file, ready }: { file: ScopeFile; ready: ReadySc
   return (
     <div className="flex flex-col gap-2">
       <p className="text-muted-foreground text-sm">
-        {owner ? `Inherited from pack ${owner.name}.` : "Inherited from an ancestor pack."}{" "}
+        {owner ? t("inheritedFrom", { pack: owner.name }) : t("inheritedUnknown")}{" "}
         {owner && (
           <Link
             href={`${pathname}?scope=${encodeURIComponent(scopeValue(scopeOfOwner(owner)))}`}
             onClick={guard}
             className="text-foreground underline underline-offset-2"
           >
-            Open {owner.name}
+            {t("openPack", { pack: owner.name })}
           </Link>
         )}
       </p>
       {lock !== null && (
         <p className="flex items-center gap-1.5 text-sm">
           <Lock className="size-3.5 shrink-0" aria-hidden />
-          {lock}, so this pack cannot override it.
+          {t("lockedNote", { lock })}
         </p>
       )}
       {canOverride && (
@@ -454,7 +454,7 @@ export function InheritedNote({ file, ready }: { file: ScopeFile; ready: ReadySc
               setError((await actions.override(item)).error);
             }}
           >
-            Override
+            {t("override")}
           </Button>
           {changeLock !== null && <ChangeLockTip packName={changeLock} />}
         </div>

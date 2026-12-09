@@ -52,13 +52,6 @@ export type EditOrigin = {
   isNew: boolean;
 };
 
-/**
- * Why a change cannot be submitted or started while an editor holds unsaved
- * text: a submit would leave the text out, and a start would move the editor
- * onto another change.
- */
-export const UNSAVED_EDIT_BLOCKER = "Save or discard your open edit first.";
-
 export const DISCARD_EDIT_QUESTION = "Your open edit is not saved. Discard it?";
 
 /**

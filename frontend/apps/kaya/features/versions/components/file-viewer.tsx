@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Link2 } from "lucide-react";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -17,11 +18,12 @@ import {
 
 /** Mode, size and always-on flag of a file, as badges. */
 export function FileBadges({ file }: { file: ScopeFile }) {
+  const t = useTranslations("versions.viewer");
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {file.mode === "EXECUTABLE" && <Badge variant="warning">Executable</Badge>}
-      {file.mode === "SYMLINK" && <Badge variant="info">Symlink</Badge>}
-      {file.alwaysOn === true && <Badge variant="secondary">Always on</Badge>}
+      {file.mode === "EXECUTABLE" && <Badge variant="warning">{t("executable")}</Badge>}
+      {file.mode === "SYMLINK" && <Badge variant="info">{t("symlink")}</Badge>}
+      {file.alwaysOn === true && <Badge variant="secondary">{t("alwaysOn")}</Badge>}
       {file.size !== null && (
         <span className="text-muted-foreground text-xs">{formatBytes(file.size)}</span>
       )}
@@ -34,11 +36,12 @@ export function FileBadges({ file }: { file: ScopeFile }) {
  * file it replaces, or a root rule narrowed for a mounted pack.
  */
 export function OriginBadge({ origin }: { origin: FileOrigin }) {
+  const t = useTranslations("versions.viewer");
   switch (origin.kind) {
     case "OVERRIDES":
       return (
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <Badge variant="info">Overrides</Badge>
+          <Badge variant="info">{t("overrides")}</Badge>
           <code className="text-muted-foreground font-mono text-xs break-all">{origin.target}</code>
         </span>
       );
@@ -62,6 +65,7 @@ export function FileViewer({
   /** False where the document's own header already names the file. */
   showHeader?: boolean;
 }) {
+  const t = useTranslations("versions.viewer");
   const isLink = file.mode === "SYMLINK";
   const content = useVersionFile(isLink ? "" : file.versionId, file.path);
   const data = content.data?.data;
@@ -78,13 +82,15 @@ export function FileViewer({
         <p className="flex items-center gap-2 text-sm">
           <Link2 className="text-primary size-4 shrink-0" aria-hidden />
           <span>
-            Points to{" "}
-            <code className="font-mono break-all">{file.target ?? "an unknown target"}</code>
+            {t.rich(file.target == null ? "pointsToUnknown" : "pointsTo", {
+              target: file.target ?? "",
+              code: (chunks) => <code className="font-mono break-all">{chunks}</code>,
+            })}
           </span>
         </p>
       ) : content.error !== null && data === undefined ? (
         <LoadError
-          title="Could not load the file"
+          title={t("loadError")}
           message={describeError(content.error)}
           onRetry={() => void content.refetch()}
         />
@@ -92,15 +98,14 @@ export function FileViewer({
         <div className="bg-muted h-64 animate-pulse rounded-md" aria-busy="true" />
       ) : data.encoding === "BASE64" ? (
         <p className="text-muted-foreground text-sm">
-          A binary file{data.size != null ? ` of ${formatBytes(data.size)}` : ""}; its content is
-          not shown.
+          {data.size != null ? t("binarySized", { size: formatBytes(data.size) }) : t("binary")}
         </p>
       ) : (
         <DocumentBody
           path={file.path}
           text={data.content ?? ""}
           view={view}
-          label={`Content of ${file.path}`}
+          label={t("contentLabel", { path: file.path })}
         />
       )}
     </div>

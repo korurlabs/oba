@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 
 import type { FileOrigin } from "@/features/scope/components/scope-files";
 import { OriginBadge } from "./file-viewer";
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
+
+const intlMessages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 function render(origin: FileOrigin): string {
   return renderToStaticMarkup(<OriginBadge origin={origin} />);

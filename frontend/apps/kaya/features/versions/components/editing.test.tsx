@@ -1,9 +1,25 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createTranslator, type Messages } from "next-intl";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 
 import type { EditSource, SubmittedChange } from "../hooks/use-change-write";
 import type { Owner } from "@/features/scope/schemas";
 import type { VersionDetailResponse } from "../schemas";
+import en from "@/locales/en.json";
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
+
+const intlMessages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function renderToStaticMarkup(node: Parameters<typeof renderStatic>[0]): string {
+  return renderStatic(
+    <NextIntlClientProvider locale="en" messages={intlMessages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 // The bar and the editor run mutations and read files through the query
 // cache; those are replaced, the rendering and the rule checks are real.
@@ -126,11 +142,15 @@ afterAll(() => {
 });
 
 const { submitBlocker } = await import("./change-control");
+
+// The real English messages, so each blocker is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "versions.changeControl" });
+const UNSAVED_EDIT_BLOCKER = t("unsavedBlocker");
 const { FileEditor, liveEditOf, mayBeExecutable, saveBody, saveConfirmed, textAfterSave } =
   await import("./file-editor");
 const {
   DISCARD_EDIT_QUESTION,
-  UNSAVED_EDIT_BLOCKER,
   guardUnload,
   hasUnsavedEdit,
   holdUnsavedEdit,
@@ -312,13 +332,15 @@ describe("unsaved edits", () => {
     replaces: null,
   };
 
+  /** submitBlocker holds a change back while an editor holds unsaved text. */
   test("a change is not submitted while an editor holds unsaved text", () => {
-    expect(submitBlocker(false, true)).toBe(UNSAVED_EDIT_BLOCKER);
-    expect(submitBlocker(false, false)).toBeNull();
+    expect(submitBlocker(t, false, true)).toBe(UNSAVED_EDIT_BLOCKER);
+    expect(submitBlocker(t, false, false)).toBeNull();
   });
 
+  /** submitBlocker names a stale base before an unsaved edit. */
   test("a stale base is named before the unsaved edit", () => {
-    expect(submitBlocker(true, true)).toBe("Rebase the change onto the current version first.");
+    expect(submitBlocker(t, true, true)).toBe("Rebase the change onto the current version first.");
   });
 
   test("leaving a dirty editor asks first and follows the answer", () => {
@@ -382,6 +404,7 @@ describe("edits without text", () => {
     });
   });
 
+  /** A renamed binary file counts as an unsaved edit and blocks the submit. */
   test("a renamed binary file reports its unsaved rename", () => {
     const live = liveEditOf({
       path: "assets/new.png",
@@ -392,7 +415,7 @@ describe("edits without text", () => {
       dirty: true,
     });
     expect(live).toMatchObject({ text: null, replaces: "assets/old.png", dirty: true });
-    expect(submitBlocker(false, live?.dirty === true)).toBe(UNSAVED_EDIT_BLOCKER);
+    expect(submitBlocker(t, false, live?.dirty === true)).toBe(UNSAVED_EDIT_BLOCKER);
   });
 
   test("a text file publishes its text, and nothing while the text loads", () => {

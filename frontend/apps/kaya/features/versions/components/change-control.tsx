@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState, type MouseEvent } from "react";
 import { GitPullRequest, X } from "lucide-react";
 
@@ -29,47 +30,45 @@ import { describeError } from "@/lib/api/error-text";
 import { useChangeWrite } from "../hooks/use-change-write";
 import { useRebaseDraft, useVersionDiff } from "../hooks/use-versions";
 import type { RebaseConflict, VersionDetailResponse } from "../schemas";
-import {
-  UNSAVED_EDIT_BLOCKER,
-  mayLeavePage,
-  unsavedEditOrigin,
-  useHasUnsavedEdit,
-} from "./draft-context";
+import { mayLeavePage, unsavedEditOrigin, useHasUnsavedEdit } from "./draft-context";
 import { useOpenChange } from "./open-change";
+
+/** The translator of the `versions.changeControl` messages, the words of {@link submitBlocker}. */
+export type ChangeControlTranslator = ReturnType<typeof useTranslations<"versions.changeControl">>;
 
 /**
  * Why a change cannot be submitted yet: a stale base must be rebased, and
  * text open in an editor would be left out of the change.
  */
-export function submitBlocker(stale: boolean, unsaved: boolean): string | null {
-  if (stale) return "Rebase the change onto the current version first.";
-  if (unsaved) return UNSAVED_EDIT_BLOCKER;
+export function submitBlocker(
+  t: ChangeControlTranslator,
+  stale: boolean,
+  unsaved: boolean
+): string | null {
+  if (stale) return t("staleBlocker");
+  if (unsaved) return t("unsavedBlocker");
   return null;
 }
 
 /** Says that a change went to review, with a link to it. */
 export function SubmittedNotice({ submitted }: { submitted: { id: string; number: number } }) {
+  const t = useTranslations("versions.changeControl");
   return (
     <span role="status">
-      Version {submitted.number} is in review.{" "}
+      {t("submitted", { number: submitted.number })}{" "}
       <Link
         href={`/changes/${encodeURIComponent(submitted.id)}`}
         className="underline underline-offset-2"
       >
-        Open the change
+        {t("openTheChange")}
       </Link>
     </span>
   );
 }
 
-const CHANGE_WORDS: Readonly<Record<string, string>> = {
-  ADDED: "added",
-  MODIFIED: "changed",
-  DELETED: "deleted",
-};
-
-function sideText(change: string | null | undefined): string {
-  return change ? (CHANGE_WORDS[change] ?? change.toLowerCase()) : "left as delivered";
+/** A side's change as the select value of `rebase.conflictSides`; "none" when the side left the path as delivered. */
+function sideOf(change: string | null | undefined): string {
+  return change ? change.toLowerCase() : "none";
 }
 
 /**
@@ -78,6 +77,7 @@ function sideText(change: string | null | undefined): string {
  * which side wins, and the next rebase sends those choices.
  */
 export function RebaseDialog({ draftId }: { draftId: string }) {
+  const t = useTranslations("versions.changeControl.rebase");
   const rebase = useRebaseDraft();
   const [open, setOpen] = useState(false);
   const [conflicts, setConflicts] = useState<RebaseConflict[] | null>(null);
@@ -116,26 +116,28 @@ export function RebaseDialog({ draftId }: { draftId: string }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm">Rebase</Button>
+        <Button size="sm">{t("trigger")}</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Rebase this change</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription asChild>
-            <div>
-              The change moves onto the current version and keeps your edits. When a path changed on
-              both sides, choose which side wins.
-            </div>
+            <div>{t("description")}</div>
           </DialogDescription>
         </DialogHeader>
         {conflicts !== null && conflicts.length > 0 && (
-          <ul className="flex max-h-[50vh] flex-col gap-3 overflow-y-auto" aria-label="Conflicts">
+          <ul
+            className="flex max-h-[50vh] flex-col gap-3 overflow-y-auto"
+            aria-label={t("conflicts")}
+          >
             {conflicts.map((conflict: RebaseConflict) => (
               <li key={conflict.path} className="flex flex-col gap-1.5 rounded-md border p-3">
                 <code className="font-mono text-sm break-all">{conflict.path}</code>
                 <span className="text-muted-foreground text-xs">
-                  Your change {sideText(conflict.draftChange)} it; the current version{" "}
-                  {sideText(conflict.currentChange)} it.
+                  {t("conflictSides", {
+                    draft: sideOf(conflict.draftChange),
+                    current: sideOf(conflict.currentChange),
+                  })}
                 </span>
                 <div className="flex flex-wrap gap-4 text-sm">
                   {(["draft", "current"] as const).map((side) => (
@@ -148,7 +150,7 @@ export function RebaseDialog({ draftId }: { draftId: string }) {
                           setChoices((previous) => ({ ...previous, [conflict.path]: side }))
                         }
                       />
-                      {side === "draft" ? "Keep mine" : "Take the current version's"}
+                      {side === "draft" ? t("keepMine") : t("takeCurrent")}
                     </label>
                   ))}
                 </div>
@@ -163,10 +165,10 @@ export function RebaseDialog({ draftId }: { draftId: string }) {
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={rebase.isPending}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button onClick={() => void run()} disabled={rebase.isPending}>
-            {conflicts ? "Rebase with these choices" : "Rebase"}
+            {conflicts ? t("confirmChoices") : t("confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -198,6 +200,7 @@ function usePagePackId(): string | null {
  * unless a continued change no longer holds the edited file as it was.
  */
 function StartChangeDialog() {
+  const t = useTranslations("versions.changeControl");
   const { owners, error: ownersError } = useOwners();
   const pagePackId = usePagePackId();
   const writer = useChangeWrite(null);
@@ -208,7 +211,7 @@ function StartChangeDialog() {
   const packs = [...(owners ?? [])].sort((left: Owner, right: Owner) =>
     left.name.localeCompare(right.name)
   );
-  const blocker = unsaved && packId !== "" && packId !== pagePackId ? UNSAVED_EDIT_BLOCKER : null;
+  const blocker = unsaved && packId !== "" && packId !== pagePackId ? t("unsavedBlocker") : null;
   const loadError = ownersError !== null ? describeError(ownersError) : null;
 
   const start = async () => {
@@ -233,27 +236,29 @@ function StartChangeDialog() {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <GitPullRequest aria-hidden />
-          Start change
+          {t("start.trigger")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Start a change</DialogTitle>
+          <DialogTitle>{t("start.title")}</DialogTitle>
           <DialogDescription asChild>
             <ul className="flex list-disc flex-col gap-1 pl-5">
-              <li>Every edit you make to files of this pack collects in the change.</li>
-              <li>Nothing reaches a repository until the change is submitted and approved.</li>
-              <li>Submit and close it from the top bar.</li>
+              <li>{t("start.collects")}</li>
+              <li>{t("start.approval")}</li>
+              <li>{t("start.submit")}</li>
             </ul>
           </DialogDescription>
         </DialogHeader>
-        <Field label="Pack">
+        <Field label={t("start.pack")}>
           <NativeSelect
             value={packId}
             disabled={owners === undefined}
             onChange={(event) => setPackId(event.target.value)}
           >
-            <option value="">{owners === undefined ? "Loading packs" : "Choose a pack"}</option>
+            <option value="">
+              {owners === undefined ? t("start.loadingPacks") : t("start.choosePack")}
+            </option>
             {packs.map((owner: Owner) => (
               <option key={owner.id} value={owner.id}>
                 {owner.name}
@@ -268,22 +273,18 @@ function StartChangeDialog() {
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={writer.isPending}>
-            Cancel
+            {t("start.cancel")}
           </Button>
           <Button
             onClick={() => void start()}
             disabled={packId === "" || blocker !== null || writer.isPending}
           >
-            Start
+            {t("start.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
-}
-
-function fileCountText(count: number): string {
-  return count === 1 ? "1 file" : `${count} files`;
 }
 
 /**
@@ -292,6 +293,7 @@ function fileCountText(count: number): string {
  * live on the change page, which the pack link opens.
  */
 function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
+  const t = useTranslations("versions.changeControl");
   const router = useRouter();
   const { setChangeId } = useOpenChange();
   const { owners } = useOwners();
@@ -315,11 +317,11 @@ function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
         onClick={guardLeave}
         className="text-korur-blue max-w-40 truncate font-medium underline-offset-2 hover:underline sm:max-w-56"
       >
-        Change of {owner?.name ?? "a pack"}
+        {owner ? t("bar.changeOf", { pack: owner.name }) : t("bar.changeOfUnknown")}
       </Link>
       {files !== undefined && (
         <span className="text-muted-foreground hidden shrink-0 sm:inline">
-          {fileCountText(files)}
+          {t("bar.fileCount", { count: files })}
         </span>
       )}
       {stale && (
@@ -328,23 +330,19 @@ function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
           onClick={guardLeave}
           className="text-warning-text hidden shrink-0 text-xs underline underline-offset-2 sm:inline"
         >
-          Rebase needed
+          {t("bar.rebaseNeeded")}
         </Link>
       )}
       <ReasonDialog
-        trigger={<Button size="sm">Submit</Button>}
-        title="Submit this change for review"
+        trigger={<Button size="sm">{t("bar.submit")}</Button>}
+        title={t("bar.submitTitle")}
         description={
           <p>
-            An admin or owner other than you reviews it
-            {change.executableChange
-              ? "; it touches executable code, hooks or permissions, so an owner"
-              : ""}
-            . Say why the change is needed; the reviewer reads it.
+            {t("bar.submitDescription", { executable: change.executableChange ? "yes" : "no" })}
           </p>
         }
-        confirmLabel="Submit"
-        blocker={submitBlocker(stale, unsaved)}
+        confirmLabel={t("bar.submit")}
+        blocker={submitBlocker(t, stale, unsaved)}
         onConfirm={async (reason: string) => {
           await submit.mutateAsync({ draftId: change.id, data: { reason } });
           setChangeId(null);
@@ -354,7 +352,7 @@ function OpenChangeBar({ change }: { change: VersionDetailResponse }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Close change"
+        aria-label={t("bar.close")}
         className="hidden sm:inline-flex"
         onClick={close}
       >
