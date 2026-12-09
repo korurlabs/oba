@@ -58,6 +58,8 @@ import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
@@ -71,6 +73,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -124,6 +127,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Mock
     private RunbookQueryService runbookQueryService;
+
+    @Mock
+    private PlaybookQueryService playbookQueryService;
 
     @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
@@ -450,7 +456,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), isNull(), any())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -513,6 +519,28 @@ class TicketQueryServiceImplUnitTest {
             List<String> result = ticketQueryServiceImpl.getOpenDrillKeysByRunbookId(organizationId, runbookId);
 
             // Assert: a DONE drill is history, so the read leaves it out and returns the open keys as they are.
+            assertEquals(openKeys, result);
+        }
+    }
+
+    @Nested
+    @DisplayName("Naming the open tickets worked by a playbook")
+    class GetOpenKeysByPlaybookId {
+
+        @Test
+        @DisplayName("The open incidents and drills that name the playbook are read without the DONE ones")
+        void openTicketKeys_areReadWithoutTheDoneTickets() {
+            // Arrange: the repository answers the keys of the tickets that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            UUID playbookId = UUID.randomUUID();
+            List<String> openKeys = List.of("OPS-4", "OPS-9");
+            when(ticketRepository.findKeysByOrganizationIdAndPlaybookIdAndStatusNot(
+                    organizationId, playbookId, TicketStatus.DONE)).thenReturn(openKeys);
+
+            // Act
+            List<String> result = ticketQueryServiceImpl.getOpenKeysByPlaybookId(organizationId, playbookId);
+
+            // Assert: a DONE ticket is history, so the read leaves it out and returns the open keys as they are.
             assertEquals(openKeys, result);
         }
     }
@@ -971,9 +999,9 @@ class TicketQueryServiceImplUnitTest {
             when(runbookQueryService.getEntityById(organizationId, runbookId)).thenReturn(runbook);
             when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
-            when(ticketMapper.toDrillResponse(drill, runbook, previous, next)).thenReturn(drillResponse);
+            when(ticketMapper.toDrillResponse(drill, runbook, null, previous, next)).thenReturn(drillResponse);
             TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
-            when(ticketMapper.toDetailResponse(ticket, drillResponse, complianceLinks))
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, null, complianceLinks))
                     .thenReturn(expected);
 
             // Act
@@ -1001,7 +1029,7 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
 
             // Assert
-            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
             verify(runbookQueryService, never()).getEntityById(any(), any());
         }
 
@@ -1022,8 +1050,75 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
 
             // Assert: the drill is mapped without a runbook, and the runbook domain is never asked.
-            verify(ticketMapper).toDrillResponse(drill, null, null, null);
+            verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
             verifyNoInteractions(runbookQueryService);
+        }
+
+        @Test
+        @DisplayName("A response exercise's detail names its playbook and reads no runbook")
+        void responseExercise_buildsDrillDetailWithPlaybook() {
+            // Arrange: a response exercise with a live playbook and no previous or next ticket.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID playbookId = UUID.randomUUID();
+            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE).playbookId(playbookId)
+                    .build();
+            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+            ticket.setId(UUID.randomUUID());
+            Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
+
+            // Assert: the drill is mapped with its playbook, and the runbook domain is never asked.
+            verify(ticketMapper).toDrillResponse(drill, null, playbook, null, null);
+            verifyNoInteractions(runbookQueryService);
+        }
+
+        @Test
+        @DisplayName("An incident's detail names the playbook it is worked by")
+        void incidentWithPlaybook_buildsDetailWithPlaybook() {
+            // Arrange: an incident worked by a live playbook.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID playbookId = UUID.randomUUID();
+            Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
+                    .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
+            Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+            when(playbookQueryService.getEntityById(organizationId, playbookId)).thenReturn(playbook);
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+
+            // Assert: the detail is mapped with the playbook.
+            verify(ticketMapper).toDetailResponse(ticket, null, playbook, complianceLinks);
+        }
+
+        @Test
+        @DisplayName("An incident whose playbook was deleted still opens, its playbook named by ID alone")
+        void incidentWithDeletedPlaybook_buildsWithoutPlaybook() {
+            // Arrange: the incident's playbook is no longer live.
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setOrganizationId(organizationId);
+            UUID playbookId = UUID.randomUUID();
+            Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
+                    .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+
+            // Act
+            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+
+            // Assert: the detail is mapped without the playbook entity, which is never loaded.
+            verify(ticketMapper).toDetailResponse(ticket, null, null, complianceLinks);
+            verify(playbookQueryService, never()).getEntityById(any(), any());
         }
 
         @Test
@@ -1038,7 +1133,7 @@ class TicketQueryServiceImplUnitTest {
             ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert
-            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(complianceLinks));
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), isNull(), eq(complianceLinks));
             verifyNoInteractions(runbookQueryService);
         }
     }

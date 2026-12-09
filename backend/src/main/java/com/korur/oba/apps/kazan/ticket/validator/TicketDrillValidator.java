@@ -14,6 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
@@ -30,10 +31,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Checks the drill details a ticket create or update sends.
  *
  * Only a DRILL ticket carries drill details, and it needs its drill type. The type decides the rest: a procedure
- * test names a runbook and states no experiment, a chaos experiment states its five experiment fields and names
- * no runbook. A field the type needs and misses, or one it does not take, is refused naming the fields, never
- * dropped silently. The runbook must be a live runbook of the ticket's organization. Kept apart from
- * {@link TicketValidator}, which the ticket query service uses, so the ticket reads gain no runbook dependency.
+ * test names a runbook and no playbook, a response exercise names a playbook and no runbook, a chaos experiment
+ * states its five experiment fields, names no runbook and may name a playbook as the response under test; no
+ * type but the chaos experiment states an experiment. A field the type needs and misses, or one it does not take,
+ * is refused naming the fields, never dropped silently. The runbook and the playbook must be live ones of the
+ * ticket's organization. Kept apart from {@link TicketValidator}, which the ticket query service uses, so the
+ * ticket reads gain no dependency on this write path.
  */
 @Component
 @RequiredArgsConstructor
@@ -43,6 +46,9 @@ public class TicketDrillValidator {
 
     // Answers which runbook IDs are live runbooks of the organization.
     private final RunbookQueryService runbookQueryService;
+
+    // Answers which playbook IDs are live playbooks of the organization.
+    private final PlaybookQueryService playbookQueryService;
 
     private final LoggingService loggingService;
 
@@ -78,8 +84,9 @@ public class TicketDrillValidator {
     /**
      * Refuses drill details whose fields do not fit their drill type: first the fields the type requires that are
      * missing or blank, then the fields the type does not take that are sent. A procedure test requires its
-     * runbook and takes no experiment field; a chaos experiment requires all five experiment fields and takes no
-     * runbook. Since the drill details are a full replacement, a move to another type sends only that type's
+     * runbook and takes no playbook and no experiment field; a response exercise requires its playbook and takes no
+     * runbook and no experiment field; a chaos experiment requires all five experiment fields, takes no runbook and
+     * takes a playbook or none. Since the drill details are a full replacement, a move to another type sends only that type's
      * fields, and the server never drops a forbidden one for the client.
      *
      * @param drill the drill details the write sends; null, or without a type, needs no check here
@@ -136,6 +143,31 @@ public class TicketDrillValidator {
     }
 
     /**
+     * Refuses a playbook that is no live playbook of the organization, so a response exercise, or a chaos
+     * experiment that names its response under test, always works one.
+     *
+     * @param organizationId the organization of the ticket
+     * @param drill          the drill details the write sends; null, or without a playbook, needs no check
+     * @throws ValidationException 422 KAZ_VAL_095 naming the playbook ID
+     */
+    public void ensurePlaybookUsable(UUID organizationId, TicketDrillRequest drill) {
+        // A write without drill details, or a drill that names no playbook, needs no read.
+        if (drill == null || drill.playbookId() == null) {
+            return;
+        }
+        Map<UUID, String> livePlaybooks = playbookQueryService.getKeysByIds(organizationId,
+                List.of(drill.playbookId()));
+        // The playbook is a live playbook of the organization, so the drill may work it.
+        if (livePlaybooks.containsKey(drill.playbookId())) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_PLAYBOOK_NOT_FOUND,
+                drill.playbookId(), organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
+                Map.of(TicketConstant.FIELD_PLAYBOOK_ID, drill.playbookId()));
+    }
+
+    /**
      * Refuses drill details sent for a ticket of another type.
      */
     private void ensureNoDrillDetails(TicketType type, TicketDrillRequest drill) {
@@ -157,6 +189,10 @@ public class TicketDrillValidator {
         // A procedure test carries out one runbook.
         if (drill.type() == TicketDrillType.PROCEDURE_TEST && drill.runbookId() == null) {
             missingFields.add(TicketConstant.FIELD_RUNBOOK_ID);
+        }
+        // A response exercise rehearses a whole response, which one playbook describes.
+        if (drill.type() == TicketDrillType.RESPONSE_EXERCISE && drill.playbookId() == null) {
+            missingFields.add(TicketConstant.FIELD_PLAYBOOK_ID);
         }
         // A chaos experiment states every part of its experiment, so the approver reads each one. A blank field
         // counts as missing, since the database refuses a blank experiment field too.
@@ -191,9 +227,15 @@ public class TicketDrillValidator {
      */
     private static List<String> findForbiddenFields(TicketDrillRequest drill) {
         List<String> forbiddenFields = new ArrayList<>();
-        // A chaos experiment injects a fault of its own choosing, so it follows no runbook.
+        // Only a procedure test follows a runbook: a response exercise reaches its runbooks through its playbook,
+        // and a chaos experiment injects a fault of its own choosing.
         if (drill.type() != TicketDrillType.PROCEDURE_TEST && drill.runbookId() != null) {
             forbiddenFields.add(TicketConstant.FIELD_RUNBOOK_ID);
+        }
+        // A procedure test checks one task, so it works no playbook; a response exercise needs one and a chaos
+        // experiment may name one as the response under test.
+        if (drill.type() == TicketDrillType.PROCEDURE_TEST && drill.playbookId() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_PLAYBOOK_ID);
         }
         // Only a chaos experiment states an experiment. A sent field counts even when blank: a field the type
         // does not take is refused, not ignored.

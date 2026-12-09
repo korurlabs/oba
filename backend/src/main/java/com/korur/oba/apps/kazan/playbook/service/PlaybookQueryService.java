@@ -85,6 +85,24 @@ public interface PlaybookQueryService {
 
     /**
      * Purpose:
+     * Returns the live playbook entity of the organization, or refuses with 404.
+     *
+     * Bigger picture:
+     * For services of other features that show a playbook, such as an incident ticket or the drill details of a
+     * response exercise.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param playbookId     the playbook ID
+     * @return the playbook
+     */
+    Playbook getEntityById(UUID organizationId, UUID playbookId);
+
+    /**
+     * Purpose:
      * Returns the key of every live playbook of the organization among the given IDs.
      *
      * Bigger picture:

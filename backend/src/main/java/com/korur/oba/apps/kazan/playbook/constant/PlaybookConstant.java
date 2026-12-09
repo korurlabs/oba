@@ -81,6 +81,9 @@ public final class PlaybookConstant {
     // Names the runbook IDs of an entry list that are no live runbooks of the organization, or listed twice.
     public static final String FIELD_RUNBOOK_IDS = "runbookIds";
 
+    // Names the keys of the open incident and drill tickets that still use a playbook an admin tries to delete.
+    public static final String FIELD_TICKET_KEYS = "ticketKeys";
+
     // -------------------------------------------------------------------------
     // Limits
     // -------------------------------------------------------------------------

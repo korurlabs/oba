@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -102,6 +103,10 @@ class PlaybookServiceImplUnitTest {
     @Mock
     private KeySequenceQueryService keySequenceQueryService;
 
+    // Names the open tickets worked by a playbook about to be deleted; none unless a test says so.
+    @Mock
+    private TicketQueryService ticketQueryService;
+
     // Takes the logs, which the tests do not check.
     @Mock
     private LoggingService loggingService;
@@ -121,7 +126,8 @@ class PlaybookServiceImplUnitTest {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
         PlaybookMapper mapper = new PlaybookMapperImpl();
         service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(mapper),
-                validator, playbookQueryService, keySequenceService, keySequenceQueryService, loggingService);
+                validator, playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
+                loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
@@ -260,6 +266,26 @@ class PlaybookServiceImplUnitTest {
 
             // Assert: the playbook is marked deleted.
             verify(playbookRepository).deleteByIdWithoutRelations(playbookId);
+        }
+
+        @Test
+        @DisplayName("A playbook an open ticket is worked by is refused with the ticket keys and stays")
+        void playbookUsedByOpenTicket_isRefusedNamingTheTickets() {
+            // Arrange: an open incident and an open drill are worked by the playbook.
+            aStoredPlaybookAtVersion(0);
+            when(ticketQueryService.getOpenKeysByPlaybookId(organizationId, playbookId))
+                    .thenReturn(List.of("OPS-4", "OPS-9"));
+
+            // Act and Assert: the delete answers 409 naming both tickets and deletes nothing.
+            assertThatThrownBy(() -> service.deletePlaybook(admin, organizationId, playbookId))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies((Throwable thrown) -> {
+                        ApplicationException refusal = (ApplicationException) thrown;
+                        assertThat(refusal.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
+                        assertThat(refusal.getErrorValues()).containsEntry("ticketKeys", List.of("OPS-4", "OPS-9"));
+                    });
+            verify(playbookRepository, never()).deleteByIdWithoutRelations(any(UUID.class));
         }
 
         @Test

@@ -221,4 +221,37 @@ class PlaybookValidatorUnitTest {
                     });
         }
     }
+
+    @Nested
+    @DisplayName("Checking that a playbook may be deleted")
+    class EnsureDeletable {
+
+        @Test
+        @DisplayName("A playbook no open ticket is worked by may be deleted")
+        void noOpenTicket_isAccepted() {
+            // Arrange: no open incident or drill names the playbook.
+            Playbook storedPlaybook = storedPlaybookAtVersion(0);
+
+            // Act and Assert: the delete is not refused.
+            assertThatCode(() -> validator.ensureDeletable(storedPlaybook, List.of()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A playbook an open ticket is worked by is refused with 409 naming the ticket keys")
+        void openTickets_areRefusedNamingTheirKeys() {
+            // Arrange: an open incident and an open drill name the playbook.
+            Playbook storedPlaybook = storedPlaybookAtVersion(0);
+
+            // Act and Assert: the delete is refused with KAZ_STA_042 naming both tickets.
+            assertThatThrownBy(() -> validator.ensureDeletable(storedPlaybook, List.of("OPS-4", "OPS-9")))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(exception -> {
+                        assertThat(asApplicationException(exception).getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE.getCode());
+                        assertThat(asApplicationException(exception).getErrorValues())
+                                .containsEntry("ticketKeys", List.of("OPS-4", "OPS-9"));
+                    });
+        }
+    }
 }

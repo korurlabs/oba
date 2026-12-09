@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookService;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -80,6 +82,9 @@ public class PlaybookServiceImpl implements PlaybookService {
 
     // Reads the playbook key prefix in force for the organization.
     private final KeySequenceQueryService keySequenceQueryService;
+
+    // Names the open incident and drill tickets that still use a playbook about to be deleted.
+    private final TicketQueryService ticketQueryService;
 
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
@@ -148,6 +153,10 @@ public class PlaybookServiceImpl implements PlaybookService {
                 organizationId);
         // Load the playbook of this organization, so another organization's playbook reads as missing.
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
+        // Find the open incident and drill tickets worked by the playbook; a DONE ticket is history.
+        List<String> ticketKeys = ticketQueryService.getOpenKeysByPlaybookId(organizationId, playbookId);
+        // Refuse while an open ticket still uses the playbook, naming those tickets.
+        playbookValidator.ensureDeletable(playbook, ticketKeys);
         // Mark the playbook as deleted; the row, number, key and entries stay, so a key is never handed out twice.
         playbookRepository.deleteByIdWithoutRelations(playbook.getId());
         // Record that the playbook is gone.

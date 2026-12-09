@@ -174,6 +174,11 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
         // A procedure test follows a live runbook of this organization.
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
+        // A response exercise, or a chaos experiment's response under test, works a live playbook of it.
+        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        // Only an incident is worked by a playbook named on the ticket, and it must be a live playbook of it.
+        ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
+        ticketLinkValidator.ensurePlaybookLinkable(organizationId, request.playbookId());
 
         // Auto-generate the ticket key from board prefix + atomic counter.
         long nextNumber = boardRepository.incrementAndGetTicketCounter(boardId);
@@ -234,6 +239,9 @@ public class TicketServiceImpl implements TicketService {
         // Link the control whose work the ticket carries out, once it is known as a control of the organization.
         ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
         ticket.setControlId(request.controlId());
+
+        // Name the playbook the incident is worked by, checked above.
+        setIncidentPlaybook(ticket, request.playbookId());
 
         // Attach labels from the provided label IDs via TicketLabel join entities. Each label
         // must be on a board of the same organization.
@@ -358,6 +366,13 @@ public class TicketServiceImpl implements TicketService {
                 request.drill(), ticket.getDrill());
         ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
+        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        // Only an incident is worked by a playbook named on the ticket; clearPlaybook wins over playbookId, so a
+        // cleared playbook is not checked.
+        UUID requestedPlaybookId = selectRequestedPlaybookId(request);
+        ticketLinkValidator.ensureIncidentPlaybookAllowed(selectTypeAfterUpdate(request.type(), ticket.getType()),
+                requestedPlaybookId);
+        ticketLinkValidator.ensurePlaybookLinkable(organizationId, requestedPlaybookId);
 
         ticketMapper.updateEntity(ticket, request);
 
@@ -368,6 +383,8 @@ public class TicketServiceImpl implements TicketService {
         // The drill details follow the type before anything flushes the ticket, because the database checks
         // that a DRILL ticket has them and every other ticket has none.
         applyUpdatedDrill(ticket, request);
+        // The incident playbook follows the type too, since the database allows it on an INCIDENT ticket only.
+        applyUpdatedIncidentPlaybook(ticket, request);
 
         // Users already on the ticket are read before the lists are replaced. An update sends
         // the full lists, so a user who has since left the organization or lost Kazan can stay
@@ -875,6 +892,57 @@ public class TicketServiceImpl implements TicketService {
         } else if (request.drill() != null) {
             ticketMapper.updateDrill(ticket.getDrill(), request.drill());
         }
+    }
+
+    /**
+     * Names the playbook a new ticket is worked by; a ticket that names none gets no incident details for it.
+     */
+    private static void setIncidentPlaybook(Ticket ticket, UUID playbookId) {
+        // A ticket without a playbook keeps its incident details as mapped.
+        if (playbookId == null) {
+            return;
+        }
+        // The mapper leaves the incident details out when the request carries no incident text.
+        if (ticket.getIncident() == null) {
+            ticket.setIncident(TicketIncident.builder().build());
+        }
+        ticket.getIncident().setPlaybookId(playbookId);
+    }
+
+    /**
+     * The playbook an update asks to name: none when it clears the playbook, which wins, otherwise the one it
+     * sends, or null to keep the stored one.
+     */
+    private static UUID selectRequestedPlaybookId(TicketUpdateRequest request) {
+        if (Boolean.TRUE.equals(request.clearPlaybook())) {
+            return null;
+        }
+        return request.playbookId();
+    }
+
+    /**
+     * Brings the incident playbook of an updated ticket in line with its type and the update. A ticket that is no
+     * INCIDENT ticket loses its playbook; on an incident, clearPlaybook removes it and wins, a playbook the update
+     * sends replaces it, and an update that sends neither keeps it.
+     */
+    private static void applyUpdatedIncidentPlaybook(Ticket ticket, TicketUpdateRequest request) {
+        // Another type is worked by no playbook; a drill names its own in its drill details.
+        if (ticket.getType() != TicketType.INCIDENT || Boolean.TRUE.equals(request.clearPlaybook())) {
+            clearIncidentPlaybook(ticket);
+            return;
+        }
+        // A sent playbook replaces the stored one; none keeps it.
+        setIncidentPlaybook(ticket, request.playbookId());
+    }
+
+    /**
+     * Removes the playbook from a ticket's incident details, when it holds any.
+     */
+    private static void clearIncidentPlaybook(Ticket ticket) {
+        if (ticket.getIncident() == null) {
+            return;
+        }
+        ticket.getIncident().setPlaybookId(null);
     }
 
     /**

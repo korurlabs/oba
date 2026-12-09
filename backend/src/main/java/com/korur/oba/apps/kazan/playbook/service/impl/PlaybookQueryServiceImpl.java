@@ -128,6 +128,17 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     }
 
     @Override
+    public Playbook getEntityById(UUID organizationId, UUID playbookId) {
+        // Record which playbook another feature asks for and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_READING, playbookId, organizationId);
+        // Load the live playbook of this organization; a deleted or foreign playbook is answered as missing.
+        Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
+        // Record that the playbook was read.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_READ, playbookId, organizationId);
+        return playbook;
+    }
+
+    @Override
     public Map<UUID, String> getKeysByIds(UUID organizationId, Collection<UUID> playbookIds) {
         // Record for how many playbooks another domain asks the keys.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_KEYS_READING, organizationId,

@@ -42,4 +42,7 @@ public final class PlaybookExceptionLogConstant {
 
     // Logged when an entry list names runbooks that are no live runbooks of the organization.
     public static final String RUNBOOK_NOT_FOUND = "Playbook runbook not found: organizationId={}, runbookIds={}";
+
+    // Logged when a delete is refused because open incident or drill tickets still use the playbook.
+    public static final String PLAYBOOK_IN_USE = "Playbook in use: playbookId={}, organizationId={}, ticketKeys={}";
 }

@@ -73,7 +73,8 @@ public interface PlaybookService {
      * Soft deletes a playbook.
      *
      * Bigger picture:
-     * The number and key are never reused, and the entries stay with the deleted row.
+     * The number and key are never reused, and the entries stay with the deleted row. Refused with 409
+     * KAZ_STA_042, naming their keys, while an open incident or drill ticket is worked by the playbook.
      *
      * @docType STANDARD
      * @author Merthan Tukus

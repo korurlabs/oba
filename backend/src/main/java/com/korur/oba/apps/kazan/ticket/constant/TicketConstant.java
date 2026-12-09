@@ -184,6 +184,11 @@ public final class TicketConstant {
     public static final String FIELD_RUNBOOK_ID = "runbookId";
 
     /**
+     * Field name constant for the playbook ID of an INCIDENT ticket and of a drill.
+     */
+    public static final String FIELD_PLAYBOOK_ID = "playbookId";
+
+    /**
      * Field name constant for the hypothesis of a chaos experiment.
      */
     public static final String FIELD_HYPOTHESIS = "hypothesis";
