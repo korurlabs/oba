@@ -79,12 +79,20 @@ type TicketDetail struct {
 	RCA            *string `json:"rca"`
 	LessonsLearned *string `json:"lessonsLearned"`
 	MissionRank    *string `json:"missionRank"`
+	// PlaybookID is the playbook an INCIDENT ticket is worked by, nil on another type or without
+	// one; PlaybookKey and PlaybookTitle are also nil when the playbook was deleted. A drill's
+	// playbook is in Drill.
+	PlaybookID    *string `json:"playbookId"`
+	PlaybookKey   *string `json:"playbookKey"`
+	PlaybookTitle *string `json:"playbookTitle"`
 	// Drill is set on a DRILL ticket only. The control a drill proves is Control.
 	Drill *TicketDrill `json:"drill"`
 }
 
 // TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). The runbook fields are set on
 // a PROCEDURE_TEST only; RunbookKey and RunbookTitle are also nil when the runbook was deleted.
+// The playbook fields are set on a RESPONSE_EXERCISE, and on a CHAOS_EXPERIMENT that names the
+// response under test; PlaybookKey and PlaybookTitle are also nil when the playbook was deleted.
 // The five experiment fields, Hypothesis to Rollback, are set on a CHAOS_EXPERIMENT only.
 // IntervalMonths is nil for a one-off drill. The previous ticket is the drill ticket whose
 // completion opened this one, the next the one this ticket's completion opened; each is nil when
@@ -94,6 +102,9 @@ type TicketDrill struct {
 	RunbookID         *string `json:"runbookId"`
 	RunbookKey        *string `json:"runbookKey"`
 	RunbookTitle      *string `json:"runbookTitle"`
+	PlaybookID        *string `json:"playbookId"`
+	PlaybookKey       *string `json:"playbookKey"`
+	PlaybookTitle     *string `json:"playbookTitle"`
 	IntervalMonths    *int    `json:"intervalMonths"`
 	PreviousTicketID  *string `json:"previousTicketId"`
 	PreviousTicketKey *string `json:"previousTicketKey"`
@@ -108,11 +119,13 @@ type TicketDrill struct {
 
 // TicketDrillRequest is the drill of a DRILL ticket in a create or update. The API replaces the
 // stored drill with it as a whole, so IntervalMonths is always sent: null makes the drill
-// one-off. RunbookID is sent for a PROCEDURE_TEST only and the five experiment fields for a
-// CHAOS_EXPERIMENT only; the API refuses either on the other type, so a nil one is left out.
+// one-off. RunbookID is sent for a PROCEDURE_TEST only, PlaybookID for a RESPONSE_EXERCISE and
+// optionally a CHAOS_EXPERIMENT, and the five experiment fields for a CHAOS_EXPERIMENT only; the
+// API refuses each on another type, so a nil one is left out.
 type TicketDrillRequest struct {
 	Type            string  `json:"type"`
 	RunbookID       *string `json:"runbookId,omitempty"`
+	PlaybookID      *string `json:"playbookId,omitempty"`
 	IntervalMonths  *int    `json:"intervalMonths"`
 	Hypothesis      *string `json:"hypothesis,omitempty"`
 	Scope           *string `json:"scope,omitempty"`
@@ -141,16 +154,19 @@ type TicketCreateRequest struct {
 	ParentTicketID *string  `json:"parentTicketId,omitempty"`
 	Weight         *int     `json:"weight,omitempty"`
 	MissionRank    string   `json:"missionRank"`
-	RCA            *string  `json:"rca,omitempty"`
-	LessonsLearned *string  `json:"lessonsLearned,omitempty"`
-	DueDate        *string  `json:"dueDate,omitempty"`
+	// PlaybookID is sent with type INCIDENT only; a drill names its playbook in Drill.
+	PlaybookID     *string `json:"playbookId,omitempty"`
+	RCA            *string `json:"rca,omitempty"`
+	LessonsLearned *string `json:"lessonsLearned,omitempty"`
+	DueDate        *string `json:"dueDate,omitempty"`
 	// Drill is sent with type DRILL only; the API refuses it on any other type.
 	Drill *TicketDrillRequest `json:"drill,omitempty"`
 }
 
 // TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
 // left unchanged. It carries no sprint or backlog: placement changes go through the moves.
-// ClearMilestone and ClearControl detach the link and win over its id.
+// ClearMilestone, ClearControl and ClearPlaybook detach the link and win over its id. PlaybookID
+// and ClearPlaybook are the playbook of an INCIDENT ticket; a drill names its playbook in Drill.
 type TicketUpdateRequest struct {
 	Title          *string  `json:"title,omitempty"`
 	Description    *string  `json:"description,omitempty"`
@@ -162,6 +178,8 @@ type TicketUpdateRequest struct {
 	ClearMilestone *bool    `json:"clearMilestone,omitempty"`
 	ControlID      *string  `json:"controlId,omitempty"`
 	ClearControl   *bool    `json:"clearControl,omitempty"`
+	PlaybookID     *string  `json:"playbookId,omitempty"`
+	ClearPlaybook  *bool    `json:"clearPlaybook,omitempty"`
 	ParentTicketID *string  `json:"parentTicketId,omitempty"`
 	ClearParent    *bool    `json:"clearParent,omitempty"`
 	Percentage     *int     `json:"percentage,omitempty"`

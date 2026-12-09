@@ -94,9 +94,11 @@ func warnRetiredType(cmd *cobra.Command, retired bool) {
 	}
 }
 
-// drillFlags holds the values of the drill flags that create and update share.
+// drillFlags holds the values of the drill flags that create and update share. --playbook is
+// among them, though an INCIDENT ticket takes it too; input leaves it out, since the ticket type
+// decides where it goes.
 type drillFlags struct {
-	typ, runbook                                                     string
+	typ, runbook, playbook                                           string
 	intervalMonths                                                   int
 	hypothesis, chaosScope, allowedFaults, abortConditions, rollback string
 }
@@ -107,6 +109,8 @@ func addDrillFlags(cmd *cobra.Command, d *drillFlags) {
 	f := cmd.Flags()
 	f.StringVar(&d.typ, "drill-type", "", "drill type of a DRILL ticket: "+strings.Join(ticket.DrillTypes, ", "))
 	f.StringVar(&d.runbook, "runbook", "", "runbook key, such as KRBK-01, or id, that a PROCEDURE_TEST drill follows")
+	f.StringVar(&d.playbook, "playbook", "", "playbook key, such as KPBK-01, or id: the playbook an INCIDENT is worked by, "+
+		"that a RESPONSE_EXERCISE rehearses (required) or that a CHAOS_EXPERIMENT puts under test (optional)")
 	f.IntVar(&d.intervalMonths, "interval-months", 0, "months from completion to the next drill ticket, 1 to 36; 0 for a one-off drill")
 	f.StringVar(&d.hypothesis, "hypothesis", "", "CHAOS_EXPERIMENT: what the system should do under the fault")
 	f.StringVar(&d.chaosScope, "chaos-scope", "", "CHAOS_EXPERIMENT: the systems and environment the experiment touches")

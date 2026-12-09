@@ -21,13 +21,20 @@ its parent's sprint or backlog.
 --title, --type, --priority, --status and --mission-rank are required. Each --attach adds a local
 file to the new ticket; the files are checked before the ticket is created.
 
+--playbook (a playbook key, such as KPBK-01, or its id) names the playbook an INCIDENT is worked
+by; it resolves to exactly one playbook of the organization or exits 2 before anything is
+created, and the agent reads it with 'oba kazan playbook get'. Only INCIDENT and DRILL tickets
+take it.
+
 A DRILL ticket needs --drill-type. A PROCEDURE_TEST needs --runbook (a runbook key, such as
-KRBK-01, or its id), which resolves to exactly one runbook of the organization or exits 2 before
-anything is created; the agent working the ticket reads its steps with 'oba kazan runbook get'.
-A CHAOS_EXPERIMENT follows no runbook and needs --hypothesis, --chaos-scope, --allowed-faults,
---abort-conditions and --rollback, none blank. Each type refuses the other's flags, and every
-drill flag is refused on any other ticket type, all before any call. --interval-months (1 to 36)
-makes the drill recurring. --control names the compliance control the drill proves.
+KRBK-01, or its id), which resolves like --playbook; the agent working the ticket reads its
+steps with 'oba kazan runbook get'. A RESPONSE_EXERCISE needs --playbook, the response it
+rehearses. A CHAOS_EXPERIMENT follows no runbook and needs --hypothesis, --chaos-scope,
+--allowed-faults, --abort-conditions and --rollback, none blank; its --playbook is optional and
+names the response under test. A PROCEDURE_TEST takes no playbook, the other types no runbook,
+and only a CHAOS_EXPERIMENT the five experiment flags; every drill flag is refused on any other
+ticket type, all before any call. --interval-months (1 to 36) makes the drill recurring.
+--control names the compliance control the drill proves.
 
 With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
 "attachmentError" when the ticket was created but its files could not be attached.
@@ -36,6 +43,8 @@ With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, p
     --mission-rank S --attach ./screenshot.png --attach ./server.log
   oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO \
     --mission-rank S --drill-type PROCEDURE_TEST --runbook KRBK-03 --interval-months 6 --control KCTL-52
+  oba kazan ticket create --title "Ransomware exercise" --type DRILL --priority MEDIUM --status TODO \
+    --mission-rank M --drill-type RESPONSE_EXERCISE --playbook KPBK-01 --interval-months 12
   oba kazan ticket create --title "Database failover" --type DRILL --priority MEDIUM --status TODO \
     --mission-rank M --drill-type CHAOS_EXPERIMENT --hypothesis "Writes resume within 60 seconds" \
     --chaos-scope "Staging database cluster" --allowed-faults "Stop the primary node" \
@@ -53,6 +62,7 @@ func newCreateCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in.StoryPoints = changedInt(cmd, "story-points", storyPoints)
 			in.Drill = drill.input(cmd)
+			in.Playbook = drill.playbook
 			return runCreate(cmd, in)
 		},
 	}

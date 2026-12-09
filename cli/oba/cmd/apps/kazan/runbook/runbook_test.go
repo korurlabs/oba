@@ -298,15 +298,16 @@ func TestDeleteWithoutTerminalDeletes(t *testing.T) {
 	}
 }
 
-func TestDeleteInUseNamesTheTicketsAndVulnerabilities(t *testing.T) {
+func TestDeleteInUseNamesTheTicketsVulnerabilitiesAndPlaybooks(t *testing.T) {
 	api := newRunbookAPI(t)
 	respondByKey(t, api, "KRBK-01", krbk1List)
 	api.Respond("DELETE "+itemURL, http.StatusConflict, `{"error":{"code":"KAZ_STA_040",`+
-		`"message":"Open drill tickets or vulnerabilities use this runbook. Point them at another runbook first.",`+
-		`"errorValues":{"ticketKeys":["OPS-41"],"vulnerabilityKeys":["KVE-03"]}}}`)
+		`"message":"Open drill tickets, vulnerabilities or playbooks use this runbook. Point them at another runbook first.",`+
+		`"errorValues":{"ticketKeys":["OPS-41"],"vulnerabilityKeys":["KVE-03"],"playbookKeys":["KPBK-02"]}}}`)
 	_, _, err := runCLI(t, "", "kazan", "runbook", "delete", "KRBK-01")
 	if err == nil || !strings.Contains(err.Error(), "KAZ_STA_040") || !strings.Contains(err.Error(), `ticketKeys: ["OPS-41"]`) ||
-		!strings.Contains(err.Error(), `vulnerabilityKeys: ["KVE-03"]`) {
+		!strings.Contains(err.Error(), `vulnerabilityKeys: ["KVE-03"]`) || !strings.Contains(err.Error(), `playbookKeys: ["KPBK-02"]`) ||
+		!strings.Contains(err.Error(), "Open drill tickets, vulnerabilities or playbooks use this runbook.") {
 		t.Fatalf("err = %v", err)
 	}
 }

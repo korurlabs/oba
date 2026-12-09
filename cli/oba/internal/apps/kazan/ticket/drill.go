@@ -10,16 +10,19 @@ import (
 )
 
 // The drill types. A procedure test asks whether the team can still carry out a runbook's steps,
-// so it names that runbook. A chaos experiment asks whether the system survives an injected fault
-// and follows no runbook: it states its hypothesis, scope, allowed faults, abort conditions and
-// rollback instead.
+// so it names that runbook. A response exercise asks whether the team handles a whole situation
+// end to end, so it names the playbook it rehearses. A chaos experiment asks whether the system
+// survives an injected fault and follows no runbook: it states its hypothesis, scope, allowed
+// faults, abort conditions and rollback instead, and may name a playbook as the response under
+// test.
 const (
-	drillProcedureTest = "PROCEDURE_TEST"
-	drillChaos         = "CHAOS_EXPERIMENT"
+	drillProcedureTest    = "PROCEDURE_TEST"
+	drillResponseExercise = "RESPONSE_EXERCISE"
+	drillChaos            = "CHAOS_EXPERIMENT"
 )
 
 // DrillTypes are the kinds of exercise a DRILL ticket runs, in the API's declaration order.
-var DrillTypes = []string{drillProcedureTest, drillChaos}
+var DrillTypes = []string{drillProcedureTest, drillResponseExercise, drillChaos}
 
 // typeDrill is the ticket type that carries a drill.
 const typeDrill = "DRILL"
@@ -29,11 +32,15 @@ const typeDrill = "DRILL"
 const maxDrillIntervalMonths = 36
 
 // DrillInput is the drill flags of create or update; a nil field was not given. IntervalMonths 0
-// makes the drill one-off. Runbook belongs to a procedure test only; the five experiment fields
-// (Hypothesis to Rollback) to a chaos experiment only.
+// makes the drill one-off. Runbook belongs to a procedure test only; Playbook to a response
+// exercise, which needs it, and to a chaos experiment, which may name one; the five experiment
+// fields (Hypothesis to Rollback) to a chaos experiment only. ClearPlaybook, on update only,
+// drops the stored playbook of a chaos experiment.
 type DrillInput struct {
 	Type            *string
 	Runbook         *string
+	Playbook        *string
+	ClearPlaybook   bool
 	IntervalMonths  *int
 	Hypothesis      *string
 	ChaosScope      *string
@@ -49,15 +56,34 @@ var errDrillOnly = errors.New("--drill-type, --runbook, --interval-months, --hyp
 
 // errDrillTypeRequired refuses a DRILL create without its drill type, which the API would refuse
 // with KAZ_VAL_084.
-var errDrillTypeRequired = errors.New("a DRILL ticket needs --drill-type: " + strings.Join(DrillTypes, " or "))
+var errDrillTypeRequired = errors.New("a DRILL ticket needs --drill-type: " + orList(DrillTypes))
 
 // errDrillRequired refuses a procedure test without its runbook, which the API would refuse with
 // KAZ_VAL_093.
 var errDrillRequired = errors.New("a PROCEDURE_TEST drill needs --runbook, the runbook whose steps it tests")
 
-// errRunbookNotAllowed refuses a runbook on a chaos experiment, which the API would refuse with
+// errPlaybookRequired refuses a response exercise without its playbook, which the API would
+// refuse with KAZ_VAL_093.
+var errPlaybookRequired = errors.New("a RESPONSE_EXERCISE drill needs --playbook, the playbook whose response it rehearses")
+
+// errRunbookNotAllowed refuses a runbook on a drill other than a procedure test, which the API
+// would refuse with KAZ_VAL_094.
+var errRunbookNotAllowed = errors.New("--runbook applies only to a PROCEDURE_TEST drill: a RESPONSE_EXERCISE " +
+	"works its playbook's runbooks and a CHAOS_EXPERIMENT follows no runbook")
+
+// errPlaybookNotAllowed refuses a playbook on a procedure test, which the API would refuse with
 // KAZ_VAL_094.
-var errRunbookNotAllowed = errors.New("--runbook applies only to a PROCEDURE_TEST drill: a CHAOS_EXPERIMENT follows no runbook")
+var errPlaybookNotAllowed = errors.New("--playbook does not apply to a PROCEDURE_TEST drill, which tests one " +
+	"runbook: a RESPONSE_EXERCISE rehearses a playbook")
+
+// errClearPlaybookRequired refuses --clear-playbook on a response exercise, which cannot be
+// without its playbook.
+var errClearPlaybookRequired = errors.New("--clear-playbook cannot be used on a RESPONSE_EXERCISE drill: it needs " +
+	"its playbook; give another one with --playbook")
+
+// errRunbookAndPlaybook refuses both links without a drill type, since no drill type takes both.
+var errRunbookAndPlaybook = errors.New("--runbook and --playbook cannot be used together: a PROCEDURE_TEST " +
+	"names a runbook, a RESPONSE_EXERCISE or CHAOS_EXPERIMENT a playbook")
 
 // experimentField is one of the five fields of a chaos experiment: its flag, the value given (nil
 // when the flag was not given), and how to read and write it on the drill objects.
@@ -102,7 +128,8 @@ func (d DrillInput) experimentGiven() []string {
 
 // given reports whether any drill flag was given.
 func (d DrillInput) given() bool {
-	return d.Type != nil || d.Runbook != nil || d.IntervalMonths != nil || len(d.experimentGiven()) > 0
+	return d.Type != nil || d.Runbook != nil || d.Playbook != nil || d.ClearPlaybook || d.IntervalMonths != nil ||
+		len(d.experimentGiven()) > 0
 }
 
 // flagList writes flags as "--a, --b and --c".
@@ -111,10 +138,20 @@ func flagList(flags []string) string {
 	for i, f := range flags {
 		dashed[i] = "--" + f
 	}
-	if len(dashed) == 1 {
-		return dashed[0]
+	return andList(dashed, "and")
+}
+
+// orList writes values as "a, b or c".
+func orList(values []string) string {
+	return andList(values, "or")
+}
+
+// andList writes values as "a, b <word> c".
+func andList(values []string, word string) string {
+	if len(values) == 1 {
+		return values[0]
 	}
-	return strings.Join(dashed[:len(dashed)-1], ", ") + " and " + dashed[len(dashed)-1]
+	return strings.Join(values[:len(values)-1], ", ") + " " + word + " " + values[len(values)-1]
 }
 
 // experimentMissing refuses a chaos experiment without some of its fields, which the API would
@@ -133,11 +170,23 @@ func experimentNotAllowed(flags []string) error {
 	return fmt.Errorf("%s %s only to a CHAOS_EXPERIMENT drill", flagList(flags), verb)
 }
 
+// checkPlaybookRef refuses a --playbook value that is neither an id nor a playbook key, and a
+// blank one, before any call.
+func checkPlaybookRef(ref string) error {
+	if userinput.IsID(strings.TrimSpace(ref)) {
+		return nil
+	}
+	if _, err := client.ParsePlaybookKey(ref); err != nil {
+		return fmt.Errorf("--playbook: %w", err)
+	}
+	return nil
+}
+
 // check refuses a malformed drill flag before any call: an unknown drill type, an interval out of
-// range, a runbook that is neither an id nor a key, a blank experiment field, and a runbook or
-// experiment field that the given drill type does not take. Without --drill-type, --runbook with
-// an experiment flag is refused, since no drill type takes both. It returns d with the drill type
-// in the API's spelling and the experiment fields trimmed.
+// range, a runbook or playbook that is neither an id nor a key, a blank experiment field, and a
+// link or experiment field that the given drill type does not take. Without --drill-type,
+// --runbook with an experiment flag or with --playbook is refused, since no drill type takes
+// both. It returns d with the drill type in the API's spelling and the experiment fields trimmed.
 func (d DrillInput) check() (DrillInput, error) {
 	if d.Type != nil {
 		typ, err := EnumValue("drill-type", *d.Type, DrillTypes)
@@ -151,19 +200,31 @@ func (d DrillInput) check() (DrillInput, error) {
 			return DrillInput{}, fmt.Errorf("--runbook: %w", err)
 		}
 	}
+	if d.Playbook != nil {
+		if d.ClearPlaybook {
+			return DrillInput{}, ErrPlaybookAndClear
+		}
+		if err := checkPlaybookRef(*d.Playbook); err != nil {
+			return DrillInput{}, err
+		}
+	}
 	if d.IntervalMonths != nil && (*d.IntervalMonths < 0 || *d.IntervalMonths > maxDrillIntervalMonths) {
 		return DrillInput{}, fmt.Errorf("--interval-months must be 1 to %d, or 0 for a one-off drill, got %d",
 			maxDrillIntervalMonths, *d.IntervalMonths)
 	}
 	experiment := d.experimentGiven()
-	switch {
-	case d.Type != nil && *d.Type == drillProcedureTest && len(experiment) > 0:
-		return DrillInput{}, experimentNotAllowed(experiment)
-	case d.Type != nil && *d.Type == drillChaos && d.Runbook != nil:
-		return DrillInput{}, errRunbookNotAllowed
-	case d.Type == nil && d.Runbook != nil && len(experiment) > 0:
-		return DrillInput{}, fmt.Errorf("--runbook and %s cannot be used together: --runbook belongs to a "+
-			"PROCEDURE_TEST drill, the experiment flags to a CHAOS_EXPERIMENT", flagList(experiment))
+	if d.Type != nil {
+		if err := d.checkLinksOf(*d.Type, experiment); err != nil {
+			return DrillInput{}, err
+		}
+	} else {
+		switch {
+		case d.Runbook != nil && len(experiment) > 0:
+			return DrillInput{}, fmt.Errorf("--runbook and %s cannot be used together: --runbook belongs to a "+
+				"PROCEDURE_TEST drill, the experiment flags to a CHAOS_EXPERIMENT", flagList(experiment))
+		case d.Runbook != nil && d.Playbook != nil:
+			return DrillInput{}, errRunbookAndPlaybook
+		}
 	}
 	var blank []string
 	trimmed := []**string{&d.Hypothesis, &d.ChaosScope, &d.AllowedFaults, &d.AbortConditions, &d.Rollback}
@@ -181,6 +242,34 @@ func (d DrillInput) check() (DrillInput, error) {
 		return DrillInput{}, experimentMissing(blank)
 	}
 	return d, nil
+}
+
+// checkLinksOf refuses the given links and experiment fields that drill type typ does not take:
+// a procedure test takes no playbook, a response exercise no runbook and cannot drop its
+// playbook, a chaos experiment no runbook, and only a chaos experiment takes the experiment
+// fields.
+func (d DrillInput) checkLinksOf(typ string, experiment []string) error {
+	if typ != drillChaos && len(experiment) > 0 {
+		return experimentNotAllowed(experiment)
+	}
+	switch typ {
+	case drillProcedureTest:
+		if d.Playbook != nil {
+			return errPlaybookNotAllowed
+		}
+	case drillResponseExercise:
+		if d.Runbook != nil {
+			return errRunbookNotAllowed
+		}
+		if d.ClearPlaybook {
+			return errClearPlaybookRequired
+		}
+	case drillChaos:
+		if d.Runbook != nil {
+			return errRunbookNotAllowed
+		}
+	}
+	return nil
 }
 
 // interval is the interval to send: nil for a one-off drill.
@@ -206,9 +295,25 @@ func runbookID(c *client.Client, ref string) (string, error) {
 	return found.ID, nil
 }
 
+// playbookID resolves --playbook as runbookID resolves --runbook: an id is sent as given and
+// checked by the API (KAZ_VAL_095), a key is found through the exact key filter of the playbook
+// list, so that it names exactly one playbook or exits 2.
+func playbookID(c *client.Client, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if userinput.IsID(ref) {
+		return ref, nil
+	}
+	found, err := c.FindPlaybookByKey(ref)
+	if err != nil {
+		return "", fmt.Errorf("--playbook: %w", err)
+	}
+	return found.ID, nil
+}
+
 // checkCreateDrill refuses, before any call, drill flags on a create of another type, and a DRILL
 // create without its drill type or without what that type needs: a procedure test its runbook, a
-// chaos experiment all five experiment fields. It returns d as check returns it.
+// response exercise its playbook, a chaos experiment all five experiment fields. It returns d as
+// check returns it.
 func checkCreateDrill(typ string, d DrillInput) (DrillInput, error) {
 	if typ != typeDrill {
 		if d.given() {
@@ -228,6 +333,10 @@ func checkCreateDrill(typ string, d DrillInput) (DrillInput, error) {
 		if d.Runbook == nil {
 			return DrillInput{}, errDrillRequired
 		}
+	case drillResponseExercise:
+		if d.Playbook == nil {
+			return DrillInput{}, errPlaybookRequired
+		}
 	case drillChaos:
 		var missing []string
 		for _, f := range d.experimentFields() {
@@ -242,8 +351,8 @@ func checkCreateDrill(typ string, d DrillInput) (DrillInput, error) {
 	return d, nil
 }
 
-// createDrill fills the drill of a DRILL create, resolving the runbook key through c, an
-// unrecorded client.
+// createDrill fills the drill of a DRILL create, resolving the runbook and playbook keys through
+// c, an unrecorded client.
 func createDrill(c *client.Client, d DrillInput, req *client.TicketCreateRequest) error {
 	if d.Type == nil {
 		return nil
@@ -258,6 +367,13 @@ func createDrill(c *client.Client, d DrillInput, req *client.TicketCreateRequest
 			return err
 		}
 		drill.RunbookID = &id
+	}
+	if d.Playbook != nil {
+		id, err := playbookID(c, *d.Playbook)
+		if err != nil {
+			return err
+		}
+		drill.PlaybookID = &id
 	}
 	for _, f := range d.experimentFields() {
 		f.set(&drill, f.given)
@@ -286,17 +402,24 @@ func (d DrillInput) needsStored() bool {
 	if d.Type == nil || d.IntervalMonths == nil {
 		return true
 	}
-	if *d.Type == drillProcedureTest {
+	switch *d.Type {
+	case drillProcedureTest:
 		return d.Runbook == nil
+	case drillResponseExercise:
+		return d.Playbook == nil
+	case drillChaos:
+		return len(d.experimentGiven()) < len(d.experimentFields()) || (d.Playbook == nil && !d.ClearPlaybook)
 	}
-	return *d.Type == drillChaos && len(d.experimentGiven()) < len(d.experimentFields())
+	return false
 }
 
 // mergeDrill builds the drill an update sends: the given flags over the ticket's current drill,
-// read through c, an unrecorded client. The merged type decides what the drill keeps: a procedure
-// test keeps its runbook and drops the experiment fields, a chaos experiment keeps the five fields
-// and drops the runbook. A move to a procedure test without a runbook, or to a chaos experiment
-// with an experiment field left empty, is refused before the update is sent.
+// read through c, an unrecorded client. The merged type decides what the drill keeps and drops
+// every stored link it forbids: a procedure test keeps its runbook and drops the playbook and the
+// experiment fields, a response exercise keeps its playbook and drops the runbook and the
+// experiment fields, a chaos experiment keeps the five fields and its playbook, if any, and drops
+// the runbook. A move to a type whose required link or experiment field is still empty is refused
+// before the update is sent.
 func mergeDrill(c *client.Client, target Target, d DrillInput) (client.TicketDrillRequest, error) {
 	var stored client.TicketDrill
 	key := target.ID
@@ -321,11 +444,11 @@ func mergeDrill(c *client.Client, target Target, d DrillInput) (client.TicketDri
 	if d.IntervalMonths != nil {
 		drill.IntervalMonths = interval(*d.IntervalMonths)
 	}
+	if err := d.checkLinksOf(drill.Type, d.experimentGiven()); err != nil {
+		return client.TicketDrillRequest{}, err
+	}
 	switch drill.Type {
 	case drillProcedureTest:
-		if given := d.experimentGiven(); len(given) > 0 {
-			return client.TicketDrillRequest{}, experimentNotAllowed(given)
-		}
 		if d.Runbook == nil {
 			if stored.Type != drillProcedureTest || stored.RunbookID == nil {
 				return client.TicketDrillRequest{}, fmt.Errorf("%w: ticket %s has none", errDrillRequired, key)
@@ -338,10 +461,16 @@ func mergeDrill(c *client.Client, target Target, d DrillInput) (client.TicketDri
 			return client.TicketDrillRequest{}, err
 		}
 		drill.RunbookID = &id
-	case drillChaos:
-		if d.Runbook != nil {
-			return client.TicketDrillRequest{}, errRunbookNotAllowed
+	case drillResponseExercise:
+		id, err := mergedPlaybook(c, d, stored)
+		if err != nil {
+			return client.TicketDrillRequest{}, err
 		}
+		if id == nil {
+			return client.TicketDrillRequest{}, fmt.Errorf("%w: ticket %s has none", errPlaybookRequired, key)
+		}
+		drill.PlaybookID = id
+	case drillChaos:
 		var missing []string
 		for _, f := range d.experimentFields() {
 			value := f.given
@@ -356,6 +485,28 @@ func mergeDrill(c *client.Client, target Target, d DrillInput) (client.TicketDri
 		if len(missing) > 0 {
 			return client.TicketDrillRequest{}, experimentMissing(missing)
 		}
+		id, err := mergedPlaybook(c, d, stored)
+		if err != nil {
+			return client.TicketDrillRequest{}, err
+		}
+		drill.PlaybookID = id
 	}
 	return drill, nil
+}
+
+// mergedPlaybook is the playbook a response exercise or chaos experiment keeps: the one --playbook
+// names, none after --clear-playbook, else the stored one, whichever of the two types stored it.
+func mergedPlaybook(c *client.Client, d DrillInput, stored client.TicketDrill) (*string, error) {
+	switch {
+	case d.Playbook != nil:
+		id, err := playbookID(c, *d.Playbook)
+		if err != nil {
+			return nil, err
+		}
+		return &id, nil
+	case d.ClearPlaybook:
+		return nil, nil
+	default:
+		return stored.PlaybookID, nil
+	}
 }

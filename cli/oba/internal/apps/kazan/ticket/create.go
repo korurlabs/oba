@@ -33,6 +33,7 @@ type CreateInput struct {
 	Project        string
 	Milestone      string
 	Control        string
+	Playbook       string
 	Sprint         string
 	Backlog        string
 	Parent         string
@@ -111,6 +112,20 @@ func PrepareCreate(in CreateInput) (PreparedCreate, error) {
 	p.req.ProjectID = given(in.Project)
 	p.req.LabelIDs = userinput.SplitCSV(in.Label)
 	p.req.Weight = in.StoryPoints
+	if in.Playbook = strings.TrimSpace(in.Playbook); in.Playbook != "" {
+		if err := checkPlaybookRef(in.Playbook); err != nil {
+			return PreparedCreate{}, err
+		}
+		switch p.req.Type {
+		case typeIncident:
+		case typeDrill:
+			// A drill names its playbook in its drill details, where its drill type decides on it.
+			playbook := in.Playbook
+			in.Drill.Playbook, in.Playbook = &playbook, ""
+		default:
+			return PreparedCreate{}, ErrPlaybookType
+		}
+	}
 	if in.Drill, err = checkCreateDrill(p.req.Type, in.Drill); err != nil {
 		return PreparedCreate{}, err
 	}
@@ -135,6 +150,13 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 	}
 	if err := createDrill(r.Client(), p.in.Drill, &req); err != nil {
 		return Created{}, err
+	}
+	if p.in.Playbook != "" {
+		id, err := playbookID(r.Client(), p.in.Playbook)
+		if err != nil {
+			return Created{}, err
+		}
+		req.PlaybookID = &id
 	}
 	if p.in.Milestone != "" {
 		m, err := milestone.Resolve(r.Client(), boardID, p.in.Milestone)
