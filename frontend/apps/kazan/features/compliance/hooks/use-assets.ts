@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { createAsset, deleteAsset, getAsset, listAssets, updateAsset } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
+import { assetByKeyParams } from "../lib/compliance-detail-params";
 import { assetDeleteRiskKeys, assetErrorKey } from "../lib/register-errors";
 import {
   ASSET_PAGE_SIZE_MAX,
@@ -50,6 +51,21 @@ export function useAssetDetail(
     queryKey: ASSET_KEYS.detail(assetId ?? ""),
     queryFn: () => getAsset(assetId ?? ""),
     enabled: !!assetId && (options?.enabled ?? true),
+  });
+}
+
+/**
+ * The asset with exactly this key, case ignored: a page of at most one row.
+ * No previous page stands in while it loads, so one asset's page never shows
+ * another asset for a moment. Idle while `enabled` is false, as for a page
+ * addressed by id.
+ */
+export function useAssetByKey(key: string, options?: { enabled?: boolean }) {
+  const params = assetByKeyParams(key);
+  return useQuery({
+    queryKey: ASSET_KEYS.list(params),
+    queryFn: () => listAssets(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

@@ -6,9 +6,8 @@ import { ArrowLeft, Info, Plus } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
-import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
@@ -18,7 +17,7 @@ import { useEvidenceColumns } from "../hooks/use-evidence-columns";
 import { useEvidenceFilterParams } from "../hooks/use-evidence-filter-params";
 import { toEvidenceListParams } from "../hooks/register-filter-params";
 import { todayDateOnly } from "@oba/shared/lib/date-only";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { COMPLIANCE_ROUTES, evidenceHref } from "../lib/compliance-routes";
 import {
   EVIDENCE_TYPES,
   EvidenceSortBySchema,
@@ -26,6 +25,7 @@ import {
   type EvidenceListResponse,
 } from "../schemas";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
+import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter-panel";
 import { RegisterLoadError } from "./register-load-error";
 import { EvidenceDialog } from "./evidence-dialog";
 
@@ -33,8 +33,9 @@ import { EvidenceDialog } from "./evidence-dialog";
  * The evidence register: proof that the controls work, each item with its
  * source (a pull request, a ticket, a backup run or files), when it was
  * collected, how long it is valid and the controls it supports. Search, the
- * type filter and the sort live in the URL and run on the server. Members
- * read; organization admins add, edit and delete.
+ * type filter and the sort live in the URL and run on the server. A row
+ * leads to the item's page. Members read; organization admins add, edit and
+ * delete.
  */
 export function EvidenceRegister() {
   const t = useTranslations("compliance.evidence");
@@ -42,6 +43,7 @@ export function EvidenceRegister() {
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
   const today = todayDateOnly();
+  const router = useRouter();
 
   const [filters, setFilters] = useEvidenceFilterParams();
   const params = useMemo(() => toEvidenceListParams(filters), [filters]);
@@ -89,9 +91,20 @@ export function EvidenceRegister() {
     [setFilters]
   );
 
-  const typeOptions = useMemo(
-    (): SelectOption[] => EVIDENCE_TYPES.map((value) => ({ value, label: t(`types.${value}`) })),
-    [t]
+  const filterFields = useMemo(
+    (): RegisterFilterField[] => [
+      {
+        key: "type",
+        label: t("filter.type"),
+        options: EVIDENCE_TYPES.map((value) => ({ value, label: t(`types.${value}`) })),
+        chosen: filters.type,
+        onChange: (value) => {
+          const parsed = EvidenceTypeSchema.safeParse(value);
+          void setFilters({ type: parsed.success ? parsed.data : null });
+        },
+      },
+    ],
+    [t, filters.type, setFilters]
   );
 
   // Bumped to empty the search box at once; its typed text is held inside it
@@ -136,7 +149,7 @@ export function EvidenceRegister() {
         )}
       </PageHeader>
 
-      <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         <SenseySearchInput
           value={filters.search}
           onSearchChange={(value) => void setFilters({ search: value ?? null })}
@@ -144,18 +157,10 @@ export function EvidenceRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <div className="w-full sm:w-48">
-          <SelectFieldStandalone
-            value={filters.type ?? ""}
-            onValueChange={(value) => {
-              const parsed = EvidenceTypeSchema.safeParse(value);
-              void setFilters({ type: parsed.success ? parsed.data : null });
-            }}
-            options={typeOptions}
-            placeholder={t("filter.typeAll")}
-            clearable
-          />
-        </div>
+        <RegisterFilterPanel
+          fields={filterFields}
+          onClearAll={() => void setFilters({ type: null })}
+        />
       </div>
 
       {!canManage && (
@@ -176,6 +181,8 @@ export function EvidenceRegister() {
           onSortingChange={handleSortingChange}
           isLoading={query.isPending}
           emptyMessage={emptyMessage}
+          onRowClick={(item) => router.push(evidenceHref(item.key))}
+          rowClassName="cursor-pointer"
           virtualized={false}
           enableColumnResizing={false}
           getRowId={(row) => row.id}

@@ -113,7 +113,7 @@ describe("toAssetListParams", () => {
   test("the prefetch key and the hook key agree", () => {
     const fromServer = toAssetListParams(loadAssetFilterParams("?search=vault"));
     const fromClient = toAssetListParams(
-      loadAssetFilterParams(`?search=vault&selected=${ASSET_ID}`)
+      loadAssetFilterParams("?search=vault&sortBy=key&sortDirection=asc")
     );
     expect(ASSET_KEYS.list(fromServer)).toEqual(ASSET_KEYS.list(fromClient));
   });
@@ -127,12 +127,8 @@ describe("toRiskListParams", () => {
     });
   });
 
-  test("sends the asset filter as assetId and keeps the heat map cell in the browser", () => {
-    const filters = loadRiskFilterParams(
-      `?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION&likelihood=3&impact=5`
-    );
-    expect(filters.likelihood).toBe(3);
-    expect(filters.impact).toBe(5);
+  test("sends the asset filter as assetId", () => {
+    const filters = loadRiskFilterParams(`?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION`);
     expect(toRiskListParams(filters)).toEqual({
       status: "OPEN",
       treatment: "REDUCTION",
@@ -142,7 +138,7 @@ describe("toRiskListParams", () => {
     });
     expect(RISK_KEYS.list(toRiskListParams(filters))).toEqual(
       RISK_KEYS.list(
-        toRiskListParams(loadRiskFilterParams(`?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION`))
+        toRiskListParams(loadRiskFilterParams(`?treatment=REDUCTION&status=OPEN&asset=${ASSET_ID}`))
       )
     );
   });
@@ -187,19 +183,15 @@ describe("risk approval filter", () => {
 });
 
 describe("item ids in the URL", () => {
-  test("a selected item and an asset filter that are UUIDs are kept", () => {
-    expect(loadAssetFilterParams(`?selected=${ASSET_ID}`).selected).toBe(ASSET_ID);
-    const filters = loadRiskFilterParams(`?asset=${SEEDED_ID}&selected=${ASSET_ID}`);
+  test("an asset filter that is a UUID is kept", () => {
+    const filters = loadRiskFilterParams(`?asset=${SEEDED_ID}`);
     expect(filters.asset).toBe(SEEDED_ID);
-    expect(filters.selected).toBe(ASSET_ID);
     expect(toRiskListParams(filters).assetId).toBe(SEEDED_ID);
   });
 
   test("a value that is not a UUID is dropped, so the list still loads", () => {
-    expect(loadAssetFilterParams("?selected=KAST-07").selected).toBeNull();
-    const filters = loadRiskFilterParams("?asset=foo&selected=KRSK-03&status=OPEN");
+    const filters = loadRiskFilterParams("?asset=foo&status=OPEN");
     expect(filters.asset).toBeNull();
-    expect(filters.selected).toBeNull();
     expect(toRiskListParams(filters)).toEqual({
       status: "OPEN",
       sortBy: "score",

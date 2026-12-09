@@ -115,6 +115,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
+  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
 
 afterAll(() => {
@@ -126,7 +127,6 @@ afterAll(() => {
 
 const { StatementOfApplicability } = await import("./statement-of-applicability");
 const { RequirementStatusChip } = await import("./requirement-status-chip");
-const { RequirementTitle } = await import("./requirement-title");
 
 function render(node: React.ReactNode): string {
   return renderToStaticMarkup(
@@ -176,7 +176,7 @@ describe("StatementOfApplicability rows", () => {
     expect(html).toContain("Set by Ayla Demir");
     expect(html.match(/Set by/g)).toHaveLength(1);
     expect(html).toContain("A requirement without a theme");
-    expect(html).toContain('href="/compliance/controls?key=KCTL-51"');
+    expect(html).toContain('href="/compliance/controls/KCTL-51"');
     expect(html).toContain(soa.statuses.IMPLEMENTED);
     expect(html).toContain(soa.noControls);
   });
@@ -274,25 +274,12 @@ describe("StatementOfApplicability states", () => {
   });
 });
 
-describe("requirement details", () => {
-  test("the table stays compact: rows start closed, without description or guidance", () => {
+describe("requirement links", () => {
+  test("the table stays compact: each title links to its page, without description or guidance", () => {
     const html = markup();
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('aria-expanded="true"');
+    expect(html).toContain('href="/compliance/requirements/A.8.13"');
     expect(html).not.toContain("What A.8.13 asks");
     expect(html).not.toContain(soa.details.description);
-  });
-
-  test("an opened row shows what it asks and how it looks in practice", () => {
-    const requirement = makeRequirement("A.8.13", "Information backup");
-    const html = render(
-      <RequirementTitle requirement={requirement} isExpanded onToggle={() => undefined} />
-    );
-    expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain(soa.details.description);
-    expect(html).toContain("What A.8.13 asks");
-    expect(html).toContain(soa.details.guidance);
-    expect(html).toContain("How A.8.13 looks in practice");
   });
 
   test("the labels exist in EN, TR and NL", async () => {

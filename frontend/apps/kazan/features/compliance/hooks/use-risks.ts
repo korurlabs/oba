@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
 import { createRisk, deleteRisk, getRisk, listRisks, updateRisk } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
+import { riskByKeyParams } from "../lib/compliance-detail-params";
 import { riskErrorKey } from "../lib/register-errors";
 import {
   RiskSortBy,
@@ -45,6 +46,27 @@ export function useRisksOfVulnerability(vulnerabilityId: string | undefined) {
   return useRisks(
     { vulnerabilityId, sortBy: RiskSortBy.score, sortDirection: SortDirection.desc },
     { enabled: !!vulnerabilityId }
+  );
+}
+
+/** The risk with exactly this key, case ignored: a list of at most one row. */
+export function useRiskByKey(key: string) {
+  return useRisks(riskByKeyParams(key));
+}
+
+/** The risks one control treats, highest score first. */
+export function useRisksOfControl(controlId: string | undefined) {
+  return useRisks(
+    { controlId, sortBy: RiskSortBy.score, sortDirection: SortDirection.desc },
+    { enabled: !!controlId }
+  );
+}
+
+/** The risks with a control that meets one requirement, highest score first. */
+export function useRisksOfRequirement(requirementId: string | undefined) {
+  return useRisks(
+    { requirementId, sortBy: RiskSortBy.score, sortDirection: SortDirection.desc },
+    { enabled: !!requirementId }
   );
 }
 

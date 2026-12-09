@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -12,6 +13,7 @@ import {
   type ControlOutcome,
   type ControlStatus,
 } from "../schemas";
+import { controlHref } from "../lib/compliance-routes";
 import { FAIL_CHIP_CLASS } from "./control-outcome-chip";
 import { ControlOutcomeSelect, ControlStatusSelect } from "./control-row-selects";
 
@@ -57,7 +59,9 @@ function ControlText({ label, text }: { label: string; text: string }) {
  * the text wraps in full and the meta row wraps on a narrow screen. Outcome
  * and status are selects for an organization admin and read-only chips for
  * every other reader, who may not change them. A reader who is not an admin
- * opens the control read-only, to see the policies that cover it.
+ * opens the control read-only, to see the policies that cover it. A click
+ * anywhere else on the card leads to the control's page: the name is a link
+ * stretched over the card, and the buttons and selects sit above it.
  */
 export function ControlCard({
   control,
@@ -85,11 +89,16 @@ export function ControlCard({
             {control.key}
           </span>
           <h3 className="text-foreground text-base leading-snug font-semibold break-words">
-            {control.name}
+            <Link
+              href={controlHref(control.key)}
+              className="hover:text-primary underline-offset-2 after:absolute after:inset-0 hover:underline"
+            >
+              {control.name}
+            </Link>
           </h3>
         </div>
         {!canManage && (
-          <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
+          <div className="relative z-10 -mt-1 -mr-2 flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -102,7 +111,7 @@ export function ControlCard({
           </div>
         )}
         {canManage && (
-          <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
+          <div className="relative z-10 -mt-1 -mr-2 flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -126,7 +135,7 @@ export function ControlCard({
         )}
       </header>
 
-      <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+      <div className="relative z-10 flex flex-wrap items-start gap-x-8 gap-y-4">
         <ControlField label={t("controls.columns.weight")}>
           <span className="kazan-grid-number h-6 w-auto min-w-6 px-1.5">{control.weight}</span>
         </ControlField>

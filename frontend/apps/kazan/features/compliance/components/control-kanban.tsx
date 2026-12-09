@@ -19,6 +19,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@/lib/utils";
 import {
   KanbanColumnHeader,
@@ -39,6 +40,7 @@ import {
   type ControlListResponse,
   type ControlStatus,
 } from "../schemas";
+import { controlHref } from "../lib/compliance-routes";
 import { ControlOutcomeChip } from "./control-outcome-chip";
 
 /**
@@ -68,7 +70,7 @@ interface ControlKanbanCardProps {
  * A control on the board, compact: key, category, name, weight and outcome, on the
  * surface and blue hover edge of Kazan's ticket card. A card that can move is
  * picked up with the pointer or, from keyboard focus, with Space or Enter and
- * moved with the arrow keys.
+ * moved with the arrow keys. The name links to the control's page.
  */
 function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanbanCardProps) {
   const t = useTranslations("compliance");
@@ -107,7 +109,16 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
         </span>
       </div>
       <h4 className="text-foreground line-clamp-3 text-sm leading-snug font-medium break-words">
-        {control.name}
+        {isOverlay ? (
+          control.name
+        ) : (
+          <Link
+            href={controlHref(control.key)}
+            className="hover:text-primary underline-offset-2 hover:underline"
+          >
+            {control.name}
+          </Link>
+        )}
       </h4>
       <div className="flex items-center justify-between gap-2">
         <ControlOutcomeChip outcome={control.outcome} />

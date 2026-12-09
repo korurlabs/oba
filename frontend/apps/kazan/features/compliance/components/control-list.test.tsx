@@ -435,10 +435,10 @@ describe("ControlList views", () => {
     expect(html).toContain(`aria-label="${en.views.switchToKanban}"`);
     expect(pressed(html)).toEqual([en.views.switchToCards]);
     expect(html.match(/<article/g)).toHaveLength(3);
-    // Each card leads with its key, above the name.
+    // Each card leads with its key, above the name, which links to the control's page.
     expect(html.indexOf(">KCTL-01</span>")).toBeGreaterThan(-1);
     expect(html.indexOf(">KCTL-01</span>")).toBeLessThan(
-      html.indexOf(">MFA on admin accounts</h3>")
+      html.indexOf(">MFA on admin accounts</a></h3>")
     );
   });
 
@@ -451,8 +451,8 @@ describe("ControlList views", () => {
     expect(html).not.toContain("<article");
     expect(html).toContain("<table");
     expect(html).toContain(`>${en.compliance.controls.columns.key}<`);
-    expect(html).toContain(`>KCTL-01</span>`);
-    expect(html).toContain(`>MFA on admin accounts</span>`);
+    expect(html).toContain('href="/compliance/controls/KCTL-01">KCTL-01</a>');
+    expect(html).toContain(`>MFA on admin accounts</a>`);
     expect(html).toContain(
       `aria-label="${en.compliance.controls.showText}: MFA on admin accounts"`
     );

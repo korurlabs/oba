@@ -7,6 +7,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
+import { controlHref } from "../lib/compliance-routes";
 import { ControlOutcomeChip } from "../components/control-outcome-chip";
 import { ControlOutcomeSelect, ControlStatusSelect } from "../components/control-row-selects";
 import type { ControlListResponse, ControlOutcome, ControlStatus } from "../schemas";
@@ -105,9 +107,12 @@ export function useControlColumns({
         size: 110,
         sortingFn: "basic",
         cell: ({ row }) => (
-          <span className="text-foreground font-mono text-xs font-semibold tracking-[0.08em] whitespace-nowrap">
+          <ItemKeyLink
+            href={controlHref(row.original.key)}
+            className="text-foreground tracking-[0.08em] whitespace-nowrap"
+          >
             {row.original.key}
-          </span>
+          </ItemKeyLink>
         ),
       },
       {
@@ -122,9 +127,9 @@ export function useControlColumns({
                 column; the column takes the table's free width instead. */}
             <div className="relative h-10 min-w-0 flex-1">
               <div className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5">
-                <span className="text-foreground truncate text-sm font-medium">
+                <ItemTitleLink href={controlHref(row.original.key)} className="truncate">
                   {row.original.name}
-                </span>
+                </ItemTitleLink>
                 <span className="text-muted-foreground truncate text-xs">
                   {row.original.description ?? row.original.expected}
                 </span>

@@ -12,13 +12,12 @@ import { makePolicyRow } from "../testing/make-policy";
 let role: "OWNER" | "ADMIN" | "MEMBER";
 let policies: PolicyListResponse[];
 let queryState: "ready" | "loading" | "error";
-let filters: { search: string | null; selected: string | null };
+let filters: { search: string | null };
 
 const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualPolicies = { ...(await import("../hooks/use-policies")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualNuqs = { ...(await import("nuqs")) };
-const actualSheet = { ...(await import("./policy-detail-sheet")) };
 const actualDialog = { ...(await import("./policy-dialog")) };
 const actualDelete = { ...(await import("./register-delete-dialog")) };
 
@@ -49,15 +48,11 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
+  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
 mock.module("nuqs", () => ({
   ...actualNuqs,
   useQueryStates: () => [filters, () => Promise.resolve(new URLSearchParams())],
-}));
-mock.module("./policy-detail-sheet", () => ({
-  PolicyDetailSheet: ({ canManage }: { canManage: boolean }) => (
-    <i data-sheet={canManage ? "manage" : "read"} />
-  ),
 }));
 mock.module("./policy-dialog", () => ({ PolicyDialog: () => <i data-policy-dialog /> }));
 mock.module("./register-delete-dialog", () => ({
@@ -68,7 +63,6 @@ afterAll(() => {
   mock.module("../hooks/use-policies", () => actualPolicies);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("nuqs", () => actualNuqs);
-  mock.module("./policy-detail-sheet", () => actualSheet);
   mock.module("./policy-dialog", () => actualDialog);
   mock.module("./register-delete-dialog", () => actualDelete);
 });
@@ -92,7 +86,7 @@ beforeEach(() => {
     makePolicyRow(),
     makePolicyRow({ id: "policy-2", key: "KPOL-04", title: "Backup policy" }),
   ];
-  filters = { search: null, selected: null };
+  filters = { search: null };
 });
 
 describe("PolicyRegister write controls", () => {
@@ -103,22 +97,26 @@ describe("PolicyRegister write controls", () => {
     expect(html).not.toContain(t.readOnly);
     expect(html).toContain(`aria-label="${t.editTitle.replace("{key}", "KPOL-03")}"`);
     expect(html).toContain(`aria-label="${t.deleteTitle.replace("{key}", "KPOL-03")}"`);
-    expect(html).toContain('data-sheet="manage"');
     expect(html).toContain("data-policy-dialog");
     expect(html).toContain("data-delete-dialog");
   });
 
-  test("a member reads: no add, row actions, dialogs or write actions in the panel", () => {
+  test("a member reads: no add, row actions or dialogs", () => {
     role = "MEMBER";
     const html = render();
     expect(html).toContain(t.readOnly);
     expect(html).not.toContain(`>${t.add}<`);
     expect(html).not.toContain(t.editTitle.replace("{key}", "KPOL-03"));
     expect(html).not.toContain(t.deleteTitle.replace("{key}", "KPOL-03"));
-    expect(html).toContain('data-sheet="read"');
     expect(html).not.toContain("data-policy-dialog");
     expect(html).not.toContain("data-delete-dialog");
     expect(html).toContain("Access control policy");
+  });
+
+  test("each title links to the policy's page", () => {
+    const html = render();
+    expect(html).toContain('href="/compliance/policies/KPOL-03"');
+    expect(html).toContain('href="/compliance/policies/KPOL-04"');
   });
 });
 

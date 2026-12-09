@@ -28,12 +28,15 @@ export const COMPLIANCE_SCORE_KEYS = {
 /**
  * The list key spells "no filter" as `ALL`, so a prefetch and the hook agree
  * on it. `lists` covers every status filter; `detail` holds one control with
- * its version and requirement links, which the list rows lack.
+ * its version and requirement links, which the list rows lack. `byKey` holds
+ * the lookup of a control page by its exact key; it sits outside `lists`,
+ * since a saved control is patched into the status lists by their status.
  */
 export const CONTROL_KEYS = {
   all: ["compliance-controls"] as const,
   lists: () => [...CONTROL_KEYS.all, "list"] as const,
   list: (status?: ControlStatus) => [...CONTROL_KEYS.lists(), status ?? "ALL"] as const,
+  byKey: (key: string) => [...CONTROL_KEYS.all, "key", key] as const,
   detail: (controlId: string) => [...CONTROL_KEYS.all, "detail", controlId] as const,
 };
 

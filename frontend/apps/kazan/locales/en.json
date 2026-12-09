@@ -2003,7 +2003,6 @@
       },
       "filter": {
         "search": "Search code or title",
-        "applicableAll": "All requirements",
         "clear": "Clear filters"
       },
       "readiness": {
@@ -2081,14 +2080,15 @@
       },
       "filter": {
         "search": "Search assets",
-        "categoryAll": "All categories",
-        "statusAll": "All statuses",
         "clear": "Clear filters",
-        "sourceAll": "All sources",
-        "resourceTypeAll": "All types",
-        "missingAll": "Seen or not seen",
         "missingOnly": "Not seen any more",
-        "stillSeen": "Still seen"
+        "stillSeen": "Still seen",
+        "category": "Category",
+        "status": "Status",
+        "source": "Source",
+        "resourceType": "Type",
+        "discoveryStatus": "Review state",
+        "missing": "Seen by source"
       },
       "fields": {
         "name": "Name",
@@ -2108,7 +2108,6 @@
       "detail": {
         "risks": "Risks on this asset",
         "noRisks": "No risks on this asset yet.",
-        "provider": "From the provider",
         "externalId": "Provider ID",
         "openIn": {
           "AZURE": "Open in the Azure portal",
@@ -2120,7 +2119,8 @@
         "noParts": "No finds are linked to this asset.",
         "moreParts": "Showing {shown} of {total} parts.",
         "unlink": "Unlink",
-        "unlinkTitle": "Unlink {name}"
+        "unlinkTitle": "Unlink {name}",
+        "noControls": "No controls protect this asset yet."
       },
       "categories": {
         "SOFTWARE": "Software",
@@ -2310,13 +2310,12 @@
       },
       "filter": {
         "search": "Search risks",
-        "statusAll": "All statuses",
-        "approvalAll": "All approvals",
-        "treatmentAll": "All treatments",
-        "assetAll": "All assets",
-        "controlAll": "All controls",
-        "cell": "Likelihood {likelihood} × impact {impact}",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "status": "Status",
+        "treatment": "Treatment",
+        "approval": "Approval",
+        "asset": "Asset",
+        "control": "Control"
       },
       "heatMap": {
         "title": "Heat map",
@@ -2515,8 +2514,8 @@
       },
       "filter": {
         "search": "Search evidence",
-        "typeAll": "All types",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "type": "Type"
       },
       "source": {
         "backupRun": "Backup run",
@@ -2576,6 +2575,33 @@
         "filesFailedHint": "The upload failed. The evidence is kept; only the files are missing.",
         "controlsFailed": "{key} is saved, but its controls were not. Save again to retry them."
       }
+    },
+    "detail": {
+      "properties": "Properties",
+      "notFoundTitle": "Not found",
+      "notFoundDescription": "This item does not exist or was deleted.",
+      "backTo": "Back to {register}",
+      "edit": "Edit",
+      "createdAt": "Created",
+      "updatedAt": "Updated",
+      "collectedBy": "Collected by",
+      "decidedBy": "Applicability set by",
+      "risks": "Risks",
+      "noRisks": "No risks linked.",
+      "requirementRisksHint": "Risks treated by this requirement's controls.",
+      "assets": "Assets",
+      "noAssets": "No assets linked.",
+      "evidence": "Evidence",
+      "noEvidence": "No evidence linked.",
+      "requirements": "ISO 27001 requirements",
+      "noRequirements": "No requirements linked.",
+      "tickets": "Tickets",
+      "noTickets": "No tickets linked."
+    },
+    "filterPanel": {
+      "loadingOptions": "Loading options…",
+      "noOptions": "No options match.",
+      "optionsUnavailable": "The options could not be loaded."
     }
   },
   "metadata": {

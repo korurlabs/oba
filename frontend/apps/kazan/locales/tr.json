@@ -2003,7 +2003,6 @@
       },
       "filter": {
         "search": "Kod veya başlık ara",
-        "applicableAll": "Tüm gereksinimler",
         "clear": "Filtreleri temizle"
       },
       "readiness": {
@@ -2081,14 +2080,15 @@
       },
       "filter": {
         "search": "Varlık ara",
-        "categoryAll": "Tüm kategoriler",
-        "statusAll": "Tüm durumlar",
         "clear": "Filtreleri temizle",
-        "sourceAll": "Tüm kaynaklar",
-        "resourceTypeAll": "Tüm türler",
-        "missingAll": "Görülen ve görülmeyen",
         "missingOnly": "Artık görülmüyor",
-        "stillSeen": "Hâlâ görülüyor"
+        "stillSeen": "Hâlâ görülüyor",
+        "category": "Kategori",
+        "status": "Durum",
+        "source": "Kaynak",
+        "resourceType": "Tür",
+        "discoveryStatus": "İnceleme",
+        "missing": "Kaynakta görülme"
       },
       "fields": {
         "name": "Ad",
@@ -2108,7 +2108,6 @@
       "detail": {
         "risks": "Bu varlıktaki riskler",
         "noRisks": "Bu varlıkta henüz risk yok.",
-        "provider": "Sağlayıcıdan",
         "externalId": "Sağlayıcı kimliği",
         "openIn": {
           "AZURE": "Azure portalında aç",
@@ -2120,7 +2119,8 @@
         "noParts": "Bu varlığa bağlı bulgu yok.",
         "moreParts": "{total} parçadan {shown} tanesi gösteriliyor.",
         "unlink": "Bağlantıyı kaldır",
-        "unlinkTitle": "{name} bağlantısını kaldır"
+        "unlinkTitle": "{name} bağlantısını kaldır",
+        "noControls": "Bu varlığı henüz hiçbir kontrol korumuyor."
       },
       "categories": {
         "SOFTWARE": "Yazılım",
@@ -2310,13 +2310,12 @@
       },
       "filter": {
         "search": "Risk ara",
-        "statusAll": "Tüm durumlar",
-        "approvalAll": "Tüm onay durumları",
-        "treatmentAll": "Tüm işleme seçenekleri",
-        "assetAll": "Tüm varlıklar",
-        "controlAll": "Tüm kontroller",
-        "cell": "Olasılık {likelihood} × etki {impact}",
-        "clear": "Filtreleri temizle"
+        "clear": "Filtreleri temizle",
+        "status": "Durum",
+        "treatment": "İşleme",
+        "approval": "Onay",
+        "asset": "Varlık",
+        "control": "Kontrol"
       },
       "heatMap": {
         "title": "Isı haritası",
@@ -2515,8 +2514,8 @@
       },
       "filter": {
         "search": "Kanıt ara",
-        "typeAll": "Tüm türler",
-        "clear": "Filtreleri temizle"
+        "clear": "Filtreleri temizle",
+        "type": "Tür"
       },
       "source": {
         "backupRun": "Yedekleme çalışması",
@@ -2576,6 +2575,33 @@
         "filesFailedHint": "Yükleme başarısız oldu. Kanıt korundu; yalnızca dosyalar eksik.",
         "controlsFailed": "{key} kaydedildi, ancak kontrolleri kaydedilmedi. Yeniden denemek için tekrar kaydedin."
       }
+    },
+    "detail": {
+      "properties": "Özellikler",
+      "notFoundTitle": "Bulunamadı",
+      "notFoundDescription": "Bu öğe yok ya da silinmiş.",
+      "backTo": "{register} sayfasına dön",
+      "edit": "Düzenle",
+      "createdAt": "Oluşturulma",
+      "updatedAt": "Güncelleme",
+      "collectedBy": "Toplayan",
+      "decidedBy": "Uygulanabilirliği belirleyen",
+      "risks": "Riskler",
+      "noRisks": "Bağlı risk yok.",
+      "requirementRisksHint": "Bu gereksinimin kontrollerinin ele aldığı riskler.",
+      "assets": "Varlıklar",
+      "noAssets": "Bağlı varlık yok.",
+      "evidence": "Kanıtlar",
+      "noEvidence": "Bağlı kanıt yok.",
+      "requirements": "ISO 27001 gereksinimleri",
+      "noRequirements": "Bağlı gereksinim yok.",
+      "tickets": "Biletler",
+      "noTickets": "Bağlı bilet yok."
+    },
+    "filterPanel": {
+      "loadingOptions": "Seçenekler yükleniyor…",
+      "noOptions": "Eşleşen seçenek yok.",
+      "optionsUnavailable": "Seçenekler yüklenemedi."
     }
   },
   "metadata": {

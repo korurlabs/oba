@@ -2,13 +2,13 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, Plus, X } from "lucide-react";
+import { ArrowLeft, Info, Plus } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
-import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
+import type { SelectOption } from "@oba/shared/features/form";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,13 +16,13 @@ import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useAssetDetail } from "../hooks/use-assets";
 import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useControls } from "../hooks/use-controls";
+import { useLegacyRiskRedirect } from "../hooks/use-legacy-selected-redirect";
 import { assetOption } from "../lib/asset-inventory";
 import { useDeleteRisk, useRisks } from "../hooks/use-risks";
 import { useRiskColumns } from "../hooks/use-risk-columns";
 import { useRiskFilterParams } from "../hooks/use-risk-filter-params";
 import { toRiskListParams } from "../hooks/register-filter-params";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
-import { filterRisksByCell } from "../lib/risk-register";
+import { COMPLIANCE_ROUTES, riskHref } from "../lib/compliance-routes";
 import {
   RISK_APPROVALS,
   RISK_STATUSES,
@@ -34,51 +34,38 @@ import {
   type RiskListResponse,
 } from "../schemas";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
+import { RegisterFilterPanel, type RegisterFilterField } from "./register-filter-panel";
 import { RegisterLoadError } from "./register-load-error";
-import { RiskDetailSheet } from "./risk-detail-sheet";
 import { RiskDialog } from "./risk-dialog";
-import { PickerLoadError } from "./picker-load-error";
-import { RiskHeatMap, RiskHeatMapSkeleton } from "./risk-heat-map";
 
 /**
  * The risk register: what can go wrong with the organization's assets, each
- * risk rated for likelihood and impact, with its treatment and status. The
- * heat map counts the listed risks per cell; a click on a cell narrows the
- * table to it in the browser. Search, status, treatment, approval, asset and
- * control filters and the sort live in the URL and run on the server. A row
- * opens the risk's panel with its controls, the requirements they meet and
- * its vulnerabilities. Members read;
- * organization admins add, edit and delete.
+ * risk rated for likelihood and impact, with its treatment and status.
+ * Search, the status, treatment, approval, asset and control filters and the
+ * sort live in the URL and run on the server. A row leads to the risk's page
+ * with its controls, the requirements they meet and its vulnerabilities.
+ * Members read; organization admins add, edit and delete.
  */
 export function RiskRegister() {
   const t = useTranslations("compliance.risks");
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
+  const router = useRouter();
+  useLegacyRiskRedirect();
 
   const [filters, setFilters] = useRiskFilterParams();
   const params = useMemo(() => toRiskListParams(filters), [filters]);
   const query = useRisks(params);
   const risks = useMemo((): RiskListResponse[] => query.data?.data ?? [], [query.data?.data]);
-  const visibleRisks = useMemo(
-    () => filterRisksByCell(risks, filters.likelihood, filters.impact),
-    [risks, filters.likelihood, filters.impact]
-  );
-  const cell =
-    filters.likelihood !== null && filters.impact !== null
-      ? { likelihood: filters.likelihood, impact: filters.impact }
-      : null;
-  const hasCell = cell !== null;
   const isNarrowed = Boolean(
     params.search ||
     params.status ||
     params.treatment ||
     params.approval ||
     params.assetId ||
-    params.controlId ||
-    hasCell
+    params.controlId
   );
-  const selectedRisk = risks.find((risk) => risk.id === filters.selected);
 
   // The filtered asset is read by id, so a link to it shows its label
   // whatever page of the inventory the picker holds.
@@ -93,7 +80,6 @@ export function RiskRegister() {
     selectedIds: selectedAssetIds,
     known: filteredAssetOptions,
   });
-  const assetsQuery = assetPicker.query;
 
   // The organization's controls are few and not paged, so the filter offers all of them.
   const controlsQuery = useControls();
@@ -138,20 +124,78 @@ export function RiskRegister() {
     [setFilters]
   );
 
-  const statusOptions = useMemo(
-    (): SelectOption[] => RISK_STATUSES.map((value) => ({ value, label: t(`statuses.${value}`) })),
-    [t]
-  );
-  const approvalOptions = useMemo(
-    (): SelectOption[] =>
-      RISK_APPROVALS.map((value) => ({ value, label: t(`approvals.${value}`) })),
-    [t]
-  );
-  const treatmentOptions = useMemo(
-    (): SelectOption[] =>
-      RISK_TREATMENTS.map((value) => ({ value, label: t(`treatments.${value}`) })),
-    [t]
-  );
+  const filterFields = useMemo((): RegisterFilterField[] => {
+    const toOptions = <V extends string>(values: readonly V[], label: (value: V) => string) =>
+      values.map((value) => ({ value, label: label(value) }));
+    return [
+      {
+        key: "status",
+        label: t("filter.status"),
+        options: toOptions(RISK_STATUSES, (value) => t(`statuses.${value}`)),
+        chosen: filters.status,
+        onChange: (value) => {
+          const parsed = RiskStatusSchema.safeParse(value);
+          void setFilters({ status: parsed.success ? parsed.data : null });
+        },
+      },
+      {
+        key: "treatment",
+        label: t("filter.treatment"),
+        options: toOptions(RISK_TREATMENTS, (value) => t(`treatments.${value}`)),
+        chosen: filters.treatment,
+        onChange: (value) => {
+          const parsed = RiskTreatmentSchema.safeParse(value);
+          void setFilters({ treatment: parsed.success ? parsed.data : null });
+        },
+      },
+      {
+        key: "approval",
+        label: t("filter.approval"),
+        options: toOptions(RISK_APPROVALS, (value) => t(`approvals.${value}`)),
+        chosen: filters.approval,
+        onChange: (value) => {
+          const parsed = RiskApprovalSchema.safeParse(value);
+          void setFilters({ approval: parsed.success ? parsed.data : null });
+        },
+      },
+      {
+        key: "asset",
+        label: t("filter.asset"),
+        options: assetPicker.options,
+        chosen: filters.asset,
+        onChange: (value) => void setFilters({ asset: value }),
+        search: {
+          onSearchChange: assetPicker.onSearchChange,
+          isLoading: assetPicker.isLoading,
+          isError: assetPicker.query.isError || filteredAssetQuery.isError,
+        },
+      },
+      {
+        key: "control",
+        label: t("filter.control"),
+        options: controlOptions,
+        chosen: filters.control,
+        onChange: (value) => void setFilters({ control: value }),
+        search: { isLoading: controlsQuery.isPending, isError: controlsQuery.isError },
+      },
+    ];
+  }, [
+    t,
+    filters.status,
+    filters.treatment,
+    filters.approval,
+    filters.asset,
+    filters.control,
+    setFilters,
+    assetPicker.options,
+    assetPicker.onSearchChange,
+    assetPicker.isLoading,
+    assetPicker.query.isError,
+    filteredAssetQuery.isError,
+    controlOptions,
+    controlsQuery.isPending,
+    controlsQuery.isError,
+  ]);
 
   // Bumped to empty the search box at once; its typed text is held inside it
   // until the debounce runs, so a cleared URL value alone would not reset it.
@@ -165,8 +209,6 @@ export function RiskRegister() {
       approval: null,
       asset: null,
       control: null,
-      likelihood: null,
-      impact: null,
     });
   };
 
@@ -204,22 +246,7 @@ export function RiskRegister() {
         )}
       </PageHeader>
 
-      {query.isPending && <RiskHeatMapSkeleton />}
-      {query.isSuccess && (
-        <RiskHeatMap
-          risks={risks}
-          likelihood={filters.likelihood}
-          impact={filters.impact}
-          onCellChange={(cell) =>
-            void setFilters({
-              likelihood: cell?.likelihood ?? null,
-              impact: cell?.impact ?? null,
-            })
-          }
-        />
-      )}
-
-      <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         <SenseySearchInput
           value={filters.search}
           onSearchChange={(value) => void setFilters({ search: value ?? null })}
@@ -227,89 +254,18 @@ export function RiskRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <div className="w-full sm:w-44">
-          <SelectFieldStandalone
-            value={filters.status ?? ""}
-            onValueChange={(value) => {
-              const parsed = RiskStatusSchema.safeParse(value);
-              void setFilters({ status: parsed.success ? parsed.data : null });
-            }}
-            options={statusOptions}
-            placeholder={t("filter.statusAll")}
-            clearable
-          />
-        </div>
-        <div className="w-full sm:w-44">
-          <SelectFieldStandalone
-            value={filters.treatment ?? ""}
-            onValueChange={(value) => {
-              const parsed = RiskTreatmentSchema.safeParse(value);
-              void setFilters({ treatment: parsed.success ? parsed.data : null });
-            }}
-            options={treatmentOptions}
-            placeholder={t("filter.treatmentAll")}
-            clearable
-          />
-        </div>
-        <div className="w-full sm:w-44">
-          <SelectFieldStandalone
-            value={filters.approval ?? ""}
-            onValueChange={(value) => {
-              const parsed = RiskApprovalSchema.safeParse(value);
-              void setFilters({ approval: parsed.success ? parsed.data : null });
-            }}
-            options={approvalOptions}
-            placeholder={t("filter.approvalAll")}
-            clearable
-          />
-        </div>
-        <div className="w-full sm:w-56">
-          <SelectFieldStandalone
-            value={filters.asset ?? ""}
-            onValueChange={(value) => void setFilters({ asset: value === "" ? null : value })}
-            options={assetPicker.options}
-            placeholder={t("filter.assetAll")}
-            isLoading={assetPicker.isLoading}
-            onSearchChange={assetPicker.onSearchChange}
-            clearable
-          />
-          {(assetsQuery.isError || filteredAssetQuery.isError) && (
-            <PickerLoadError
-              isRetrying={assetsQuery.isFetching || filteredAssetQuery.isFetching}
-              onRetry={() => {
-                if (assetsQuery.isError) void assetsQuery.refetch();
-                if (filteredAssetQuery.isError) void filteredAssetQuery.refetch();
-              }}
-            />
-          )}
-        </div>
-        <div className="w-full sm:w-56">
-          <SelectFieldStandalone
-            value={filters.control ?? ""}
-            onValueChange={(value) => void setFilters({ control: value === "" ? null : value })}
-            options={controlOptions}
-            placeholder={t("filter.controlAll")}
-            isLoading={controlsQuery.isPending}
-            clearable
-          />
-          {controlsQuery.isError && (
-            <PickerLoadError
-              isRetrying={controlsQuery.isFetching}
-              onRetry={() => void controlsQuery.refetch()}
-            />
-          )}
-        </div>
-        {cell && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => void setFilters({ likelihood: null, impact: null })}
-          >
-            {t("filter.cell", { likelihood: cell.likelihood, impact: cell.impact })}
-            <X className="size-3.5" aria-hidden />
-          </Button>
-        )}
+        <RegisterFilterPanel
+          fields={filterFields}
+          onClearAll={() =>
+            void setFilters({
+              status: null,
+              treatment: null,
+              approval: null,
+              asset: null,
+              control: null,
+            })
+          }
+        />
       </div>
 
       {!canManage && (
@@ -325,28 +281,18 @@ export function RiskRegister() {
       ) : (
         <SenseyTable<RiskListResponse>
           columns={columns}
-          data={visibleRisks}
+          data={risks}
           sorting={sorting}
           onSortingChange={handleSortingChange}
           isLoading={query.isPending}
           emptyMessage={emptyMessage}
-          onRowClick={(risk) => void setFilters({ selected: risk.id })}
+          onRowClick={(risk) => router.push(riskHref(risk.key))}
           rowClassName="cursor-pointer"
           virtualized={false}
           enableColumnResizing={false}
           getRowId={(row) => row.id}
         />
       )}
-
-      <RiskDetailSheet
-        risk={selectedRisk}
-        open={!!selectedRisk}
-        canManage={canManage}
-        onOpenChange={(open) => {
-          if (!open) void setFilters({ selected: null });
-        }}
-        onEdit={handleEdit}
-      />
 
       {canManage && (
         <>
@@ -362,10 +308,7 @@ export function RiskRegister() {
             onConfirm={() => {
               if (!deleting) return;
               deleteRisk.mutate(deleting.id, {
-                onSuccess: () => {
-                  if (filters.selected === deleting.id) void setFilters({ selected: null });
-                  setDeleting(undefined);
-                },
+                onSuccess: () => setDeleting(undefined),
               });
             }}
           />

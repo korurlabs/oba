@@ -7,7 +7,7 @@ import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,9 +16,8 @@ import { useDeletePolicy, usePolicies } from "../hooks/use-policies";
 import { usePolicyColumns } from "../hooks/use-policy-columns";
 import { usePolicyFilterParams } from "../hooks/use-policy-filter-params";
 import { toPolicyListParams } from "../hooks/register-filter-params";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { COMPLIANCE_ROUTES, policyHref } from "../lib/compliance-routes";
 import { PolicySortBySchema, type PolicyListResponse } from "../schemas";
-import { PolicyDetailSheet } from "./policy-detail-sheet";
 import { PolicyDialog } from "./policy-dialog";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
@@ -26,7 +25,7 @@ import { RegisterLoadError } from "./register-load-error";
 /**
  * The policy register: what the organization commits to, each policy with
  * the role that owns it. Search and the sort live in the URL and run on the
- * server. A row opens the policy's panel with its text and controls. A
+ * server. A row leads to the policy's page with its text and controls. A
  * policy has no status: one that exists is in force, one no longer in force
  * is deleted. Members read; organization admins add, edit and delete.
  */
@@ -35,13 +34,13 @@ export function PolicyRegister() {
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
+  const router = useRouter();
 
   const [filters, setFilters] = usePolicyFilterParams();
   const params = useMemo(() => toPolicyListParams(filters), [filters]);
   const query = usePolicies(params);
   const policies = useMemo((): PolicyListResponse[] => query.data?.data ?? [], [query.data?.data]);
   const isNarrowed = Boolean(params.search);
-  const selectedPolicy = policies.find((policy) => policy.id === filters.selected);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PolicyListResponse | undefined>(undefined);
@@ -145,24 +144,13 @@ export function PolicyRegister() {
           onSortingChange={handleSortingChange}
           isLoading={query.isPending}
           emptyMessage={emptyMessage}
-          onRowClick={(policy) => void setFilters({ selected: policy.id })}
+          onRowClick={(policy) => router.push(policyHref(policy.key))}
           rowClassName="cursor-pointer"
           virtualized={false}
           enableColumnResizing={false}
           getRowId={(row) => row.id}
         />
       )}
-
-      <PolicyDetailSheet
-        policy={selectedPolicy}
-        open={!!selectedPolicy}
-        canManage={canManage}
-        onOpenChange={(open) => {
-          if (!open) void setFilters({ selected: null });
-        }}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-      />
 
       {canManage && (
         <>
@@ -178,10 +166,7 @@ export function PolicyRegister() {
             onConfirm={() => {
               if (!deleting) return;
               deletePolicy.mutate(deleting.id, {
-                onSuccess: () => {
-                  if (filters.selected === deleting.id) void setFilters({ selected: null });
-                  setDeleting(undefined);
-                },
+                onSuccess: () => setDeleting(undefined),
               });
             }}
           />

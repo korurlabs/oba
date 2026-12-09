@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
 import { createPolicy, deletePolicy, getPolicy, listPolicies, updatePolicy } from "../api";
 import { showStaleToast } from "../lib/control-error-toast";
+import { policyByKeyParams } from "../lib/compliance-detail-params";
 import { policyErrorKey } from "../lib/register-errors";
 import {
   PolicySortBy,
@@ -29,6 +30,11 @@ export function usePolicies(params: PolicyListParams, options?: { enabled?: bool
     queryFn: () => listPolicies(params),
     enabled: options?.enabled ?? true,
   });
+}
+
+/** The policy with exactly this key, case ignored: a list of at most one row. */
+export function usePolicyByKey(key: string) {
+  return usePolicies(policyByKeyParams(key));
 }
 
 /** The policies that cover one control, in key order; idle while there is no control. */

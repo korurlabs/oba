@@ -47,6 +47,17 @@ export function useControls(status?: ControlStatus, options?: { enabled?: boolea
   });
 }
 
+/**
+ * The control with exactly this key, case ignored: a list of at most one
+ * row. A control page finds its control by the key in its URL.
+ */
+export function useControlByKey(key: string) {
+  return useQuery({
+    queryKey: CONTROL_KEYS.byKey(key),
+    queryFn: () => listControls({ key }),
+  });
+}
+
 /** One control with its version and requirement links; idle until `controlId` is set and `enabled`. */
 export function useControl(controlId: string | undefined, options?: { enabled?: boolean }) {
   return useQuery({
