@@ -48,7 +48,7 @@ describe("KeySequenceKindSchema", () => {
       "EVIDENCE",
       "POLICY",
       "VULNERABILITY",
-      "PLAYBOOK",
+      "RUNBOOK",
     ]);
     expect(KeySequenceKind.POLICY).toBe("POLICY");
     expect(KeySequenceKindSchema.safeParse("UNKNOWN").success).toBe(false);

@@ -19,8 +19,8 @@ import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { isBackupsClosed } from "@/features/backups/lib/backup-access";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
 import { isDisasterDrillsClosed } from "@/features/disaster-drills/lib/disaster-drill-access";
-import { isPlaybooksClosed } from "@/features/playbooks/lib/playbook-access";
-import { PLAYBOOKS_PATH } from "@/features/playbooks/lib/playbook-routes";
+import { isRunbooksClosed } from "@/features/runbooks/lib/runbook-access";
+import { RUNBOOKS_PATH } from "@/features/runbooks/lib/runbook-routes";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
 import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
@@ -42,9 +42,9 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Vulnerabilities, Playbooks, Backup Runs and Compliance rows are left out for a
+ * Vulnerabilities, Runbooks, Backup Runs and Compliance rows are left out for a
  * guest of the organization, whom the API refuses all four, and so is Disaster
- * Drills, whose drills name the systems to recover; Playbooks follows
+ * Drills, whose drills name the systems to recover; Runbooks follows
  * Disaster Drills, whose drills run them. Each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
@@ -57,7 +57,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
   const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
   const backupsClosed = isBackupsClosed(me, me?.defaultOrganizationId);
-  const playbooksClosed = isPlaybooksClosed(me, me?.defaultOrganizationId);
+  const runbooksClosed = isRunbooksClosed(me, me?.defaultOrganizationId);
   const disasterDrillsClosed = isDisasterDrillsClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
@@ -91,12 +91,12 @@ export function useKazanNavGroups(): KazanNavGroups {
             ),
           },
         ]),
-    ...(playbooksClosed
+    ...(runbooksClosed
       ? []
       : [
           {
-            id: "playbooks",
-            node: <SidebarItem href={PLAYBOOKS_PATH} label={t("playbooks")} icon={BookOpen} />,
+            id: "runbooks",
+            node: <SidebarItem href={RUNBOOKS_PATH} label={t("runbooks")} icon={BookOpen} />,
           },
         ]),
     ...(backupsClosed

@@ -739,11 +739,11 @@
       "evidenceKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
       "evidenceKeyPrefixInvalid": "This prefix does not follow the rule above.",
       "evidenceExistingKeys": "Existing evidence keeps its keys, such as KEVD-12. Only new evidence gets the new prefix, and the numbers continue.",
-      "playbookKeysTitle": "Playbook keys",
-      "playbookKeyPrefix": "Playbook key prefix",
-      "playbookKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
-      "playbookKeyPrefixInvalid": "This prefix does not follow the rule above.",
-      "playbookExistingKeys": "Existing playbooks keep their keys, such as KPBK-07. Only new playbooks get the new prefix, and their numbers continue.",
+      "runbookKeysTitle": "Runbook keys",
+      "runbookKeyPrefix": "Runbook key prefix",
+      "runbookKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
+      "runbookKeyPrefixInvalid": "This prefix does not follow the rule above.",
+      "runbookExistingKeys": "Existing runbooks keep their keys, such as KRBK-07. Only new runbooks get the new prefix, and their numbers continue.",
       "updateSuccess": "Kazan settings saved.",
       "updateError": "The Kazan settings could not be saved."
     }

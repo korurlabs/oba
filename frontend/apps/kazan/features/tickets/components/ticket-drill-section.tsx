@@ -3,72 +3,79 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
-import type { Control } from "react-hook-form";
+import { useFormContext, useWatch, type Control } from "react-hook-form";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import {
   SelectField as SharedSelectField,
   type SelectOption,
 } from "@oba/shared/features/form/components";
-import { SelectField, TextField } from "@/components/ui/form-fields";
-import { listControls } from "@/features/compliance/api";
-import { CONTROL_KEYS } from "@/features/compliance/hooks/query-keys";
-import { useRisks } from "@/features/compliance/hooks/use-risks";
-import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
-import { controlKeyHref, riskDetailHref } from "@/features/compliance/lib/compliance-routes";
-import { RiskSortBy, SortDirection } from "@/features/compliance/schemas";
-import { listPlaybooks } from "@/features/playbooks/api";
-import { PLAYBOOK_KEYS } from "@/features/playbooks/hooks/query-keys";
-import { isPlaybooksClosed } from "@/features/playbooks/lib/playbook-access";
-import { playbookDetailHref } from "@/features/playbooks/lib/playbook-routes";
-import { PlaybookSortBy, type PlaybookListParams } from "@/features/playbooks/schemas";
+import { SelectField, TextareaField, TextField } from "@/components/ui/form-fields";
+import { listRunbooks } from "@/features/runbooks/api";
+import { RUNBOOK_KEYS } from "@/features/runbooks/hooks/query-keys";
+import { isRunbooksClosed } from "@/features/runbooks/lib/runbook-access";
+import { runbookDetailHref } from "@/features/runbooks/lib/runbook-routes";
+import { RunbookSortBy, type RunbookListParams } from "@/features/runbooks/schemas";
 import {
+  TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+  TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+  TICKET_DRILL_HYPOTHESIS_MAX_LENGTH,
   TICKET_DRILL_INTERVAL_MONTHS_MAX,
   TICKET_DRILL_INTERVAL_MONTHS_MIN,
+  TICKET_DRILL_ROLLBACK_MAX_LENGTH,
+  TICKET_DRILL_SCOPE_MAX_LENGTH,
+  TicketDrillType,
   TicketDrillTypeSchema,
-  type TicketComplianceLinkResponse,
   type TicketDetailResponse,
+  type TicketDrillChaosFormField,
   type TicketFormValues,
 } from "../schemas";
+import { drillFieldsClearedByType } from "../lib/ticket-drill-form";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketKeyLink } from "./ticket-key-link";
 
-/** Every playbook, by key: the picker searches them in the browser. */
-const PLAYBOOK_PICKER_PARAMS: PlaybookListParams = {
-  sortBy: PlaybookSortBy.key,
+/** Every runbook, by key: the picker searches them in the browser. */
+const RUNBOOK_PICKER_PARAMS: RunbookListParams = {
+  sortBy: RunbookSortBy.key,
   sortDirection: "asc",
 };
 
 const LINK_CLASS = "text-primary text-xs font-medium hover:underline";
 
+/**
+ * The five fields of a chaos experiment in request order, each with its
+ * i18n key stem (`ticket.drill.<stem>`, `<stem>Placeholder`) and the most
+ * characters the server stores.
+ */
+const CHAOS_FIELDS: readonly {
+  name: TicketDrillChaosFormField;
+  stem: string;
+  maxLength: number;
+}[] = [
+  { name: "drillHypothesis", stem: "hypothesis", maxLength: TICKET_DRILL_HYPOTHESIS_MAX_LENGTH },
+  { name: "drillScope", stem: "scope", maxLength: TICKET_DRILL_SCOPE_MAX_LENGTH },
+  {
+    name: "drillAllowedFaults",
+    stem: "allowedFaults",
+    maxLength: TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH,
+  },
+  {
+    name: "drillAbortConditions",
+    stem: "abortConditions",
+    maxLength: TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH,
+  },
+  { name: "drillRollback", stem: "rollback", maxLength: TICKET_DRILL_ROLLBACK_MAX_LENGTH },
+];
+
 interface TicketDrillSectionProps {
   control: Control<TicketFormValues>;
-  /** The saved ticket in edit mode; its stored links are listed and stay selectable. */
+  /** The saved ticket in edit mode; its stored runbook is listed and stays selectable. */
   ticket: TicketDetailResponse | null;
   disabled: boolean;
 }
 
 function linkLabel(item: { key?: string | null; title?: string | null }): string {
   return [item.key, item.title].filter(Boolean).join(" · ");
-}
-
-/**
- * Options from the organization's list, with the ticket's stored links in
- * front, so a link the list no longer offers (or has not loaded yet) still
- * shows by name instead of a blank chip.
- */
-function mergeOptions(
-  stored: readonly TicketComplianceLinkResponse[] | null | undefined,
-  listed: readonly { id: string; key: string; label: string }[]
-): SelectOption[] {
-  const byId = new Map<string, SelectOption>();
-  for (const item of stored ?? []) {
-    byId.set(item.id, { value: item.id, label: linkLabel(item) });
-  }
-  for (const item of listed) {
-    byId.set(item.id, { value: item.id, label: `${item.key} · ${item.label}` });
-  }
-  return [...byId.values()];
 }
 
 /** One labelled line of the saved drill's links. */
@@ -83,36 +90,32 @@ function LinkRow({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * The Drill section of the ticket's properties panel, shown while the type is
- * DRILL: the drill type, the playbook the drill follows, the interval to the
- * next drill ticket, and the risks and controls the drill proves. For a saved
- * drill it also links the stored playbook, risks and controls, and the
- * previous and next tickets of the series.
+ * DRILL: the drill type, the interval to the next drill ticket, and what the
+ * type asks for: the runbook a procedure test follows, or the five fields that
+ * state a chaos experiment. A change of drill type empties the fields the new
+ * type does not take, because the server refuses them. The control the drill
+ * exercises is the ticket's own control field. For a saved drill the section
+ * also links the stored runbook and the previous and next tickets of the
+ * series.
  *
- * The playbook, risk and control lists are not loaded for a guest of the
- * organization, whom the API refuses them; the stored links still show.
+ * The runbook list is not loaded for a guest of the organization, whom the
+ * API refuses it; the stored runbook still shows.
  */
 export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSectionProps) {
   const t = useTranslations("ticket.drill");
   const tCommon = useTranslations("common");
+  const form = useFormContext<TicketFormValues>();
+  const drillType = useWatch({ control, name: "drillType" });
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
-  const playbooksOpen = !isPlaybooksClosed(me, me?.defaultOrganizationId);
-  const complianceOpen = !isComplianceClosed(me, me?.defaultOrganizationId);
+  const isProcedureTest = drillType === TicketDrillType.PROCEDURE_TEST;
+  const isChaosExperiment = drillType === TicketDrillType.CHAOS_EXPERIMENT;
+  const runbooksOpen = !isRunbooksClosed(me, me?.defaultOrganizationId);
 
-  const playbooksQuery = useQuery({
-    queryKey: PLAYBOOK_KEYS.list(PLAYBOOK_PICKER_PARAMS),
-    queryFn: () => listPlaybooks(PLAYBOOK_PICKER_PARAMS),
-    enabled: playbooksOpen,
-  });
-  const risksQuery = useRisks(
-    { sortBy: RiskSortBy.key, sortDirection: SortDirection.asc },
-    { enabled: complianceOpen }
-  );
-  // The same key and request as `useControls()`, so the two share one cache entry.
-  const controlsQuery = useQuery({
-    queryKey: CONTROL_KEYS.list(),
-    queryFn: () => listControls(),
-    enabled: complianceOpen,
+  const runbooksQuery = useQuery({
+    queryKey: RUNBOOK_KEYS.list(RUNBOOK_PICKER_PARAMS),
+    queryFn: () => listRunbooks(RUNBOOK_PICKER_PARAMS),
+    enabled: runbooksOpen && isProcedureTest,
   });
 
   const drill = ticket?.drill ?? null;
@@ -123,49 +126,32 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
     [t]
   );
 
-  const playbookOptions = useMemo((): SelectOption[] => {
+  const runbookOptions = useMemo((): SelectOption[] => {
     const byId = new Map<string, SelectOption>();
-    if (drill?.playbookId) {
-      byId.set(drill.playbookId, {
-        value: drill.playbookId,
+    if (drill?.runbookId) {
+      byId.set(drill.runbookId, {
+        value: drill.runbookId,
         label:
-          linkLabel({ key: drill.playbookKey, title: drill.playbookTitle }) || t("deletedPlaybook"),
+          linkLabel({ key: drill.runbookKey, title: drill.runbookTitle }) || t("deletedRunbook"),
       });
     }
-    for (const playbook of playbooksQuery.data?.data ?? []) {
-      byId.set(playbook.id, { value: playbook.id, label: `${playbook.key} · ${playbook.title}` });
+    for (const runbook of runbooksQuery.data?.data ?? []) {
+      byId.set(runbook.id, { value: runbook.id, label: `${runbook.key} · ${runbook.title}` });
     }
     return [...byId.values()];
-  }, [drill, playbooksQuery.data, t]);
+  }, [drill, runbooksQuery.data, t]);
 
-  const riskOptions = useMemo(
-    () =>
-      mergeOptions(
-        ticket?.risks,
-        (risksQuery.data?.data ?? []).map((risk) => ({
-          id: risk.id,
-          key: risk.key,
-          label: risk.title,
-        }))
-      ),
-    [ticket?.risks, risksQuery.data]
-  );
-
-  const controlOptions = useMemo(
-    () =>
-      mergeOptions(
-        ticket?.controls,
-        (controlsQuery.data?.data ?? []).map((item) => ({
-          id: item.id,
-          key: item.key,
-          label: item.name,
-        }))
-      ),
-    [ticket?.controls, controlsQuery.data]
-  );
-
-  const risks = ticket?.risks ?? [];
-  const controls = ticket?.controls ?? [];
+  function clearFieldsOfOtherTypes(value: string) {
+    const parsed = TicketDrillTypeSchema.safeParse(value);
+    const cleared = drillFieldsClearedByType(parsed.success ? parsed.data : undefined);
+    for (const [name, fieldValue] of Object.entries(cleared) as [
+      keyof typeof cleared,
+      string | undefined,
+    ][]) {
+      form.setValue(name, fieldValue, { shouldDirty: true });
+      form.clearErrors(name);
+    }
+  }
 
   return (
     <PanelSection title={t("section")}>
@@ -179,21 +165,27 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
         triggerClassName={PANEL_CONTROL_CLASS}
         required
         disabled={disabled}
+        onValueChange={clearFieldsOfOtherTypes}
       />
-      <SharedSelectField
-        name="drillPlaybookId"
-        label={t("playbook")}
-        control={control}
-        options={playbookOptions}
-        placeholder={t("playbookPlaceholder")}
-        searchPlaceholder={tCommon("search")}
-        isLoading={playbooksOpen && playbooksQuery.isPending}
-        orientation="horizontal"
-        className={PANEL_CONTROL_CLASS}
-        contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
-        required
-        disabled={disabled}
-      />
+      {drillType && (
+        <p className="text-muted-foreground col-span-full text-xs">{t(`typeHints.${drillType}`)}</p>
+      )}
+      {isProcedureTest && (
+        <SharedSelectField
+          name="drillRunbookId"
+          label={t("runbook")}
+          control={control}
+          options={runbookOptions}
+          placeholder={t("runbookPlaceholder")}
+          searchPlaceholder={tCommon("search")}
+          isLoading={runbooksOpen && runbooksQuery.isPending}
+          orientation="horizontal"
+          className={PANEL_CONTROL_CLASS}
+          contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+          required
+          disabled={disabled}
+        />
+      )}
       <TextField
         name="drillIntervalMonths"
         label={t("interval")}
@@ -207,50 +199,41 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
         className={PANEL_CONTROL_CLASS}
         disabled={disabled}
       />
-      <SharedSelectField
-        isMulti
-        name="drillRiskIds"
-        label={t("risks")}
-        control={control}
-        options={riskOptions}
-        placeholder={t("risksPlaceholder")}
-        searchPlaceholder={tCommon("search")}
-        isLoading={complianceOpen && risksQuery.isPending}
-        orientation="horizontal"
-        className={PANEL_CONTROL_CLASS}
-        contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
-        disabled={disabled}
-      />
-      <SharedSelectField
-        isMulti
-        name="drillControlIds"
-        label={t("controls")}
-        control={control}
-        options={controlOptions}
-        placeholder={t("controlsPlaceholder")}
-        searchPlaceholder={tCommon("search")}
-        isLoading={complianceOpen && controlsQuery.isPending}
-        orientation="horizontal"
-        className={PANEL_CONTROL_CLASS}
-        contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
-        disabled={disabled}
-      />
-      {(playbooksQuery.isError || risksQuery.isError || controlsQuery.isError) && (
+      {isChaosExperiment && (
+        <div className="col-span-full flex flex-col gap-2">
+          {CHAOS_FIELDS.map((field) => (
+            <TextareaField
+              key={field.name}
+              name={field.name}
+              label={t(field.stem)}
+              control={control}
+              placeholder={t(`${field.stem}Placeholder`)}
+              maxLength={field.maxLength}
+              rows={3}
+              required
+              disabled={disabled}
+            />
+          ))}
+        </div>
+      )}
+      {isProcedureTest && runbooksQuery.isError && (
         <p role="alert" className="text-destructive col-span-full text-xs">
           {t("listsLoadError")}
         </p>
       )}
-      {drill && (
+      {drill && (drill.runbookId || drill.previousTicketKey || drill.nextTicketKey) && (
         <div className="col-span-full flex flex-col gap-1.5">
-          <LinkRow label={t("playbook")}>
-            {drill.playbookKey ? (
-              <Link href={playbookDetailHref(drill.playbookId)} className={LINK_CLASS}>
-                {linkLabel({ key: drill.playbookKey, title: drill.playbookTitle })}
-              </Link>
-            ) : (
-              <span className="text-muted-foreground">{t("deletedPlaybook")}</span>
-            )}
-          </LinkRow>
+          {drill.runbookId && (
+            <LinkRow label={t("runbook")}>
+              {drill.runbookKey ? (
+                <Link href={runbookDetailHref(drill.runbookId)} className={LINK_CLASS}>
+                  {linkLabel({ key: drill.runbookKey, title: drill.runbookTitle })}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">{t("deletedRunbook")}</span>
+              )}
+            </LinkRow>
+          )}
           {drill.previousTicketKey && (
             <LinkRow label={t("previousTicket")}>
               <TicketKeyLink ticketKey={drill.previousTicketKey} className={LINK_CLASS}>
@@ -263,34 +246,6 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
               <TicketKeyLink ticketKey={drill.nextTicketKey} className={LINK_CLASS}>
                 {drill.nextTicketKey}
               </TicketKeyLink>
-            </LinkRow>
-          )}
-          {risks.length > 0 && (
-            <LinkRow label={t("risks")}>
-              {risks.map((risk) => (
-                <Link
-                  key={risk.id}
-                  href={riskDetailHref(risk.id)}
-                  className={LINK_CLASS}
-                  title={risk.title}
-                >
-                  {risk.key}
-                </Link>
-              ))}
-            </LinkRow>
-          )}
-          {controls.length > 0 && (
-            <LinkRow label={t("controls")}>
-              {controls.map((item) => (
-                <Link
-                  key={item.id}
-                  href={controlKeyHref(item.key)}
-                  className={LINK_CLASS}
-                  title={item.title}
-                >
-                  {item.key}
-                </Link>
-              ))}
             </LinkRow>
           )}
         </div>

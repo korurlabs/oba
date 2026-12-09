@@ -28,13 +28,12 @@ export const TicketTypeSchema = z.enum([
 export type TicketType = z.infer<typeof TicketTypeSchema>;
 export const TicketType = TicketTypeSchema.enum;
 
-/** The kind of exercise a DRILL ticket runs, as the drill register lists it. */
-export const TicketDrillTypeSchema = z.enum([
-  "CHAOS_ENGINEERING",
-  "BACKUP_RESTORE",
-  "DISASTER_RECOVERY",
-  "SECURITY_INCIDENT",
-]);
+/**
+ * The kind of test a DRILL ticket runs. It decides what the drill names: a
+ * procedure test follows a runbook, a chaos experiment states its experiment
+ * in five fields and follows no runbook.
+ */
+export const TicketDrillTypeSchema = z.enum(["PROCEDURE_TEST", "CHAOS_EXPERIMENT"]);
 export type TicketDrillType = z.infer<typeof TicketDrillTypeSchema>;
 export const TicketDrillType = TicketDrillTypeSchema.enum;
 
@@ -104,29 +103,38 @@ export const TICKET_ERROR_CODES = {
 /** Months from completion to the next drill ticket. */
 export const TICKET_DRILL_INTERVAL_MONTHS_MIN = 1;
 export const TICKET_DRILL_INTERVAL_MONTHS_MAX = 36;
-/** Most risks, and most controls, one drill ticket may prove. */
-export const TICKET_DRILL_LINKS_MAX = 20;
+/** Most characters of each chaos experiment field, as the server stores them. */
+export const TICKET_DRILL_HYPOTHESIS_MAX_LENGTH = 2000;
+export const TICKET_DRILL_SCOPE_MAX_LENGTH = 5000;
+export const TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH = 2000;
+export const TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH = 2000;
+export const TICKET_DRILL_ROLLBACK_MAX_LENGTH = 5000;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**
  * Drill details of a DRILL ticket. The server refuses them on any other type
  * (422 `KAZ_VAL_085`) and requires them on DRILL (422 `KAZ_VAL_084`). A null
- * interval makes the drill one-off.
+ * interval makes the drill one-off. A procedure test needs `runbookId` and
+ * takes none of the five experiment fields; a chaos experiment needs all five
+ * and takes no runbook (422 `KAZ_VAL_093` for a missing field, `KAZ_VAL_094`
+ * for a refused one).
  */
 export const ticketDrillRequestSchema = z.object({
   type: TicketDrillTypeSchema,
-  playbookId: z.string(),
+  runbookId: z.string().optional(),
   intervalMonths: z
     .number()
     .int()
     .min(TICKET_DRILL_INTERVAL_MONTHS_MIN)
     .max(TICKET_DRILL_INTERVAL_MONTHS_MAX)
     .nullable(),
+  hypothesis: z.string().max(TICKET_DRILL_HYPOTHESIS_MAX_LENGTH).optional(),
+  scope: z.string().max(TICKET_DRILL_SCOPE_MAX_LENGTH).optional(),
+  allowedFaults: z.string().max(TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH).optional(),
+  abortConditions: z.string().max(TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH).optional(),
+  rollback: z.string().max(TICKET_DRILL_ROLLBACK_MAX_LENGTH).optional(),
 });
-
-/** Risk or control ids a DRILL ticket proves; on update a list replaces the stored links. */
-const ticketDrillLinkIdsSchema = z.array(z.string()).max(TICKET_DRILL_LINKS_MAX);
 
 export const ticketCreateRequestSchema = z.object({
   title: z.string().min(1).max(255),
@@ -144,14 +152,12 @@ export const ticketCreateRequestSchema = z.object({
   parentTicketId: z.string().optional(),
   projectId: z.string().optional(),
   milestoneId: z.string().optional(),
-  /** The compliance control this ticket implements. */
+  /** The compliance control this ticket implements; for a drill, the control it exercises. */
   controlId: z.string().optional(),
   assigneeIds: z.array(z.string()).optional(),
   reviewerIds: z.array(z.string()).optional(),
   labelIds: z.array(z.string()).optional(),
   drill: ticketDrillRequestSchema.optional(),
-  riskIds: ticketDrillLinkIdsSchema.optional(),
-  controlIds: ticketDrillLinkIdsSchema.optional(),
 });
 
 export const ticketUpdateRequestSchema = z.object({
@@ -182,12 +188,8 @@ export const ticketUpdateRequestSchema = z.object({
   assigneeIds: z.array(z.string()).optional(),
   reviewerIds: z.array(z.string()).optional(),
   labelIds: z.array(z.string()).optional(),
-  /** Absent keeps the stored drill details. */
+  /** Absent keeps the stored drill details; sent, it replaces them as a whole. */
   drill: ticketDrillRequestSchema.optional(),
-  /** Absent keeps the stored risks; a list replaces them. */
-  riskIds: ticketDrillLinkIdsSchema.optional(),
-  /** Absent keeps the stored controls; a list replaces them. */
-  controlIds: ticketDrillLinkIdsSchema.optional(),
 });
 
 // ── Form Schema (used by the ticket form for client-side validation) ──
@@ -195,6 +197,25 @@ export const ticketUpdateRequestSchema = z.object({
 /** An empty number input reports "", which means "not set" for an optional number. */
 const emptyToUndefined = (value: unknown) =>
   value === "" || value === null ? undefined : value;
+
+/** The form fields of a chaos experiment, in request order. */
+export const TICKET_DRILL_CHAOS_FORM_FIELDS = [
+  "drillHypothesis",
+  "drillScope",
+  "drillAllowedFaults",
+  "drillAbortConditions",
+  "drillRollback",
+] as const;
+export type TicketDrillChaosFormField = (typeof TICKET_DRILL_CHAOS_FORM_FIELDS)[number];
+
+/** The i18n key of each chaos field's "required" message. */
+const CHAOS_FIELD_REQUIRED_MESSAGES: readonly (readonly [TicketDrillChaosFormField, string])[] = [
+  ["drillHypothesis", "ticket.drill.hypothesisRequired"],
+  ["drillScope", "ticket.drill.scopeRequired"],
+  ["drillAllowedFaults", "ticket.drill.allowedFaultsRequired"],
+  ["drillAbortConditions", "ticket.drill.abortConditionsRequired"],
+  ["drillRollback", "ticket.drill.rollbackRequired"],
+];
 
 export const ticketFormSchema = z
   .object({
@@ -236,7 +257,7 @@ export const ticketFormSchema = z
   sprintId: z.string().optional(),
   /** Drill fields, used and sent only while the type is DRILL. */
   drillType: TicketDrillTypeSchema.optional(),
-  drillPlaybookId: z.string().optional(),
+  drillRunbookId: z.string().optional(),
   /** Empty for a one-off drill. The message is an i18n key, resolved by `FormMessage`. */
   drillIntervalMonths: z.preprocess(
     emptyToUndefined,
@@ -247,24 +268,46 @@ export const ticketFormSchema = z
       .max(TICKET_DRILL_INTERVAL_MONTHS_MAX, "ticket.drill.intervalRange")
       .optional(),
   ),
-  drillRiskIds: z.array(z.string()).max(TICKET_DRILL_LINKS_MAX, "ticket.drill.tooManyRisks").optional(),
-  drillControlIds: z
-    .array(z.string())
-    .max(TICKET_DRILL_LINKS_MAX, "ticket.drill.tooManyControls")
+  /** The chaos experiment, used and sent only while the drill type is CHAOS_EXPERIMENT. */
+  drillHypothesis: z
+    .string()
+    .max(TICKET_DRILL_HYPOTHESIS_MAX_LENGTH, "ticket.drill.hypothesisTooLong")
+    .optional(),
+  drillScope: z.string().max(TICKET_DRILL_SCOPE_MAX_LENGTH, "ticket.drill.scopeTooLong").optional(),
+  drillAllowedFaults: z
+    .string()
+    .max(TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH, "ticket.drill.allowedFaultsTooLong")
+    .optional(),
+  drillAbortConditions: z
+    .string()
+    .max(TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH, "ticket.drill.abortConditionsTooLong")
+    .optional(),
+  drillRollback: z
+    .string()
+    .max(TICKET_DRILL_ROLLBACK_MAX_LENGTH, "ticket.drill.rollbackTooLong")
     .optional(),
   })
-  // A DRILL ticket needs a drill type and a playbook, as the server does (422 KAZ_VAL_084).
+  // The fields a drill needs, as the server checks them: a drill type on every
+  // DRILL ticket (422 KAZ_VAL_084), then a runbook for a procedure test and the
+  // five experiment fields, not blank, for a chaos experiment (422 KAZ_VAL_093).
   .superRefine((values, ctx) => {
     if (values.type !== "DRILL") return;
     if (!values.drillType) {
       ctx.addIssue({ code: "custom", path: ["drillType"], message: "ticket.drill.typeRequired" });
     }
-    if (!values.drillPlaybookId) {
+    if (values.drillType === "PROCEDURE_TEST" && !values.drillRunbookId) {
       ctx.addIssue({
         code: "custom",
-        path: ["drillPlaybookId"],
-        message: "ticket.drill.playbookRequired",
+        path: ["drillRunbookId"],
+        message: "ticket.drill.runbookRequired",
       });
+    }
+    if (values.drillType === "CHAOS_EXPERIMENT") {
+      for (const [field, message] of CHAOS_FIELD_REQUIRED_MESSAGES) {
+        if (!values[field]?.trim()) {
+          ctx.addIssue({ code: "custom", path: [field], message });
+        }
+      }
     }
   });
 
@@ -515,24 +558,23 @@ type TicketListResponseRaw = {
   drillType?: TicketDrillType | null;
 };
 
-/** A risk or control a drill ticket proves; `title` is the control's name for a control. */
-export const ticketComplianceLinkResponseSchema = z.object({
-  id: z.string(),
-  key: z.string(),
-  title: z.string(),
-});
-
 /**
- * Drill details of a DRILL ticket. Keys and titles are null when the playbook
- * or the linked ticket was deleted; `next*` is set once this ticket's
- * completion opened the next drill ticket.
+ * Drill details of a DRILL ticket. The runbook is set on a procedure test and
+ * null on a chaos experiment; its key and title are null when it was deleted.
+ * The five experiment fields are set on a chaos experiment only. `next*` is
+ * set once this ticket's completion opened the next drill ticket.
  */
 export const ticketDrillResponseSchema = z.object({
   type: TicketDrillTypeSchema,
-  playbookId: z.string(),
-  playbookKey: z.string().nullable().optional(),
-  playbookTitle: z.string().nullable().optional(),
+  runbookId: z.string().nullable().optional(),
+  runbookKey: z.string().nullable().optional(),
+  runbookTitle: z.string().nullable().optional(),
   intervalMonths: z.number().nullable().optional(),
+  hypothesis: z.string().nullable().optional(),
+  scope: z.string().nullable().optional(),
+  allowedFaults: z.string().nullable().optional(),
+  abortConditions: z.string().nullable().optional(),
+  rollback: z.string().nullable().optional(),
   previousTicketId: z.string().nullable().optional(),
   previousTicketKey: z.string().nullable().optional(),
   nextTicketId: z.string().nullable().optional(),
@@ -583,9 +625,6 @@ export const ticketDetailResponseSchema = z.object({
   backlog: z.object({ id: z.string() }).nullable().optional(),
   /** Null unless the type is DRILL. */
   drill: ticketDrillResponseSchema.nullable().optional(),
-  /** Empty unless the type is DRILL. */
-  risks: z.array(ticketComplianceLinkResponseSchema).nullable().optional(),
-  controls: z.array(ticketComplianceLinkResponseSchema).nullable().optional(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
@@ -604,7 +643,6 @@ export type TicketQueryRequest = z.infer<typeof ticketQueryRequestSchema>;
 export type TicketDetailResponse = z.infer<typeof ticketDetailResponseSchema>;
 export type TicketDrillRequest = z.infer<typeof ticketDrillRequestSchema>;
 export type TicketDrillResponse = z.infer<typeof ticketDrillResponseSchema>;
-export type TicketComplianceLinkResponse = z.infer<typeof ticketComplianceLinkResponseSchema>;
 export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
 export type TicketCreatedByResponse = z.infer<
   typeof ticketCreatedByResponseSchema

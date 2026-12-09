@@ -26,7 +26,7 @@ export const KeySequenceKindSchema = z.enum([
   "EVIDENCE",
   "POLICY",
   "VULNERABILITY",
-  "PLAYBOOK",
+  "RUNBOOK",
 ]);
 export type KeySequenceKind = z.infer<typeof KeySequenceKindSchema>;
 export const KeySequenceKind = KeySequenceKindSchema.enum;

@@ -26,6 +26,8 @@ type SelectFieldProps<TFieldValues extends FieldValues = FieldValues> =
     disabled?: boolean;
     /** Extra classes for the trigger, e.g. a smaller height than the default `h-11`. */
     triggerClassName?: string;
+    /** Called after the form value changes, with the chosen value. */
+    onValueChange?: (value: string) => void;
     options: {
       label: React.ReactNode;
       value: string;
@@ -43,6 +45,7 @@ export function SelectField<TFieldValues extends FieldValues = FieldValues>({
   triggerClassName,
   orientation,
   tooltipText,
+  onValueChange,
   options,
 }: SelectFieldProps<TFieldValues>) {
   return (
@@ -57,7 +60,14 @@ export function SelectField<TFieldValues extends FieldValues = FieldValues>({
           orientation={orientation}
           tooltipText={tooltipText}
         >
-          <Select value={value} onValueChange={onChange} disabled={disabled}>
+          <Select
+            value={value}
+            onValueChange={(next) => {
+              onChange(next);
+              onValueChange?.(next);
+            }}
+            disabled={disabled}
+          >
             <SelectTrigger {...field} className={triggerClassName}>
               <SelectValue placeholder={placeholder} />
             </SelectTrigger>

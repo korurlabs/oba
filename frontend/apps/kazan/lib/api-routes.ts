@@ -113,9 +113,9 @@ export const API_ROUTES = {
     detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
     status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
-  playbooks: {
-    list: "/kazan/playbooks",
-    detail: (playbookId: string) => `/kazan/playbooks/${playbookId}`,
+  runbooks: {
+    list: "/kazan/runbooks",
+    detail: (runbookId: string) => `/kazan/runbooks/${runbookId}`,
   },
   backups: {
     sources: "/kazan/backup-sources",
