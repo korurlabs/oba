@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -13,6 +14,19 @@ import (
 
 // maxVaultIDLength is the longest resource id the follow endpoint accepts.
 const maxVaultIDLength = 1024
+
+// vaultIDShape is the form of a backup vault's resource id the API accepts:
+// /subscriptions/<uuid>/resourceGroups/<group>/providers/Microsoft.DataProtection/backupVaults/<name>.
+// The fixed words match with case ignored, as Azure treats resource ids.
+const vaultIDShape = "/subscriptions/<subscription id>/resourceGroups/<group>/providers/" +
+	"Microsoft.DataProtection/backupVaults/<vault name>"
+
+// Each part of the vault id must be safe in a Resource Manager path, as the API checks it: the
+// characters below, and never "." or "..".
+var (
+	vaultIDSegment      = regexp.MustCompile(`^[A-Za-z0-9._()-]+$`)
+	vaultIDSubscription = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
 
 // errNoConnection and errNoVaultID refuse a follow that names no connection or no vault, before
 // any call. A picker is not offered: the command must run the same way in a script and on a
@@ -28,8 +42,8 @@ type FollowInput struct {
 	VaultID    string
 }
 
-// Check refuses a missing connection, a missing vault id or one that is too long, without a call.
-// The shape of the resource id is left to the API, which names what is wrong with it.
+// Check refuses a missing connection and a vault id that is missing, too long or not the resource
+// id of a backup vault, without a call.
 func (in FollowInput) Check() error {
 	if strings.TrimSpace(in.Connection) == "" {
 		return errNoConnection
@@ -40,6 +54,30 @@ func (in FollowInput) Check() error {
 	}
 	if len(vaultID) > maxVaultIDLength {
 		return fmt.Errorf("--vault-id is longer than %d characters", maxVaultIDLength)
+	}
+	return checkVaultResourceID(vaultID)
+}
+
+// checkVaultResourceID refuses an id the API would refuse for its shape (AZR_VAL_002) or its type
+// (AZR_VAL_004), so that a typo costs no connection lookup and the message shows the expected form.
+func checkVaultResourceID(id string) error {
+	parts := strings.Split(id, "/")
+	if len(parts) != 9 || parts[0] != "" ||
+		!strings.EqualFold(parts[1], "subscriptions") ||
+		!strings.EqualFold(parts[3], "resourceGroups") ||
+		!strings.EqualFold(parts[5], "providers") ||
+		!vaultIDSubscription.MatchString(parts[2]) {
+		return fmt.Errorf("--vault-id %q is not an Azure resource id; expected %s", guardrail.OneLine(id), vaultIDShape)
+	}
+	for _, part := range []string{parts[4], parts[6], parts[7], parts[8]} {
+		if part == "." || part == ".." || !vaultIDSegment.MatchString(part) {
+			return fmt.Errorf("--vault-id %q is not an Azure resource id: %q is not allowed in it; expected %s",
+				guardrail.OneLine(id), guardrail.OneLine(part), vaultIDShape)
+		}
+	}
+	if !strings.EqualFold(parts[6], "Microsoft.DataProtection") || !strings.EqualFold(parts[7], "backupVaults") {
+		return fmt.Errorf("--vault-id names a %s/%s resource, not a backup vault; expected %s",
+			guardrail.OneLine(parts[6]), guardrail.OneLine(parts[7]), vaultIDShape)
 	}
 	return nil
 }

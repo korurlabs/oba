@@ -45,8 +45,10 @@ func (v *BackupVault) UnmarshalJSON(data []byte) error {
 
 // FollowBackupVault follows the vault of req and returns it with the sources this request added.
 // A vault already followed is checked again and answers with the sources added now, possibly none.
-// The API refuses a connection that is not CONNECTED (409 AZR_STA_001), a vault the connection
-// cannot see (404 AZR_NOT_004) and a resource id that is not a backup vault (422 AZR_VAL_004).
+// The API refuses a connection it does not find in the organization (404 AZR_NOT_001), one that
+// is not CONNECTED (409 AZR_STA_001) or did not list the vault's subscription at its last check
+// (409 AZR_STA_006), a vault the connection cannot see (404 AZR_NOT_004), a malformed resource id
+// (422 AZR_VAL_002) and one that is not a backup vault (422 AZR_VAL_004).
 func (c *Client) FollowBackupVault(req BackupVaultFollowRequest) (BackupVault, error) {
 	body, err := c.Post(backupVaultsPath, req)
 	if err != nil {

@@ -130,7 +130,8 @@ func newVaultFollowCmd() *cobra.Command {
 			"backup source for every storage account whose blobs it backs up. --connection names the connection " +
 			"by its id or its exact name (case ignored when no name matches exactly); a name several connections " +
 			"share is refused with their ids, and an unknown one exits 2. --vault-id is the vault's Azure resource " +
-			"id. The command prints the vault, the sources this follow added and the storage accounts that got " +
+			"id, /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.DataProtection/backupVaults/<name>; " +
+			"another shape or type of resource is refused before any call. The command prints the vault, the sources this follow added and the storage accounts that got " +
 			"no source because the asset inventory holds no ACTIVE asset for them: run asset discovery, then " +
 			"follow the vault again. Following a vault already followed checks it again and adds only what is " +
 			"missing. Only organization admins may follow a vault. Oba never changes the vault or a backup. With " +

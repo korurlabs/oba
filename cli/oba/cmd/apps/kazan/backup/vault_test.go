@@ -161,14 +161,55 @@ func TestVaultFollowRefusesMissingFlagsBeforeAnyCall(t *testing.T) {
 	}
 }
 
+func TestVaultFollowRefusesAnIDThatIsNotABackupVaultBeforeAnyCall(t *testing.T) {
+	const sub = "/subscriptions/3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+	cases := map[string]struct{ id, want string }{
+		"not a path":        {"prod-backups", "is not an Azure resource id"},
+		"no leading slash":  {strings.TrimPrefix(vaultResource, "/"), "is not an Azure resource id"},
+		"bad subscription":  {"/subscriptions/prod/resourceGroups/prod/providers/Microsoft.DataProtection/backupVaults/v", "is not an Azure resource id"},
+		"child resource":    {vaultResource + "/backupInstances/i", "is not an Azure resource id"},
+		"empty group":       {sub + "/resourceGroups//providers/Microsoft.DataProtection/backupVaults/v", "is not allowed"},
+		"parent segment":    {sub + "/resourceGroups/../providers/Microsoft.DataProtection/backupVaults/v", "is not allowed"},
+		"bad character":     {sub + "/resourceGroups/prod/providers/Microsoft.DataProtection/backupVaults/v?x=1", "is not allowed"},
+		"storage account":   {leftOut, "names a Microsoft.Storage/storageAccounts resource, not a backup vault"},
+		"recovery services": {sub + "/resourceGroups/prod/providers/Microsoft.RecoveryServices/vaults/v", "not a backup vault"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			api := newBackupAPI(t)
+			_, _, err := runCLI(t, "kazan", "backup", "vault", "follow", "--connection", "Production", "--vault-id", tc.id)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "backupVaults/<vault name>") {
+				t.Fatalf("err = %v", err)
+			}
+			if calls := api.Calls(); len(calls) != 0 {
+				t.Errorf("calls = %v", calls)
+			}
+		})
+	}
+}
+
+func TestVaultFollowAcceptsTheFixedWordsInAnyCase(t *testing.T) {
+	api := newBackupAPI(t)
+	api.Respond("GET "+connectionsURL, http.StatusOK, connections)
+	api.Respond("POST "+vaultsURL, http.StatusCreated, followedVault)
+	lower := "/SUBSCRIPTIONS/3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/resourcegroups/prod/PROVIDERS/" +
+		"microsoft.dataprotection/BACKUPVAULTS/prod-backups"
+	if _, _, err := runCLI(t, "kazan", "backup", "vault", "follow", "--connection", "Production", "--vault-id", lower); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestVaultFollowPassesTheAPIRefusalOn(t *testing.T) {
 	cases := []struct {
 		status int
 		code   string
 		exit   int
 	}{
+		{http.StatusNotFound, "AZR_NOT_001", 2},
 		{http.StatusConflict, "AZR_STA_001", 1},
+		{http.StatusConflict, "AZR_STA_006", 1},
 		{http.StatusNotFound, "AZR_NOT_004", 2},
+		{http.StatusUnprocessableEntity, "AZR_VAL_002", 1},
 		{http.StatusForbidden, "ORG_SEC_003", 3},
 	}
 	for _, tc := range cases {
