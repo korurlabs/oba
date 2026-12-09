@@ -6,6 +6,8 @@ import type { VersionResponse, VersionStatus } from "@/features/versions/schemas
 import { describeError } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 
+import type { PacksTranslator } from "../schemas";
+
 type BadgeVariant = (typeof STATUS_BADGES)[VersionStatus]["variant"];
 
 /**
@@ -75,12 +77,12 @@ const PACK_NAME_TAKEN = "KAY_CFG_008";
 export type RenameFailure = { message: string; fixed: boolean };
 
 /** What a refused rename shows: only a pack in use gets the tip, a taken name its own sentence. */
-export function renameFailure(error: unknown): RenameFailure {
+export function renameFailure(t: PacksTranslator, error: unknown): RenameFailure {
   if (error instanceof KayaApiError && error.code === PACK_IN_USE) {
     return { message: describeError(error), fixed: true };
   }
   if (error instanceof KayaApiError && error.code === PACK_NAME_TAKEN) {
-    return { message: "That name is already taken.", fixed: false };
+    return { message: t("name.taken"), fixed: false };
   }
   return { message: describeError(error), fixed: false };
 }

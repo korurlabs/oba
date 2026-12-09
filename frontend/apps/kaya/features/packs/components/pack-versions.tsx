@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -22,11 +23,9 @@ import { dateTimeText } from "@/lib/format-time";
 import { usePackVersions } from "../hooks/use-packs";
 import { versionRows, type VersionRow } from "./pack-data";
 
-const VERSIONS_HELP =
-  "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version.";
-
 /** A pack's versions, newest first and paged, each opening its change. */
 export function PackVersions({ packId }: { packId: string }) {
+  const t = useTranslations("packs.versions");
   const [page, setPage] = useState(1);
   const versions = usePackVersions(packId, page);
   const members = useMembers();
@@ -39,27 +38,27 @@ export function PackVersions({ packId }: { packId: string }) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
-        <h3 className="text-base font-semibold">Versions</h3>
-        <InfoTip label="What do the statuses mean?">{VERSIONS_HELP}</InfoTip>
+        <h3 className="text-base font-semibold">{t("title")}</h3>
+        <InfoTip label={t("helpLabel")}>{t("help")}</InfoTip>
       </div>
       {versions.error !== null && versions.data === undefined ? (
         <LoadError
-          title="Could not load the versions"
+          title={t("loadError")}
           message={describeError(versions.error)}
           onRetry={() => void versions.refetch()}
         />
       ) : versions.data === undefined ? (
-        <TableLoading label="Loading the versions" />
+        <TableLoading label={t("loading")} />
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No version yet.</p>
+        <p className="text-muted-foreground text-sm">{t("none")}</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Version</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>By</TableHead>
+              <TableHead>{t("version")}</TableHead>
+              <TableHead>{t("status")}</TableHead>
+              <TableHead>{t("created")}</TableHead>
+              <TableHead>{t("by")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -81,24 +80,27 @@ export function PackVersions({ packId }: { packId: string }) {
         </Table>
       )}
       {pagination !== null && pagination.totalPages > 1 && (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-4 text-sm">
+        <nav aria-label={t("pages")} className="flex items-center justify-between gap-4 text-sm">
           <Button
             variant="outline"
             disabled={pagination.first}
             onClick={() => setPage(pagination.currentPage - 1)}
           >
-            Newer
+            {t("newer")}
           </Button>
           <span className="text-muted-foreground">
-            Page {pagination.currentPage} of {pagination.totalPages}, {pagination.totalElements}{" "}
-            versions
+            {t("page", {
+              current: pagination.currentPage,
+              total: pagination.totalPages,
+              count: pagination.totalElements,
+            })}
           </span>
           <Button
             variant="outline"
             disabled={pagination.last}
             onClick={() => setPage(pagination.currentPage + 1)}
           >
-            Older
+            {t("older")}
           </Button>
         </nav>
       )}

@@ -1,3 +1,4 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
 // ── Limits ─────────────────────────────────────────────────────────
@@ -14,3 +15,6 @@ export const packVersionQueryRequestSchema = z.object({
 
 // ── Inferred Types ──────────────────────────────────────────────────
 export type PackVersionQueryRequest = z.infer<typeof packVersionQueryRequestSchema>;
+
+/** The translator of the `packs` messages, which word the packs page and its refusals. */
+export type PacksTranslator = ReturnType<typeof useTranslations<"packs">>;

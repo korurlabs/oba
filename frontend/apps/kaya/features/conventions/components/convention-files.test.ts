@@ -13,7 +13,6 @@ import {
   isConventionDoc,
   mountNewFileFolder,
   newFileFolder,
-  OLD_AREA_LABEL,
   type ConventionGroup,
 } from "./convention-files";
 
@@ -30,8 +29,8 @@ function file(path: string): ScopeFile {
   };
 }
 
-/** Each group as its label followed by its docs' file names. */
-function outline(groups: readonly ConventionGroup[]): string[] {
+/** Each group as its label (null for the old location) followed by its docs' file names. */
+function outline(groups: readonly ConventionGroup[]): (string | null)[] {
   return groups.flatMap((group: ConventionGroup) => [
     group.label,
     ...group.docs.map((doc: ScopeFile) => `  ${doc.path.slice(group.folder.length)}`),
@@ -102,6 +101,7 @@ describe("the convention groups", () => {
     ]);
   });
 
+  /** Docs group by skill name, then the old location, each folder holding only its own docs. */
   test("skills by name, then the old location, each folder a group of its own docs", () => {
     expect(outline(conventionGroups(FILES))).toEqual([
       "backend-persistence",
@@ -110,7 +110,7 @@ describe("the convention groups", () => {
       "  01-components.md",
       "08-shadcn/",
       "  cli.md",
-      OLD_AREA_LABEL,
+      null,
       "  _index.md",
       "backend/sub/",
       "  x.md",

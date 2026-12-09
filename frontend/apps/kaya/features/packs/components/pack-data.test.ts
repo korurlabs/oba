@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { Owner, PackRepositoryResponse } from "@/features/scope/schemas";
 import type { RepositoryResponse } from "@/features/sessions/schemas";
 import type { VersionResponse } from "@/features/versions/schemas";
 import { KayaApiError } from "@/lib/api/errors";
+import en from "@/locales/en.json";
 
 import { attachableRepositories, renameFailure, shownPackId, versionRows } from "./pack-data";
 
@@ -112,37 +114,46 @@ describe("version rows", () => {
   });
 });
 
+// The real English messages, typed as the app's provider types them, so each
+// refusal is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "packs" });
+
 describe("renameFailure", () => {
+  /** A rename refused because the pack is in use says so in plain words and shows the tip. */
   test("a pack in use reads as plain words and carries the tip", () => {
     const error = new KayaApiError("server text", 409, "KAY_CFG_035", {
       packId: "p1",
       condition: "COMPOSED",
     });
-    expect(renameFailure(error)).toEqual({
+    expect(renameFailure(t, error)).toEqual({
       message: "This pack is already used, so its name can no longer change.",
       fixed: true,
     });
   });
 
+  /** A rename refused for a taken name says so, without the in-use tip. */
   test("a taken name says so without the tip", () => {
-    expect(renameFailure(new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
+    expect(renameFailure(t, new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
       message: "That name is already taken.",
       fixed: false,
     });
   });
 
+  /** Any other conflict on a rename shows the server's own text, without the tip. */
   test("another 409 keeps its own text and gets no tip", () => {
-    expect(renameFailure(new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
+    expect(renameFailure(t, new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
       message: "Something else",
       fixed: false,
     });
   });
 
+  /** Every other rename failure reads as describeError words it, without the tip. */
   test("other refusals go through describeError", () => {
-    expect(renameFailure(new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
+    expect(renameFailure(t, new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
       message: "It no longer exists in this organization.",
       fixed: false,
     });
-    expect(renameFailure(new Error("boom"))).toEqual({ message: "boom", fixed: false });
+    expect(renameFailure(t, new Error("boom"))).toEqual({ message: "boom", fixed: false });
   });
 });

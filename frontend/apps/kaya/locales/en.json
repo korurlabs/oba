@@ -1554,5 +1554,104 @@
       "rejectReasonRequired": "Say why the lesson is rejected.",
       "retireReasonRequired": "Say why the lesson is retired."
     }
+  },
+  "packs": {
+    "title": "Packs",
+    "description": "The packs your repositories compose, how they nest, and their versions.",
+    "helpLabel": "What is a pack?",
+    "help": "A pack holds agent configuration: rules, skills, conventions and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
+    "newPack": "New pack",
+    "loadError": "Could not load the packs",
+    "loading": "Loading packs",
+    "emptyTitle": "No packs yet",
+    "emptyOwner": "A pack holds the rules, skills and conventions your repositories share.",
+    "emptyMember": "An owner creates packs.",
+    "detail": {
+      "notFoundTitle": "Pack not found",
+      "notFoundDescription": "This pack no longer exists in the organization. Choose another one.",
+      "loadError": "Could not load the pack",
+      "loading": "Loading the pack",
+      "parent": "Parent pack",
+      "noParent": "None",
+      "parentHelpLabel": "What is a parent pack?",
+      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation."
+    },
+    "name": {
+      "nameLabel": "Pack name",
+      "descriptionLabel": "Pack description",
+      "descriptionPlaceholder": "Description",
+      "cancel": "Cancel",
+      "required": "Required",
+      "editLabel": "Edit {name}",
+      "edit": "Edit",
+      "checkValues": "Check the values entered.",
+      "taken": "That name is already taken.",
+      "fixedHelpLabel": "Why can the name not change?",
+      "fixedHelp": "A pack's name is fixed once it is used."
+    },
+    "repositories": {
+      "title": "Repositories",
+      "helpLabel": "Which repositories are listed?",
+      "help": "The repositories whose pack list names this pack. Each receives the pack with its parent packs, at its root or in the mounted folder. A required pack is composed by every active repository. A repository's pack list is edited in its Packs dialog.",
+      "add": "Add to repository",
+      "addTitle": "Add {name} to a repository",
+      "addDescription": "The repository's packs open next, with {name} added at the repository root.",
+      "repository": "Repository",
+      "choose": "Choose a repository",
+      "chooseError": "Choose a repository.",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "none": "No repository uses this pack yet.",
+      "name": "Name",
+      "remote": "Remote",
+      "mountedFolder": "Mounted folder",
+      "latestRelease": "Latest release",
+      "packsOf": "Packs of {name}",
+      "root": "Repository root"
+    },
+    "versions": {
+      "title": "Versions",
+      "helpLabel": "What do the statuses mean?",
+      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version.",
+      "loadError": "Could not load the versions",
+      "loading": "Loading the versions",
+      "none": "No version yet.",
+      "version": "Version",
+      "status": "Status",
+      "created": "Created",
+      "by": "By",
+      "pages": "Pages",
+      "newer": "Newer",
+      "page": "Page {current} of {total}, {count} versions",
+      "older": "Older"
+    }
+  },
+  "conventions": {
+    "title": "Conventions",
+    "description": "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/'<skill>'/references/.",
+    "newConvention": "New convention",
+    "searchLabel": "Search convention docs",
+    "searchPlaceholder": "Search by path or title",
+    "loadError": "Could not load the convention docs",
+    "tooManyVersions": "The docs in the old location come from more than {max} versions, more than Kaya describes at once, so they show titles from their file names.",
+    "emptyTitle": "No convention docs yet",
+    "emptyDescription": "This scope delivers no convention docs.",
+    "filteredTitle": "No convention doc matches",
+    "filteredDescription": "No convention docs match the search.",
+    "table": {
+      "label": "Convention docs",
+      "path": "Path",
+      "docTitle": "Title",
+      "from": "From",
+      "oldArea": "Old location, removed with the village pack",
+      "files": "{count, plural, one {file} other {files}}",
+      "newFileIn": "New file in {folder}",
+      "fromPack": "from pack {name}"
+    },
+    "detail": {
+      "back": "Back to Conventions",
+      "notDelivered": "This scope does not deliver <code>{path}</code>.",
+      "choosePack": "Choose a pack to add a file."
+    }
   }
 }
