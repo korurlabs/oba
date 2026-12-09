@@ -1446,5 +1446,113 @@
       "listingTooLong": "The description and when_to_use have {listing} characters; the limit is {limit}.",
       "settingsInvalid": "The settings file is not a JSON object."
     }
+  },
+  "lessons": {
+    "list": {
+      "title": "Lessons",
+      "description": "Shared rules: agents see approved ones by title at session start. Retire or delete one that is wrong or obsolete.",
+      "newLesson": "New lesson",
+      "searchLabel": "Search lessons",
+      "searchPlaceholder": "Title or text",
+      "filterOptionsFailed": "The filter options could not be loaded: {reason}",
+      "loadError": "Could not load the lessons",
+      "emptyTitle": "No lessons yet",
+      "filteredTitle": "No lesson matches",
+      "noMatch": "No lesson matches these filters.",
+      "emptyPage": "This page holds no lesson.",
+      "noneYet": "No lesson recorded yet."
+    },
+    "fields": {
+      "title": "Title",
+      "status": "Status",
+      "repository": "Repository",
+      "session": "Session",
+      "user": "User",
+      "created": "Created",
+      "updated": "Updated",
+      "decided": "Decided",
+      "recurrences": "Recurrences"
+    },
+    "status": {
+      "PROPOSED": "To approve",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "RETIRED": "Retired"
+    },
+    "cancel": "Cancel",
+    "allRepositories": "All",
+    "organizationWide": "Organization-wide",
+    "loading": "Loading the lessons",
+    "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+    "sessionLoadFailed": "The lessons of this session could not be loaded: {reason}",
+    "sessionNone": "This session recorded no lesson.",
+    "detail": {
+      "allLessons": "All lessons",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete this lesson",
+      "deleteDescription": "It is deleted for everyone in the organization and agents no longer see it. This cannot be undone.",
+      "decisionReason": "Reason for the decision",
+      "evidence": "Evidence",
+      "noEvidence": "No evidence recorded.",
+      "notFound": "This lesson does not exist",
+      "loadError": "Could not load the lesson",
+      "loading": "Loading the lesson"
+    },
+    "evidenceKind": {
+      "PROPOSAL": "Proposal",
+      "RECURRENCE": "Recurrence"
+    },
+    "evidenceSource": {
+      "PLAN_CHANGES_REQUESTED": "Plan sent back",
+      "PR_REVIEW": "Pull request review",
+      "CI_FAILURE": "CI failure",
+      "HUMAN_CORRECTION": "Correction by a person"
+    },
+    "decision": {
+      "approve": {
+        "button": "Approve",
+        "title": "Approve this lesson",
+        "description": "Agents get it by title from their next session.",
+        "reasonLabel": "Reason (optional)"
+      },
+      "approveAgain": {
+        "button": "Approve again",
+        "title": "Approve this lesson again",
+        "description": "It stays approved and its recurrence count starts again from zero.",
+        "reasonLabel": "Reason (optional)"
+      },
+      "reject": {
+        "button": "Reject",
+        "title": "Reject this lesson",
+        "description": "Agents never get it. It stays here with your reason.",
+        "reasonLabel": "Why it is rejected"
+      },
+      "retire": {
+        "button": "Retire",
+        "title": "Retire this lesson",
+        "description": "Agents no longer get it from their next session. It stays here with your reason.",
+        "reasonLabel": "Why it is retired"
+      },
+      "reasonHint": "At most {max} characters; everyone in the organization reads it."
+    },
+    "form": {
+      "editTitle": "Edit lesson",
+      "description": "The title, the text and the repository of the lesson.",
+      "text": "Text",
+      "textPlaceholder": "Markdown",
+      "repositoriesFailed": "The repositories could not be loaded: {reason}",
+      "create": "Create",
+      "checkValues": "Check the values entered."
+    },
+    "validation": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "A title has at most {max} characters.",
+      "textRequired": "Enter the text.",
+      "textTooLong": "The text has at most {max} characters.",
+      "reasonTooLong": "A reason has at most {max} characters.",
+      "rejectReasonRequired": "Say why the lesson is rejected.",
+      "retireReasonRequired": "Say why the lesson is retired."
+    }
   }
 }

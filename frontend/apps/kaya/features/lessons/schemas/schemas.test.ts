@@ -1,17 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
+
+import en from "@/locales/en.json";
 
 import {
   LESSON_LIMITS,
-  lessonDecisionRequestSchema,
+  createLessonDecisionRequestSchema,
+  createLessonRequestSchema,
   lessonDetailResponseSchema,
   lessonFiltersResponseSchema,
   lessonListResponseSchema,
   lessonQueryRequestSchema,
-  lessonRequestSchema,
   type LessonDetailResponse,
   type LessonEvidenceResponse,
   type LessonListResponse,
 } from ".";
+
+// The forms' schemas, built with the real English messages so each refusal is
+// checked as the form shows it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "lessons" });
+const lessonRequestSchema = createLessonRequestSchema(t);
+const lessonDecisionRequestSchema = createLessonDecisionRequestSchema(t);
 
 const ROW: LessonListResponse = {
   id: "l-1",

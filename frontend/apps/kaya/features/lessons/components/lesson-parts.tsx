@@ -1,14 +1,15 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { describeError } from "@/lib/api/error-text";
 
 import type { LessonSessionResponse, LessonStatus } from "../schemas";
-import { LESSON_STATUS_BADGES, sessionText } from "./lesson-data";
+import { LESSON_STATUS_VARIANTS, sessionText } from "./lesson-data";
 
 export function LessonStatusBadge({ status }: { status: LessonStatus }) {
-  const badge = LESSON_STATUS_BADGES[status];
-  return <Badge variant={badge.variant}>{badge.label}</Badge>;
+  const t = useTranslations("lessons");
+  return <Badge variant={LESSON_STATUS_VARIANTS[status]}>{t(`status.${status}`)}</Badge>;
 }
 
 /** A link to the session that recorded a lesson; the session page takes the Claude Code id. */
@@ -27,9 +28,10 @@ export function LessonSessionLink({ session }: { session: LessonSessionResponse 
 
 /** Says that a reload failed, so rows kept on screen are not taken for the current answer. */
 export function ReloadWarning({ error }: { error: unknown }) {
+  const t = useTranslations("lessons");
   return (
     <p className="text-warning-text text-sm" role="status">
-      The latest reload failed, showing the previous data: {describeError(error)}
+      {t("reloadFailed", { reason: describeError(error) })}
     </p>
   );
 }

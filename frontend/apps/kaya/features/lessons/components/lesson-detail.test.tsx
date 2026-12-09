@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import { KayaApiError } from "@/lib/api/errors";
 
 import type { LessonDetailResponse, LessonEvidenceResponse } from "../schemas";
@@ -74,9 +78,20 @@ afterAll(() => {
 
 const { LessonDetail } = await import("./lesson-detail");
 
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
 function render(lesson: LessonDetailResponse): string {
   state = { data: { data: lesson }, error: null };
-  return renderToStaticMarkup(<LessonDetail lessonId={lesson.id} />);
+  return markup(<LessonDetail lessonId={lesson.id} />);
 }
 
 const button = (label: string) => new RegExp(`<button[^>]*>(<svg.*?</svg>)?${label}</button>`);
@@ -206,27 +221,29 @@ describe("LessonDetail", () => {
     expect(html).not.toContain(">Session<");
   });
 
+  /** The lesson page shows its loading state until the lesson arrives. */
   test("while loading it shows the loading state", () => {
     state = { data: undefined, error: null };
-    expect(renderToStaticMarkup(<LessonDetail lessonId="l-1" />)).toContain("Loading the lesson");
+    expect(markup(<LessonDetail lessonId="l-1" />)).toContain("Loading the lesson");
   });
 
+  /** A missing lesson says it does not exist, not that loading failed. */
   test("a 404 says the lesson does not exist", () => {
     state = { data: undefined, error: new KayaApiError("missing", 404, "KAY_NF_001") };
-    const html = renderToStaticMarkup(<LessonDetail lessonId="l-1" />);
+    const html = markup(<LessonDetail lessonId="l-1" />);
     expect(html).toContain("This lesson does not exist");
   });
 
+  /** Any other load failure says the lesson could not be loaded. */
   test("another failure says the lesson could not be loaded", () => {
     state = { data: undefined, error: new KayaApiError("Boom", 500, null) };
-    expect(renderToStaticMarkup(<LessonDetail lessonId="l-1" />)).toContain(
-      "Could not load the lesson"
-    );
+    expect(markup(<LessonDetail lessonId="l-1" />)).toContain("Could not load the lesson");
   });
 
+  /** A failed reload keeps the lesson on screen and warns that the reload failed. */
   test("a failed reload keeps the lesson and warns", () => {
     state = { data: { data: LESSON }, error: new KayaApiError("Boom", 500, null) };
-    const html = renderToStaticMarkup(<LessonDetail lessonId="l-1" />);
+    const html = markup(<LessonDetail lessonId="l-1" />);
     expect(html).toContain("The latest reload failed");
     expect(html).toContain("Run Flyway first");
   });

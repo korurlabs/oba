@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import type { RepositoryResponse } from "@/features/sessions/schemas";
+import en from "@/locales/en.json";
 
 import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-filter-params";
 import {
@@ -8,7 +10,6 @@ import {
   emptyLessonsText,
   firstLine,
   hasActiveFilter,
-  ORGANIZATION_WIDE_LABEL,
   referenceName,
   repositoryChoices,
   repositoryText,
@@ -64,14 +65,22 @@ describe("toLessonQuery", () => {
   });
 });
 
+// The real English messages, typed as the app's provider types them, so each
+// text is checked as a reader sees it.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "lessons" });
+
 describe("empty list text", () => {
+  /** An empty lesson list says why: a filter, a later page, or no lesson yet. */
   test("a filter, a later page and a fresh organization each have their own text", () => {
     expect(hasActiveFilter(DEFAULTS)).toBe(false);
     expect(hasActiveFilter({ ...DEFAULTS, userId: "u-1" })).toBe(true);
     expect(hasActiveFilter({ ...DEFAULTS, status: "PROPOSED" })).toBe(true);
-    expect(emptyLessonsText({ ...DEFAULTS, search: "x" })).toBe("No lesson matches these filters.");
-    expect(emptyLessonsText({ ...DEFAULTS, page: 2 })).toBe("This page holds no lesson.");
-    expect(emptyLessonsText(DEFAULTS)).toBe("No lesson recorded yet.");
+    expect(emptyLessonsText(t, { ...DEFAULTS, search: "x" })).toBe(
+      "No lesson matches these filters."
+    );
+    expect(emptyLessonsText(t, { ...DEFAULTS, page: 2 })).toBe("This page holds no lesson.");
+    expect(emptyLessonsText(t, DEFAULTS)).toBe("No lesson recorded yet.");
   });
 });
 
@@ -81,10 +90,11 @@ describe("names and texts", () => {
     expect(referenceName({ id: "abcdef123456", name: null })).toBe("abcdef12");
   });
 
+  /** A lesson without a repository reads as applying to All, one with a repository by name. */
   test("a lesson without a repository applies to All", () => {
-    expect(repositoryText(null)).toBe("All");
-    expect(repositoryText(undefined)).toBe("All");
-    expect(repositoryText({ id: "r-1", name: "village" })).toBe("village");
+    expect(repositoryText(t, null)).toBe("All");
+    expect(repositoryText(t, undefined)).toBe("All");
+    expect(repositoryText(t, { id: "r-1", name: "village" })).toBe("village");
   });
 
   test("firstLine skips blank lines and trims", () => {
@@ -98,10 +108,6 @@ describe("names and texts", () => {
     );
     expect(sessionText({ id: "s", sessionId: "abcdef123456", title: "  " })).toBe("abcdef12");
     expect(sessionText({ id: "s", sessionId: "abcdef123456", title: null })).toBe("abcdef12");
-  });
-
-  test("the organization-wide label", () => {
-    expect(ORGANIZATION_WIDE_LABEL).toBe("Organization-wide");
   });
 });
 
