@@ -327,12 +327,12 @@ class AgentRunValidatorUnitTest {
         private static final Duration WINDOW = Duration.ofHours(24);
 
         /**
-         * A ticket with two PLAN runs in the window, below its cap of three, passes, and its oldest plan run is not
+         * A ticket with two PLAN runs in the window, below its limit of three, passes, and its oldest plan run is not
          * read, because only a refusal names a wait.
          */
         @Test
-        @DisplayName("A ticket below its plan run cap may plan again, and its oldest plan run is not read")
-        void belowTheCap_passesWithoutReadingTheOldestPlanRun() {
+        @DisplayName("A ticket below its plan run limit may plan again, and its oldest plan run is not read")
+        void belowTheLimit_passesWithoutReadingTheOldestPlanRun() {
             // Arrange: the ticket created two plan runs in the last 24 hours.
             when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                     NOW.minus(WINDOW))).thenReturn(2L);
@@ -348,12 +348,12 @@ class AgentRunValidatorUnitTest {
         }
 
         /**
-         * A ticket with three PLAN runs in the window, its cap, is refused with GEN_API_004, no error values, and a
+         * A ticket with three PLAN runs in the window, its limit, is refused with GEN_API_004, no error values, and a
          * Retry-After of 4 hours, the time until its oldest plan run, created 20 hours ago, leaves the 24-hour window.
          */
         @Test
-        @DisplayName("A ticket at its cap is refused with the wait until its oldest plan run leaves the window")
-        void atTheCap_isRefusedWithTheWaitUntilTheOldestLeaves() {
+        @DisplayName("A ticket at its limit is refused with the wait until its oldest plan run leaves the window")
+        void atTheLimit_isRefusedWithTheWaitUntilTheOldestLeaves() {
             // Arrange: the ticket created three plan runs in the last 24 hours, the oldest 20 hours ago.
             when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                     NOW.minus(WINDOW))).thenReturn(3L);
@@ -375,12 +375,12 @@ class AgentRunValidatorUnitTest {
         }
 
         /**
-         * A ticket at its cap whose oldest plan run is no longer found in the window, because it left the window
+         * A ticket at its limit whose oldest plan run is no longer found in the window, because it left the window
          * between the count and the read, is refused with the least wait, AgentRunConstant.MIN_RETRY_AFTER.
          */
         @Test
-        @DisplayName("A ticket at its cap whose oldest plan run just left the window is refused with the least wait")
-        void atTheCapWithTheOldestGone_isRefusedWithTheLeastWait() {
+        @DisplayName("A ticket at its limit whose oldest plan run just left the window is refused with the least wait")
+        void atTheLimitWithTheOldestGone_isRefusedWithTheLeastWait() {
             // Arrange: the ticket counts three plan runs, but the oldest is no longer in the window when it is read.
             when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                     NOW.minus(WINDOW))).thenReturn(3L);
@@ -398,11 +398,11 @@ class AgentRunValidatorUnitTest {
         }
 
         /**
-         * A ticket at its cap whose oldest plan run leaves the window in less than the least wait, here half a second,
+         * A ticket at its limit whose oldest plan run leaves the window sooner than the least wait, here half a second,
          * is refused with AgentRunConstant.MIN_RETRY_AFTER, so a client never retries at once.
          */
         @Test
-        @DisplayName("A ticket at its cap whose oldest plan run leaves within the least wait gets the least wait")
+        @DisplayName("A ticket at its limit whose oldest plan run leaves within the least wait gets the least wait")
         void oldestLeavingWithinTheLeastWait_isRefusedWithTheLeastWait() {
             // Arrange: the ticket created three plan runs, the oldest of which leaves the window in half a second.
             when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,

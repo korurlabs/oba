@@ -129,7 +129,7 @@ public interface AgentRunService {
      * Stores the plan a RUNNING PLAN run proposes as the next version of the ticket's AGENT plan in Kaya,
      * creating that plan with its first version, with the repository, the file scope and the SHA-256 of
      * the ticket text the run served, and comments in the agent's name that it waits for approval. The new
-     * version is open for review; an earlier version nobody decided on is superseded by it. A person
+     * version is open for review; an earlier version nobody decided on is replaced by it. A person
      * decides it as plan feedback, after which {@link #queueAfterDecision} queues the run it asks for.
      *
      * @param agent   the calling agent

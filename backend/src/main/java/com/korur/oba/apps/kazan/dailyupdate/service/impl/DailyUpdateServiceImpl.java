@@ -196,7 +196,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 List.of(ticketId));
         // A line is written only for a ticket the agent may name, on a card with room, when the line shows another
         // phase; the validator logs a skip.
-        boolean lineToWrite = dailyUpdateValidator.shouldWriteAgentCardLine(organizationId, agent.getId(), ticketId,
+        boolean lineToWrite = dailyUpdateValidator.isAgentCardLineNeeded(organizationId, agent.getId(), ticketId,
                 phase, ticketsTheAgentMayName, todaysCard);
         // The day's first line posts the card; a later one edits it, as a person's own update is posted and edited.
         UUID writtenCardId = writeTheCardLine(lineToWrite, agent, organizationId, ticketId, phase, todaysCard);
@@ -225,7 +225,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 recipientUserIds);
         // A notice is posted only in an Updates channel and only for someone who can read it; the validator logs a
         // skip.
-        boolean noticeToPost = dailyUpdateValidator.shouldPostAgentNotice(organizationId, agent.getId(),
+        boolean noticeToPost = dailyUpdateValidator.isAgentNoticeAllowed(organizationId, agent.getId(),
                 ticket.getKey(), updatesChannelId, recipientsWhoCanRead);
         // Every notice of a business day goes under the agent's card of that day, else under its plain message of
         // the day, so the channel shows one entry per agent and day.
@@ -264,7 +264,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId, everyRecipient);
         // A reminder is posted only in an Updates channel and only for someone who can read it; the validator logs a
         // skip.
-        boolean reminderToPost = dailyUpdateValidator.shouldPostAgentNotice(organizationId, agent.getId(),
+        boolean reminderToPost = dailyUpdateValidator.isAgentNoticeAllowed(organizationId, agent.getId(),
                 waitingTicketKeys.toString(), updatesChannelId, recipientsWhoCanRead);
         // The business day names the message of the day and the reply's nonce alike.
         LocalDate today = businessCalendar.today();

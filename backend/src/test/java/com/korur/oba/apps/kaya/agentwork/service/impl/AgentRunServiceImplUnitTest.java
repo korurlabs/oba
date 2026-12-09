@@ -529,7 +529,7 @@ class AgentRunServiceImplUnitTest {
         // A person assignee, or an agent without routine or ACTIVE human owner, never meets the 409 or 429.
         /**
          * An assignee for whom the routine service finds no firing owner returns no run, touches neither the ticket
-         * lock nor the runs and requests no fire, so neither the open-run check nor the daily cap is reached.
+         * lock nor the runs and requests no fire, so neither the open-run check nor the daily limit is reached.
          */
         @Test
         void userThatCannotBeFired_queuesNothingAndChecksNoLimit() {
@@ -653,11 +653,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * When the cap of three plan runs is reached but no oldest plan run is found in the window any more, as when it
+         * When the limit of three plan runs is hit but no oldest plan run is found in the window any more, as when it
          * leaves the window at that moment, the refusal names the shortest wait, AgentRunConstant.MIN_RETRY_AFTER.
          */
         @Test
-        void capReachedAndOldestAboutToLeave_namesTheShortestWait() {
+        void limitReachedAndOldestAboutToLeave_namesTheShortestWait() {
             fireableAgentOnTodoTicket();
             planRunsInWindow(3);
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
@@ -2257,7 +2257,7 @@ class AgentRunServiceImplUnitTest {
          * TooManyRequestsException. No run is stored and no fire is requested.
          */
         @Test
-        void retry_planRunOverTheDailyCap_throwsTooManyRequestsAndQueuesNothing() {
+        void retry_planRunOverTheDailyLimit_throwsTooManyRequestsAndQueuesNothing() {
             AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.PLAN, AgentRunState.FAILED);
             noOpenRun();

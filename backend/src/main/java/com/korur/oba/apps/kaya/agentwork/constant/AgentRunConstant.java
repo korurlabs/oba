@@ -280,7 +280,7 @@ public final class AgentRunConstant {
             Set.of(AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW);
 
     /**
-     * The shortest wait a refusal over the plan run cap names, so a client never retries at once.
+     * The shortest wait a refusal over the plan run limit names, so a client never retries at once.
      */
     public static final Duration MIN_RETRY_AFTER = Duration.ofSeconds(1);
 

@@ -122,7 +122,7 @@ public class AgentRunValidator {
         Instant since = now.minus(window);
         long planRuns = agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                 since);
-        // Below its cap the ticket may plan again, and its oldest plan run is not read.
+        // Below its limit the ticket may plan again, and its oldest plan run is not read.
         if (planRuns < maxPlanRuns) {
             return;
         }
@@ -135,7 +135,7 @@ public class AgentRunValidator {
     }
 
     /**
-     * How long a ticket at its plan run cap waits until its oldest PLAN run leaves the window. A run that left the
+     * How long a ticket at its plan run limit waits until its oldest PLAN run leaves the window. A run that left the
      * window meanwhile, or a wait no longer than {@link AgentRunConstant#MIN_RETRY_AFTER}, names that least wait.
      */
     private static Duration buildRetryAfter(AgentRun oldestPlanRun, Duration window, Instant now) {
