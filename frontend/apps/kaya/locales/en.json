@@ -133,5 +133,69 @@
       "signOutAndIn": "Sign out and sign in again"
     },
     "loadFailed": "Kaya could not load your account"
+  },
+  "machines": {
+    "page": {
+      "title": "Machines",
+      "description": "Each Claude Code installation that records into your organization, and each agent's cloud key, with how much of its subscription's limits is used.",
+      "status": "Status",
+      "agentsFailed": "The agents could not be loaded, so their cloud keys show as machines: {reason}",
+      "loadFailed": "Could not load the machines",
+      "loading": "Loading machines",
+      "emptyTitle": "No machines yet",
+      "emptyDescription": "Register a machine, then store its token where the recorder runs.",
+      "filteredTitle": "No retired machines",
+      "filteredDescription": "Machines show here once they are retired.",
+      "reloadFailed": "The latest reload failed, showing the previous list: {reason}"
+    },
+    "active": "Active",
+    "retired": "Retired",
+    "notReported": "Not reported",
+    "cloudKey": "Cloud key",
+    "table": {
+      "name": "Name",
+      "user": "User",
+      "account": "Account",
+      "usage": "Usage",
+      "lastSeen": "Last seen",
+      "sessions": "Sessions",
+      "status": "Status",
+      "actions": "Actions",
+      "version": "Claude Code {version}",
+      "agent": "Agent"
+    },
+    "billingTypes": {
+      "stripe_subscription": "Subscription",
+      "stripe_subscription_contracted": "Contracted subscription",
+      "stripe_subscription_enterprise_self_serve": "Enterprise self-serve subscription",
+      "apple_subscription": "Apple subscription",
+      "google_play_subscription": "Google Play subscription",
+      "aws_marketplace": "AWS Marketplace",
+      "c4e_consumption_trial": "Consumption trial",
+      "usage_based": "Usage-based"
+    },
+    "usage": {
+      "fiveHour": "5-hour",
+      "fiveHourShort": "5h",
+      "weekly": "Weekly",
+      "weeklyShort": "Week",
+      "barLabel": "{label} usage",
+      "missingLabel": "{label} not reported",
+      "resets": "resets {clock}, {countdown}",
+      "resetAt": "Reset at {clock}",
+      "resetValue": "reset",
+      "inUnderAMinute": "in under a minute",
+      "inMinutes": "in {minutes} min",
+      "inHours": "in {hours} h {minutes} min",
+      "inDays": "in {days} d {hours} h",
+      "updated": "updated {age}",
+      "sharedWith": "Shared with {machines}",
+      "sharedWithReporter": "Shared with {machines} · reported by {reporter}",
+      "noAccount": "Unknown: no Claude subscription reported",
+      "noSnapshot": "Unknown: no usage reported yet",
+      "detailUsed": "{label}: {percentage}, {reset}",
+      "detailReset": "{label}: {reset}",
+      "detailMissing": "{label}: Not reported"
+    }
   }
 }

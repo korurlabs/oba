@@ -1,4 +1,9 @@
+import type { useTranslations } from "next-intl";
+
 import type { MachineAccount, MachineAgent, MachineResponse } from "../schemas";
+
+/** The translator of the `machines` messages, for the machine texts built outside a component. */
+export type MachinesTranslator = ReturnType<typeof useTranslations<"machines">>;
 
 /** The text for a value the machine never sent. */
 export const NOT_REPORTED = "Not reported";
