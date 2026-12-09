@@ -337,6 +337,16 @@ describe("agent plans", () => {
   });
 
   /**
+   * With the ticket's key and board, the agent plan detail shows the key and links it to the
+   * ticket's runs page.
+   */
+  test("the detail links the ticket's key to its runs page", () => {
+    const html = render({ ...AGENT_PLAN, ticketKey: "KZN-12", ticketBoardId: "board-1" });
+    expect(html).toContain('href="/runs/boards/board-1/tickets/ticket-0123456789"');
+    expect(html).toContain(">KZN-12<");
+  });
+
+  /**
    * The agent plan refusal codes (already decided, run queued) and the role refusal show their plain-words text.
    */
   test("the agent plan codes and the role refusal read in plain words", () => {

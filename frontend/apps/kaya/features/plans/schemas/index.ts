@@ -193,6 +193,10 @@ export const planDetailResponseSchema = planListResponseSchema.extend({
    * its latest version is undecided.
    */
   canApprove: z.boolean(),
+  /** The key of an agent plan's ticket, also of a deleted ticket; null when the row is gone. */
+  ticketKey: z.string().nullish(),
+  /** The board of an agent plan's ticket; null when the row is gone. */
+  ticketBoardId: z.string().nullish(),
 });
 
 export const planVersionContentResponseSchema = z.object({

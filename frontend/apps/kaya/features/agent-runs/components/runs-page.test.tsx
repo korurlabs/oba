@@ -147,6 +147,32 @@ describe("RunRows", () => {
     // Only an https pull request link opens.
     expect(html).not.toContain("http://github.com");
   });
+
+  /**
+   * A queued run says under its state why it has not started; an ended run, which the server sends
+   * without a queue, says nothing of the kind.
+   */
+  test("shows why a queued run has not started, and nothing for an ended run", () => {
+    const queued = renderToStaticMarkup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            state: "QUEUED",
+            queue: {
+              fireStatus: "RATE_LIMITED",
+              fireCount: 1,
+              waitingForTicketId: null,
+              waitingForTicketKey: null,
+            },
+          }),
+        ]}
+      />
+    );
+    expect(queued).toContain("Rate-limited by the routine; fired again after a wait.");
+    const ended = renderToStaticMarkup(<RunRows now={NOW} runs={[row({ queue: null })]} />);
+    expect(ended).not.toMatch(/Held for|fire/i);
+  });
 });
 
 describe("RunsPage", () => {

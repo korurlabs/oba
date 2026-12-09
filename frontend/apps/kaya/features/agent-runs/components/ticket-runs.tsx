@@ -8,6 +8,7 @@ import { Button } from "@oba/ui/sky/button";
 import { NativeSelect } from "@oba/ui/sky/field";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { useRuntimeConfig } from "@oba/shared/providers";
 import { KayaApiError } from "@/lib/api/errors";
 
 import { useAgentWork, useStartAgentRun } from "../hooks/use-agent-runs";
@@ -30,7 +31,7 @@ import {
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_BADGES, PULL_REQUEST_STATE_LABELS } from "./agent-run-data";
+import { CI_BADGES, PULL_REQUEST_STATE_LABELS, kazanTicketUrl } from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -155,6 +156,9 @@ function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResp
         {pullRequest.state === "OPEN" &&
           " Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."}
       </p>
+      <p className="text-muted-foreground text-xs">
+        Fix pushes: {pullRequest.fixRunsUsed} of {pullRequest.maxFixRuns}.
+      </p>
     </section>
   );
 }
@@ -172,6 +176,7 @@ function TicketRunsView({
   readAt: number;
 }) {
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
+  const kazanUrl = useRuntimeConfig().appUrls.kazan;
 
   return (
     <div className="flex flex-col gap-6">
@@ -180,8 +185,17 @@ function TicketRunsView({
         back={{ href: "/runs", label: "Runs" }}
         description={
           <p className="text-muted-foreground mt-1 text-sm">
-            Ticket <code className="font-mono text-xs">{ticketId.slice(0, 8)}</code> on board{" "}
-            <code className="font-mono text-xs">{boardId.slice(0, 8)}</code>
+            Ticket{" "}
+            <a
+              href={kazanTicketUrl(kazanUrl, work.ticketKey)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
+            >
+              {work.ticketKey}
+              <ExternalLink className="size-3" aria-hidden />
+            </a>{" "}
+            in Kazan
           </p>
         }
       />
@@ -196,6 +210,7 @@ function TicketRunsView({
         ticketId={ticketId}
         runs={work.runs}
         canRetry={canRetry(work)}
+        queue={work.queue}
       />
       <AgentPlanVersions plans={work.plans} />
       {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}

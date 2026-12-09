@@ -50,6 +50,7 @@ function idle(): WriteState {
 const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
 const actualPlans = { ...(await import("@/features/plans/hooks/use-plans")) };
 const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
+const actualProviders = { ...(await import("@oba/shared/providers")) };
 
 /** The ticket's plan in Plans, read for the feedback on each version. */
 let planState: {
@@ -74,11 +75,16 @@ mock.module("@/lib/identity/identity-context", () => ({
   ...actualIdentity,
   useIdentity: () => ({ me: { id: "user-me" }, organization: { organizationId: "org-1" } }),
 }));
+mock.module("@oba/shared/providers", () => ({
+  ...actualProviders,
+  useRuntimeConfig: () => ({ appUrls: { kazan: "https://kazan.test" } }),
+}));
 
 afterAll(() => {
   mock.module("../hooks/use-agent-runs", () => actualHooks);
   mock.module("@/features/plans/hooks/use-plans", () => actualPlans);
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
+  mock.module("@oba/shared/providers", () => actualProviders);
 });
 
 const { TicketRuns } = await import("./ticket-runs");
@@ -91,6 +97,15 @@ function escaped(text: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#x27;");
+}
+
+/**
+ * The markup of the section its heading `titleId` labels, so a check on one
+ * section ignores the heading's link to Kazan.
+ */
+function section(html: string, titleId: string): string {
+  const start = html.indexOf(`aria-labelledby="${titleId}"`);
+  return html.slice(start, html.indexOf("</section>", start));
 }
 
 function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
@@ -152,6 +167,8 @@ function pullRequest(overrides: Partial<AgentPullRequestResponse> = {}): AgentPu
     authorLogin: "agent-bot",
     state: "OPEN",
     ciState: "GREEN",
+    fixRunsUsed: 0,
+    maxFixRuns: 10,
     ...overrides,
   };
 }
@@ -164,6 +181,7 @@ function render(work: Partial<AgentWorkResponse>): string {
       plans: [],
       pullRequest: null,
       startableAgents: [{ id: "agent-1", name: "Builder Bot" }],
+      ticketKey: "KZN-1",
       ...work,
     },
   };
@@ -510,7 +528,7 @@ describe("TicketRuns", () => {
     );
     expect(html).not.toContain("<select");
     expect(html).not.toContain(">Start<");
-    expect(html).not.toContain("Kazan");
+    expect(section(html, "agent-start-title")).not.toContain("Kazan");
   });
 
   /**
@@ -570,7 +588,7 @@ describe("TicketRuns", () => {
     expect(html).toContain('href="/sessions/3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60"');
     expect(html).toContain("Open session");
     expect(html).not.toContain('href="https://claude.ai/code/session_1"');
-    expect(html).not.toContain('target="_blank"');
+    expect(section(html, "agent-runs-title")).not.toContain('target="_blank"');
   });
 
   /**
@@ -619,5 +637,41 @@ describe("TicketRuns", () => {
     const html = render({});
     expect(html).toContain("The run was not started.");
     expect(html).toContain(text);
+  });
+
+  /**
+   * The heading names the ticket by its key and links it to its page in Kazan, in a new tab.
+   */
+  test("links the ticket's key to its page in Kazan", () => {
+    const html = render({});
+    expect(html).toContain('href="https://kazan.test/ticket/KZN-1"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain("KZN-1");
+    expect(html).toContain("in Kazan");
+  });
+
+  /**
+   * The queued run says why it has not started: here it is held for the ticket that changes the
+   * same files.
+   */
+  test("shows why the queued run has not started", () => {
+    const html = render({
+      runs: [run({ state: "QUEUED" })],
+      queue: {
+        fireStatus: null,
+        fireCount: 0,
+        waitingForTicketId: "ticket-2",
+        waitingForTicketKey: "KZN-2",
+      },
+    });
+    expect(html).toContain("Held for KZN-2, which changes the same files.");
+  });
+
+  /**
+   * The pull request section counts the fix pushes against their limit.
+   */
+  test("shows the fix pushes of the pull request against their limit", () => {
+    const html = render({ pullRequest: pullRequest({ fixRunsUsed: 3 }) });
+    expect(html).toContain("Fix pushes: 3 of 10.");
   });
 });
