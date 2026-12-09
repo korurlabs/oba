@@ -1,6 +1,10 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import sharedMessages from "@oba/shared/locales/en";
+import appMessages from "@/locales/en.json";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { ApiResponse } from "@/types/api";
@@ -88,6 +92,17 @@ afterAll(() => {
 });
 
 const { TicketRuns } = await import("./ticket-runs");
+
+const messages = { ...sharedMessages, ...appMessages };
+
+/** A static render inside the app's real English messages, as its provider gives them. */
+function markup(node: ReactElement): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
 
 /** Text as `renderToStaticMarkup` escapes it. */
 function escaped(text: string): string {
@@ -185,7 +200,7 @@ function render(work: Partial<AgentWorkResponse>): string {
       ...work,
     },
   };
-  return renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+  return markup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
 }
 
 beforeEach(() => {
@@ -221,7 +236,7 @@ describe("TicketRuns", () => {
     ],
   ] as const)("shows a read refused for %s as runs that cannot be shown", (_name, error, words) => {
     workState.error = error;
-    const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+    const html = markup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
     expect(html).toContain(escaped("This ticket's runs cannot be shown"));
     expect(html).toContain(escaped(words));
   });
@@ -231,7 +246,7 @@ describe("TicketRuns", () => {
    */
   test("shows any other failed read with the server's message", () => {
     workState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
-    const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+    const html = markup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
     expect(html).toContain("Could not load the agent runs");
     expect(html).toContain("The server says no");
   });

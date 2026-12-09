@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
@@ -92,6 +93,7 @@ function AgentRunRow({
   isRetrying: boolean;
   queue?: AgentRunQueueResponse | null;
 }) {
+  const tQueue = useTranslations("agentRuns.queue");
   const state = RUN_STATE_BADGES[run.state];
   const session = runSessionLink(run);
   const times: [string, string | null | undefined][] = [
@@ -175,7 +177,7 @@ function AgentRunRow({
           {run.failureReason}
         </p>
       )}
-      {queue && <p className="text-muted-foreground text-xs">{queueReasonText(queue)}</p>}
+      {queue && <p className="text-muted-foreground text-xs">{queueReasonText(tQueue, queue)}</p>}
     </li>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -127,6 +128,7 @@ function StartSection({
  * on GitHub: the agent's session watches the open pull request itself.
  */
 function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResponse }) {
+  const t = useTranslations("agentRuns");
   const ci = CI_BADGES[pullRequest.ciState];
   const url = safeHttpsUrl(pullRequest.url);
 
@@ -157,7 +159,7 @@ function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResp
           " Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."}
       </p>
       <p className="text-muted-foreground text-xs">
-        Fix pushes: {pullRequest.fixRunsUsed} of {pullRequest.maxFixRuns}.
+        {t("fixPushes", { used: pullRequest.fixRunsUsed, max: pullRequest.maxFixRuns })}
       </p>
     </section>
   );
@@ -175,6 +177,7 @@ function TicketRunsView({
   /** When the work was read; the plan run cap counts back from it. */
   readAt: number;
 }) {
+  const t = useTranslations("agentRuns");
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
   const kazanUrl = useRuntimeConfig().appUrls.kazan;
 
@@ -185,17 +188,20 @@ function TicketRunsView({
         back={{ href: "/runs", label: "Runs" }}
         description={
           <p className="text-muted-foreground mt-1 text-sm">
-            Ticket{" "}
-            <a
-              href={kazanTicketUrl(kazanUrl, work.ticketKey)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
-            >
-              {work.ticketKey}
-              <ExternalLink className="size-3" aria-hidden />
-            </a>{" "}
-            in Kazan
+            {t.rich("ticketInKazan", {
+              ticket: work.ticketKey,
+              link: (chunks) => (
+                <a
+                  href={kazanTicketUrl(kazanUrl, work.ticketKey)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
+                >
+                  {chunks}
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              ),
+            })}
           </p>
         }
       />

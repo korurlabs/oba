@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
@@ -49,7 +50,8 @@ export function TicketCell({
 }: {
   run: Pick<AgentRunListResponse, "ticketKey" | "ticketId" | "boardId">;
 }) {
-  const label = run.ticketKey ?? run.ticketId?.slice(0, 8) ?? "Ticket removed";
+  const t = useTranslations("agentRuns");
+  const label = run.ticketKey ?? run.ticketId?.slice(0, 8) ?? t("ticketRemoved");
   if (!run.boardId || !run.ticketId) {
     return <span className="text-muted-foreground font-mono text-xs">{label}</span>;
   }
@@ -70,6 +72,7 @@ export type RunRowsProps = {
 
 /** The runs as table rows, in the order the API answers: newest first. */
 export function RunRows({ runs, now }: RunRowsProps) {
+  const tQueue = useTranslations("agentRuns.queue");
   return (
     <Table>
       <TableHeader>
@@ -103,7 +106,7 @@ export function RunRows({ runs, now }: RunRowsProps) {
                 </div>
                 {run.queue && (
                   <span className="text-muted-foreground block text-xs">
-                    {queueReasonText(run.queue)}
+                    {queueReasonText(tQueue, run.queue)}
                   </span>
                 )}
               </TableCell>

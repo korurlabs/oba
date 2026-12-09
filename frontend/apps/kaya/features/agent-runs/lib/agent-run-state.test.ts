@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { KayaApiError } from "@/lib/api/errors";
+import en from "@/locales/en.json";
 
 import {
   AGENT_RUN_ERROR_CODES,
@@ -282,6 +284,11 @@ describe("runSessionLink", () => {
 });
 
 describe("queueReasonText", () => {
+  // The real English messages, typed as the app's provider types them, so each
+  // sentence is checked as a reader sees it.
+  const messages: Messages = en;
+  const t = createTranslator({ locale: "en", messages, namespace: "agentRuns.queue" });
+
   function queue(overrides: Partial<AgentRunQueueResponse> = {}): AgentRunQueueResponse {
     return {
       fireStatus: null,
@@ -298,6 +305,7 @@ describe("queueReasonText", () => {
   test("names the ticket a build is held for", () => {
     expect(
       queueReasonText(
+        t,
         queue({ waitingForTicketId: "ticket-2", waitingForTicketKey: "KZN-2", fireStatus: "FIRED" })
       )
     ).toBe("Held for KZN-2, which changes the same files.");
@@ -307,7 +315,7 @@ describe("queueReasonText", () => {
    * queueReasonText says the build is held for another ticket when that ticket has no key left.
    */
   test("says the build is held for another ticket without its key", () => {
-    expect(queueReasonText(queue({ waitingForTicketId: "ticket-2" }))).toBe(
+    expect(queueReasonText(t, queue({ waitingForTicketId: "ticket-2" }))).toBe(
       "Held for another ticket that changes the same files."
     );
   });
@@ -321,14 +329,14 @@ describe("queueReasonText", () => {
     ["FAILED", "The last fire failed; fired again after a wait."],
     ["UNAUTHORIZED", "The routine refused the fire."],
   ] as const)("reads the fire status %s", (fireStatus, text) => {
-    expect(queueReasonText(queue({ fireStatus, fireCount: 2 }))).toBe(text);
+    expect(queueReasonText(t, queue({ fireStatus, fireCount: 2 }))).toBe(text);
   });
 
   /**
    * queueReasonText counts the fires while the latest one has no answer yet.
    */
   test("counts the fires while the next one is pending", () => {
-    expect(queueReasonText(queue({ fireCount: 3 }))).toBe(
+    expect(queueReasonText(t, queue({ fireCount: 3 }))).toBe(
       "Fired 3 times so far; the next fire is pending."
     );
   });
@@ -337,7 +345,7 @@ describe("queueReasonText", () => {
    * queueReasonText uses the singular for a single fire.
    */
   test("says once for a single fire", () => {
-    expect(queueReasonText(queue({ fireCount: 1 }))).toBe(
+    expect(queueReasonText(t, queue({ fireCount: 1 }))).toBe(
       "Fired once so far; the next fire is pending."
     );
   });
@@ -346,7 +354,7 @@ describe("queueReasonText", () => {
    * queueReasonText says the run was not fired yet without a hold, a status or a fire.
    */
   test("says the run was not fired yet", () => {
-    expect(queueReasonText(queue())).toBe(
+    expect(queueReasonText(t, queue())).toBe(
       "Not fired yet: its agent may be at its limit of open runs or fires."
     );
   });
