@@ -417,7 +417,7 @@ public final class AgentRunConstant {
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
             + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
             + "[the ticket's agent runs in Kaya](%s).";
-    public static final String COMMENT_PLAN_RUN_CAP_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
+    public static final String COMMENT_PLAN_RUN_LIMIT_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
             + "ticket used its %d plan runs of the last 24 hours. Press Start on [the ticket's agent runs in Kaya](%s) "
             + "later.";
     public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "

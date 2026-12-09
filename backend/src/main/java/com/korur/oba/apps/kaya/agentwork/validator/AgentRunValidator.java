@@ -128,7 +128,7 @@ public class AgentRunValidator {
         }
         AgentRun oldestPlanRun = agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(
                 ticketId, AgentRunKind.PLAN, since).orElse(null);
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_RUN_CAP_REACHED,
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_RUN_LIMIT_REACHED,
                 ticketId, agentUserId, planRuns);
         throw new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS,
                 buildRetryAfter(oldestPlanRun, window, now));
@@ -920,7 +920,7 @@ public class AgentRunValidator {
         if (actorKind == UserKind.HUMAN) {
             return true;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENQUEUE_SKIPPED,
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_ACTOR_NOT_PERSON);
         return false;
     }
@@ -943,7 +943,7 @@ public class AgentRunValidator {
         if (ownerUserId != null) {
             return true;
         }
-        loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENQUEUE_SKIPPED,
+        loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_NOT_FIREABLE);
         return false;
     }
@@ -982,7 +982,7 @@ public class AgentRunValidator {
         if (ticket != null) {
             return true;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENQUEUE_SKIPPED,
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_UNKNOWN);
         return false;
     }
@@ -1001,7 +1001,7 @@ public class AgentRunValidator {
         if (ticket.stage() == AgentTicketStage.TODO) {
             return true;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENQUEUE_SKIPPED,
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 ticket.organizationId(), ticket.id(), agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_NOT_TODO);
         return false;
     }
@@ -1022,7 +1022,7 @@ public class AgentRunValidator {
         if (!approvedPlanExists) {
             return true;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENQUEUE_SKIPPED,
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 ticket.organizationId(), ticket.id(), agentUserId, AgentRunServiceLogConstant.SKIP_PLAN_APPROVED);
         return false;
     }

@@ -149,7 +149,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                                            UUID actorId) {
         // Record which agent an assignment asks to start on which ticket, and who assigned it, so a plan run
         // that did or did not start can be traced to the assignment.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_ENQUEUING,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_QUEUING,
                 organizationId, ticketId, agentUserId, actorKind, actorId);
         // A change an agent made starts no agent, so agents cannot keep each other busy.
         boolean assignedByAPerson = agentRunValidator.isAssignedByAPerson(actorKind, organizationId, ticketId,
@@ -172,7 +172,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         UUID queuedPlanRunId = selectQueuedPlanRunId(queuedRun);
         // Record whether the assignment queued a plan run, and which, to explain an agent that did or did not
         // start.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_ENQUEUED,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_QUEUED,
                 organizationId, ticketId, agentUserId, queuedRun.isPresent(), queuedPlanRunId);
         return queuedRun;
     }
@@ -510,10 +510,10 @@ public class AgentRunServiceImpl implements AgentRunService {
         // does not post a notice for every plan it writes.
         notifyTheDecidersOfTheRunsFirstPlan(runHadAPlan, run, agent, planWaiting);
         // A plan still waiting for a decision is replaced by this one, which the log notes.
-        boolean superseded = isWaitingPlanReplaced(previous);
+        boolean waitingPlanReplaced = isWaitingPlanReplaced(previous);
         // Record the stored version, to trace the decision that follows to it.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_SUBMITTED,
-                runId, run.getTicketId(), version.getPlanId(), version.getVersionNumber(), superseded);
+                runId, run.getTicketId(), version.getPlanId(), version.getVersionNumber(), waitingPlanReplaced);
         // Show the session the new version, open for review.
         return agentRunMapper.toPlanVersionResponse(new AgentPlanVersionView(version, planVersion.getContent(),
                 planVersion.getContentSha256(), PlanReviewState.OPEN, null, List.of()));
@@ -1329,9 +1329,9 @@ public class AgentRunServiceImpl implements AgentRunService {
                 Instant.now(clock).minus(agentRunProperties.getPlanRunWindow()));
         if (planRuns >= maxPlanRuns) {
             agentRunTicketReporter.reportEnd(plan.row().getOrganizationId(), plan.row().getAgentUserId(), ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.row().getVersionNumber(),
+                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_LIMIT_REACHED, plan.row().getVersionNumber(),
                             maxPlanRuns, agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId)));
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_CAP_REACHED, bySweep);
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_LIMIT_REACHED, bySweep);
             return false;
         }
         Optional<UUID> ownerUserId = fireableOwnerOf(plan, ticket, bySweep);
