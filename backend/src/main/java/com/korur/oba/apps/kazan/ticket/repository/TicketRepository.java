@@ -111,7 +111,7 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     /**
      * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
      * given status, oldest first. Called with DONE by the runbook delete check. Only a DRILL ticket carries a
-     * runbook (check tickets_drill_ck), so the query needs no type condition.
+     * runbook (checks tickets_drill_ck and tickets_drill_runbook_ck), so the query needs no type condition.
      *
      * @param organizationId the organization the tickets' boards belong to
      * @param runbookId      the runbook the drill tickets rehearse

@@ -155,16 +155,33 @@ public class TicketDrillValidator {
     private static List<String> findMissingFields(TicketDrillRequest drill) {
         List<String> missingFields = new ArrayList<>();
         // A procedure test carries out one runbook.
-        if (drill.type() == TicketDrillType.PROCEDURE_TEST) {
-            addWhenMissing(missingFields, TicketConstant.FIELD_RUNBOOK_ID, drill.runbookId());
+        if (drill.type() == TicketDrillType.PROCEDURE_TEST && drill.runbookId() == null) {
+            missingFields.add(TicketConstant.FIELD_RUNBOOK_ID);
         }
-        // A chaos experiment states every part of its experiment, so the approver reads each one.
-        if (drill.type() == TicketDrillType.CHAOS_EXPERIMENT) {
-            addWhenBlank(missingFields, TicketConstant.FIELD_HYPOTHESIS, drill.hypothesis());
-            addWhenBlank(missingFields, TicketConstant.FIELD_SCOPE, drill.scope());
-            addWhenBlank(missingFields, TicketConstant.FIELD_ALLOWED_FAULTS, drill.allowedFaults());
-            addWhenBlank(missingFields, TicketConstant.FIELD_ABORT_CONDITIONS, drill.abortConditions());
-            addWhenBlank(missingFields, TicketConstant.FIELD_ROLLBACK, drill.rollback());
+        // A chaos experiment states every part of its experiment, so the approver reads each one. A blank field
+        // counts as missing, since the database refuses a blank experiment field too.
+        if (drill.type() != TicketDrillType.CHAOS_EXPERIMENT) {
+            return missingFields;
+        }
+        // The hypothesis says what the system is expected to keep doing under the fault.
+        if (drill.hypothesis() == null || drill.hypothesis().isBlank()) {
+            missingFields.add(TicketConstant.FIELD_HYPOTHESIS);
+        }
+        // The scope says which systems the experiment may touch.
+        if (drill.scope() == null || drill.scope().isBlank()) {
+            missingFields.add(TicketConstant.FIELD_SCOPE);
+        }
+        // The allowed faults say which faults may be injected.
+        if (drill.allowedFaults() == null || drill.allowedFaults().isBlank()) {
+            missingFields.add(TicketConstant.FIELD_ALLOWED_FAULTS);
+        }
+        // The abort conditions say when the experiment stops at once.
+        if (drill.abortConditions() == null || drill.abortConditions().isBlank()) {
+            missingFields.add(TicketConstant.FIELD_ABORT_CONDITIONS);
+        }
+        // The rollback says how the system is brought back.
+        if (drill.rollback() == null || drill.rollback().isBlank()) {
+            missingFields.add(TicketConstant.FIELD_ROLLBACK);
         }
         return missingFields;
     }
@@ -175,45 +192,34 @@ public class TicketDrillValidator {
     private static List<String> findForbiddenFields(TicketDrillRequest drill) {
         List<String> forbiddenFields = new ArrayList<>();
         // A chaos experiment injects a fault of its own choosing, so it follows no runbook.
-        if (drill.type() != TicketDrillType.PROCEDURE_TEST) {
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_RUNBOOK_ID, drill.runbookId());
+        if (drill.type() != TicketDrillType.PROCEDURE_TEST && drill.runbookId() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_RUNBOOK_ID);
         }
-        // Only a chaos experiment states an experiment.
-        if (drill.type() != TicketDrillType.CHAOS_EXPERIMENT) {
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_HYPOTHESIS, drill.hypothesis());
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_SCOPE, drill.scope());
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_ALLOWED_FAULTS, drill.allowedFaults());
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_ABORT_CONDITIONS, drill.abortConditions());
-            addWhenSent(forbiddenFields, TicketConstant.FIELD_ROLLBACK, drill.rollback());
+        // Only a chaos experiment states an experiment. A sent field counts even when blank: a field the type
+        // does not take is refused, not ignored.
+        if (drill.type() == TicketDrillType.CHAOS_EXPERIMENT) {
+            return forbiddenFields;
+        }
+        // A hypothesis belongs to an experiment.
+        if (drill.hypothesis() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_HYPOTHESIS);
+        }
+        // An experiment scope belongs to an experiment.
+        if (drill.scope() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_SCOPE);
+        }
+        // Allowed faults belong to an experiment.
+        if (drill.allowedFaults() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_ALLOWED_FAULTS);
+        }
+        // Abort conditions belong to an experiment.
+        if (drill.abortConditions() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_ABORT_CONDITIONS);
+        }
+        // A rollback belongs to an experiment.
+        if (drill.rollback() != null) {
+            forbiddenFields.add(TicketConstant.FIELD_ROLLBACK);
         }
         return forbiddenFields;
-    }
-
-    /**
-     * Adds the field name when its value is null.
-     */
-    private static void addWhenMissing(List<String> fields, String fieldName, Object value) {
-        if (value == null) {
-            fields.add(fieldName);
-        }
-    }
-
-    /**
-     * Adds the field name when its text is null or blank; the database refuses a blank experiment field too.
-     */
-    private static void addWhenBlank(List<String> fields, String fieldName, String value) {
-        if (value == null || value.isBlank()) {
-            fields.add(fieldName);
-        }
-    }
-
-    /**
-     * Adds the field name when a value is sent, blank included: a field the type does not take is refused, not
-     * ignored.
-     */
-    private static void addWhenSent(List<String> fields, String fieldName, Object value) {
-        if (value != null) {
-            fields.add(fieldName);
-        }
     }
 }
