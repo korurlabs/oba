@@ -51,8 +51,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * The playbook endpoints: list, read, create, update and delete the responses to a scenario, each an ordered list
- * of runbooks with the condition that says when to run them.
+ * The playbook endpoints: list, read, create, update and delete the responses to a scenario, each a set of
+ * runbooks from which the agent picks the ones that apply and their order.
  *
  * Bigger picture:
  * Members and above read, admins write, as for the risk register; guests are refused by the access interceptor. The
@@ -67,7 +67,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kazan/playbooks")
-@Tag(name = "Playbooks", description = "Responses to a scenario that combine runbooks, each with when to run it")
+@Tag(name = "Playbooks", description = "Responses to a scenario: a set of runbooks from which the agent picks the "
+        + "ones that apply and their order")
 public class PlaybookController {
 
     // Tags every log line of this controller with its class.
@@ -128,7 +129,7 @@ public class PlaybookController {
 
     /**
      * Purpose:
-     * Returns one playbook with its runbook entries and version.
+     * Returns one playbook with its runbooks and version.
      *
      * Bigger picture:
      * The version is what an update sends back.
@@ -143,8 +144,8 @@ public class PlaybookController {
      */
     @GetMapping("/{playbookId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Get playbook", description = "One playbook with its runbooks in order, "
-            + "each with its key, title and condition, and its version")
+    @Operation(summary = "Get playbook", description = "One playbook with its runbooks by runbook number, "
+            + "each with its ID, key and title, and its version; the agent picks which apply and their order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -182,14 +183,14 @@ public class PlaybookController {
      * @updated 2026-12-09
      * @param user           the admin who creates it
      * @param organizationId the organization of the request
-     * @param request        the title, description and runbook entries
+     * @param request        the title, description and runbook IDs
      * @return the stored playbook, 201
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Create playbook", description = "Adds a playbook with 1 to 20 runbooks, each with "
-            + "a condition, the next number "
-            + "and the playbook key prefix in force (KPBK-01); organization admins only")
+    @Operation(summary = "Create playbook", description = "Adds a playbook with 1 to 20 runbooks, each once, "
+            + "the next number and the playbook key prefix in force (KPBK-01); the agent picks which runbooks apply "
+            + "and their order; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -197,9 +198,9 @@ public class PlaybookController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a blank "
-                    + "title, no runbooks, more than 20 runbooks, an entry without runbook or condition, or a "
-                    + "runbook listed twice (error values runbooks name them); a runbook that is no live runbook of "
-                    + "the organization (KAZ_VAL_095, error values runbookIds name them)"),
+                    + "title, no runbook IDs, more than 20, a null ID, or a runbook named twice (error values "
+                    + "runbookIds name them); a runbook that is no live runbook of the organization (KAZ_VAL_095, "
+                    + "error values runbookIds name them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> createPlaybook(
@@ -219,7 +220,7 @@ public class PlaybookController {
 
     /**
      * Purpose:
-     * Replaces the title, description and runbook entries of a playbook.
+     * Replaces the title, description and runbook set of a playbook.
      *
      * Bigger picture:
      * A full update based on the version the client read; organization admins only.
@@ -237,8 +238,8 @@ public class PlaybookController {
     @PutMapping("/{playbookId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update playbook", description = "Replaces the title, description and runbooks of "
-            + "a playbook with the rules of a create; a null description clears it. The body carries the version "
-            + "read. An agent reads the playbook when it works a ticket, so the edit reaches every ticket not yet "
+            + "a playbook with the rules of a create; a null description clears it and the runbook IDs become the "
+            + "whole new set. The body carries the version read. An agent reads the playbook when it works a ticket, so the edit reaches every ticket not yet "
             + "worked; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -251,8 +252,9 @@ public class PlaybookController {
             @ApiResponse(responseCode = "409", description = "The playbook changed since the client read it "
                     + "(KAZ_STA_041, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
-                    + "a blank title, no runbooks or a runbook listed twice; a runbook that is no live runbook of the "
-                    + "organization (KAZ_VAL_095)"),
+                    + "a blank title, no runbook IDs or a runbook named twice (error values runbookIds name them); a "
+                    + "runbook that is no live runbook of the organization (KAZ_VAL_095, error values runbookIds name "
+                    + "them)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlaybookDetailResponse>> updatePlaybook(

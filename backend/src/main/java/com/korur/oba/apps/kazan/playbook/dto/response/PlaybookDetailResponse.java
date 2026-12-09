@@ -14,11 +14,12 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * One playbook with its runbook entries, its last editor and the version an update sends back.
+ * One playbook with its runbooks, its last editor and the version an update sends back.
  *
  * Bigger picture:
  * Returned by the read of one playbook and by every write, so the screen needs no second read after a save. The
- * agent reads it to decide which runbooks an incident or a response exercise needs.
+ * agent reads it, with the description as guidance, to pick which of the runbooks an incident or a response exercise
+ * needs and the order to run them in; the playbook itself keeps no order.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,7 +30,7 @@ import java.util.UUID;
  * @param number             the number the key is built from
  * @param title              the title
  * @param description        the scenario in Markdown, or null
- * @param runbooks           the entries in the order the agent weighs them, each with its ID
+ * @param runbooks           the runbooks the agent may choose from, by runbook number
  * @param updatedById        the ID of the last editor, or null
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName  the last name of the last editor, or null
@@ -61,8 +62,9 @@ public record PlaybookDetailResponse(
                 example = "The production database is unreachable or answers with errors.")
         String description,
 
-        // The entries in order; never empty.
-        @Schema(description = "Runbooks in the order the agent weighs them")
+        // The runbooks by runbook number; a runbook soft deleted behind the delete check is left out.
+        @Schema(description = "Runbooks the agent may choose from, by runbook number; the agent decides which apply "
+                + "and their order")
         List<PlaybookRunbookResponse> runbooks,
 
         // The ID of the last editor, or null.

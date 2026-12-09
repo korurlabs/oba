@@ -3,13 +3,11 @@ package com.korur.oba.apps.kazan.playbook.constant;
 /**
  * Purpose:
  * Holds the field names, limits and validation messages of the playbooks of an
- * organization and their runbook entries. The limits repeat the column lengths of
- * kazan.playbooks and kazan.playbook_runbooks, so a request that passes validation also
- * fits the database.
+ * organization and their runbook sets. The limits repeat the column lengths of
+ * kazan.playbooks, so a request that passes validation also fits the database.
  *
  * Bigger picture:
- * Shared by the playbook specification, sorts, request DTOs, the entry record and the
- * error values of the playbook domain, which keeps those classes free of string and
+ * Shared by the playbook specification, sorts, request DTOs and the error values of the playbook domain, which keeps those classes free of string and
  * number literals. Final with a private constructor, since it only holds constants.
  *
  * @docType STANDARD
@@ -78,11 +76,9 @@ public final class PlaybookConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the runbook IDs of an entry list that are no live runbooks of the organization.
+    // The request field of the runbook set; a runbook listed twice, or one that is no live runbook of the
+    // organization, is refused on it, naming the runbook IDs.
     public static final String FIELD_RUNBOOK_IDS = "runbookIds";
-
-    // The request field of the entry list; a runbook listed twice is refused on it, naming the runbook IDs.
-    public static final String FIELD_RUNBOOKS = "runbooks";
 
     // Names the keys of the open incident and drill tickets that still use a playbook an admin tries to delete.
     public static final String FIELD_TICKET_KEYS = "ticketKeys";
@@ -107,13 +103,10 @@ public final class PlaybookConstant {
     public static final int DESCRIPTION_MAX_LENGTH = 20000;
 
     // Fewest runbooks; a playbook without runbooks gives the agent nothing to choose from.
-    public static final int RUNBOOKS_MIN_SIZE = 1;
+    public static final int RUNBOOK_IDS_MIN_SIZE = 1;
 
     // Most runbooks, which bounds what an agent weighs in one response.
-    public static final int RUNBOOKS_MAX_SIZE = 20;
-
-    // Longest condition of an entry.
-    public static final int CONDITION_MAX_LENGTH = 2000;
+    public static final int RUNBOOK_IDS_MAX_SIZE = 20;
 
     // Longest search text.
     public static final int SEARCH_MAX_LENGTH = 255;
@@ -133,25 +126,15 @@ public final class PlaybookConstant {
             + " characters";
 
     // A playbook needs runbooks for the agent to choose from.
-    public static final String RUNBOOKS_REQUIRED_MESSAGE = "Runbooks are required; a playbook needs at least one "
-            + "runbook";
+    public static final String RUNBOOK_IDS_REQUIRED_MESSAGE = "Runbook ids are required; a playbook needs at least "
+            + "one runbook";
 
-    // Bounds the entry list.
-    public static final String RUNBOOKS_SIZE_MESSAGE = "A playbook needs between " + RUNBOOKS_MIN_SIZE + " and "
-            + RUNBOOKS_MAX_SIZE + " runbooks";
+    // Bounds the runbook set.
+    public static final String RUNBOOK_IDS_SIZE_MESSAGE = "A playbook needs between " + RUNBOOK_IDS_MIN_SIZE + " and "
+            + RUNBOOK_IDS_MAX_SIZE + " runbooks";
 
-    // A null entry in the list names no runbook.
-    public static final String RUNBOOK_ENTRY_REQUIRED_MESSAGE = "A runbook entry must not be null";
-
-    // Every entry names the runbook it runs.
+    // A null element of the list names no runbook.
     public static final String RUNBOOK_ID_REQUIRED_MESSAGE = "Runbook id is required";
-
-    // Every entry says when its runbook is run, so the agent can decide.
-    public static final String CONDITION_REQUIRED_MESSAGE = "Condition is required";
-
-    // The condition fits its column.
-    public static final String CONDITION_SIZE_MESSAGE = "Condition must not exceed " + CONDITION_MAX_LENGTH
-            + " characters";
 
     // The search text stays within a bounded LIKE pattern.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed " + SEARCH_MAX_LENGTH + " characters";

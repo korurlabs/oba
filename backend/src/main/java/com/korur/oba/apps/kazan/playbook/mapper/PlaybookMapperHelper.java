@@ -4,31 +4,27 @@ package com.korur.oba.apps.kazan.playbook.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 
 /**
  * Purpose:
- * Puts the runbook entries of a create or update request on the playbook's managed entry list.
+ * Puts the runbooks of a create or update request on the playbook's managed runbook set.
  *
  * Bigger picture:
- * The entries are child rows owned by the playbook with orphan removal, so the list is mutated in place, never
- * replaced, and each entry points back at its playbook. The place of an entry in the request is its stored position.
- * An update replaces the list as a whole: after it, the stored entries are exactly the request's entries in the
- * request's order. The service checks the runbooks, each listed once, before this runs.
+ * The set is the plain join table kazan.playbook_runbooks, so it is mutated in place, never replaced, and Hibernate
+ * writes only the join rows that change. The runbooks were loaded and checked by the playbook validator (live
+ * runbooks of the organization, each once) before this runs. After an update the set is exactly the request's
+ * runbooks; their order is not kept, since the agent decides which apply and their order.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -36,98 +32,72 @@ import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
  * @updated 2026-12-09
  */
 @Component
-@RequiredArgsConstructor
 public class PlaybookMapperHelper {
 
-    // Builds the entry rows with stripped conditions.
-    private final PlaybookMapper playbookMapper;
-
     /**
      * Purpose:
-     * Adds the entries of a create request to a new playbook, at positions 0 to n-1.
+     * Adds the checked runbooks of a create request to a new playbook.
      *
      * Bigger picture:
-     * Called by the playbook create after the simple fields are mapped and before the save, which cascades the
-     * entries.
+     * Called by the playbook create after the simple fields are mapped and before the save, which writes the join
+     * rows with the playbook.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
-     * @param request  the create request
      * @param playbook the new playbook, from PlaybookMapper.toEntity
+     * @param runbooks the runbooks the validator loaded for the request
      */
-    public void setCreateRelations(PlaybookCreateRequest request, Playbook playbook) {
-        List<PlaybookRunbookRequest> entryRequests = request.runbooks();
-        // Every entry joins the playbook at its place in the request.
-        for (int position = 0; position < entryRequests.size(); position++) {
-            addEntry(playbook, entryRequests.get(position), position);
-        }
+    public void setCreateRelations(Playbook playbook, List<Runbook> runbooks) {
+        playbook.getRunbooks().addAll(runbooks);
     }
 
     /**
      * Purpose:
-     * Replaces the entries of a stored playbook with the entries of an update request.
+     * Makes the runbook set of a stored playbook exactly the checked runbooks of an update request.
      *
      * Bigger picture:
-     * After it, the playbook holds exactly the request's entries at positions 0 to n-1. A runbook that stays in the
-     * playbook keeps its stored row, with the new position and condition, because the database allows each runbook
-     * once per playbook and checks that at once, while Hibernate writes new rows before it deletes old ones. A stored
-     * entry whose runbook left the request leaves the managed list and is deleted by orphan removal; a runbook new to
-     * the playbook joins as a new row. The unique key on (playbook_id, position) is checked at commit, so entries may
-     * swap places in one update.
+     * A runbook that stays keeps its join row: only the runbooks that left are removed and only the new ones added,
+     * so an update that keeps the set writes no join row. Runbooks are compared by ID, since the stored set and the
+     * validator's read may hold different instances of one runbook.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
-     * @param request  the update request
      * @param playbook the stored playbook
+     * @param runbooks the runbooks the validator loaded for the request
      */
-    public void setUpdateRelations(PlaybookUpdateRequest request, Playbook playbook) {
-        // Note which stored entry runs which runbook, so a runbook that stays keeps its row.
-        Map<UUID, PlaybookRunbook> storedEntryOfEachRunbook = findStoredEntryOfEachRunbook(playbook);
-        // Line the entries up in request order, reusing the stored row of each runbook that stays.
-        List<PlaybookRunbook> newEntries = buildEntriesInRequestOrder(request.runbooks(), playbook,
-                storedEntryOfEachRunbook);
-        // The managed list is mutated, never replaced, so orphan removal deletes the entries that left it.
-        playbook.getRunbooks().clear();
-        playbook.getRunbooks().addAll(newEntries);
-    }
-
-    private static Map<UUID, PlaybookRunbook> findStoredEntryOfEachRunbook(Playbook playbook) {
-        Map<UUID, PlaybookRunbook> storedEntryOfEachRunbook = new HashMap<>();
-        for (PlaybookRunbook entry : playbook.getRunbooks()) {
-            storedEntryOfEachRunbook.put(entry.getRunbookId(), entry);
-        }
-        return storedEntryOfEachRunbook;
-    }
-
-    private List<PlaybookRunbook> buildEntriesInRequestOrder(List<PlaybookRunbookRequest> entryRequests,
-                                                             Playbook playbook,
-                                                             Map<UUID, PlaybookRunbook> storedEntryOfEachRunbook) {
-        List<PlaybookRunbook> newEntries = new ArrayList<>();
-        for (int position = 0; position < entryRequests.size(); position++) {
-            PlaybookRunbookRequest entryRequest = entryRequests.get(position);
-            PlaybookRunbook storedEntry = storedEntryOfEachRunbook.get(entryRequest.runbookId());
-            // A runbook the playbook already runs keeps its row and takes the new place and condition.
-            if (storedEntry != null) {
-                playbookMapper.updateRunbookEntity(storedEntry, entryRequest, position);
-                newEntries.add(storedEntry);
+    public void setUpdateRelations(Playbook playbook, List<Runbook> runbooks) {
+        Set<UUID> runbooksThatStay = collectIds(runbooks);
+        // Note which runbooks leave and which are already in the set.
+        List<Runbook> runbooksToRemove = new ArrayList<>();
+        Set<UUID> runbooksAlreadyInSet = new HashSet<>();
+        for (Runbook storedRunbook : playbook.getRunbooks()) {
+            if (runbooksThatStay.contains(storedRunbook.getId())) {
+                runbooksAlreadyInSet.add(storedRunbook.getId());
             } else {
-                newEntries.add(buildEntry(playbook, entryRequest, position));
+                runbooksToRemove.add(storedRunbook);
             }
         }
-        return newEntries;
+        // Remove after the walk over the set, which may not change while it is read.
+        for (Runbook runbookToRemove : runbooksToRemove) {
+            playbook.getRunbooks().remove(runbookToRemove);
+        }
+        // Add the runbooks that are new to the playbook.
+        for (Runbook runbook : runbooks) {
+            if (!runbooksAlreadyInSet.contains(runbook.getId())) {
+                playbook.getRunbooks().add(runbook);
+            }
+        }
     }
 
-    private PlaybookRunbook buildEntry(Playbook playbook, PlaybookRunbookRequest entryRequest, int position) {
-        PlaybookRunbook entry = playbookMapper.toRunbookEntity(entryRequest, position);
-        entry.setPlaybook(playbook);
-        return entry;
-    }
-
-    private void addEntry(Playbook playbook, PlaybookRunbookRequest entryRequest, int position) {
-        playbook.getRunbooks().add(buildEntry(playbook, entryRequest, position));
+    private static Set<UUID> collectIds(List<Runbook> runbooks) {
+        Set<UUID> ids = new HashSet<>();
+        for (Runbook runbook : runbooks) {
+            ids.add(runbook.getId());
+        }
+        return ids;
     }
 }

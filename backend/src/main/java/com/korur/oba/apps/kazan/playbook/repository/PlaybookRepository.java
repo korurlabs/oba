@@ -71,11 +71,12 @@ public interface PlaybookRepository
 
     /**
      * Purpose:
-     * Lists the keys of the live playbooks of the organization that have an entry for the runbook, by number.
+     * Lists the keys of the live playbooks of the organization whose runbook set holds the runbook, by number.
      *
      * Bigger picture:
      * Lets the runbook domain refuse to delete a runbook a playbook still combines, naming those playbooks. The soft
-     * delete mapping leaves deleted playbooks out, so a deleted playbook never holds a runbook back.
+     * delete mapping leaves deleted playbooks out, so a deleted playbook never holds a runbook back. The join table's
+     * key allows a runbook once per playbook, so the join yields each key once.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -85,9 +86,8 @@ public interface PlaybookRepository
      * @param runbookId      the runbook ID
      * @return the playbook keys, lowest number first; empty when no live playbook uses the runbook
      */
-    @Query("SELECT p.key FROM Playbook p WHERE p.organizationId = :organizationId AND EXISTS ("
-            + "SELECT 1 FROM PlaybookRunbook e WHERE e.playbook = p AND e.runbookId = :runbookId) "
-            + "ORDER BY p.number")
+    @Query("SELECT p.key FROM Playbook p JOIN p.runbooks r "
+            + "WHERE p.organizationId = :organizationId AND r.id = :runbookId ORDER BY p.number")
     List<String> findKeysByOrganizationIdAndRunbookId(@Param("organizationId") UUID organizationId,
                                                       @Param("runbookId") UUID runbookId);
 }

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,14 +26,12 @@ import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookListResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookRunbookResponse;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapper;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.specification.PlaybookSpecification;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
-import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -46,7 +45,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * use a runbook.
  *
  * Bigger picture:
- * Read-only transactions. Reads runbooks only through the runbook query service and depends on no command service,
+ * Read-only transactions. Reads runbooks only through the playbook's runbook set and depends on no command service,
  * so the runbook command service can ask it which playbooks use a runbook without a cycle.
  *
  * @docType STANDARD
@@ -65,14 +64,11 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
     // Reads the organization's playbooks.
     private final PlaybookRepository playbookRepository;
 
-    // Builds the list rows, the entries and the detail.
+    // Builds the list rows, the runbook responses and the detail.
     private final PlaybookMapper playbookMapper;
 
     // Refuses a single read of a playbook the organization does not have, with one 404.
     private final PlaybookValidator playbookValidator;
-
-    // Loads the runbook of each entry for its key and title.
-    private final RunbookQueryService runbookQueryService;
 
     // Loads the last editor of a playbook for its detail.
     private final UserQueryService userQueryService;
@@ -115,15 +111,15 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         // Record which playbook's detail is built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAIL_BUILDING, playbook.getId(),
                 playbook.getOrganizationId());
-        // Describe every entry with the key and title of its runbook, in the playbook's order.
-        List<PlaybookRunbookResponse> entries = buildEntries(playbook);
+        // Describe every runbook with its key and title, by runbook number.
+        List<PlaybookRunbookResponse> runbooks = buildRunbooks(playbook);
         // Load the member who last saved the playbook; a deleted member leaves no name.
         User lastEditor = findLastEditor(playbook);
-        // Put the detail together with the entries and the editor's name.
-        PlaybookDetailResponse playbookDetail = playbookMapper.toDetailResponse(playbook, lastEditor, entries);
+        // Put the detail together with the runbooks and the editor's name.
+        PlaybookDetailResponse playbookDetail = playbookMapper.toDetailResponse(playbook, lastEditor, runbooks);
         // Record how many runbooks the detail shows.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DETAIL_BUILT, playbook.getId(),
-                playbook.getOrganizationId(), entries.size());
+                playbook.getOrganizationId(), runbooks.size());
         return playbookDetail;
     }
 
@@ -169,7 +165,7 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         // Record which runbook the runbook domain asks about.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_KEYS_BY_RUNBOOK_READING, runbookId,
                 organizationId);
-        // Read the keys of the live playbooks of the organization that have an entry for the runbook.
+        // Read the keys of the live playbooks of the organization whose set holds the runbook.
         List<String> playbookKeys = playbookRepository.findKeysByOrganizationIdAndRunbookId(organizationId,
                 runbookId);
         // Record how many playbooks use the runbook.
@@ -187,26 +183,16 @@ public class PlaybookQueryServiceImpl implements PlaybookQueryService {
         return playbookList;
     }
 
-    private List<PlaybookRunbookResponse> buildEntries(Playbook playbook) {
-        List<UUID> runbookIds = new ArrayList<>();
-        for (PlaybookRunbook entry : playbook.getRunbooks()) {
-            runbookIds.add(entry.getRunbookId());
+    private List<PlaybookRunbookResponse> buildRunbooks(Playbook playbook) {
+        // The set holds the live runbooks only: Hibernate leaves a runbook soft deleted behind the delete check out,
+        // so no runbook read is needed. The playbook keeps no order, so the detail lists them by runbook number.
+        List<Runbook> runbooksByNumber = new ArrayList<>(playbook.getRunbooks());
+        runbooksByNumber.sort(Comparator.comparingInt(Runbook::getNumber));
+        List<PlaybookRunbookResponse> runbooks = new ArrayList<>();
+        for (Runbook runbook : runbooksByNumber) {
+            runbooks.add(playbookMapper.toRunbookResponse(runbook));
         }
-        // Read the runbooks of all entries in one query.
-        Map<UUID, Runbook> runbooksById = runbookQueryService.getEntitiesByIds(playbook.getOrganizationId(),
-                runbookIds);
-        List<PlaybookRunbookResponse> entries = new ArrayList<>();
-        for (PlaybookRunbook entry : playbook.getRunbooks()) {
-            Runbook runbook = runbooksById.get(entry.getRunbookId());
-            // The runbook domain refuses to delete a runbook a live playbook names, but a delete racing a playbook
-            // write can still leave an entry without its runbook; the detail then leaves that entry out instead of
-            // failing the whole read.
-            if (runbook == null) {
-                continue;
-            }
-            entries.add(playbookMapper.toRunbookResponse(entry, runbook));
-        }
-        return entries;
+        return runbooks;
     }
 
     private User findLastEditor(Playbook playbook) {

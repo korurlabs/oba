@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,9 +24,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -39,11 +38,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the playbook rules: a lookup never leaks another organization's playbook, an update must be based on the
- * stored version, and the entries name each live runbook of the organization once.
+ * stored version, and the runbook IDs name each live runbook of the organization once.
  *
  * Bigger picture:
- * The agent that works an incident weighs the entries of a playbook; a runbook named twice or one the organization
- * does not have would hand it conflicting or missing guides.
+ * The agent that works an incident picks from the runbooks of a playbook; a runbook named twice or one the
+ * organization does not have would be merged silently or hand it a missing guide.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -84,8 +83,8 @@ class PlaybookValidatorUnitTest {
         return Playbook.builder().id(playbookId).organizationId(organizationId).version(version).build();
     }
 
-    private static PlaybookRunbookRequest entry(UUID runbookId) {
-        return new PlaybookRunbookRequest(runbookId, "When the alert fires");
+    private static Runbook runbook(UUID runbookId) {
+        return Runbook.builder().id(runbookId).build();
     }
 
     private static ApplicationException asApplicationException(Throwable exception) {
@@ -164,21 +163,26 @@ class PlaybookValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Checking the runbooks of the entries")
+    @DisplayName("Checking the runbook IDs")
     class EnsureRunbooksUsable {
 
         @Test
-        @DisplayName("Entries that name live runbooks of the organization once each are accepted")
-        void liveRunbooksOnce_areAccepted() {
+        @DisplayName("Live runbooks of the organization named once each are returned in request order")
+        void liveRunbooksOnce_areReturnedInRequestOrder() {
             // Arrange: both runbooks are live runbooks of the organization.
             UUID firstRunbookId = UUID.randomUUID();
             UUID secondRunbookId = UUID.randomUUID();
-            when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection()))
-                    .thenReturn(Map.of(firstRunbookId, "KRBK-01", secondRunbookId, "KRBK-02"));
+            Runbook first = runbook(firstRunbookId);
+            Runbook second = runbook(secondRunbookId);
+            List<UUID> runbookIds = List.of(secondRunbookId, firstRunbookId);
+            when(runbookQueryService.getEntitiesByIds(organizationId, runbookIds))
+                    .thenReturn(Map.of(firstRunbookId, first, secondRunbookId, second));
 
-            // Act and Assert: the entries are not refused.
-            assertThatCode(() -> validator.ensureRunbooksUsable(organizationId,
-                    List.of(entry(firstRunbookId), entry(secondRunbookId)))).doesNotThrowAnyException();
+            // Act: the IDs are checked.
+            List<Runbook> runbooks = validator.ensureRunbooksUsable(organizationId, runbookIds);
+
+            // Assert: the runbooks come back in request order.
+            assertThat(runbooks).containsExactly(second, first);
         }
 
         @Test
@@ -186,17 +190,17 @@ class PlaybookValidatorUnitTest {
         void runbookNamedTwice_isRefusedBeforeAnyRead() {
             // Arrange: the same runbook appears three times, another once.
             UUID repeatedRunbookId = UUID.randomUUID();
-            List<PlaybookRunbookRequest> entries = List.of(entry(repeatedRunbookId), entry(UUID.randomUUID()),
-                    entry(repeatedRunbookId), entry(repeatedRunbookId));
+            List<UUID> runbookIds = List.of(repeatedRunbookId, UUID.randomUUID(), repeatedRunbookId,
+                    repeatedRunbookId);
 
-            // Act and Assert: the entries are refused with GEN_VAL_001 on runbooks, naming the runbook once.
-            assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId, entries))
+            // Act and Assert: the IDs are refused with GEN_VAL_001 on runbookIds, naming the runbook once.
+            assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId, runbookIds))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> {
                         assertThat(asApplicationException(exception).getErrorCode())
                                 .isEqualTo(ExceptionValidationError.VALIDATION.getCode());
                         assertThat(asApplicationException(exception).getErrorValues())
-                                .containsEntry("runbooks", List.of(repeatedRunbookId));
+                                .containsEntry("runbookIds", List.of(repeatedRunbookId));
                     });
             verifyNoInteractions(runbookQueryService);
         }
@@ -207,12 +211,12 @@ class PlaybookValidatorUnitTest {
             // Arrange: of two runbooks, only the first is a live runbook of the organization.
             UUID liveRunbookId = UUID.randomUUID();
             UUID foreignRunbookId = UUID.randomUUID();
-            when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection()))
-                    .thenReturn(Map.of(liveRunbookId, "KRBK-01"));
+            List<UUID> runbookIds = List.of(liveRunbookId, foreignRunbookId);
+            when(runbookQueryService.getEntitiesByIds(eq(organizationId), eq(runbookIds)))
+                    .thenReturn(Map.of(liveRunbookId, runbook(liveRunbookId)));
 
-            // Act and Assert: the entries are refused with KAZ_VAL_095 naming only the foreign runbook.
-            assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId,
-                    List.of(entry(liveRunbookId), entry(foreignRunbookId))))
+            // Act and Assert: the IDs are refused with KAZ_VAL_095 naming only the foreign runbook.
+            assertThatThrownBy(() -> validator.ensureRunbooksUsable(organizationId, runbookIds))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> {
                         assertThat(asApplicationException(exception).getErrorCode())

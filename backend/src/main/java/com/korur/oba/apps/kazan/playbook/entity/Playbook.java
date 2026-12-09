@@ -3,11 +3,12 @@ package com.korur.oba.apps.kazan.playbook.entity;
 // 1. Framework-level
 
 // 2. Third-party
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderBy;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
@@ -19,25 +20,27 @@ import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.BatchSize;
 
 // 3. Java SDK
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
  * Purpose:
  * One playbook of an organization, known by a key such as KPBK-03: the response to one scenario, such as ransomware
- * or a lost database, as an ordered list of runbooks, each with a plain-text condition that says when to run it.
+ * or a lost database, as a set of runbooks the agent may choose from.
  *
  * Bigger picture:
- * Sits above the runbooks: a runbook is a linear checklist for one technical task, a playbook decides which of those
- * tasks a situation needs. The agent that works an incident or a response exercise reads the alert, weighs every
- * entry's condition and records in the ticket's comments which runbooks it ran and why. A runbook may serve many
- * playbooks and knows none of them; the entries are rows of {@code kazan.playbook_runbooks} owned by the playbook,
- * read in position order, and an update replaces them as a whole.
+ * Sits above the runbooks: a runbook is a linear checklist for one technical task, a playbook bounds which of those
+ * tasks a situation may need. The agent that works an incident or a response exercise reads the alert, the
+ * description (which carries any guidance, such as "contain first") and each runbook's description, then picks the
+ * runbooks that apply and the order to run them in; the person who approves its plan sees that choice. The playbook
+ * stores no order and no condition. A runbook may serve many playbooks and knows none of them; the set is the plain
+ * join table {@code kazan.playbook_runbooks}.
  *
  * Number and key come from the organization's playbook key sequence and prefix ({@code KeySequenceKind.PLAYBOOK}),
  * and stay unique within the organization with deleted rows included, so neither is ever handed out twice. A
@@ -81,7 +84,7 @@ public class Playbook extends SoftDeleteBaseEntity {
     @Column(name = "title", length = PlaybookConstant.TITLE_MAX_LENGTH, nullable = false)
     private String title;
 
-    // Markdown: the scenario the playbook answers.
+    // Markdown: the scenario the playbook answers and any guidance the agent follows when it picks runbooks.
     @Column(name = "description", length = PlaybookConstant.DESCRIPTION_MAX_LENGTH, nullable = true)
     private String description;
 
@@ -101,13 +104,16 @@ public class Playbook extends SoftDeleteBaseEntity {
 
     // -------------Relations-----------//
 
-    // The runbook entries in the order the agent weighs them; 1 to 20, checked on the request.
-    // Cascade ALL + orphanRemoval: an entry exists only inside its playbook, and an entry that leaves the list is
-    // deleted. The soft delete of a playbook writes only its own row, so its entries stay with it.
-    // BatchSize: the list reads the entry count of every playbook without one query per row.
+    // The runbooks the agent may choose from, 1 to 20 and each once, checked on the request. A set: the agent decides
+    // which apply and their order, so the playbook keeps none.
+    // No cascade: a runbook lives on its own and is never written through a playbook; only the join rows change.
+    // A runbook soft deleted behind the delete check stays in the join table, and Hibernate leaves it out of the set.
+    // BatchSize: the list reads the runbook count of every playbook without one query per row.
     @Builder.Default
     @BatchSize(size = 100)
-    @OneToMany(mappedBy = "playbook", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("position ASC")
-    private List<PlaybookRunbook> runbooks = new ArrayList<>();
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "playbook_runbooks", schema = "kazan",
+            joinColumns = @JoinColumn(name = "playbook_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "runbook_id", nullable = false))
+    private Set<Runbook> runbooks = new HashSet<>();
 }

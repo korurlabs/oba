@@ -14,27 +14,25 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookDetailResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookListResponse;
 import com.korur.oba.apps.kazan.playbook.dto.response.PlaybookRunbookResponse;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
 import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Converts between playbook requests, the playbook and entry entities and their list and detail responses.
+ * Converts between playbook requests, the playbook entity and its list and detail responses.
  *
  * Bigger picture:
  * Copies only the fields a client may write; organization, number, key, editors and version are set by the service.
- * The entries are child rows, so {@link PlaybookMapperHelper} builds them with the entry method here and puts them on
- * the playbook's managed list. The runbook of an entry is a plain id: its key and title come from the runbook the
- * query service loads, passed in here. Texts are stored stripped and a blank description as null, so a field has one
- * empty state. An update is full: a null description clears it and the entries replace the stored list.
+ * The runbooks are a set of runbook entities the validator loaded, so {@link PlaybookMapperHelper} puts them on the
+ * playbook's managed set and this mapper ignores them. Texts are stored stripped and a blank description as null, so
+ * a field has one empty state. An update is full: a null description clears it and the runbook IDs become the whole
+ * new set.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -49,7 +47,7 @@ public interface PlaybookMapper {
      * Builds a new playbook from a create request.
      *
      * Bigger picture:
-     * Called by the playbook create before the number and key are taken; the entries are added by the mapper helper.
+     * Called by the playbook create before the number and key are taken; the runbooks are added by the mapper helper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -78,8 +76,8 @@ public interface PlaybookMapper {
      * Copies an update request onto a stored playbook.
      *
      * Bigger picture:
-     * A full update; the version of the request is checked by the validator, never copied, and the entries are
-     * replaced by the mapper helper.
+     * A full update; the version of the request is checked by the validator, never copied, and the runbook set is
+     * changed by the mapper helper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -115,7 +113,7 @@ public interface PlaybookMapper {
      * @since 2026-12-09
      * @updated 2026-12-09
      * @param playbook     the playbook
-     * @param runbookCount how many entries it has
+     * @param runbookCount how many runbooks it has
      * @return the list row
      */
     @Mapping(target = "id", source = "playbook.id")
@@ -128,11 +126,11 @@ public interface PlaybookMapper {
 
     /**
      * Purpose:
-     * Builds the detail of one playbook with its entries and its last editor's name.
+     * Builds the detail of one playbook with its runbooks and its last editor's name.
      *
      * Bigger picture:
-     * The entries are built by the query service with their runbook's key and title, and the editor is loaded by
-     * it; the editor is null when the user is deleted or unknown.
+     * The runbook responses are built by the query service in runbook number order, and the editor is loaded by it;
+     * the editor is null when the user is deleted or unknown.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -140,7 +138,7 @@ public interface PlaybookMapper {
      * @updated 2026-12-09
      * @param playbook  the playbook
      * @param updatedBy the member who last saved it, or null
-     * @param runbooks  the entry responses in position order
+     * @param runbooks  the runbook responses by runbook number
      * @return the detail
      */
     @Mapping(target = "id", source = "playbook.id")
@@ -159,74 +157,22 @@ public interface PlaybookMapper {
 
     /**
      * Purpose:
-     * Builds a new entry at a position from an entry of a request, with its condition stripped.
+     * Builds the response of one runbook of a playbook with its key and title.
      *
      * Bigger picture:
-     * The request already refuses a blank condition, so stripping never empties it. The mapper helper sets the
-     * playbook the entry joins.
+     * Used for every runbook of the detail, in runbook number order.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
-     * @param request  the entry of the request
-     * @param position the zero-based place of the entry in the list
-     * @return the new, unattached entry
+     * @param runbook the live runbook in the playbook's set
+     * @return the runbook response
      */
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "playbook", ignore = true)
-    @Mapping(target = "position", source = "position")
-    @Mapping(target = "runbookId", source = "request.runbookId")
-    @Mapping(target = "condition", source = "request.condition", qualifiedByName = "strip")
-    PlaybookRunbook toRunbookEntity(PlaybookRunbookRequest request, int position);
-
-    /**
-     * Purpose:
-     * Copies the place and condition of an entry of an update request onto the stored entry of the same runbook.
-     *
-     * Bigger picture:
-     * A runbook that stays in a playbook keeps its row, since the database allows each runbook once per playbook.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param entry    the stored entry of the runbook
-     * @param request  the entry of the request
-     * @param position the zero-based place of the entry in the new list
-     */
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "playbook", ignore = true)
-    @Mapping(target = "runbookId", ignore = true)
-    @Mapping(target = "position", source = "position")
-    @Mapping(target = "condition", source = "request.condition", qualifiedByName = "strip")
-    void updateRunbookEntity(@MappingTarget PlaybookRunbook entry, PlaybookRunbookRequest request, int position);
-
-    /**
-     * Purpose:
-     * Builds the response of one stored entry with the key and title of its runbook.
-     *
-     * Bigger picture:
-     * Used for every entry of the detail, in the order of the playbook's list.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-09
-     * @param entry   the stored entry
-     * @param runbook the live runbook the entry names
-     * @return the entry response with its ID
-     */
-    @Mapping(target = "id", source = "entry.id")
-    @Mapping(target = "runbookId", source = "entry.runbookId")
-    @Mapping(target = "runbookKey", source = "runbook.key")
-    @Mapping(target = "runbookTitle", source = "runbook.title")
-    @Mapping(target = "condition", source = "entry.condition")
-    PlaybookRunbookResponse toRunbookResponse(PlaybookRunbook entry, Runbook runbook);
+    @Mapping(target = "runbookId", source = "id")
+    @Mapping(target = "runbookKey", source = "key")
+    @Mapping(target = "runbookTitle", source = "title")
+    PlaybookRunbookResponse toRunbookResponse(Runbook runbook);
 
     /**
      * Purpose:

@@ -4,24 +4,26 @@ package com.korur.oba.apps.kazan.playbook.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 
 /**
  * Purpose:
- * The fields of a new playbook: its title, optional scenario description and runbook entries.
+ * The fields of a new playbook: its title, optional scenario description and the runbooks the agent may choose
+ * from.
  *
  * Bigger picture:
  * Bound by the playbook create endpoint. The key and number come from the organization's counter, never from the
- * request.
+ * request. The runbooks are a set: the agent decides which apply and their order, so the order of the IDs is not
+ * kept.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,7 +31,7 @@ import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
  * @updated 2026-12-09
  * @param title       the title, stored stripped
  * @param description the scenario in Markdown, or null; a blank one is stored as null
- * @param runbooks    the runbook entries in the order the agent weighs them, 1 to 20
+ * @param runbookIds  the runbooks the agent may choose from, 1 to 20, each once
  */
 @Schema(description = "Playbook create request")
 public record PlaybookCreateRequest(
@@ -48,12 +50,13 @@ public record PlaybookCreateRequest(
                 message = PlaybookConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
-        // The entries in order; each is validated as a whole, so a blank condition is refused with 422.
-        @Schema(description = "Runbooks in the order the agent weighs them, 1 to 20, each runbook once",
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = PlaybookConstant.RUNBOOKS_REQUIRED_MESSAGE)
-        @Size(min = PlaybookConstant.RUNBOOKS_MIN_SIZE, max = PlaybookConstant.RUNBOOKS_MAX_SIZE,
-                message = PlaybookConstant.RUNBOOKS_SIZE_MESSAGE)
-        List<@NotNull(message = PlaybookConstant.RUNBOOK_ENTRY_REQUIRED_MESSAGE) @Valid PlaybookRunbookRequest> runbooks
+        // The runbooks the agent may choose from; a List, so a runbook named twice is refused rather than merged.
+        @Schema(description = "Runbooks the agent may choose from, 1 to 20, each once; the agent decides which apply "
+                + "and their order", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "[\"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d\"]")
+        @NotNull(message = PlaybookConstant.RUNBOOK_IDS_REQUIRED_MESSAGE)
+        @Size(min = PlaybookConstant.RUNBOOK_IDS_MIN_SIZE, max = PlaybookConstant.RUNBOOK_IDS_MAX_SIZE,
+                message = PlaybookConstant.RUNBOOK_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = PlaybookConstant.RUNBOOK_ID_REQUIRED_MESSAGE) UUID> runbookIds
 ) {
 }

@@ -42,17 +42,17 @@ public interface PlaybookService {
      * @updated 2026-12-09
      * @param user           the admin who creates it
      * @param organizationId the organization of the request
-     * @param request        the title, description and runbook entries
+     * @param request        the title, description and runbook IDs
      * @return the stored playbook
      */
     PlaybookDetailResponse createPlaybook(User user, UUID organizationId, PlaybookCreateRequest request);
 
     /**
      * Purpose:
-     * Replaces the title, description and runbook entries of a playbook, based on the version the client read.
+     * Replaces the title, description and runbook set of a playbook, based on the version the client read.
      *
      * Bigger picture:
-     * The entries are replaced as a whole: afterwards the playbook holds exactly the request's entries in its order.
+     * Afterwards the playbook holds exactly the request's runbooks; the set keeps no order, the agent picks it.
      * The agent reads the playbook when it works a ticket, so an update reaches every ticket not yet worked.
      *
      * @docType STANDARD
@@ -73,7 +73,7 @@ public interface PlaybookService {
      * Soft deletes a playbook.
      *
      * Bigger picture:
-     * The number and key are never reused, and the entries stay with the deleted row. Refused with 409
+     * The number and key are never reused, and the join rows stay with the deleted row. Refused with 409
      * KAZ_STA_042 while an open incident or drill ticket is worked by the playbook or an alert route names it,
      * naming the ticket keys and the route systems.
      *

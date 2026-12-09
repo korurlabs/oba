@@ -37,7 +37,7 @@ public interface PlaybookQueryService {
      * Lists the live playbooks of the organization that match the filters, in the requested order.
      *
      * Bigger picture:
-     * Unpaged; a playbook list is short. Each row carries its runbook count, not its entries.
+     * Unpaged; a playbook list is short. Each row carries its runbook count, not its runbooks.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -51,7 +51,7 @@ public interface PlaybookQueryService {
 
     /**
      * Purpose:
-     * Returns one live playbook of the organization with its runbook entries.
+     * Returns one live playbook of the organization with its runbooks, by runbook number.
      *
      * Bigger picture:
      * Another organization's or a deleted playbook is answered with 404.
@@ -71,8 +71,8 @@ public interface PlaybookQueryService {
      * Builds the detail of a playbook the caller already holds.
      *
      * Bigger picture:
-     * Used by the command service, so a write answers in the same shape as a read. Each entry carries the key and
-     * title of its runbook.
+     * Used by the command service, so a write answers in the same shape as a read. Each runbook carries its ID, key
+     * and title, by runbook number; the agent picks which apply and their order.
      *
      * @docType STANDARD
      * @author Merthan Tukus

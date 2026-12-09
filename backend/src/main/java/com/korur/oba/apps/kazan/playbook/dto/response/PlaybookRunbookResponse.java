@@ -12,31 +12,25 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * One stored entry of a playbook, as the detail returns it: the runbook with its key and title, and the condition.
+ * One runbook of a playbook, as the detail returns it: its ID, key and title.
  *
  * Bigger picture:
- * Carries the fields of an entry request plus the entry ID and the runbook's key and title, so a screen shows which
- * runbook an entry runs without a second read, and a client that sends the entries back in an update keeps the same
- * shape. The ID is that of the stored row: an update replaces the list as a whole and does not read entry IDs.
+ * The detail lists the runbooks by runbook number, since the playbook keeps no order: the agent decides which apply
+ * and their order. The ID is what a client sends back in runbookIds; the key and title let a screen show the runbook
+ * without a second read. The agent reads each runbook's description and steps with its own read of the runbook.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
  * @updated 2026-12-09
- * @param id           the entry ID
- * @param runbookId    the runbook the entry runs
+ * @param runbookId    the runbook ID
  * @param runbookKey   the runbook's key, such as KRBK-02
  * @param runbookTitle the runbook's title
- * @param condition    when the agent runs it, plain text
  */
-@Schema(description = "A runbook of a playbook with the condition that says when to run it")
+@Schema(description = "A runbook the agent may choose from")
 public record PlaybookRunbookResponse(
 
-        // The entry ID.
-        @Schema(description = "Entry id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
-        UUID id,
-
-        // The runbook the entry runs.
+        // The runbook ID.
         @Schema(description = "Runbook id", example = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d")
         UUID runbookId,
 
@@ -46,11 +40,6 @@ public record PlaybookRunbookResponse(
 
         // The runbook's title.
         @Schema(description = "Runbook title", example = "Fail over the production database")
-        String runbookTitle,
-
-        // When the agent runs the runbook.
-        @Schema(description = "When to run this runbook, plain text",
-                example = "If the production database does not answer health checks")
-        String condition
+        String runbookTitle
 ) {
 }

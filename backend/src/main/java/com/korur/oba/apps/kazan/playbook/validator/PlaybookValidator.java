@@ -20,9 +20,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookConstant;
 import com.korur.oba.apps.kazan.playbook.constant.PlaybookExceptionLogConstant;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -35,7 +35,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Holds the checks of the playbook writes and reads: the playbook exists in the organization, an update is based on
- * the stored version, and the entries name each live runbook of the organization once.
+ * the stored version, and the runbook IDs name each live runbook of the organization once.
  *
  * Bigger picture:
  * Called by the playbook command and query services as one step each. Runbooks are read only through
@@ -122,28 +122,33 @@ public class PlaybookValidator {
 
     /**
      * Purpose:
-     * Refuses an entry list that names a runbook twice (422 GEN_VAL_001 on runbooks) or a runbook that is no live
-     * runbook of the organization (422 KAZ_VAL_095 with runbookIds), naming the runbook IDs in request order.
+     * Returns the runbooks the request names, after refusing a runbook named twice (422 GEN_VAL_001 with runbookIds)
+     * or one that is no live runbook of the organization (422 KAZ_VAL_095 with runbookIds), naming the runbook IDs in
+     * request order.
      *
      * Bigger picture:
-     * Each runbook appears once per playbook with one condition, which the database also enforces; checking it here
-     * answers with a clear refusal instead of a constraint error. A foreign or deleted runbook would let the agent
-     * run a guide the organization does not have; the database foreign key does not see organizations or soft
-     * deletes, so this check does.
+     * The repeat check runs first and costs no query. Then one runbook read answers both the check and the entities
+     * the mapper helper puts on the playbook's set. A foreign or deleted runbook would let the agent run a guide the
+     * organization does not have; the database foreign key does not see organizations or soft deletes, so this check
+     * does.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
      * @updated 2026-12-09
      * @param organizationId the organization of the request
-     * @param entries        the entries of the request, already checked for null runbook IDs
-     * @throws ValidationException if a runbook is listed twice or is no live runbook of the organization
+     * @param runbookIds     the runbook IDs of the request, already checked for nulls and size
+     * @return the runbooks in request order
+     * @throws ValidationException if a runbook is named twice or is no live runbook of the organization
      */
-    public void ensureRunbooksUsable(UUID organizationId, List<PlaybookRunbookRequest> entries) {
-        // A runbook listed twice would give the agent two conditions for one guide.
-        refuseDuplicateRunbooks(organizationId, entries);
+    public List<Runbook> ensureRunbooksUsable(UUID organizationId, List<UUID> runbookIds) {
+        // A runbook named twice would be merged silently, so the request is refused instead.
+        refuseRepeatedRunbooks(organizationId, runbookIds);
+        // Read the named runbooks in one query; a foreign, deleted or unknown one is absent from the answer.
+        Map<UUID, Runbook> liveRunbooks = runbookQueryService.getEntitiesByIds(organizationId, runbookIds);
         // Every runbook must be a live runbook of the organization.
-        refuseUnknownRunbooks(organizationId, entries);
+        refuseUnknownRunbooks(organizationId, runbookIds, liveRunbooks);
+        return collectInRequestOrder(runbookIds, liveRunbooks);
     }
 
     /**
@@ -178,20 +183,26 @@ public class PlaybookValidator {
         throw new ConflictException(ExceptionDomainKazanError.STA_PLAYBOOK_IN_USE, errorValues);
     }
 
-    private void refuseDuplicateRunbooks(UUID organizationId, List<PlaybookRunbookRequest> entries) {
-        List<UUID> duplicateRunbooks = findDuplicateRunbooks(entries);
-        // Every runbook is listed once, so the list may stand.
-        if (duplicateRunbooks.isEmpty()) {
+    private void refuseRepeatedRunbooks(UUID organizationId, List<UUID> runbookIds) {
+        List<UUID> repeatedRunbooks = findRepeatedRunbooks(runbookIds);
+        // Every runbook is named once, so the list may stand.
+        if (repeatedRunbooks.isEmpty()) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, PlaybookExceptionLogConstant.RUNBOOK_DUPLICATE,
-                organizationId, duplicateRunbooks);
+                organizationId, repeatedRunbooks);
         throw new ValidationException(ExceptionValidationError.VALIDATION,
-                Map.of(PlaybookConstant.FIELD_RUNBOOKS, duplicateRunbooks));
+                Map.of(PlaybookConstant.FIELD_RUNBOOK_IDS, repeatedRunbooks));
     }
 
-    private void refuseUnknownRunbooks(UUID organizationId, List<PlaybookRunbookRequest> entries) {
-        List<UUID> unknownRunbooks = findUnknownRunbooks(organizationId, entries);
+    private void refuseUnknownRunbooks(UUID organizationId, List<UUID> runbookIds, Map<UUID, Runbook> liveRunbooks) {
+        List<UUID> unknownRunbooks = new ArrayList<>();
+        // A runbook missing from the answer is foreign, deleted or never existed.
+        for (UUID runbookId : runbookIds) {
+            if (!liveRunbooks.containsKey(runbookId)) {
+                unknownRunbooks.add(runbookId);
+            }
+        }
         // Every runbook is a live runbook of the organization, so the list may stand.
         if (unknownRunbooks.isEmpty()) {
             return;
@@ -202,31 +213,23 @@ public class PlaybookValidator {
                 Map.of(PlaybookConstant.FIELD_RUNBOOK_IDS, unknownRunbooks));
     }
 
-    private static List<UUID> findDuplicateRunbooks(List<PlaybookRunbookRequest> entries) {
+    private static List<UUID> findRepeatedRunbooks(List<UUID> runbookIds) {
         Set<UUID> seen = new LinkedHashSet<>();
-        Set<UUID> duplicates = new LinkedHashSet<>();
-        for (PlaybookRunbookRequest entry : entries) {
-            // A runbook seen before in this list is listed twice; it is named once however often it repeats.
-            if (!seen.add(entry.runbookId())) {
-                duplicates.add(entry.runbookId());
+        Set<UUID> repeated = new LinkedHashSet<>();
+        for (UUID runbookId : runbookIds) {
+            // A runbook seen before in this list is named twice; it is named once however often it repeats.
+            if (!seen.add(runbookId)) {
+                repeated.add(runbookId);
             }
         }
-        return new ArrayList<>(duplicates);
+        return new ArrayList<>(repeated);
     }
 
-    private List<UUID> findUnknownRunbooks(UUID organizationId, List<PlaybookRunbookRequest> entries) {
-        List<UUID> named = new ArrayList<>();
-        for (PlaybookRunbookRequest entry : entries) {
-            named.add(entry.runbookId());
+    private static List<Runbook> collectInRequestOrder(List<UUID> runbookIds, Map<UUID, Runbook> liveRunbooks) {
+        List<Runbook> runbooks = new ArrayList<>();
+        for (UUID runbookId : runbookIds) {
+            runbooks.add(liveRunbooks.get(runbookId));
         }
-        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId, named);
-        List<UUID> unknown = new ArrayList<>();
-        // A runbook missing from the answer is foreign, deleted or never existed.
-        for (UUID runbookId : named) {
-            if (!liveRunbooks.containsKey(runbookId)) {
-                unknown.add(runbookId);
-            }
-        }
-        return unknown;
+        return runbooks;
     }
 }

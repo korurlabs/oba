@@ -29,6 +29,7 @@ import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookService;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -44,9 +45,10 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  *
  * Bigger picture:
  * The number of a new playbook comes from the organization's playbook key sequence under its row lock, and the key
- * joins it with the prefix in force. Every write checks that its entries name each live runbook of the organization
- * once; the entries are child rows the mapper helper puts on the playbook, and the save writes them with it. An
- * update is checked against the version the client read and replaces the entries as a whole.
+ * joins it with the prefix in force. Every write checks that its runbook IDs name each live runbook of the
+ * organization once; the mapper helper puts those runbooks on the playbook's set, and the save writes the join rows
+ * with it. The set keeps no order: the agent decides which runbooks apply and their order. An update is checked
+ * against the version the client read and makes the set exactly the request's runbooks.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -63,13 +65,13 @@ public class PlaybookServiceImpl implements PlaybookService {
     // Saves and deletes the organization's playbooks.
     private final PlaybookRepository playbookRepository;
 
-    // Raises the version of a playbook on every update, also when only its entries change.
+    // Raises the version of a playbook on every update, also when only its runbook set changes.
     private final EntityManager entityManager;
 
     // Copies the request fields onto a new or existing playbook.
     private final PlaybookMapper playbookMapper;
 
-    // Puts the request's entries on the playbook's managed entry list.
+    // Puts the checked runbooks on the playbook's managed runbook set.
     private final PlaybookMapperHelper playbookMapperHelper;
 
     // Checks that the playbook exists, that an update is based on the stored version and that the runbooks are usable.
@@ -98,12 +100,12 @@ public class PlaybookServiceImpl implements PlaybookService {
     public PlaybookDetailResponse createPlaybook(User user, UUID organizationId, PlaybookCreateRequest request) {
         // Record who starts to create a playbook in which organization.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_CREATING, user.getId(), organizationId);
-        // Refuse a runbook named twice or one the organization does not have.
-        playbookValidator.ensureRunbooksUsable(organizationId, request.runbooks());
+        // Refuse a runbook named twice or one the organization does not have, and load the named runbooks.
+        List<Runbook> runbooks = playbookValidator.ensureRunbooksUsable(organizationId, request.runbookIds());
         // Copy the request onto a new playbook with stripped texts.
         Playbook playbook = playbookMapper.toEntity(request);
-        // Add the entries in request order; the save cascades them.
-        playbookMapperHelper.setCreateRelations(request, playbook);
+        // Add the runbooks to the set; the save writes their join rows.
+        playbookMapperHelper.setCreateRelations(playbook, runbooks);
         // The counter's upsert holds the key sequence row lock, so two creates at once never get the same number.
         int number = keySequenceService.nextNumber(organizationId, KeySequenceKind.PLAYBOOK);
         // Read the prefix after that lock and join it with the number into the key.
@@ -129,16 +131,16 @@ public class PlaybookServiceImpl implements PlaybookService {
         Playbook playbook = playbookValidator.ensurePlaybookExists(organizationId, playbookId);
         // Refuse the edit when someone saved the playbook after this client read it.
         playbookValidator.ensureVersion(organizationId, playbook, request.version());
-        // Refuse a runbook named twice or one the organization does not have.
-        playbookValidator.ensureRunbooksUsable(organizationId, request.runbooks());
-        // The entries are child rows, so a change to them alone leaves the playbook row clean and its version as it
-        // was. Raise the version now, guarded by the version just checked, so every update hands out a new one and a
+        // Refuse a runbook named twice or one the organization does not have, and load the named runbooks.
+        List<Runbook> runbooks = playbookValidator.ensureRunbooksUsable(organizationId, request.runbookIds());
+        // The runbook set lives in a join table, so a change to it alone leaves the playbook row clean and its
+        // version as it was. Raise the version now, guarded by the version just checked, so every update hands out a new one and a
         // client holding the old version is refused.
         entityManager.lock(playbook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         // Copy the new title and description.
         playbookMapper.updateEntity(playbook, request);
-        // Replace the entries as a whole; the entries whose runbook left the list are deleted.
-        playbookMapperHelper.setUpdateRelations(request, playbook);
+        // Make the set exactly the request's runbooks; a runbook that stays keeps its join row.
+        playbookMapperHelper.setUpdateRelations(playbook, runbooks);
         // Store the editor of this save.
         playbook.setUpdatedById(user.getId());
         playbook = playbookRepository.saveAndFlush(playbook);
@@ -164,7 +166,7 @@ public class PlaybookServiceImpl implements PlaybookService {
                 playbookId);
         // Refuse while an open ticket or an alert route still uses the playbook, naming them.
         playbookValidator.ensureDeletable(playbook, ticketKeys, alertRouteSystemKeys);
-        // Mark the playbook as deleted; the row, number, key and entries stay, so a key is never handed out twice.
+        // Mark the playbook as deleted; the row, number, key and join rows stay, so a key is never handed out twice.
         playbookRepository.deleteByIdWithoutRelations(playbook.getId());
         // Record that the playbook is gone.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PLAYBOOK_DELETED, playbookId, organizationId);

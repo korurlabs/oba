@@ -15,10 +15,7 @@ import jakarta.persistence.LockModeType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,16 +31,15 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookCreateRequest;
-import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookRunbookRequest;
 import com.korur.oba.apps.kazan.playbook.dto.request.PlaybookUpdateRequest;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.entity.PlaybookRunbook;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapper;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperHelper;
 import com.korur.oba.apps.kazan.playbook.mapper.PlaybookMapperImpl;
 import com.korur.oba.apps.kazan.playbook.repository.PlaybookRepository;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.playbook.validator.PlaybookValidator;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -130,19 +126,20 @@ class PlaybookServiceImplUnitTest {
     void setUp() {
         PlaybookValidator validator = new PlaybookValidator(playbookRepository, runbookQueryService, loggingService);
         PlaybookMapper mapper = new PlaybookMapperImpl();
-        service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(mapper),
+        service = new PlaybookServiceImpl(playbookRepository, entityManager, mapper, new PlaybookMapperHelper(),
                 validator, playbookQueryService, keySequenceService, keySequenceQueryService, ticketQueryService,
                 alertRouteQueryService, loggingService);
         admin = User.builder().id(UUID.randomUUID()).build();
     }
 
-    private List<PlaybookRunbookRequest> oneEntry() {
-        return List.of(new PlaybookRunbookRequest(runbookId, " If the database is down "));
+    private List<UUID> oneEntry() {
+        return List.of(runbookId);
     }
 
-    private void theRunbookIsLive() {
-        when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection()))
-                .thenReturn(Map.of(runbookId, "KRBK-01"));
+    private Runbook theRunbookIsLive() {
+        Runbook runbook = Runbook.builder().id(runbookId).number(1).key("KRBK-01").build();
+        when(runbookQueryService.getEntitiesByIds(organizationId, oneEntry())).thenReturn(Map.of(runbookId, runbook));
+        return runbook;
     }
 
     private void theSaveAnswersTheSavedPlaybook() {
@@ -153,9 +150,7 @@ class PlaybookServiceImplUnitTest {
     private Playbook aStoredPlaybookAtVersion(long version) {
         Playbook storedPlaybook = Playbook.builder().id(playbookId).organizationId(organizationId)
                 .number(1).key("KPBK-01").title("Old").version(version).build();
-        PlaybookRunbook storedEntry = PlaybookRunbook.builder().id(UUID.randomUUID()).runbookId(runbookId)
-                .position(0).condition("Old").playbook(storedPlaybook).build();
-        storedPlaybook.getRunbooks().add(storedEntry);
+        storedPlaybook.getRunbooks().add(Runbook.builder().id(UUID.randomUUID()).number(9).key("KRBK-09").build());
         when(playbookRepository.findByIdAndOrganizationId(playbookId, organizationId))
                 .thenReturn(Optional.of(storedPlaybook));
         return storedPlaybook;
@@ -191,17 +186,14 @@ class PlaybookServiceImplUnitTest {
             assertThat(saved.getValue().getTitle()).isEqualTo("Outage");
             assertThat(saved.getValue().getDescription()).isNull();
             assertThat(saved.getValue().getCreatedById()).isEqualTo(admin.getId());
-            assertThat(saved.getValue().getRunbooks())
-                    .extracting(PlaybookRunbook::getRunbookId, PlaybookRunbook::getPosition,
-                            PlaybookRunbook::getCondition)
-                    .containsExactly(tuple(runbookId, 0, "If the database is down"));
+            assertThat(saved.getValue().getRunbooks()).extracting(Runbook::getId).containsExactly(runbookId);
         }
 
         @Test
         @DisplayName("Entries naming a runbook the organization does not have are refused before a number is taken")
         void unknownRunbook_isRefusedBeforeANumberIsTaken() {
             // Arrange: the runbook is no live runbook of the organization.
-            when(runbookQueryService.getKeysByIds(eq(organizationId), anyCollection())).thenReturn(Map.of());
+            when(runbookQueryService.getEntitiesByIds(organizationId, oneEntry())).thenReturn(Map.of());
             PlaybookCreateRequest request = new PlaybookCreateRequest("Outage", null, oneEntry());
 
             // Act and Assert: the create is refused with KAZ_VAL_095, no number is used and nothing is saved.
@@ -230,13 +222,12 @@ class PlaybookServiceImplUnitTest {
             // Act: an admin updates the playbook.
             service.updatePlaybook(admin, organizationId, playbookId, request);
 
-            // Assert: the version is raised, the fields are copied and the entry takes the new condition.
+            // Assert: the version is raised, the fields are copied and the set is exactly the request's runbook.
             verify(entityManager).lock(storedPlaybook, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
             assertThat(storedPlaybook.getTitle()).isEqualTo("New");
             assertThat(storedPlaybook.getDescription()).isEqualTo("Scenario");
             assertThat(storedPlaybook.getUpdatedById()).isEqualTo(admin.getId());
-            assertThat(storedPlaybook.getRunbooks()).extracting(PlaybookRunbook::getCondition)
-                    .containsExactly("If the database is down");
+            assertThat(storedPlaybook.getRunbooks()).extracting(Runbook::getId).containsExactly(runbookId);
         }
 
         @Test

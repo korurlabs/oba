@@ -37,10 +37,10 @@ public final class PlaybookExceptionLogConstant {
     public static final String VERSION_OUTDATED = "Refused a change of playbook {} in organization {}: version {} "
             + "sent, {} stored";
 
-    // Logged when an entry list names the same runbook more than once.
+    // Logged when the runbook IDs of a request name the same runbook more than once.
     public static final String RUNBOOK_DUPLICATE = "Playbook runbook listed twice: organizationId={}, runbookIds={}";
 
-    // Logged when an entry list names runbooks that are no live runbooks of the organization.
+    // Logged when the runbook IDs of a request name runbooks that are no live runbooks of the organization.
     public static final String RUNBOOK_NOT_FOUND = "Playbook runbook not found: organizationId={}, runbookIds={}";
 
     // Logged when a delete is refused because open incident or drill tickets still use the playbook.
