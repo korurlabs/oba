@@ -32,8 +32,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * organization's Updates channel. A ticket comment reaches nobody by itself, so agent work publishes an
  * {@link AgentTicketNoticeRequestedEvent} when a person must act, and
  * {@link DailyUpdateService#postAgentNotice} shows the event's phase on the agent's daily update card and posts
- * the notice as a reply under the card, or under the agent's plain root of the day when it has no card, mentioning
- * each recipient after the event's label.
+ * the notice as a reply under the card, or under the agent's plain message of the day when it has no card,
+ * mentioning each recipient after the event's label.
  *
  * The server posts the notice, so no request passes
  * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor} for it.

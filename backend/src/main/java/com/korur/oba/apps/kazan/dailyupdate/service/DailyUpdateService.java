@@ -91,8 +91,8 @@ public interface DailyUpdateService {
      * a ticket comment reaches nobody by itself. The notice first records the ticket's phase on the agent's card of
      * today ({@link #recordAgentTicketPhase}) and then replies in the thread under the card's channel entry, so
      * the channel shows one entry per agent and day. When the agent has no card today, because it may not name the
-     * ticket, the notice replies under the agent's plain root message of the day instead, so a notice is never
-     * lost because of the card.
+     * ticket, the notice replies under the agent's plain message of the day instead, so a notice is never lost
+     * because of the card.
      *
      * The reply holds on its first line the label followed by a mention of each recipient, so each gets the chat's
      * mention notification, and below it the ticket's key and the text. Every user and ticket token in the key and
@@ -104,12 +104,13 @@ public interface DailyUpdateService {
      * their notice. An organization without an Updates channel, or a notice none of whose recipients can read it,
      * posts no reply; each skip is logged.
      *
-     * The card line, the root and the reply are one transaction under the agent's card lock, so two notices of one
-     * agent at once post one card or one root, and a reply the chat refuses leaves no card line without its notice.
+     * The card line, the message of the day and the reply are one transaction under the agent's card lock, so two
+     * notices of one agent at once post one card or one message of the day, and a reply the chat refuses leaves no
+     * card line without its notice.
      *
      * The caller checks the agent first, as the request interceptor checks a person.
      *
-     * @param agent            the agent, the author of the card, the root and the reply
+     * @param agent            the agent, the author of the card, the message of the day and the reply
      * @param organizationId   the organization of the agent and the ticket
      * @param ticket           the ticket the notice is about
      * @param phase            where the agent's work on the ticket stands now
@@ -126,7 +127,7 @@ public interface DailyUpdateService {
 
     /**
      * Posts an agent's morning reminder of the tickets that still wait for people, as one reply under the agent's
-     * card of today, or under its plain root of the day when it has no card. The reminder first records each
+     * card of today, or under its plain message of the day when it has no card. The reminder first records each
      * ticket's phase on the card, so the day's card lists the waiting tickets from the morning on.
      *
      * The reply holds a header and one block per ticket, each written by the rules of a notice: its label and
@@ -143,7 +144,7 @@ public interface DailyUpdateService {
      *
      * The caller checks the agent first, as the request interceptor checks a person.
      *
-     * @param agent          the agent, the author of the card, the root and the reply
+     * @param agent          the agent, the author of the card, the message of the day and the reply
      * @param organizationId the organization of the agent and the tickets
      * @param waitingItems   the agent's tickets that wait for people, with what each person must do; not empty
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the agent cannot read the

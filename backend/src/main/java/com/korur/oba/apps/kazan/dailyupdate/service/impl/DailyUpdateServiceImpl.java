@@ -212,8 +212,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // Record which agent posts a notice about which ticket for whom, so a notice that never shows can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_NOTICE_POSTING,
                 agent.getId(), ticket.getKey(), recipientUserIds);
-        // The card line, the root and the reply wait for the agent's other card writes, so two notices at once post
-        // one card or one root of the day.
+        // The card line, the message of the day and the reply wait for the agent's other card writes, so two
+        // notices at once post one card or one message of the day.
         dailyUpdateRepository.lockAgentCard(String.format(DailyUpdateConstant.AGENT_CARD_LOCK_KEY, agent.getId()));
         // The card shows where the agent's work on the ticket stands before the notice says who must act on it.
         recordAgentTicketPhase(agent, organizationId, ticket.getId(), phase);
@@ -227,14 +227,15 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // skip.
         boolean noticeToPost = dailyUpdateValidator.isAgentNoticePostable(organizationId, agent.getId(),
                 ticket.getKey(), updatesChannelId, recipientsWhoCanRead);
-        // Every notice of a business day goes under the agent's card of that day, else under its plain root, so the
-        // channel shows one entry per agent and day.
-        UUID todaysRootId = findOrPostTodaysRoot(noticeToPost, agent, organizationId, updatesChannelId,
+        // Every notice of a business day goes under the agent's card of that day, else under its plain message of
+        // the day, so the channel shows one entry per agent and day.
+        UUID todaysAgentMessageId = findOrPostTodaysAgentMessage(noticeToPost, agent, organizationId, updatesChannelId,
                 businessCalendar.today());
         // The reply mentions each person who must act after the label, then names the ticket and says what happened.
         String noticeReply = buildNoticeReply(ticket.getKey(), text, recipientLabel, recipientsWhoCanRead);
-        // The notice is a reply in the thread under today's root, with a nonce of its own, so each notice shows.
-        UUID postedNoticeId = postTheReplyUnderTodaysRoot(todaysRootId, agent, organizationId, noticeReply,
+        // The notice is a reply in the thread under the agent's message of the day, with a nonce of its own, so
+        // each notice shows.
+        UUID postedNoticeId = replyUnderTodaysAgentMessage(todaysAgentMessageId, agent, organizationId, noticeReply,
                 UUID.randomUUID().toString());
         // Record the reply that carries the notice, none when it was skipped, and who was mentioned.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_NOTICE_POSTED,
@@ -249,8 +250,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // Record which agent reminds people of which tickets, so a reminder that never shows can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_REMINDER_POSTING,
                 agent.getId(), waitingTicketKeys);
-        // The card lines, the root and the reply wait for the agent's other card writes, so a second run of the
-        // reminder job finds the first run's reply.
+        // The card lines, the message of the day and the reply wait for the agent's other card writes, so a second
+        // run of the reminder job finds the first run's reply.
         dailyUpdateRepository.lockAgentCard(String.format(DailyUpdateConstant.AGENT_CARD_LOCK_KEY, agent.getId()));
         // The day's card lists each waiting ticket from the morning on, with where the agent's work on it stands.
         recordEachWaitingPhase(agent, organizationId, waitingItems);
@@ -265,14 +266,16 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // skip.
         boolean reminderToPost = dailyUpdateValidator.isAgentNoticePostable(organizationId, agent.getId(),
                 waitingTicketKeys.toString(), updatesChannelId, recipientsWhoCanRead);
-        // The business day names the root and the reply's nonce alike.
+        // The business day names the message of the day and the reply's nonce alike.
         LocalDate today = businessCalendar.today();
-        // The reminder goes under the agent's card of today, else under its plain root, as the day's notices do.
-        UUID todaysRootId = findOrPostTodaysRoot(reminderToPost, agent, organizationId, updatesChannelId, today);
+        // The reminder goes under the agent's card of today, else under its plain message of the day, as the day's
+        // notices do.
+        UUID todaysAgentMessageId = findOrPostTodaysAgentMessage(reminderToPost, agent, organizationId,
+                updatesChannelId, today);
         // One block per waiting ticket, each written as a notice is, as many as one chat message holds.
         String reminderReply = buildReminderReply(waitingItems, recipientsWhoCanRead);
         // The nonce is the same all day, so a second run of the job gets the first run's reply back from the chat.
-        UUID postedReminderId = postTheReplyUnderTodaysRoot(todaysRootId, agent, organizationId, reminderReply,
+        UUID postedReminderId = replyUnderTodaysAgentMessage(todaysAgentMessageId, agent, organizationId, reminderReply,
                 String.format(DailyUpdateConstant.AGENT_REMINDER_NONCE, agent.getId(), today));
         // Record the reply that carries the reminder, none when it was skipped, and who was mentioned.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_REMINDER_POSTED,
@@ -367,15 +370,15 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * Finds or posts the message the agent's notices and reminder of a business day reply under; null when nothing
-     * is posted. It finds the channel entry of the agent's card of the day. While the agent has no card, or its
-     * entry is gone, it posts the agent's plain root of the day: the client nonce is
-     * {@link DailyUpdateConstant#AGENT_NOTICE_ROOT_NONCE} of the agent and the day, the same all day, so every later
-     * post gets the stored root back from the chat.
+     * Finds or posts the agent's message of the day, the message its notices and reminder of a business day reply
+     * under; null when nothing is posted. It is the channel entry of the agent's card of the day. While the agent
+     * has no card, or its entry is gone, it posts the agent's plain message of the day: the client nonce is
+     * {@link DailyUpdateConstant#AGENT_DAY_MESSAGE_NONCE} of the agent and the day, the same all day, so every later
+     * post gets the stored message back from the chat.
      */
-    private UUID findOrPostTodaysRoot(boolean replyToPost, User agent, UUID organizationId, UUID updatesChannelId,
-                                      LocalDate today) {
-        // A skipped reply needs no root.
+    private UUID findOrPostTodaysAgentMessage(boolean replyToPost, User agent, UUID organizationId,
+                                              UUID updatesChannelId, LocalDate today) {
+        // A skipped reply needs no message of the day.
         if (!replyToPost) {
             return null;
         }
@@ -388,15 +391,18 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         if (todaysCard != null) {
             cardEntryId = chatMessageQueryService.findDailyUpdateEntryId(todaysCard.getId()).orElse(null);
         }
-        // The card's live entry is the day's root, so the replies read as one entry with the card.
+        // The card's live entry is the agent's message of the day, so the replies read as one entry with the card.
         if (cardEntryId != null) {
             return cardEntryId;
         }
-        // Without a card entry the plain root gathers the replies, so a notice is never lost because of the card.
-        // The agent and the day name the root, so every reply of the agent today sends the same root.
-        String todaysRootNonce = String.format(DailyUpdateConstant.AGENT_NOTICE_ROOT_NONCE, agent.getId(), today);
+        // Without a card entry the plain message of the day gathers the replies, so a notice is never lost because
+        // of the card. The agent and the day name the plain message, so every reply of the agent today sends the
+        // same one.
+        String todaysAgentMessageNonce = String.format(DailyUpdateConstant.AGENT_DAY_MESSAGE_NONCE, agent.getId(),
+                today);
         return chatMessageService.postMessage(agent, organizationId,
-                dailyUpdateMapper.toAgentNoticeRootRequest(today, todaysRootNonce, updatesChannelId), List.of()).id();
+                dailyUpdateMapper.toAgentDayMessageRequest(today, todaysAgentMessageNonce, updatesChannelId),
+                List.of()).id();
     }
 
     /**
@@ -502,16 +508,16 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     }
 
     /**
-     * Posts a notice or reminder as a reply under today's root, with the given client nonce; null when nothing is
-     * posted.
+     * Posts a notice or reminder as a reply under the agent's message of the day, with the given client nonce;
+     * null when nothing is posted.
      */
-    private UUID postTheReplyUnderTodaysRoot(UUID todaysRootId, User agent, UUID organizationId, String reply,
-                                             String clientNonce) {
-        // Without today's root the reply was skipped, so nothing is replied.
-        if (todaysRootId == null) {
+    private UUID replyUnderTodaysAgentMessage(UUID todaysAgentMessageId, User agent, UUID organizationId,
+                                              String reply, String clientNonce) {
+        // Without a message of the day the reply was skipped, so nothing is replied.
+        if (todaysAgentMessageId == null) {
             return null;
         }
-        return chatThreadService.replyInThread(agent, organizationId, todaysRootId, reply, clientNonce).id();
+        return chatThreadService.replyInThread(agent, organizationId, todaysAgentMessageId, reply, clientNonce).id();
     }
 
     /**
