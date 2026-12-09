@@ -31,6 +31,8 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
+import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
@@ -188,14 +190,38 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED.
+     * A fire that names its session binds the run to it: a start from another session of the agent, such as a plan
+     * run's, answers 409 KAY_AGW_044 and leaves the run QUEUED, and the fired session, which reports its id in the
+     * cloud form, starts it.
+     */
+    @Test
+    void startRun_anotherSessionThanTheFiredOne_answers409AndOnlyTheFiredSessionStartsIt() throws Exception {
+        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01Fired", SESSION_URL))
+                .when(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        String firedRunId = runIdOf(createTicket(agentId), agentId);
+        awaitFired(firedRunId);
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Plan")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_044"));
+        assertEquals("QUEUED", run(firedRunId).get("state"));
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + firedRunId + "/start"), startBody("cse_01Fired")))
+                .andExpect(status().isOk());
+        assertEquals("cse_01Fired", run(firedRunId).get("session_id"));
+    }
+
+    /**
+     * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED, without
+     * the session link its fire stored, which names the only session that may start it.
      */
     @Test
     void getNextRun_agentsOwnMachine_answersItsQueuedRun() throws Exception {
         mockMvc.perform(asAgent(machineToken, get(AGENT_RUNS + "next"), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(runId))
-                .andExpect(jsonPath("$.data.state").value("QUEUED"));
+                .andExpect(jsonPath("$.data.state").value("QUEUED"))
+                .andExpect(jsonPath("$.data.sessionUrl").doesNotExist());
     }
 
     /**

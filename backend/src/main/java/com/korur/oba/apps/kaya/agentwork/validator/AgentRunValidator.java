@@ -1193,4 +1193,41 @@ public class AgentRunValidator {
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_WAITING_FOR_TICKET_ID, run.getWaitingForTicketId().toString()));
     }
+
+    /**
+     * Refuses the start of a run from another session than the one its fire started. Every session of an agent
+     * calls Kaya with the same machine token, so without this a session steered by text it read, such as a
+     * plan run's, could start the agent's queued build run as itself and then push as that run, which
+     * {@link #isPushFromRunSession} would allow.
+     *
+     * The session reports its id as CLAUDE_CODE_REMOTE_SESSION_ID gives it ({@code cse_<id>}), while the fire
+     * stored it as the routine API answered ({@code session_<id>}), so the two are compared in the fire's form.
+     * A run that no fire answered with a session id, such as one fired before Kaya stored it, starts from any
+     * session of its agent, as before.
+     *
+     * @param run       the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
+     * @param sessionId the id the starting session reported
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run
+     */
+    public void ensureStartedByFiredSession(AgentRun run, String sessionId) {
+        if (run.getFiredSessionId() == null || run.getFiredSessionId().equals(toFiredSessionId(sessionId))) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FIRED_SESSION,
+                run.getId(), run.getAgentUserId());
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
+    }
+
+    /**
+     * The session id in the form the routine API names it: {@code cse_<id>} becomes {@code session_<id>}, the
+     * conversion the Claude Code docs give for the session's link. Any other id is returned as it is.
+     */
+    private static String toFiredSessionId(String sessionId) {
+        if (!sessionId.startsWith(AgentRunConstant.CLOUD_SESSION_ID_PREFIX)) {
+            return sessionId;
+        }
+        return AgentRunConstant.FIRED_SESSION_ID_PREFIX
+                + sessionId.substring(AgentRunConstant.CLOUD_SESSION_ID_PREFIX.length());
+    }
 }

@@ -78,8 +78,21 @@ class AnthropicRoutineClientUnitTest {
         RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
 
         // Assert
-        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL));
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "session_01", SESSION_URL));
         server.verify();
+    }
+
+    /** Protects a 2xx without a body: the fire counts as started, without a session to bind the run to. */
+    @Test
+    void fire_okWithoutBody_returnsFiredWithoutSession() {
+        // Arrange
+        server.expect(requestTo(FIRE_URL)).andRespond(withSuccess());
+
+        // Act
+        RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
+
+        // Assert
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, null));
     }
 
     @Test
@@ -91,7 +104,7 @@ class AnthropicRoutineClientUnitTest {
         RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
 
         // Assert
-        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
     }
 
     @Test
@@ -103,7 +116,7 @@ class AnthropicRoutineClientUnitTest {
         RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
 
         // Assert
-        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.RATE_LIMITED, 429, null));
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.RATE_LIMITED, 429, null, null));
     }
 
     @Test
@@ -115,7 +128,7 @@ class AnthropicRoutineClientUnitTest {
         RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
 
         // Assert
-        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FAILED, 500, null));
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FAILED, 500, null, null));
     }
 
     @Test
@@ -127,7 +140,7 @@ class AnthropicRoutineClientUnitTest {
         RoutineFireResult result = client.fire(ROUTINE_ID, SECRET, TICKET_KEY);
 
         // Assert
-        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FAILED, null, null));
+        assertThat(result).isEqualTo(new RoutineFireResult(RoutineFireStatus.FAILED, null, null, null));
         verify(loggingService).error(any(), any(), anyString(), any(Throwable.class), any());
     }
 

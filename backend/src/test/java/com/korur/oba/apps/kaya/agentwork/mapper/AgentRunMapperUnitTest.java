@@ -145,6 +145,23 @@ class AgentRunMapperUnitTest {
     }
 
     /**
+     * The run a session may start next leaves out its session link, which names the only session that may start it,
+     * and keeps the rest of the run.
+     */
+    @Test
+    void toNextResponse_runWithASessionLink_leavesTheLinkOut() {
+        AgentRun run = run(UUID.randomUUID());
+        run.setSessionUrl("https://claude.ai/code/session_01Fired");
+
+        AgentRunResponse response = agentRunMapper.toNextResponse(run, "Builder", null);
+
+        assertThat(response.sessionUrl()).isNull();
+        assertThat(response.id()).isEqualTo(run.getId());
+        assertThat(response.agentName()).isEqualTo("Builder");
+        assertThat(response.workflowPath()).isEqualTo(".agents/workflows/agent-run-build.md");
+    }
+
+    /**
      * A run that no Kaya session recorded has no Kaya session id and is not waiting.
      */
     @Test

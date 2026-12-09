@@ -104,8 +104,9 @@ public interface AgentRunService {
      *
      * A run whose ticket is gone, DONE or no longer assigned to its agent is cancelled instead, and the
      * cancel is kept although the start is refused. An agent that already has as many RUNNING runs as it
-     * may is refused, and the run stays QUEUED. The agent's fire lock, then the ticket row, then the run
-     * row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
+     * may is refused, and the run stays QUEUED. A session other than the one the run's fire started is
+     * refused too, and the run stays QUEUED for that session. The agent's fire lock, then the ticket row,
+     * then the run row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
      * user audit trail with the run and its session.
      *
      * @param agent      the calling agent
@@ -121,7 +122,8 @@ public interface AgentRunService {
      *         when the run belongs to another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_QUEUED when
      *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed;
-     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may
+     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may; KAY_AGW_044 when the
+     *         session is not the one the run's fire started
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl, Integer releaseNumber);
 

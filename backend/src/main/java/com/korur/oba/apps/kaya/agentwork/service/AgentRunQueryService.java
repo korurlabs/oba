@@ -71,7 +71,8 @@ public interface AgentRunQueryService {
     /**
      * Finds the calling agent's oldest run a session may start: QUEUED and not waiting for another
      * ticket's pull request. A session started without a run id, as the daily schedule does, starts this
-     * run or ends when there is none.
+     * run or ends when there is none. The answer leaves out the run's session link, which holds the id of
+     * the only session that may start a fired run.
      *
      * @param agent the calling agent
      * @return the run, or empty when none waits or the caller is not an agent

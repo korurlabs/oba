@@ -139,7 +139,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_GITHUB_NOT_CONFIGURED("KAY_AGW_040", "GitHub is not connected for this organization.", ExceptionCategory.NOT),
     AGW_GITHUB_REPOSITORY_NOT_FOUND("KAY_AGW_041", "GitHub repository not found.", ExceptionCategory.NOT),
     AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT),
-    AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is worked without a pull request: a drill, or an incident with a playbook.", ExceptionCategory.VAL);
+    AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is worked without a pull request: a drill, or an incident with a playbook.", ExceptionCategory.VAL),
+    AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session Kaya started for this agent run may start it.", ExceptionCategory.STA);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

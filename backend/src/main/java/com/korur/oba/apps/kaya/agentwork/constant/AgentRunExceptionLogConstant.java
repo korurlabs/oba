@@ -87,4 +87,6 @@ public final class AgentRunExceptionLogConstant {
             "Agent plan run start refused, the ticket has an approved plan: ticketId={}";
     public static final String RUN_WAITING =
             "Agent run start refused, the run waits for another ticket: runId={}, waitingForTicketId={}";
+    public static final String RUN_NOT_FIRED_SESSION =
+            "Agent run start refused, the session is not the one the fire started: runId={}, agentUserId={}";
 }

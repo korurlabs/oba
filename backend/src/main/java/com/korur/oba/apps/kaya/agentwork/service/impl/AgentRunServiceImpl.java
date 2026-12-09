@@ -365,7 +365,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             agentRunRepository.findById(runId)
                     .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId()));
         }
-        agentRunRepository.recordFire(runId, result.status(), result.sessionUrl(), Instant.now(clock));
+        agentRunRepository.recordFire(runId, result.status(), result.sessionId(), result.sessionUrl(),
+                Instant.now(clock));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FIRE_RECORDED,
                 runId, result.status(), result.httpStatus());
         if (refused) {
@@ -397,6 +398,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             throw agentRunValidator.notQueued(run);
         }
         agentRunValidator.ensureNotWaiting(run);
+        // Every session of the agent holds the same token, so only the session the fire started may take the run.
+        agentRunValidator.ensureStartedByFiredSession(run, sessionId);
 
         agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agent.getId());
         boolean ticketLive = agentTicketLock.lock(organizationId, run.getTicketId());

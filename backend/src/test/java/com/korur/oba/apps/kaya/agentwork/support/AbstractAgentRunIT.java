@@ -66,8 +66,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * machine routes under {@link #AGENT_RUNS}; a person controls the runs of a ticket with a JWT on the routes
  * under {@link #ticketRunsPath(String)}.
  *
- * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL}, so no test
- * calls Anthropic; everything else is the real application, the fire after the commit on the routine
+ * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL} and no session id,
+ * as a fire before Kaya stored one, so a test may start the run from any session and no test calls Anthropic;
+ * everything else is the real application, the fire after the commit on the routine
  * executor included. The race tests hold a lock in a transaction of their own and wait until the
  * sessions under test are blocked on it, so the order of the race is fixed and not left to timing.
  */
@@ -106,7 +107,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), ownerJwt(tenant),
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
-        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
+        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, SESSION_URL))
                 .when(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
         publishAgentWorkflows(tenant);
     }

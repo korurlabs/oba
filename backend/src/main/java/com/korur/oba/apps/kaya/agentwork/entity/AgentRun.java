@@ -145,6 +145,13 @@ public class AgentRun extends BaseEntity {
     private Instant firedAt;
 
     /**
+     * ID of the session the last fire of the run started, as the routine API names it ({@code session_...}).
+     * Only that session may start the run; null when no fire answered with a session.
+     */
+    @Column(name = "fired_session_id", length = AgentRunConstant.MAX_SESSION_ID_LENGTH, nullable = true)
+    private String firedSessionId;
+
+    /**
      * ID of the agent's session that started the run; null until it starts.
      */
     @Column(name = "session_id", length = AgentRunConstant.MAX_SESSION_ID_LENGTH, nullable = true)

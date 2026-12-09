@@ -366,6 +366,57 @@ class AgentRunValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Ensuring a run is started by the session its fire started")
+    class EnsureStartedByFiredSession {
+
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).agentUserId(agentId)
+                .firedSessionId("session_01Fired").build();
+
+        /** Protects runs fired before Kaya stored the session id, and runs no fire answered for. */
+        @Test
+        @DisplayName("A run without a fired session id starts from any session of its agent")
+        void noFiredSessionId_passes() {
+            // Arrange: a run no fire answered with a session id.
+            AgentRun notFired = AgentRun.builder().id(UUID.randomUUID()).build();
+
+            // Act and assert: any session may start it.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(notFired, "cse_01Any"))
+                    .doesNotThrowAnyException();
+        }
+
+        /** Protects the real start: the cloud session reads its id as cse_, the fire stored it as session_. */
+        @Test
+        @DisplayName("The fired session reporting its id in the cloud form may start the run")
+        void firedSessionInTheCloudForm_passes() {
+            // Act and assert: cse_01Fired is session_01Fired.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(run, "cse_01Fired"))
+                    .doesNotThrowAnyException();
+        }
+
+        /** Protects a session that reports its id in the routine API's form. */
+        @Test
+        @DisplayName("The fired session reporting its id in the routine API's form may start the run")
+        void firedSessionInTheFireForm_passes() {
+            // Act and assert: the id exactly as the fire stored it.
+            assertThatCode(() -> validator.ensureStartedByFiredSession(run, "session_01Fired"))
+                    .doesNotThrowAnyException();
+        }
+
+        /** Protects the queued build run from another session of the same agent, such as a plan run's. */
+        @Test
+        @DisplayName("Another session may not start a run its fire started a session for")
+        void anotherSession_throwsConflict() {
+            // Act and assert: refused with KAY_AGW_044 naming the run, and logged.
+            assertThatThrownBy(() -> validator.ensureStartedByFiredSession(run, "cse_01Plan"))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
+                    });
+        }
+    }
+
+    @Nested
     @DisplayName("Refusing a plan run of a ticket that used its plan runs of the day")
     class EnsurePlanRunLimitNotReached {
 

@@ -103,8 +103,9 @@ public class AgentRunController {
      * A session that a fire started does not need this call: its fire text
      * ({@link com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText}) names the run, and the session calls
      * {@link #startRun} with that id at once. This call serves a session started without a run id, as the
-     * daily schedule does: it asks which run waits, starts that one, or ends on 204. The query is
-     * {@link AgentRunQueryService#findNext}.
+     * daily schedule does: it asks which run waits, starts that one, or ends on 204. A run a fire started
+     * a session for starts only from that session, so the answer leaves out the session link, which holds
+     * that session's id. The query is {@link AgentRunQueryService#findNext}.
      */
     @GetMapping("/next")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -249,8 +250,9 @@ public class AgentRunController {
             @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAY_AGW_017), its ticket is "
                     + "closed and the run was cancelled (KAY_AGW_018), the agent runs as many runs as it may "
                     + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
-                    + "and the run failed (KAY_AGW_026), or the run waits for the build of another ticket that "
-                    + "changes the same files (KAY_AGW_034)"),
+                    + "and the run failed (KAY_AGW_026), the run waits for the build of another ticket that "
+                    + "changes the same files (KAY_AGW_034), or the session is not the one the run's fire "
+                    + "started (KAY_AGW_044)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

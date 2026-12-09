@@ -123,7 +123,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return agentRunRepository
                 .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
                         organizationId, agent.getId(), AgentRunState.QUEUED)
-                .map((AgentRun run) -> agentRunMapper.toResponse(run, UserDisplayNameHelper.displayNameOf(agent),
+                .map((AgentRun run) -> agentRunMapper.toNextResponse(run, UserDisplayNameHelper.displayNameOf(agent),
                         agentRunSessionLinker.sessionOf(run)));
     }
 

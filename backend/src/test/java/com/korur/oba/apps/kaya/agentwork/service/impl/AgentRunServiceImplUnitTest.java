@@ -918,16 +918,17 @@ class AgentRunServiceImplUnitTest {
     class RecordFire {
 
         /**
-         * A FIRED answer records the status, the session URL and the time on the run and ends nothing, so the run stays
-         * QUEUED until its session starts it. The ticket is not reported on and no fire is requested.
+         * A FIRED answer records the status, the session id, the session URL and the time on the run and ends
+         * nothing, so the run stays QUEUED until its session starts it. The ticket is not reported on and no fire is
+         * requested.
          */
         @Test
         void fired_recordsTheAnswerAndKeepsTheRunQueued() {
             UUID runId = UUID.randomUUID();
 
-            service.recordFire(runId, new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL));
+            service.recordFire(runId, new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_ID, SESSION_URL));
 
-            verify(agentRunRepository).recordFire(runId, RoutineFireStatus.FIRED, SESSION_URL, NOW);
+            verify(agentRunRepository).recordFire(runId, RoutineFireStatus.FIRED, SESSION_ID, SESSION_URL, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
@@ -942,9 +943,9 @@ class AgentRunServiceImplUnitTest {
         void refusedForNow_recordsTheAnswerAndKeepsTheRunQueued(RoutineFireStatus status) {
             UUID runId = UUID.randomUUID();
 
-            service.recordFire(runId, new RoutineFireResult(status, 429, null));
+            service.recordFire(runId, new RoutineFireResult(status, 429, null, null));
 
-            verify(agentRunRepository).recordFire(runId, status, null, NOW);
+            verify(agentRunRepository).recordFire(runId, status, null, null, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -962,12 +963,12 @@ class AgentRunServiceImplUnitTest {
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             // The end writes the ticket, so its row is taken before the record takes the run row.
             InOrder order = inOrder(agentTicketLock, agentRunRepository);
             order.verify(agentTicketLock).lock(any(), eq(ticketId));
-            order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, NOW);
+            order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, null, NOW);
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
             // The next run would meet the same refused secret, so nothing else is fired.
@@ -984,7 +985,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 0);
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             // The ticket row is locked before the end is tried, but the ticket is neither read nor written.
             verify(agentTicketReader, never()).findLive(any(), any());
@@ -1002,7 +1003,7 @@ class AgentRunServiceImplUnitTest {
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -1020,7 +1021,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId)));
 
-            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
+            service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
 
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
@@ -3513,6 +3514,52 @@ class AgentRunServiceImplUnitTest {
                     .isSameAs(refused);
             verifyNoInteractions(agentTicketLock, agentRunRepository, applicationEventPublisher);
         }
+    }
+
+    /**
+     * A start from another session than the one the run's fire started, such as a plan run's session of the same
+     * agent, is refused with a ConflictException of code KAY_AGW_044 before any lock is taken, and the run is not
+     * started.
+     */
+    @Test
+    void start_anotherSessionThanTheFiredOne_answersConflictAndStartsNothing() {
+        AgentRun fired = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
+        fired.setFiredSessionId("session_01Fired");
+        when(agentRunRepository.findByIdAndOrganizationId(fired.getId(), organizationId))
+                .thenReturn(Optional.of(fired));
+
+        assertThatThrownBy(() -> service.start(agent(), fired.getId(), "cse_01Plan", SESSION_URL, null))
+                .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044"));
+        verify(agentRunRepository, never()).lockFires(anyString());
+        verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any());
+        verifyNoInteractions(agentTicketLock);
+    }
+
+    /**
+     * The session the fire started reports its id in the cloud form (cse_), while the fire stored it in the routine
+     * API's form (session_); the start accepts it and records the id the session reported.
+     */
+    @Test
+    void start_firedSessionInItsCloudForm_startsTheRun() {
+        AgentRun fired = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
+        fired.setFiredSessionId("session_01Fired");
+        when(agentRunRepository.findByIdAndOrganizationId(fired.getId(), organizationId))
+                .thenReturn(Optional.of(fired));
+        when(agentTicketLock.lock(organizationId, ticketId)).thenReturn(true);
+        when(agentTicketReader.findLive(organizationId, ticketId))
+                .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
+        workflowsPublished();
+        when(agentRunRepository.start(eq(fired.getId()), any(), any(), any(), any(), eq("cse_01Fired"), any(), any(),
+                any(), any(), any())).thenReturn(1);
+        AgentRun running = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
+        running.setId(fired.getId());
+        when(agentRunRepository.findById(fired.getId())).thenReturn(Optional.of(running));
+
+        AgentRun result = service.start(agent(), fired.getId(), "cse_01Fired", SESSION_URL, null);
+
+        assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
     }
 
     // Kazan never fires a waiting run, so only a session that read its id elsewhere can ask to start it.

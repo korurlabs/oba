@@ -590,7 +590,7 @@ class TicketDrillIT extends AbstractAgentIT {
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId + "/routine"),
                         ownerJwt(tenant), "{\"routineId\":\"" + ROUTINE_ID + "\",\"routineSecret\":\"" + SECRET + "\"}"))
                 .andExpect(status().isOk());
-        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/code/session_test"))
+        doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, "https://claude.ai/code/session_test"))
                 .when(anthropicRoutineClient).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
         publishAgentWorkflows(tenant);
 

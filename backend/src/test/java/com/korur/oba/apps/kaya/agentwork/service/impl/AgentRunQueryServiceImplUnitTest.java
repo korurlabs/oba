@@ -193,8 +193,8 @@ class AgentRunQueryServiceImplUnitTest {
 
     // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.
     /**
-     * The oldest queued run of the calling agent that waits for no other ticket is mapped with the caller's first name
-     * as the agent name, and no user is looked up.
+     * The oldest queued run of the calling agent that waits for no other ticket is mapped, without its session link,
+     * with the caller's first name as the agent name, and no user is looked up.
      */
     @Test
     void findNext_queuedRun_mapsItWithTheCallersName() {
@@ -210,7 +210,7 @@ class AgentRunQueryServiceImplUnitTest {
                 .thenReturn(Optional.of(run));
         AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
                 AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null);
-        when(agentRunMapper.toResponse(run, "Builder", null)).thenReturn(response);
+        when(agentRunMapper.toNextResponse(run, "Builder", null)).thenReturn(response);
 
         assertThat(service.findNext(agent)).contains(response);
         verifyNoInteractions(userQueryService);

@@ -14,9 +14,10 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
  *
  * @param status     the outcome
  * @param httpStatus the vendor's HTTP status, or null when no answer came (timeout, connector off)
+ * @param sessionId  the id of the session the vendor started, or null when none started
  * @param sessionUrl the link to the session the vendor started, or null when none started
  */
-public record RoutineFireResult(RoutineFireStatus status, Integer httpStatus, String sessionUrl) {
+public record RoutineFireResult(RoutineFireStatus status, Integer httpStatus, String sessionId, String sessionUrl) {
 
     /**
      * A failure that got no answer from the vendor.
@@ -24,6 +25,6 @@ public record RoutineFireResult(RoutineFireStatus status, Integer httpStatus, St
      * @return a {@link RoutineFireStatus#FAILED} result without HTTP status or session
      */
     public static RoutineFireResult failedWithoutAnswer() {
-        return new RoutineFireResult(RoutineFireStatus.FAILED, null, null);
+        return new RoutineFireResult(RoutineFireStatus.FAILED, null, null, null);
     }
 }
