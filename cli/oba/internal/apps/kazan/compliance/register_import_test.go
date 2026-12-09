@@ -197,18 +197,17 @@ func TestValidateAssetImportGuardsAgainstDuplicates(t *testing.T) {
 }
 
 const riskHeader = "kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
-	"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan\n"
+	"approved_on,approved_by,acceptance_justification,assets,controls,description,treatment_plan\n"
 
 func riskData() RiskImportData {
 	return RiskImportData{
-		FrameworkKey: "ISO27001:2022",
 		Assets: []client.ComplianceAsset{
 			{ID: "a3", Key: "KAST-03", Description: strPtr("Kalkan: BM-03")},
 			{ID: "a4", Key: "KAST-04", Description: strPtr("Cloud\n\nKalkan: BM-04")},
 			{ID: "a5", Key: "KAST-05"},
 		},
-		Requirements: []client.ComplianceRequirementListItem{
-			{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}, {ID: "r813", Code: "A.8.13"},
+		Controls: []client.ComplianceControlListItem{
+			{ID: "c1", Key: "KCTL-01"}, {ID: "c2", Key: "KCTL-02"}, {ID: "c3", Key: "KCTL-03"},
 		},
 	}
 }
@@ -224,9 +223,9 @@ func parseRisks(t *testing.T, body string) []RiskRow {
 
 func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 	rows := parseRisks(t, ""+
-		"R-01,No asset,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,A.5.9,,\n"+
-		"R-02,Unknown asset,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-99,A.5.9,,\n"+
-		"R-03,Bad code,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,A.8.1;6.1.3,,\n"+
+		"R-01,No asset,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,,KCTL-01,,\n"+
+		"R-02,Unknown asset,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-99,KCTL-01,,\n"+
+		"R-03,Bad control,Access,CISO,4,4,16,REDUCTION,OPEN,,DRAFT,,,,BM-03,KCTL-1;A.8.13,,\n"+
 		"R-04,Bad score,Access,CISO,4,4,15,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
 		"R-05,Approved without date,Access,CISO,2,2,4,REDUCTION,OPEN,,APPROVED,,Someone,,BM-03,,,\n"+
 		"R-06,Accepted without reason,Access,CISO,1,2,2,ACCEPTANCE,ACCEPTED,LOW,DRAFT,,,,BM-03,,,\n"+
@@ -241,7 +240,7 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 	want := []string{
 		"line 2: R-01: a risk needs at least one asset in the assets column",
 		`line 3: R-02: asset BM-99 is not imported: no asset has the note "Kalkan: BM-99" or the key BM-99; import the assets first`,
-		`line 4: R-03: "A.8.1" is not a requirement of ISO27001:2022; "6.1.3" is not a requirement of ISO27001:2022`,
+		"line 4: R-03: control KCTL-1 not found in this organization; control A.8.13 not found in this organization",
 		"line 5: R-04: score 15 is not likelihood 4 × impact 4",
 		"line 6: R-05: an APPROVED risk needs approved_on and approved_by",
 		"line 7: R-06: treatment ACCEPTANCE needs an acceptance_justification",
@@ -265,8 +264,8 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	rows := parseRisks(t, ""+
 		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,IN_TREATMENT,MEDIUM,APPROVED,2026-11-18,"+
-		"\"Merthan Tukus (CISO) and Berkhan Tukus (CEO)\",,BM-04,A.8.13,\"Summary\n\nScenario\",\"| Action |\"\n"+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03;bm-04,A.5.9;a.8.9,,\n")
+		"\"Merthan Tukus (CISO) and Berkhan Tukus (CEO)\",,BM-04,KCTL-03,\"Summary\n\nScenario\",\"| Action |\"\n"+
+		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03;bm-04,KCTL-02;kctl-01,,\n")
 	d := riskData()
 	plan, err := ValidateRiskImport(rows, d)
 	if err != nil {
@@ -279,8 +278,8 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	}
 	first := plan.Items[0]
 	if !reflect.DeepEqual(first.request.AssetIDs, []string{"a3", "a4"}) ||
-		!reflect.DeepEqual(first.requirementIDs, []string{"r59", "r89"}) ||
-		!reflect.DeepEqual(first.RequirementsAdded, []string{"A.5.9", "A.8.9"}) ||
+		!reflect.DeepEqual(first.controlIDs, []string{"c1", "c2"}) ||
+		!reflect.DeepEqual(first.ControlsAdded, []string{"KCTL-01", "KCTL-02"}) ||
 		first.request.Description == nil || *first.request.Description != "Kalkan: R-01" {
 		t.Errorf("first = %+v", first)
 	}
@@ -296,14 +295,14 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 		{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source", Category: strPtr("Configuration"), OwnerRole: "CISO",
 			Description: strPtr("Kalkan: R-01"),
 			Likelihood:  4, Impact: 4, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "CONTROLLED", Approval: "DRAFT",
-			Assets:       []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
-			Requirements: []client.ComplianceRiskRequirement{{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}}},
+			Assets:   []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
+			Controls: []client.ComplianceItemControl{{ID: "c1", Key: "KCTL-01"}, {ID: "c2", Key: "KCTL-02"}}},
 		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), OwnerRole: "CISO",
 			Likelihood: 3, Impact: 5, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "IN_TREATMENT",
 			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"), ApprovedBy: strPtr("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
 			Description: strPtr("Summary\n\nScenario\n\nKalkan: R-02"), TreatmentPlan: strPtr("| Action |"),
-			Assets:       []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}},
-			Requirements: []client.ComplianceRiskRequirement{{ID: "r813", Code: "A.8.13"}}},
+			Assets:   []client.ComplianceAssetSummary{{ID: "a4", Key: "KAST-04"}},
+			Controls: []client.ComplianceItemControl{{ID: "c3", Key: "KCTL-03"}}},
 	}
 	again, err := ValidateRiskImport(rows, d)
 	if err != nil {
@@ -313,17 +312,56 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 		t.Errorf("second run = %+v", again.Items)
 	}
 
-	// A changed likelihood and a removed requirement make an update.
+	// A changed likelihood and a removed control make an update.
 	d.Risks[0].Likelihood = 2
-	d.Risks[0].Requirements = append(d.Risks[0].Requirements, client.ComplianceRiskRequirement{ID: "r813", Code: "A.8.13"})
+	d.Risks[0].Controls = append(d.Risks[0].Controls, client.ComplianceItemControl{ID: "c3", Key: "KCTL-03"})
 	changed, err := ValidateRiskImport(rows, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	it := changed.Items[0]
-	if it.Action != ActionUpdate || !reflect.DeepEqual(it.Changed, []string{"likelihood", "requirements"}) ||
-		!reflect.DeepEqual(it.RequirementsRemoved, []string{"A.8.13"}) || !it.fieldsChanged || !it.setRequirements {
+	if it.Action != ActionUpdate || !reflect.DeepEqual(it.Changed, []string{"likelihood", "controls"}) ||
+		!reflect.DeepEqual(it.ControlsRemoved, []string{"KCTL-03"}) || !it.fieldsChanged || !it.setControls {
 		t.Errorf("item = %+v", it)
+	}
+}
+
+// A file that still links risks to requirements is refused, so the change to controls is never
+// hidden by a guessed mapping.
+func TestParseRiskFileRefusesARequirementsColumn(t *testing.T) {
+	for _, column := range []string{"requirements", "requirement_codes", "annex_a"} {
+		header := strings.Replace(riskHeader, ",controls,", ","+column+",", 1)
+		_, err := ParseRiskFile(strings.NewReader(header +
+			"R-01,Single source,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,A.5.9,,\n"))
+		if !errors.Is(err, errRequirementsColumn) {
+			t.Errorf("%s: err = %v", column, err)
+		}
+	}
+	if !strings.Contains(errRequirementsColumn.Error(), "controls column") {
+		t.Errorf("message = %q", errRequirementsColumn)
+	}
+}
+
+// Without a controls column the import leaves the risks' controls alone.
+func TestValidateRiskImportWithoutControlsColumnKeepsControls(t *testing.T) {
+	header := strings.Replace(riskHeader, ",controls,", ",", 1)
+	rows, err := ParseRiskFile(strings.NewReader(header +
+		"R-01,Single source,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := riskData()
+	d.Risks = []client.ComplianceRisk{{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source",
+		Category: strPtr("Access"), OwnerRole: "CISO", Description: strPtr("Kalkan: R-01"), Likelihood: 1, Impact: 1,
+		Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
+		Assets:   []client.ComplianceAssetSummary{{ID: "a3", Key: "KAST-03"}},
+		Controls: []client.ComplianceItemControl{{ID: "c1", Key: "KCTL-01"}}}}
+	plan, err := ValidateRiskImport(rows, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Writes() != 0 || plan.Items[0].setControls {
+		t.Errorf("plan = %+v", plan.Items)
 	}
 }
 

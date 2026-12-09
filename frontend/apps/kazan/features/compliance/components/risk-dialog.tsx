@@ -21,13 +21,11 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
 import { useAssetPicker } from "../hooks/use-asset-picker";
 import { useCreateRisk, useRiskDetail, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
-import { useRequirements } from "../hooks/use-statement-of-applicability";
+import { useControls } from "../hooks/use-controls";
 import { assetOption } from "../lib/asset-inventory";
-import { controlKeyHref } from "../lib/compliance-routes";
 import { riskLevelFromScore } from "../lib/risk-register";
 import {
   riskFormDefaults,
@@ -35,7 +33,6 @@ import {
   riskFormToUpdateRequest,
 } from "../lib/register-forms";
 import {
-  ISO27001_FRAMEWORK_KEY,
   RISK_APPROVALS,
   RISK_APPROVED_BY_MAX_LENGTH,
   RISK_CATEGORY_MAX_LENGTH,
@@ -49,7 +46,6 @@ import {
   RISK_TEXT_MAX_LENGTH,
   RISK_TITLE_MAX_LENGTH,
   RISK_TREATMENTS,
-  RequirementSortBySchema,
   RiskApproval,
   RiskLevelSchema,
   RiskTreatment,
@@ -119,7 +115,7 @@ interface RiskFormProps {
  * The form inside the open dialog. It mounts with the dialog's content, so
  * its picker queries run only while the dialog is open and each opening
  * starts from the risk it was opened for. When a risk is saved but its
- * requirement or vulnerability links fail, the form keeps editing the saved
+ * control or vulnerability links fail, the form keeps editing the saved
  * risk, so a retry updates it instead of creating a second one.
  */
 function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
@@ -131,11 +127,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const target = saved ?? risk;
   const isPending = createRisk.isPending || updateRisk.isPending;
 
-  const requirementsQuery = useRequirements({
-    frameworkKey: ISO27001_FRAMEWORK_KEY,
-    sortBy: RequirementSortBySchema.enum.code,
-    sortDirection: SortDirection.asc,
-  });
+  const controlsQuery = useControls();
   const [vulnerabilitySearch, setVulnerabilitySearch] = useState("");
   const vulnerabilitiesQuery = useVulnerabilities({
     page: 1,
@@ -145,19 +137,19 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
     search: vulnerabilitySearch.trim() || undefined,
   });
 
-  const requirementOptions = useMemo(
+  const controlOptions = useMemo(
     () =>
       mergeOptions(
-        (target?.requirements ?? []).map((requirement) => ({
-          value: requirement.id,
-          label: `${requirement.code} ${requirement.title}`,
+        (target?.controls ?? []).map((control) => ({
+          value: control.id,
+          label: `${control.key} · ${control.name}`,
         })),
-        (requirementsQuery.data?.data ?? []).map((requirement) => ({
-          value: requirement.id,
-          label: `${requirement.code} ${requirement.title}`,
+        (controlsQuery.data?.data ?? []).map((control) => ({
+          value: control.id,
+          label: `${control.key} · ${control.name}`,
         }))
       ),
-    [target?.requirements, requirementsQuery.data?.data]
+    [target?.controls, controlsQuery.data?.data]
   );
   const vulnerabilityOptions = useMemo(
     () =>
@@ -234,7 +226,7 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
       return;
     }
     const links = {
-      requirementIds: values.requirementIds,
+      controlIds: values.controlIds,
       vulnerabilityIds: values.vulnerabilityIds,
     };
     createRisk.mutate({ data: riskFormToRequest(values), links }, { onSuccess });
@@ -436,36 +428,33 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
           <div className="flex flex-col gap-1">
             <SelectField
               isMulti
-              name="requirementIds"
-              label={tRisks("fields.requirements")}
-              description={tRisks("fields.requirementsHint")}
+              name="controlIds"
+              label={tRisks("fields.controls")}
+              description={tRisks("fields.controlsHint")}
               control={form.control}
-              options={requirementOptions}
-              placeholder={tRisks("fields.requirementsPlaceholder")}
-              isLoading={requirementsQuery.isPending}
+              options={controlOptions}
+              placeholder={tRisks("fields.controlsPlaceholder")}
+              isLoading={controlsQuery.isPending}
               disabled={isPending}
             />
-            {requirementsQuery.isError && (
+            {controlsQuery.isError && (
               <PickerLoadError
-                isRetrying={requirementsQuery.isFetching}
-                onRetry={() => void requirementsQuery.refetch()}
+                isRetrying={controlsQuery.isFetching}
+                onRetry={() => void controlsQuery.refetch()}
               />
             )}
           </div>
 
-          {target && target.controls.length > 0 && (
+          {target && target.requirements.length > 0 && (
             <div className="flex flex-col gap-1">
-              <span className="kazan-grid-label">{tRisks("fields.derivedControls")}</span>
-              <ul className="flex flex-wrap gap-x-3 gap-y-1">
-                {target.controls.map((control) => (
-                  <li key={control.id}>
-                    <Link
-                      href={controlKeyHref(control.key)}
-                      title={control.name}
-                      className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
-                    >
-                      {control.key}
-                    </Link>
+              <span className="kazan-grid-label">{tRisks("fields.derivedRequirements")}</span>
+              <ul className="flex flex-col gap-1">
+                {target.requirements.map((requirement) => (
+                  <li key={requirement.id} className="flex gap-2 text-sm">
+                    <span className="font-mono text-xs font-semibold">{requirement.code}</span>
+                    <span lang="en" className="min-w-0">
+                      {requirement.title}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -510,10 +499,11 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
 /**
  * Adds or edits a risk: a scenario on at least one asset, rated for
  * likelihood and impact before the organization's own controls, with its
- * treatment, approval and links to Annex A requirements and vulnerabilities.
- * The score and level preview live; approval date and approvers show only
- * for an approved risk, the justification only for acceptance. The Kazan
- * controls of the risk follow from its requirements and are shown read-only.
+ * treatment, approval and links to the organization's controls that treat it
+ * and to vulnerabilities. The score and level preview live; approval date
+ * and approvers show only for an approved risk, the justification only for
+ * acceptance. The Annex A requirements of the risk follow from its saved
+ * controls and are shown read-only.
  */
 export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
   const tRisks = useTranslations("compliance.risks");

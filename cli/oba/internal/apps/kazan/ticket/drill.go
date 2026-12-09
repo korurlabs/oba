@@ -36,7 +36,7 @@ type DrillInput struct {
 
 // errDrillOnly refuses drill flags with a create type other than DRILL, which the API would
 // refuse with KAZ_VAL_085.
-var errDrillOnly = errors.New("--drill-type, --playbook, --interval-months, --risk and --control apply only to --type DRILL")
+var errDrillOnly = errors.New("--drill-type, --playbook, --interval-months, --risk and --drill-control apply only to --type DRILL")
 
 // errDrillRequired refuses a DRILL ticket without its drill type and playbook, which the API would
 // refuse with KAZ_VAL_084.
@@ -75,7 +75,7 @@ func (d DrillInput) check() (DrillInput, error) {
 	for _, list := range []struct {
 		flag  string
 		value *string
-	}{{"risk", d.Risks}, {"control", d.Controls}} {
+	}{{"risk", d.Risks}, {"drill-control", d.Controls}} {
 		if list.value == nil {
 			continue
 		}
@@ -118,9 +118,9 @@ func riskIDs(c *client.Client, csv string) ([]string, error) {
 	})
 }
 
-// controlIDs resolves --control as riskIDs resolves --risk.
+// controlIDs resolves --drill-control as riskIDs resolves --risk.
 func controlIDs(c *client.Client, csv string) ([]string, error) {
-	return linkIDs(csv, "control", func(ref string) (string, error) {
+	return linkIDs(csv, "drill-control", func(ref string) (string, error) {
 		ch, err := compliance.ResolveControl(c, ref)
 		return ch.ID, err
 	})

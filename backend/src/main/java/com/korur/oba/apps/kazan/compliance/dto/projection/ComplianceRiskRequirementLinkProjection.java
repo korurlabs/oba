@@ -12,17 +12,18 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * Carries one link of a risk to a requirement, with the key, code and title of the
- * requirement.
+ * Carries one requirement met by a control of a risk, with the key, code and title of
+ * the requirement.
  *
  * Bigger picture:
  * Filled by one query for all rows of a risk list, so a risk row shows the
- * requirements it is treated under without a query per row.
+ * requirements its controls meet without a query per row. A risk stores no
+ * requirements of its own, so these rows are its only source.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 public interface ComplianceRiskRequirementLinkProjection {
 
@@ -46,7 +47,7 @@ public interface ComplianceRiskRequirementLinkProjection {
      * Returns the linked requirement.
      *
      * Bigger picture:
-     * Lets a risk row link to the requirement and derive its controls.
+     * Lets a risk row link to the requirement and show it once per risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus

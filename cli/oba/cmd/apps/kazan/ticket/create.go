@@ -22,7 +22,7 @@ its parent's sprint or backlog.
 file to the new ticket; the files are checked before the ticket is created.
 
 A DRILL ticket needs --drill-type and --playbook (a playbook key, such as KPBK-01, or its id);
---interval-months (1 to 36) makes the drill recurring, and --risk and --control name the
+--interval-months (1 to 36) makes the drill recurring, and --risk and --drill-control name the
 compliance risks and controls it proves, by key or id, comma separated. Each key resolves to
 exactly one item of the organization, or the command exits 2 before anything is created. These
 flags are refused on any other type. The description is what you write; the agent working the
@@ -35,7 +35,7 @@ With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, p
     --mission-rank S --attach ./screenshot.png --attach ./server.log
   oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO \
     --mission-rank S --drill-type BACKUP_RESTORE --playbook KPBK-03 --interval-months 6 \
-    --risk KRSK-07 --control KCTL-52`
+    --risk KRSK-07 --drill-control KCTL-52`
 
 func newCreateCmd() *cobra.Command {
 	var in ticket.CreateInput
@@ -66,6 +66,7 @@ func newCreateCmd() *cobra.Command {
 	f.StringVar(&in.Sprint, "sprint", "", "sprint name ('sprint' for the running one, else the newest)")
 	f.StringVar(&in.Backlog, "backlog", "", "backlog id")
 	f.StringVar(&in.Milestone, "milestone", "", "milestone id or name, on this board or a related board")
+	f.StringVar(&in.Control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
 	f.IntVar(&storyPoints, "story-points", 0, "story points (weight)")
 	f.StringVar(&in.DueDate, "due-date", "", "due date (YYYY-MM-DD, local midnight, or an RFC 3339 timestamp)")
 	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")

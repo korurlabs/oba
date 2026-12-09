@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -20,7 +21,7 @@ import java.util.UUID;
 /**
  * Purpose:
  * Pins the risk endpoints against the migrated database: a create takes the next number, stores the score and
- * links its assets, the approval and acceptance rules answer 422, an update replaces the asset, requirement and
+ * links its assets, the approval and acceptance rules answer 422, an update replaces the asset, control and
  * vulnerability sets with the lists in its body, an unknown requirement answers 422, and a delete hides the risk
  * while its row and links stay in the database.
  *
@@ -37,6 +38,32 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
     // Endpoint of the framework requirements, seeded with ISO/IEC 27001:2022.
     private static final String REQUIREMENTS = "/kazan/compliance/requirements";
+
+    /**
+     * Purpose:
+     * Creates a control that meets the given requirement through the API as the admin.
+     *
+     * Bigger picture:
+     * A risk is treated by controls, and its requirements follow from them, so the link tests need controls that
+     * meet a seeded requirement.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param tenant the organization and its members
+     * @param name the control name
+     * @param requirementId ID of the requirement the control meets
+     * @return the control ID
+     * @throws Exception if the request cannot be performed
+     */
+    private String aControlMeeting(Tenant tenant, String name, String requirementId) throws Exception {
+        String control = createControl(tenant, name);
+        putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"" + name + "\",\"expected\":\"expected\","
+                + "\"weight\":5,\"requirementIds\":" + idArray(requirementId) + ",\"assetIds\":[],\"version\":0}")
+                .andExpect(status().isOk());
+        return control;
+    }
 
     /**
      * Purpose:
@@ -165,78 +192,156 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
     class UpdateRisk {
 
         @Test
-        @DisplayName("Each link list in an edit is the full new set: assets, requirements and vulnerabilities are replaced, the derived controls follow the requirements, and the key stays")
+        @DisplayName("Each link list in an edit is the full new set: assets, controls and vulnerabilities are replaced, the requirements follow the controls, and the key stays")
         void linkListsInTheEdit_replaceEveryLinkAndKeepTheKey() throws Exception {
             // Arrange
-            // A new organization with two assets, a risk on the first, two requirements and a vulnerability.
+            // A new organization with two assets, a risk on the first, two controls and a vulnerability.
             Tenant tenant = newTenant();
             String oldAsset = createAsset(tenant, "AKS");
             String newAsset = createAsset(tenant, "Laptop");
             String risk = createRisk(tenant, "Leak", oldAsset);
-            String backupPolicyRequirement = requirementId(tenant, "A.5.9");
-            String backupRequirement = requirementId(tenant, "A.8.13");
+            String backupPolicyControl = aControlMeeting(tenant, "Backup policy", requirementId(tenant, "A.5.9"));
+            String backupControl = aControlMeeting(tenant, "Backups", requirementId(tenant, "A.8.13"));
             String vulnerability = createVulnerability(tenant, "Open port");
-            // A control linked to A.8.13, so the risk derives it once it names A.8.13.
-            String control = createControl(tenant, "Backups");
-            putAsAdmin(tenant, CONTROLS + "/" + control, "{\"name\":\"Backups\",\"expected\":\"expected\","
-                    + "\"weight\":5,\"requirementIds\":" + idArray(backupRequirement)
-                    + ",\"assetIds\":[],\"version\":0}")
-                    .andExpect(status().isOk());
 
             // Act
-            // The admin moves the risk to the new asset and links A.5.9 and the vulnerability.
+            // The admin moves the risk to the new asset and links the policy control and the vulnerability.
             ResultActions firstEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
-                    idArray(newAsset), idArray(backupPolicyRequirement), idArray(vulnerability), 0));
-            // The admin then swaps A.5.9 for A.8.13 and sends no vulnerability.
+                    idArray(newAsset), idArray(backupPolicyControl), idArray(vulnerability), 0));
+            // The admin then swaps the policy control for the backup control and sends no vulnerability.
             ResultActions secondEdit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak of data",
-                    idArray(newAsset), idArray(backupRequirement), "[]", 1));
+                    idArray(newAsset), idArray(backupControl), "[]", 1));
 
             // Assert
-            // The first edit answers the key, the new title, the new asset, A.5.9 and the critical vulnerability.
+            // The first edit answers the key, the new title, the new asset, the policy control, its requirement
+            // A.5.9 and the critical vulnerability.
             firstEdit.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.key").value("KRSK-01"))
                     .andExpect(jsonPath("$.data.title").value("Leak of data"))
                     .andExpect(jsonPath("$.data.assets.length()").value(1))
                     .andExpect(jsonPath("$.data.assets[0].id").value(newAsset))
+                    .andExpect(jsonPath("$.data.controls.length()").value(1))
+                    .andExpect(jsonPath("$.data.controls[0].id").value(backupPolicyControl))
+                    .andExpect(jsonPath("$.data.controlIds.length()").value(1))
+                    .andExpect(jsonPath("$.data.controlIds[0]").value(backupPolicyControl))
                     .andExpect(jsonPath("$.data.requirements.length()").value(1))
                     .andExpect(jsonPath("$.data.requirements[0].code").value("A.5.9"))
+                    .andExpect(jsonPath("$.data.requirementIds").doesNotExist())
                     .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
                     .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
-            // The second edit answers only A.8.13 with its control, and no vulnerability.
+            // The second edit answers only the backup control with its requirement A.8.13, and no vulnerability.
             secondEdit.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(1))
+                    .andExpect(jsonPath("$.data.controls[0].id").value(backupControl))
                     .andExpect(jsonPath("$.data.requirements.length()").value(1))
                     .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))
-                    .andExpect(jsonPath("$.data.controls[0].id").value(control))
                     .andExpect(jsonPath("$.data.vulnerabilities.length()").value(0));
-            // The vulnerability link is gone from the database.
+            // The vulnerability link is gone and exactly one control link is stored.
             assertThat(count("SELECT count(*) FROM kazan.compliance_risk_vulnerabilities WHERE risk_id = ?::uuid",
                     risk)).isZero();
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_controls WHERE risk_id = ?::uuid",
+                    risk)).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("An edit naming an unknown requirement is refused with 422 naming only that ID, and the linked requirement stays")
-        void unknownRequirement_isRefusedNamingItAndKeepsTheLinks() throws Exception {
-            // Arrange: a new organization with a risk linked to A.5.9, and a requirement ID that does not exist.
+        @DisplayName("Two linked controls that meet the same requirement list that requirement once, and an empty control list unlinks everything")
+        void controlsMeetingTheSameRequirement_listItOnceAndEmptyListUnlinks() throws Exception {
+            // Arrange: a risk and two controls that both meet A.5.9.
             Tenant tenant = newTenant();
             String asset = createAsset(tenant, "AKS");
             String risk = createRisk(tenant, "Leak", asset);
-            String backupPolicyRequirement = requirementId(tenant, "A.5.9");
-            String unknownRequirement = UUID.randomUUID().toString();
+            String requirement = requirementId(tenant, "A.5.9");
+            String firstControl = aControlMeeting(tenant, "Backup policy", requirement);
+            String secondControl = aControlMeeting(tenant, "Backup review", requirement);
+
+            // Act: the admin links both controls, then edits again with an empty control list.
+            ResultActions linked = putAsAdmin(tenant, RISKS + "/" + risk,
+                    riskUpdateBody("Leak", idArray(asset), idArray(firstControl, secondControl), "[]", 0));
+            ResultActions unlinked = putAsAdmin(tenant, RISKS + "/" + risk,
+                    riskUpdateBody("Leak", idArray(asset), "[]", "[]", 1));
+
+            // Assert: two controls but one requirement, then neither.
+            linked.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(2))
+                    .andExpect(jsonPath("$.data.requirements.length()").value(1))
+                    .andExpect(jsonPath("$.data.requirements[0].code").value("A.5.9"));
+            unlinked.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(0))
+                    .andExpect(jsonPath("$.data.controlIds.length()").value(0))
+                    .andExpect(jsonPath("$.data.requirements.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("An edit naming an unknown control or one of another organization is refused with 422 KAZ_VAL_076 naming only those IDs, and the linked control stays")
+        void unknownOrForeignControl_isRefusedNamingItAndKeepsTheLinks() throws Exception {
+            // Arrange
+            // A risk linked to one control, an ID that does not exist and a control of another organization.
+            Tenant tenant = newTenant();
+            Tenant otherOrganization = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String linkedControl = aControlMeeting(tenant, "Backup policy", requirementId(tenant, "A.5.9"));
+            String unknownControl = UUID.randomUUID().toString();
+            String foreignControl = createControl(otherOrganization, "Foreign control");
             putAsAdmin(tenant, RISKS + "/" + risk,
-                    riskUpdateBody("Leak", idArray(asset), idArray(backupPolicyRequirement), "[]", 0))
+                    riskUpdateBody("Leak", idArray(asset), idArray(linkedControl), "[]", 0))
                     .andExpect(status().isOk());
 
-            // Act: the admin edits the risk to name A.5.9 and the unknown requirement.
+            // Act: the admin edits the risk to name the linked control, the unknown one and the foreign one.
             ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset),
-                    idArray(backupPolicyRequirement, unknownRequirement), "[]", 1));
+                    idArray(linkedControl, unknownControl, foreignControl), "[]", 1));
 
-            // Assert: the edit is refused naming only the unknown ID, and the A.5.9 link is still stored.
+            // Assert: the edit is refused naming only the two bad IDs, and the first link is still stored.
             edit.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_068"))
-                    .andExpect(jsonPath("$.error.errorValues.requirementIds.length()").value(1))
-                    .andExpect(jsonPath("$.error.errorValues.requirementIds[0]").value(unknownRequirement));
-            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_requirements WHERE risk_id = ?::uuid "
-                    + "AND requirement_id = ?::uuid", risk, backupPolicyRequirement)).isEqualTo(1);
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_076"))
+                    .andExpect(jsonPath("$.error.errorValues.controlIds.length()").value(2))
+                    .andExpect(jsonPath("$.error.errorValues.controlIds",
+                            containsInAnyOrder(unknownControl, foreignControl)));
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_controls WHERE risk_id = ?::uuid "
+                    + "AND control_id = ?::uuid", risk, linkedControl)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An edit that still sends requirementIds instead of controlIds is refused with 422 because the control list is required")
+        void editWithoutControlIds_isRefused() throws Exception {
+            // Arrange: a risk and an edit body that carries the removed requirementIds list.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String body = riskUpdateBody("Leak", idArray(asset), "[]", "[]", 0)
+                    .replace("\"controlIds\"", "\"requirementIds\"");
+
+            // Act: the admin sends the edit.
+            ResultActions edit = putAsAdmin(tenant, RISKS + "/" + risk, body);
+
+            // Assert: the edit is refused naming the missing control list.
+            edit.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.errorValues.controlIds").exists());
+        }
+
+        @Test
+        @DisplayName("Deleting a control removes its link to the risk and the requirements that came only through it")
+        void deletedControl_isUnlinkedFromTheRisk() throws Exception {
+            // Arrange: a risk linked to a control that meets A.5.9.
+            Tenant tenant = newTenant();
+            String asset = createAsset(tenant, "AKS");
+            String risk = createRisk(tenant, "Leak", asset);
+            String control = aControlMeeting(tenant, "Backup policy", requirementId(tenant, "A.5.9"));
+            putAsAdmin(tenant, RISKS + "/" + risk, riskUpdateBody("Leak", idArray(asset), idArray(control), "[]", 0))
+                    .andExpect(status().isOk());
+
+            // Act: the admin deletes the control.
+            ResultActions deletion = mockMvc.perform(in(tenant, delete(CONTROLS + "/" + control),
+                    jwtOf(tenant.admin().getUser()), null));
+
+            // Assert: the link row is gone, and the risk detail shows no control and no requirement.
+            deletion.andExpect(status().isOk());
+            assertThat(count("SELECT count(*) FROM kazan.compliance_risk_controls WHERE risk_id = ?::uuid", risk))
+                    .isZero();
+            mockMvc.perform(in(tenant, get(RISKS + "/" + risk), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.controls.length()").value(0))
+                    .andExpect(jsonPath("$.data.requirements.length()").value(0));
         }
     }
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type LabelResponse } from "@/features/labels/schemas";
 import { projectListResponseSchema, type ProjectListResponse } from "@/features/projects/schemas";
 import { MilestoneStatusSchema } from "@/features/milestones/schemas";
+import { linkedControlSchema } from "@/features/compliance/schemas";
 import { userKindFieldsSchema } from "@oba/shared/features/users/schema";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
@@ -91,6 +92,11 @@ export const TICKET_ERROR_CODES = {
    * without a Mission Rank. `errorValues` maps each field to its message.
    */
   validation: "GEN_VAL_001",
+  /**
+   * The ticket's control is not a control of this organization (422).
+   * `errorValues.controlId` names the refused id.
+   */
+  controlNotFound: "KAZ_VAL_090",
 } as const;
 
 // ── Drill limits (mirror `TicketDrillRequest` and the ticket requests) ──
@@ -138,6 +144,8 @@ export const ticketCreateRequestSchema = z.object({
   parentTicketId: z.string().optional(),
   projectId: z.string().optional(),
   milestoneId: z.string().optional(),
+  /** The compliance control this ticket implements. */
+  controlId: z.string().optional(),
   assigneeIds: z.array(z.string()).optional(),
   reviewerIds: z.array(z.string()).optional(),
   labelIds: z.array(z.string()).optional(),
@@ -161,6 +169,10 @@ export const ticketUpdateRequestSchema = z.object({
   milestoneId: z.string().optional(),
   /** Detaches the milestone; wins over `milestoneId` when both are sent. */
   clearMilestone: z.boolean().optional(),
+  /** Omitted keeps the current control link. */
+  controlId: z.string().optional(),
+  /** Detaches the control; wins over `controlId` when both are sent. */
+  clearControl: z.boolean().optional(),
   percentage: z.number().optional(),
   weight: z.number().optional(),
   missionRank: MissionRankSchema.optional(),
@@ -211,6 +223,8 @@ export const ticketFormSchema = z
   projectId: z.string().optional(),
   /** A milestone id, or `TICKET_NO_MILESTONE_VALUE` for "no milestone". */
   milestoneId: z.string().optional(),
+  /** A control id, or `TICKET_NO_CONTROL_VALUE` for "no control". */
+  controlId: z.string().optional(),
   labelIds: z.array(z.string()).optional(),
   parentId: z.string().optional(),
   /**
@@ -272,6 +286,12 @@ export const TICKET_BACKLOG_SPRINT_VALUE = "__backlog__";
  */
 export const TICKET_NO_MILESTONE_VALUE = "__none__";
 
+/**
+ * `controlId` form value meaning "no control", for the same reason as
+ * `TICKET_NO_MILESTONE_VALUE`. Control ids are UUIDs, so it cannot collide.
+ */
+export const TICKET_NO_CONTROL_VALUE = "__none__";
+
 export const ticketMoveRequestSchema = z.object({
   sprintId: z.string().optional(),
   backlogId: z.string().optional(),
@@ -323,6 +343,7 @@ export const ticketQueryRequestSchema = z.object({
   backlogId: z.string().optional(),
   projectId: z.string().optional(),
   milestoneId: z.string().optional(),
+  controlId: z.string().optional(),
   labelIds: z.array(z.string()).optional(),
   dueDateStart: z.string().optional(),
   dueDateEnd: z.string().optional(),
@@ -373,6 +394,13 @@ export const ticketBoardResponseSchema = z.object({
   color: z.string().nullable().optional(),
   name: z.string(),
 });
+
+/**
+ * The compliance control a ticket implements. The server sends null both for
+ * a ticket without a control and to a reader who may not read compliance
+ * (a guest), so null never proves that the ticket has no control.
+ */
+export const ticketControlResponseSchema = linkedControlSchema;
 
 export const ticketMilestoneResponseSchema = z.object({
   id: z.string(),
@@ -444,6 +472,7 @@ export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.obje
   reviewers: z.array(ticketReviewerResponseSchema).nullable().optional(),
   project: projectListResponseSchema.nullable().optional(),
   milestone: ticketMilestoneResponseSchema.nullable().optional(),
+  control: ticketControlResponseSchema.nullable().optional(),
   board: ticketBoardResponseSchema.nullable().optional(),
   parentTicketId: z.string().nullable().optional(),
   subTickets: z.lazy(() => z.array(ticketListResponseSchema)).nullable().optional(),
@@ -476,6 +505,7 @@ type TicketListResponseRaw = {
   reviewers?: z.infer<typeof ticketReviewerResponseSchema>[] | null;
   project?: ProjectListResponse | null;
   milestone?: z.infer<typeof ticketMilestoneResponseSchema> | null;
+  control?: z.infer<typeof ticketControlResponseSchema> | null;
   board?: z.infer<typeof ticketBoardResponseSchema> | null;
   parentTicketId?: string | null;
   subTickets?: TicketListResponseRaw[] | null;
@@ -534,6 +564,7 @@ export const ticketDetailResponseSchema = z.object({
   reviewers: z.array(ticketReviewerResponseSchema).nullable().optional(),
   project: projectListResponseSchema.nullable().optional(),
   milestone: ticketMilestoneResponseSchema.nullable().optional(),
+  control: ticketControlResponseSchema.nullable().optional(),
   board: ticketBoardResponseSchema.nullable().optional(),
   parentTicketId: z.string().nullable().optional(),
   subTickets: z.array(ticketListResponseSchema).nullable().optional(),
@@ -565,6 +596,7 @@ export type TicketMoveRequest = z.infer<typeof ticketMoveRequestSchema>;
 export type TicketBulkMoveRequest = z.infer<typeof ticketBulkMoveRequestSchema>;
 export type TicketBulkMoveResponse = z.infer<typeof ticketBulkMoveResponseSchema>;
 export type TicketMilestoneResponse = z.infer<typeof ticketMilestoneResponseSchema>;
+export type TicketControlResponse = z.infer<typeof ticketControlResponseSchema>;
 export type TicketOrderUpdateRequest = z.infer<
   typeof ticketOrderUpdateRequestSchema
 >;

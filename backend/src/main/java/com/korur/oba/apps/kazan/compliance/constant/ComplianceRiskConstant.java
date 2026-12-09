@@ -83,7 +83,10 @@ public final class ComplianceRiskConstant {
     // Assets association of the risk, for the asset filter.
     public static final String FIELD_ASSETS = "assets";
 
-    // Requirements association of the risk, for the requirement filter.
+    // Controls association of the risk, for the control and requirement filters.
+    public static final String FIELD_CONTROLS = "controls";
+
+    // Requirements association of a control, for the requirement filter that goes through the risk's controls.
     public static final String FIELD_REQUIREMENTS = "requirements";
 
     // Vulnerabilities association of the risk, for the vulnerability filter.
@@ -111,8 +114,8 @@ public final class ComplianceRiskConstant {
     // Key of the stored version in the error values of a write based on an older version.
     public static final String FIELD_VERSION = "version";
 
-    // Names the requirement list of a risk update that holds an ID that is no requirement.
-    public static final String FIELD_REQUIREMENT_IDS = "requirementIds";
+    // Names the control list of a risk update that holds an unknown or foreign control.
+    public static final String FIELD_CONTROL_IDS = "controlIds";
 
     // Names the vulnerability list of a risk update that holds a foreign or deleted vulnerability.
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
@@ -157,7 +160,7 @@ public final class ComplianceRiskConstant {
     // Longest search text.
     public static final int SEARCH_MAX_LENGTH = 255;
 
-    // Most assets, requirements or vulnerabilities in one replace of a risk's links.
+    // Most assets, controls or vulnerabilities in one replace of a risk's links.
     public static final int LINK_IDS_MAX_SIZE = 200;
 
     // -------------------------------------------------------------------------

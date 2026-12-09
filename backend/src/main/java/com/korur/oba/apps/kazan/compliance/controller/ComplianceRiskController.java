@@ -74,7 +74,7 @@ public class ComplianceRiskController {
     // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskController.class);
 
-    // Writes the risks together with their links to assets, requirements and vulnerabilities.
+    // Writes the risks together with their links to assets, controls and vulnerabilities.
     private final ComplianceRiskService riskService;
 
     // Reads the register and builds its responses.
@@ -88,8 +88,9 @@ public class ComplianceRiskController {
      * Lists the risks, optionally filtered and sorted.
      *
      * Bigger picture:
-     * Feeds the register screen, highest score first, and the risk lists of an asset, requirement or
-     * vulnerability through the id filters.
+     * Feeds the register screen, highest score first, and the risk lists of an asset, control,
+     * requirement or vulnerability through the id filters. A requirement keeps the risks with a
+     * linked control that meets it, since a risk's requirements follow from its controls.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -102,11 +103,11 @@ public class ComplianceRiskController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List risks", description = "Every risk of the organization with its level, assets, "
-            + "requirements, derived controls and vulnerabilities, by score descending then number unless sortBy "
-            + "says otherwise. Optional filters, combined: search matches the key or the title, "
+            + "controls, the requirements those controls meet and vulnerabilities, by score descending then number "
+            + "unless sortBy says otherwise. Optional filters, combined: search matches the key or the title, "
             + "partial and case ignored; key keeps the one risk with exactly that key, case ignored; status; "
-            + "treatment; approval; ownerRole, exact and case ignored; assetId, requirementId and vulnerabilityId "
-            + "keep the risks linked to it")
+            + "treatment; approval; ownerRole, exact and case ignored; assetId, controlId and vulnerabilityId "
+            + "keep the risks linked to it; requirementId keeps the risks with a linked control that meets it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -131,7 +132,7 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Reads one risk with its version and the IDs of its assets, requirements and
+     * Reads one risk with its version and the IDs of its assets, controls and
      * vulnerabilities.
      *
      * Bigger picture:
@@ -150,7 +151,7 @@ public class ComplianceRiskController {
      */
     @GetMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Get risk", description = "One risk with its version and assetIds, requirementIds "
+    @Operation(summary = "Get risk", description = "One risk with its version and assetIds, controlIds "
             + "and vulnerabilityIds, the full sorted sets an update sends back unless it edits the links")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -223,7 +224,7 @@ public class ComplianceRiskController {
 
     /**
      * Purpose:
-     * Replaces the fields of a risk and its full sets of assets, requirements and vulnerabilities.
+     * Replaces the fields of a risk and its full sets of assets, controls and vulnerabilities.
      *
      * Bigger picture:
      * Number and key never change, so audit records that cite the risk stay valid. The links travel in
@@ -244,8 +245,8 @@ public class ComplianceRiskController {
     @PutMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update risk", description = "Replaces the fields of a risk, with the rules of a "
-            + "create, and its full sets of assets (at least one), requirements and vulnerabilities; an empty "
-            + "requirement or vulnerability list unlinks them all and duplicate IDs collapse. The body carries "
+            + "create, and its full sets of assets (at least one), controls and vulnerabilities; an empty "
+            + "control or vulnerability list unlinks them all and duplicate IDs collapse. The body carries "
             + "the version read; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -260,7 +261,8 @@ public class ComplianceRiskController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no version, "
                     + "a missing link list or no asset; KAZ_VAL_069 or KAZ_VAL_070 as on create; an asset of no or "
                     + "another organization (KAZ_VAL_072), an asset outside the inventory (KAZ_VAL_080), an ID that is "
-                    + "no requirement (KAZ_VAL_068) or no live vulnerability of the organization (KAZ_VAL_071)"),
+                    + "no control of the organization (KAZ_VAL_076, error values name the controlIds) or no live "
+                    + "vulnerability of the organization (KAZ_VAL_071)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> updateRisk(
@@ -299,7 +301,7 @@ public class ComplianceRiskController {
     @DeleteMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete risk", description = "Soft deletes a risk: it is no longer returned or counted, "
-            + "and its links to assets, requirements and vulnerabilities stay stored but are no longer read; the "
+            + "and its links to assets, controls and vulnerabilities stay stored but are no longer read; the "
             + "number and key are never reused; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),

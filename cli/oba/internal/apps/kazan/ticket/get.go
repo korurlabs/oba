@@ -56,6 +56,9 @@ func PrintDetails(out io.Writer, t client.TicketDetail) {
 	if m := t.Milestone; m != nil {
 		line("Milestone:", fmt.Sprintf("%s (id %s, target %s, %s)", cell(m.Name), m.ID, m.TargetDate, m.Status))
 	}
+	if ctl := t.Control; ctl != nil {
+		line("Control: ", fmt.Sprintf("%s %s (id %s, %s)", ctl.Key, cell(ctl.Name), ctl.ID, ctl.Outcome))
+	}
 	if t.Weight != nil {
 		line("Story Points:", fmt.Sprint(*t.Weight))
 	}

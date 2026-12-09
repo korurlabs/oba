@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRe
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
@@ -178,4 +179,26 @@ public interface ComplianceControlMapper {
     @Mapping(target = "updatedAt", source = "control.updatedAt")
     ComplianceControlDetailResponse toDetailResponse(ComplianceControl control, List<UUID> requirementIds,
                                                      List<UUID> assetIds);
+
+    /**
+     * Purpose:
+     * Maps a control to the summary another record that links to it shows.
+     *
+     * Bigger picture:
+     * A ticket that implements a control shows its key, name and outcome, the same
+     * summary requirements, risks, evidence and policies use, so every screen shows a
+     * linked control the same way.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param control the linked control
+     * @return the control summary
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "key", source = "key")
+    @Mapping(target = "name", source = "name")
+    @Mapping(target = "outcome", source = "outcome")
+    ComplianceRequirementControlResponse toControlResponse(ComplianceControl control);
 }

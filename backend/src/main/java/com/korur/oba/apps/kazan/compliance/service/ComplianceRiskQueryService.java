@@ -36,12 +36,12 @@ public interface ComplianceRiskQueryService {
 
     /**
      * Purpose:
-     * Lists the risks of the organization with their level, assets, requirements, derived controls and
+     * Lists the risks of the organization with their level, assets, controls, derived requirements and
      * vulnerabilities. Not paged: a register holds tens of risks.
      *
      * Bigger picture:
-     * Feeds the risk register; the level is derived from the score, and the controls from the linked
-     * requirements.
+     * Feeds the risk register; the level is derived from the score, and the requirements from the
+     * controls chosen to treat the risk.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -55,12 +55,12 @@ public interface ComplianceRiskQueryService {
 
     /**
      * Purpose:
-     * Builds the detail response of one risk of the organization, with its links, derived controls and last
-     * editor, for the answer of a write.
+     * Builds the detail response of one risk of the organization, with its links, derived requirements and
+     * last editor, for the answer of a write.
      *
      * Bigger picture:
      * Lets a write answer with everything the edit screen needs: the fields of a list row plus
-     * its version and the sorted IDs of its assets, requirements and vulnerabilities, so the client
+     * its version and the sorted IDs of its assets, controls and vulnerabilities, so the client
      * can send its next update without reading the risk again.
      *
      * @docType STANDARD
@@ -76,7 +76,7 @@ public interface ComplianceRiskQueryService {
     /**
      * Purpose:
      * Reads one risk of the organization with its version and the IDs of its assets,
-     * requirements and vulnerabilities.
+     * controls and vulnerabilities.
      *
      * Bigger picture:
      * Feeds the edit screen of a risk, which sends the version and the ID lists of the

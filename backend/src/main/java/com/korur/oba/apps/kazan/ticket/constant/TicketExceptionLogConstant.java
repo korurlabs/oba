@@ -85,4 +85,10 @@ public final class TicketExceptionLogConstant {
      */
     public static final String TICKET_DRILL_CONTROLS_NOT_FOUND =
             "Drill controls not found: controlIds={}, organizationId={}";
+
+    /**
+     * Log message for when a ticket names a control that is unknown, deleted or of another organization.
+     */
+    public static final String TICKET_CONTROL_NOT_FOUND =
+            "Ticket control is no control of the organization: controlId={}, organizationId={}";
 }

@@ -62,6 +62,10 @@ type Ticket struct {
 	Sprint               *TicketNamed       `json:"sprint"`
 	Backlog              *TicketNamed       `json:"backlog"`
 	Milestone            *TicketMilestone   `json:"milestone"`
+	// Control is the compliance control the ticket implements. The API sends null both for a
+	// ticket without a control and to a guest, who may not read compliance, and leaves it out of
+	// the list of every board.
+	Control *ComplianceItemControl `json:"control"`
 	// Percentage is the ticket's progress, 0 to 100.
 	Percentage int `json:"percentage"`
 	// SubTickets are the sub-tickets nested under the ticket in the list.
@@ -127,6 +131,7 @@ type TicketCreateRequest struct {
 	BacklogID      *string  `json:"backlogId,omitempty"`
 	ProjectID      *string  `json:"projectId,omitempty"`
 	MilestoneID    *string  `json:"milestoneId,omitempty"`
+	ControlID      *string  `json:"controlId,omitempty"`
 	AssigneeIDs    []string `json:"assigneeIds,omitempty"`
 	ReviewerIDs    []string `json:"reviewerIds,omitempty"`
 	LabelIDs       []string `json:"labelIds,omitempty"`
@@ -145,6 +150,7 @@ type TicketCreateRequest struct {
 
 // TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
 // left unchanged. It carries no sprint or backlog: placement changes go through the moves.
+// ClearMilestone and ClearControl detach the link and win over its id.
 type TicketUpdateRequest struct {
 	Title          *string  `json:"title,omitempty"`
 	Description    *string  `json:"description,omitempty"`
@@ -154,6 +160,8 @@ type TicketUpdateRequest struct {
 	ProjectID      *string  `json:"projectId,omitempty"`
 	MilestoneID    *string  `json:"milestoneId,omitempty"`
 	ClearMilestone *bool    `json:"clearMilestone,omitempty"`
+	ControlID      *string  `json:"controlId,omitempty"`
+	ClearControl   *bool    `json:"clearControl,omitempty"`
 	ParentTicketID *string  `json:"parentTicketId,omitempty"`
 	ClearParent    *bool    `json:"clearParent,omitempty"`
 	Percentage     *int     `json:"percentage,omitempty"`

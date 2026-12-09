@@ -64,6 +64,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
@@ -77,6 +78,7 @@ import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
@@ -126,6 +128,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Mock
     private PlaybookQueryService playbookQueryService;
+
+    @Mock
+    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;
@@ -180,7 +185,7 @@ class TicketQueryServiceImplUnitTest {
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
             when(ticketRepository.findAll(any(Specification.class), any(Sort.class)))
                     .thenReturn(List.of(ticket));
-            when(ticketMapper.toListResponse(ticket)).thenReturn(expectedResponse);
+            when(ticketMapper.toListResponse(eq(ticket), any())).thenReturn(expectedResponse);
 
             // Act
             List<TicketListResponse> result = ticketQueryServiceImpl.listTickets(user, organizationId, boardId, queryRequest);
@@ -449,7 +454,8 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), anyList(), anyList())).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), anyList(), anyList(), any()))
+                    .thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -981,10 +987,12 @@ class TicketQueryServiceImplUnitTest {
             when(ticketMapper.toDrillResponse(drill, playbook, previous, next)).thenReturn(drillResponse);
             when(ticketMapper.toRiskLinkResponses(List.of(riskOne, riskTwo))).thenReturn(riskLinks);
             when(ticketMapper.toControlLinkResponses(List.of(control))).thenReturn(controlLinks);
-            when(ticketMapper.toDetailResponse(ticket, drillResponse, riskLinks, controlLinks)).thenReturn(expected);
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+            when(ticketMapper.toDetailResponse(ticket, drillResponse, riskLinks, controlLinks, complianceLinks))
+                    .thenReturn(expected);
 
             // Act
-            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket);
+            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert
             assertThat(result).isSameAs(expected);
@@ -1005,7 +1013,7 @@ class TicketQueryServiceImplUnitTest {
             when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
 
             // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket);
+            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of()));
 
             // Assert
             verify(ticketMapper).toDrillResponse(drill, null, null, null);
@@ -1018,11 +1026,14 @@ class TicketQueryServiceImplUnitTest {
             // Arrange
             Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
 
+            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of());
+
             // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket);
+            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
 
             // Assert
-            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(List.of()), eq(List.of()));
+            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), eq(List.of()), eq(List.of()),
+                    eq(complianceLinks));
             verifyNoInteractions(playbookQueryService);
         }
     }

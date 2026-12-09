@@ -20,6 +20,7 @@ import {
   evidenceUpdateRequestSchema,
   riskCreateRequestSchema,
   riskUpdateRequestSchema,
+  RISK_LINKS_MAX,
   type AssetListResponse,
   type EvidenceDetailResponse,
   type RiskFormInput,
@@ -110,13 +111,13 @@ describe("risk form", () => {
     expect(reduced.acceptanceJustification).toBe("Board call");
   });
 
-  test("the body carries the assets; requirement and vulnerability links have their own endpoints", () => {
+  test("the body carries the assets; control and vulnerability links go in the update", () => {
     const request = riskFormToRequest(
-      schema.parse(riskForm({ requirementIds: ["q-1"], vulnerabilityIds: ["v-1"] }))
+      schema.parse(riskForm({ controlIds: ["c-1"], vulnerabilityIds: ["v-1"] }))
     );
     expect(request.assetIds).toEqual(["asset-1"]);
     expect(Object.keys(request)).not.toContain("vulnerabilityIds");
-    expect(Object.keys(request)).not.toContain("requirementIds");
+    expect(Object.keys(request)).not.toContain("controlIds");
   });
 
   test("blank texts are sent as null", () => {
@@ -124,6 +125,15 @@ describe("risk form", () => {
     expect(request.category).toBeNull();
     expect(request.description).toBeNull();
     expect(request.treatmentPlan).toBeNull();
+  });
+
+  test("an edit sends the chosen controls and caps them at the link limit", () => {
+    const values = schema.parse(riskForm({ controlIds: ["c-1", "c-2"] }));
+    expect(riskFormToUpdateRequest(values, 2).controlIds).toEqual(["c-1", "c-2"]);
+    const tooMany = Array.from({ length: RISK_LINKS_MAX + 1 }, (_, index) => `c-${index}`);
+    expect(issuesOf(schema.safeParse(riskForm({ controlIds: tooMany })))).toContain(
+      "controlIds:risks.errors.tooManyLinks"
+    );
   });
 });
 
@@ -364,7 +374,7 @@ describe("register version", () => {
     expect(assetFormToUpdateRequest(values, 0)).toEqual({ ...asset, version: 0 });
     expect(riskFormToUpdateRequest(createRiskFormSchema(t, TODAY).parse(riskForm()), 0)).toEqual({
       ...risk,
-      requirementIds: [],
+      controlIds: [],
       vulnerabilityIds: [],
       version: 0,
     });
@@ -385,7 +395,7 @@ describe("register version", () => {
   test("an edit body without a version, or with null, is refused", () => {
     const bodies = [
       [assetUpdateRequestSchema, asset],
-      [riskUpdateRequestSchema, { ...risk, requirementIds: [], vulnerabilityIds: [] }],
+      [riskUpdateRequestSchema, { ...risk, controlIds: [], vulnerabilityIds: [] }],
       [evidenceUpdateRequestSchema, { ...evidence, controlIds: [] }],
     ] as const;
     for (const [schema, body] of bodies) {

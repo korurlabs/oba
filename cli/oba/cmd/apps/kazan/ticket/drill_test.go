@@ -48,7 +48,7 @@ func TestCreateDrillResolvesEveryKeyAndSendsTheDrill(t *testing.T) {
 		`{"data":`+ticketJSON(idT43, "OPS-43", "Restore drill", idOps, "OPS")+`}`)
 	out, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Restore drill", "--type", "drill",
 		"--priority", "medium", "--status", "todo", "--mission-rank", "s", "--drill-type", "backup_restore",
-		"--playbook", "kpbk-03", "--interval-months", "6", "--risk", "krsk-07", "--control", "KCTL-52")
+		"--playbook", "kpbk-03", "--interval-months", "6", "--risk", "krsk-07", "--drill-control", "KCTL-52")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestUpdateControlsAloneReadsNoDrill(t *testing.T) {
 	drillLookups(t, api)
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
 		`{"data":`+ticketJSON(idT42, "OPS-42", "Restore drill", idOps, "OPS")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--control", "kctl-52,KCTL-52"); err != nil {
+	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--drill-control", "kctl-52,KCTL-52"); err != nil {
 		t.Fatal(err)
 	}
 	body := api.Request("PUT /kazan/boards/" + idOps + "/tickets/" + idT42).Body

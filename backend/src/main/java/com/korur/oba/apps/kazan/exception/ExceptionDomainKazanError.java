@@ -95,7 +95,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A Statement of Applicability must justify every excluded requirement.
     VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
 
-    // A control or a risk may link only requirements that exist, so an unknown requirement id is refused.
+    // A control may link only requirements that exist, so an unknown requirement id is refused.
     VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
     // An approval state must match its date and approvers, so the register never shows an approval nobody gave.
@@ -147,6 +147,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_VULNERABILITY_ASSET_NOT_LINKABLE("KAZ_VAL_086", "Link only active inventory assets of this organization.", ExceptionCategory.VAL),
     // A backup source is read in Azure through its asset, so it can follow only an active asset of the kind its system backs up.
     VAL_BACKUP_SOURCE_ASSET_NOT_FOLLOWABLE("KAZ_VAL_089", "Follow only an active asset of this organization of the kind the backup reads, such as a discovered PostgreSQL server. Run asset discovery first if it is missing.", ExceptionCategory.VAL),
+    // A ticket may only implement a control of its own organization, so the work behind a control never points at a foreign record.
+    VAL_TICKET_CONTROL_NOT_FOUND("KAZ_VAL_090", "The control must be a control of this organization.", ExceptionCategory.VAL),
 
     // Drill evidence proves that a drill was run, so it must cite a drill ticket the person can see in the organization.
     VAL_COMPLIANCE_EVIDENCE_DRILL_TICKET_INVALID("KAZ_VAL_087", "Drill evidence must cite a Drill ticket of this organization.", ExceptionCategory.VAL),

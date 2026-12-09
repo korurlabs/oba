@@ -13,8 +13,9 @@ import (
 )
 
 const riskRefHelp = "A risk is named by its key, such as KRSK-07, read through the exact key filter of the risk list " +
-	"with case ignored (KRSK-7 and KRSK-070 never find KRSK-07), or by its id. Assets (KAST-03) and vulnerabilities " +
-	"(KVE-03) are found the same way; requirements by their exact code, such as A.8.13. Nothing is matched in part."
+	"with case ignored (KRSK-7 and KRSK-070 never find KRSK-07), or by its id. Assets (KAST-03), controls (KCTL-01) " +
+	"and vulnerabilities (KVE-03) are found the same way; requirements by their exact code, such as A.8.13. Nothing " +
+	"is matched in part."
 
 func newRiskCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -23,8 +24,9 @@ func newRiskCmd() *cobra.Command {
 		Long: "A risk is a scenario on one or more assets: its key (such as KRSK-07, handed out by the API), title, " +
 			"owner (a role), likelihood and impact from 1 to 5, the score (likelihood × impact) and level the API " +
 			"derives from them (1-5 LOW, 6-10 MEDIUM, 11-15 HIGH, 16-25 CRITICAL), the treatment option and plan, " +
-			"the residual level, the status and the approval. It links to the ISO 27001 requirements it concerns, " +
-			"through which the API derives its controls, and to the vulnerabilities that make it more likely.\n\n" +
+			"the residual level, the status and the approval. It links to the organization's controls that treat it, " +
+			"whose ISO 27001 requirements the API derives as the risk's requirements, and to the vulnerabilities " +
+			"that make it more likely.\n\n" +
 			riskRefHelp,
 	}
 	cmd.AddCommand(newRiskListCmd(), newRiskGetCmd(), newRiskCreateCmd(), newRiskUpdateCmd(), newRiskDeleteCmd(),
@@ -39,11 +41,13 @@ func newRiskListCmd() *cobra.Command {
 		Short: "List the risks",
 		Long: "Lists the risks, by default the highest score first. The filters combine: --search matches part of " +
 			"the key or the title; --key the one risk with exactly that key; --owner a role exactly, " +
-			"case ignored; --asset, --requirement and --vulnerability the risks linked to that asset, requirement " +
-			"or vulnerability, each resolved exactly first. --sort-by takes " +
+			"case ignored; --asset, --control and --vulnerability the risks linked to that asset, control or " +
+			"vulnerability, each resolved exactly first; --requirement the risks with a linked control that meets " +
+			"that requirement. --sort-by takes " +
 			strings.Join(compliance.RiskSortFields, ", ") + "; --sort-dir is ASC or DESC. --requirement is a code of --framework.\n\n" +
 			"  oba kazan compliance risk list --treatment acceptance\n" +
 			"  oba kazan compliance risk list --asset KAST-03 --status open\n" +
+			"  oba kazan compliance risk list --control KCTL-01\n" +
 			"  oba kazan compliance risk list --requirement A.8.13 --sort-by key --sort-dir ASC --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -73,7 +77,8 @@ func newRiskListCmd() *cobra.Command {
 	fl.StringVar(&f.Approval, "approval", "", "filter by approval: "+strings.Join(compliance.RiskApprovals, ", "))
 	fl.StringVar(&f.Owner, "owner", "", "filter by owning role, exactly, case ignored")
 	fl.StringVar(&f.Asset, "asset", "", "list the risks on this asset, such as KAST-03")
-	fl.StringVar(&f.Requirement, "requirement", "", "list the risks linked to this requirement, such as A.8.13")
+	fl.StringVar(&f.Control, "control", "", "list the risks linked to this control, by key such as KCTL-01 or by id")
+	fl.StringVar(&f.Requirement, "requirement", "", "list the risks with a linked control that meets this requirement, such as A.8.13")
 	fl.StringVar(&f.Vulnerability, "vulnerability", "", "list the risks linked to this vulnerability, such as KVE-03")
 	fl.StringVar(&f.Framework, "framework", compliance.DefaultFrameworkKey, "key of the framework the --requirement code belongs to")
 	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.RiskSortFields, ", "))
@@ -84,9 +89,10 @@ func newRiskListCmd() *cobra.Command {
 func newRiskGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
-		Short: "Show a risk with its assets, requirements, controls and vulnerabilities",
-		Long: "Shows every field of a risk, its assets, its requirement codes, the controls derived from them and " +
-			"its vulnerabilities. A key no risk has exits 2.\n\n" + riskRefHelp + "\n\n" +
+		Short: "Show a risk with its assets, controls, requirements and vulnerabilities",
+		Long: "Shows every field of a risk, its assets, the controls that treat it, the requirement codes those " +
+			"controls meet (derived, never linked directly) and its vulnerabilities. A key no risk has exits 2.\n\n" +
+			riskRefHelp + "\n\n" +
 			"  oba kazan compliance risk get KRSK-07\n" +
 			"  oba kazan compliance risk get KRSK-07 --json",
 		Args: cobra.ExactArgs(1),
@@ -118,7 +124,7 @@ acceptanceJustification.
 
 A risk needs at least one asset. --asset names one by its key and may be repeated; the keys are
 resolved exactly and their ids replace any assetIds in the object, which otherwise holds the asset
-ids. Link requirements and vulnerabilities with risk link. Only an owner or admin may create one.
+ids. Link controls and vulnerabilities with risk link. Only an owner or admin may create one.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
 quoted 'EOF' stops the shell from expanding $ and backticks inside it:
@@ -177,8 +183,8 @@ the risk since that read, nothing is written and the command says so; run get ag
 edit. The command reads the risk, lays the keys over its current values and sends every field
 back, since the API replaces them all. Its links go back too: the assets unless assetIds is given
 or --asset names assets, which then replace them (with --asset alone, pass only the version), and
-the requirements and vulnerabilities unless requirementIds or vulnerabilityIds is given; [] unlinks
-all, though a risk keeps at least one asset. null clears an optional field. An approval
+the controls and vulnerabilities unless controlIds or vulnerabilityIds is given; [] unlinks all,
+though a risk keeps at least one asset. The requirements follow from the controls and are not sent. null clears an optional field. An approval
 of DRAFT clears the approval date and approvers unless they are given. A change of likelihood or
 impact does not reset the approval. A key the API does not know is refused before anything is
 sent, and when every key already has its value nothing is sent.
@@ -273,19 +279,20 @@ func newRiskDeleteCmd() *cobra.Command {
 
 func newRiskLinkCmd(add bool) *cobra.Command {
 	var l compliance.RiskLinks
-	use, short, verb, example := "link", "Link a risk to assets, requirements or vulnerabilities", "Adds",
-		"  oba kazan compliance risk link KRSK-07 --asset KAST-05 --requirement A.8.13 --vulnerability KVE-03"
+	use, short, verb, example := "link", "Link a risk to assets, controls or vulnerabilities", "Adds",
+		"  oba kazan compliance risk link KRSK-07 --asset KAST-05 --control KCTL-01 --vulnerability KVE-03"
 	if !add {
-		use, short, verb, example = "unlink", "Unlink assets, requirements or vulnerabilities from a risk", "Removes",
-			"  oba kazan compliance risk unlink KRSK-07 --requirement A.8.13"
+		use, short, verb, example = "unlink", "Unlink assets, controls or vulnerabilities from a risk", "Removes",
+			"  oba kazan compliance risk unlink KRSK-07 --control KCTL-01"
 	}
 	cmd := &cobra.Command{
-		Use:   use + " <key|id> [--asset KAST-03]... [--requirement A.8.13]... [--vulnerability KVE-03]...",
+		Use:   use + " <key|id> [--asset KAST-03]... [--control KCTL-01]... [--vulnerability KVE-03]...",
 		Short: short,
-		Long: verb + " the named links of a risk and keeps the others. Every key and code is resolved exactly before " +
-			"the write, which sends every link of the risk with one call against the version just read; a link " +
-			"already there (or already absent) changes nothing. Requirements belong to --framework. A risk keeps at least one " +
-			"asset, so unlinking its last asset is refused. With --json it prints the risk.\n\n" + riskRefHelp +
+		Long: verb + " the named links of a risk and keeps the others. Every key is resolved exactly before the " +
+			"write, which sends every link of the risk with one call against the version just read; a link already " +
+			"there (or already absent) changes nothing. A control is named by its key or id, never by its name. The " +
+			"risk's requirements follow from its controls. A risk keeps at least one asset, so unlinking its last " +
+			"asset is refused. With --json it prints the risk.\n\n" + riskRefHelp +
 			"\n\n" + example,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -318,27 +325,27 @@ func newRiskLinkCmd(add bool) *cobra.Command {
 	}
 	fl := cmd.Flags()
 	fl.StringSliceVar(&l.Assets, "asset", nil, "asset key, such as KAST-03; repeat or separate with commas")
-	fl.StringSliceVar(&l.Requirements, "requirement", nil, "requirement code, such as A.8.13; repeat or separate with commas")
+	fl.StringSliceVar(&l.Controls, "control", nil, "control key, such as KCTL-01, or id; repeat or separate with commas")
 	fl.StringSliceVar(&l.Vulnerabilities, "vulnerability", nil, "vulnerability key, such as KVE-03; repeat or separate with commas")
-	fl.StringVar(&l.Framework, "framework", compliance.DefaultFrameworkKey, "key of the framework the requirement codes belong to")
 	return cmd
 }
 
 func newRiskImportCmd() *cobra.Command {
-	var framework string
 	var dryRun, yes bool
 	cmd := &cobra.Command{
 		Use:   "import <file.csv>",
 		Short: "Create and update risks and their links from a CSV file",
 		Long: "Reads a CSV file (RFC 4180, UTF-8, Markdown fields quoted, newlines allowed) with the header " +
 			"kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
-			"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan and " +
-			"optionally vulnerabilities, in any order, one risk per line. Lists are ;-separated (BM-03;BM-04, " +
-			"A.5.9;A.8.9). kalkan_id is the risk's key in Kalkan, such as R-07, and assets holds Kalkan asset keys.\n\n" +
+			"approved_on,approved_by,acceptance_justification,assets,description,treatment_plan and optionally " +
+			"controls and vulnerabilities, in any order, one risk per line. Lists are ;-separated (BM-03;BM-04, " +
+			"KCTL-01;KCTL-04). kalkan_id is the risk's key in Kalkan, such as R-07, assets holds Kalkan asset keys " +
+			"and controls holds the keys of the organization's controls that treat the risk. A file with a " +
+			"requirements column is refused: a risk's requirements follow from its controls.\n\n" +
 			"Every row is checked first: an invalid value, a score that is not likelihood × impact, inconsistent " +
-			"approval fields, a risk without an asset, an asset that is not imported, a code that is no requirement " +
-			"of --framework or a vulnerability key no vulnerability has refuses the whole file, with every bad row " +
-			"listed, before any write, also in a dry run. Keys and codes are matched exactly, never in part. score " +
+			"approval fields, a risk without an asset, an asset that is not imported, a control key no control of " +
+			"the organization has or a vulnerability key no vulnerability has refuses the whole file, with every " +
+			"bad row listed, before any write, also in a dry run. Keys are matched exactly, never in part. score " +
 			"is checked, never sent.\n\n" +
 			"Kalkan keys are not kept. A new risk gets the next Kazan key the API hands out, such as KRSK-27, and " +
 			"its description ends with the line \"Kalkan: R-07\". A row is the risk whose description has that line, " +
@@ -346,8 +353,8 @@ func newRiskImportCmd() *cobra.Command {
 			"whose description has the line \"Kalkan: BM-03\", which asset import wrote; a key no such line names " +
 			"must be the Kazan key of an asset, such as KAST-03. The plan shows each row as Kalkan key → Kazan key, " +
 			"\"new\" until the create answers, and the run then prints the keys it got. Each risk gets exactly the " +
-			"requirements of its row in the framework, and exactly its vulnerabilities when the file has that " +
-			"column. Risks the file does not name are left alone. A new row whose title (trimmed, case ignored) an " +
+			"controls and vulnerabilities of its row when the file has those columns. Risks the file does not " +
+			"name are left alone. A new row whose title (trimmed, case ignored) an " +
 			"existing risk without the note or an earlier new row already has refuses the file, so a second run " +
 			"never creates a risk twice, and a second run of the same file changes nothing. Import the assets " +
 			"first.\n\n" +
@@ -368,7 +375,7 @@ func newRiskImportCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			plan, err := compliance.LoadRiskImport(c, rows, framework)
+			plan, err := compliance.LoadRiskImport(c, rows)
 			if err != nil {
 				return err
 			}
@@ -382,7 +389,6 @@ func newRiskImportCmd() *cobra.Command {
 			}, dryRun, yes)
 		},
 	}
-	cmd.Flags().StringVar(&framework, "framework", compliance.DefaultFrameworkKey, "key of the framework the requirement codes belong to")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the plan and change nothing")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "apply without asking for confirmation")
 	return cmd

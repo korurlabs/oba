@@ -25,7 +25,11 @@
 
 import type { TicketListResponse, TicketDetailResponse } from "@/features/tickets/schemas";
 import type { TicketFormValues } from "../schemas";
-import { TICKET_BACKLOG_SPRINT_VALUE, TICKET_NO_MILESTONE_VALUE } from "../schemas";
+import {
+  TICKET_BACKLOG_SPRINT_VALUE,
+  TICKET_NO_CONTROL_VALUE,
+  TICKET_NO_MILESTONE_VALUE,
+} from "../schemas";
 import type { TicketPickerUser } from "../hooks/use-ticket-form";
 import type { SelectOption } from "@oba/shared/features/form/components";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
@@ -66,6 +70,12 @@ import { useLabels, useCreateLabel } from "@/features/labels/hooks/use-labels";
 import { useProjects, useCreateProject } from "@/features/projects/hooks/use-projects";
 import { useSprints } from "@/features/sprints/hooks/use-sprints";
 import { useMilestoneOptions } from "@/features/milestones/hooks/use-milestone-options";
+import { useControls } from "@/features/compliance/hooks/use-controls";
+import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
+import { controlKeyHref } from "@/features/compliance/lib/compliance-routes";
+import { PickerLoadError } from "@/features/compliance/components/picker-load-error";
+import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
 import { kayaTicketRunsUrl } from "../lib/kaya-runs-link";
 import {
@@ -478,6 +488,35 @@ export function TicketFormFields({
     [attachableMilestoneOptions, t],
   );
 
+  // ── Control options ────────────────────────────────────────────────
+  // The compliance control the ticket implements. A guest may not read
+  // compliance: the server sends a guest no control and refuses the control
+  // list, so the field is left out for a guest and the list is asked only
+  // once the user is known, never while a guest's role is still loading.
+  // The ticket's current control stays listed even if the list has not
+  // loaded yet, so the select never blanks a linked ticket.
+  const { data: meResponse } = useGetMe();
+  const me = meResponse?.data;
+  const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
+  const controlsQuery = useControls(undefined, { enabled: Boolean(me) && !complianceClosed });
+  const currentControl = ticket?.control ?? null;
+  const controlOptions = useMemo<SelectOption[]>(() => {
+    const byId = new Map<string, SelectOption>();
+    if (currentControl) {
+      byId.set(currentControl.id, {
+        value: currentControl.id,
+        label: `${currentControl.key} · ${currentControl.name}`,
+      });
+    }
+    for (const option of controlsQuery.data?.data ?? []) {
+      byId.set(option.id, { value: option.id, label: `${option.key} · ${option.name}` });
+    }
+    return [
+      { value: TICKET_NO_CONTROL_VALUE, label: t("ticket.fields.noControl") },
+      ...byId.values(),
+    ];
+  }, [currentControl, controlsQuery.data?.data, t]);
+
   // ── Description-embedded attachment ids ────────────────────────────
   // Images dropped into the description are uploaded as attachments on
   // this same (TICKET, ticketId) pair, so GET /storage/attachments
@@ -756,6 +795,40 @@ export function TicketFormFields({
     />
   );
 
+  /** The saved control links to its row on the controls page. */
+  const controlField = !complianceClosed && (
+    <div className="flex flex-col gap-1">
+      <SharedSelectField
+        name="controlId"
+        label={t("ticket.fields.control")}
+        control={control}
+        options={controlOptions}
+        placeholder={t("ticket.fields.noControl")}
+        searchPlaceholder={t("common.search")}
+        isLoading={controlsQuery.isPending}
+        orientation="horizontal"
+        className={PANEL_CONTROL_CLASS}
+        contentClassName="w-80 min-w-64 max-w-[calc(100vw-2rem)]"
+        disabled={isReadOnly}
+      />
+      {controlsQuery.isError && (
+        <PickerLoadError
+          isRetrying={controlsQuery.isFetching}
+          onRetry={() => void controlsQuery.refetch()}
+        />
+      )}
+      {currentControl && (
+        <Link
+          href={controlKeyHref(currentControl.key)}
+          title={currentControl.name}
+          className="text-primary self-start font-mono text-xs font-semibold underline-offset-2 hover:underline"
+        >
+          {t("ticket.fields.openControl", { key: currentControl.key })}
+        </Link>
+      )}
+    </div>
+  );
+
   const labelsField = (
     <SharedSelectField
       isMulti
@@ -892,6 +965,7 @@ export function TicketFormFields({
       )}
       <PanelSection title={t("ticket.sections.planning")}>
         {milestoneField}
+        {controlField}
         {dueDateField}
         {weightField}
         {missionRankField}

@@ -128,7 +128,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @return the JSON fields with a leading comma and without the braces
      */
     private static String aRiskLinkSetWithOneAsset() {
-        return ",\"assetIds\":[\"" + UUID.randomUUID() + "\"],\"requirementIds\":[],\"vulnerabilityIds\":[]";
+        return ",\"assetIds\":[\"" + UUID.randomUUID() + "\"],\"controlIds\":[],\"vulnerabilityIds\":[]";
     }
 
     /**
@@ -153,7 +153,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
         // Each register has its own fields and link lists; pick them so the body is valid apart from the gap.
         if (register.equals("risks")) {
             fields = aRiskAssessment();
-            lists = new String[] {"assetIds", "requirementIds", "vulnerabilityIds"};
+            lists = new String[] {"assetIds", "controlIds", "vulnerabilityIds"};
         } else if (register.equals("evidence")) {
             fields = "\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-05\"";
             lists = new String[] {"controlIds"};
@@ -353,7 +353,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
     class UpdateWithLinkLists {
 
         @ParameterizedTest
-        @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
+        @CsvSource({"risks, assetIds", "risks, controlIds", "risks, vulnerabilityIds", "evidence, controlIds",
                 "controls, requirementIds", "controls, assetIds"})
         @DisplayName("Link lists are full replaces, so an edit without one of them is refused with 422 naming that list instead of reading it as empty")
         void editWithoutALinkList_isRefusedNamingTheList(String register, String missingList) throws Exception {

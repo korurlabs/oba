@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
@@ -46,10 +47,12 @@ public interface TicketQueryService {
      * and controls the drill proves, by number. Every read and write of a ticket answers through it, so they all
      * return the same fields.
      *
-     * @param ticket the ticket, with its risk and control sets still loadable in this transaction
+     * @param ticket          the ticket, with its risk and control sets still loadable in this transaction
+     * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer
+     *                        is for
      * @return the ticket's detail
      */
-    TicketDetailResponse toDetailResponse(Ticket ticket);
+    TicketDetailResponse toDetailResponse(Ticket ticket, TicketComplianceLinksInternal complianceLinks);
 
     /**
      * Loads a live ticket by id, from any board of any organization, sub-tickets included.

@@ -13,7 +13,8 @@ import (
 )
 
 // UpdateInput is the flags of ticket update; a nil field was not given and is left unchanged.
-// An empty Milestone or Parent detaches the ticket from it.
+// An empty Milestone or Parent detaches the ticket from it; ClearControl detaches it from its
+// control, which an empty Control does not.
 type UpdateInput struct {
 	Title          *string
 	Description    *string
@@ -23,6 +24,8 @@ type UpdateInput struct {
 	MissionRank    *string
 	Project        *string
 	Milestone      *string
+	Control        *string
+	ClearControl   bool
 	Assignee       *string
 	Reviewer       *string
 	Label          *string
@@ -39,6 +42,15 @@ type UpdateInput struct {
 // ticket's sprint or backlog.
 var ErrUpdatePlacement = errors.New("ticket update cannot change the sprint or backlog: use 'oba kazan ticket move KEY --sprint NAME' or '--backlog'")
 
+// ErrEmptyControl refuses an empty --control on update. Unlike --milestone "", it does not
+// detach: a detach is said with --clear-control, so an unset variable in a script cannot remove
+// the link by accident.
+var ErrEmptyControl = errors.New("--control needs a control key, name or id; use --clear-control to detach the ticket from its control")
+
+// ErrControlAndClear refuses --control with --clear-control: the API would clear the control and
+// drop the one named, which is not what either flag asks for.
+var ErrControlAndClear = errors.New("--control and --clear-control cannot be used together")
+
 // PreparedUpdate is an update whose flags were checked before any call.
 type PreparedUpdate struct {
 	in  UpdateInput
@@ -51,6 +63,16 @@ type PreparedUpdate struct {
 func PrepareUpdate(in UpdateInput) (PreparedUpdate, error) {
 	p := PreparedUpdate{in: in}
 	req := &p.req
+	if in.Control != nil && in.ClearControl {
+		return PreparedUpdate{}, ErrControlAndClear
+	}
+	if in.Control != nil && strings.TrimSpace(*in.Control) == "" {
+		return PreparedUpdate{}, ErrEmptyControl
+	}
+	if in.ClearControl {
+		detach := true
+		req.ClearControl = &detach
+	}
 	if in.Type != nil {
 		typ, retired, err := TypeValue(*in.Type)
 		if err != nil {
@@ -106,12 +128,12 @@ func PrepareUpdate(in UpdateInput) (PreparedUpdate, error) {
 func (p PreparedUpdate) changes() bool {
 	in := p.in
 	for _, v := range []*string{in.Title, in.Description, in.Type, in.Status, in.Priority, in.MissionRank, in.Project,
-		in.Milestone, in.Assignee, in.Reviewer, in.Label, in.DueDate, in.RCA, in.LessonsLearned, in.Parent} {
+		in.Milestone, in.Control, in.Assignee, in.Reviewer, in.Label, in.DueDate, in.RCA, in.LessonsLearned, in.Parent} {
 		if v != nil {
 			return true
 		}
 	}
-	return in.StoryPoints != nil || in.Percentage != nil || in.Drill.given()
+	return in.ClearControl || in.StoryPoints != nil || in.Percentage != nil || in.Drill.given()
 }
 
 // Update changes the given fields of the ticket ref names. c records the updated ticket for
@@ -133,6 +155,11 @@ func Update(c *client.Client, r *Resolver, ref string, p PreparedUpdate) (client
 				return client.Ticket{}, err
 			}
 			req.MilestoneID = &m.ID
+		}
+	}
+	if in.Control != nil {
+		if req.ControlID, err = controlID(r, *in.Control); err != nil {
+			return client.Ticket{}, err
 		}
 	}
 	if in.Assignee != nil {

@@ -45,7 +45,8 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest request(MissionRank missionRank) {
         return new TicketCreateRequest("Title", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, missionRank, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null);
     }
 
     @Test
@@ -79,7 +80,7 @@ class TicketCreateRequestUnitTest {
         TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.BACKUP_RESTORE, UUID.randomUUID(),
                 intervalMonths);
         return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
-                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, drill, null,
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, drill, null,
                 null);
     }
 

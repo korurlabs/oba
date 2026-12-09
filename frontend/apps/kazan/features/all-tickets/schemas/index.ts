@@ -36,6 +36,7 @@ export const allTicketQueryRequestSchema = z.object({
   reviewerIds: z.array(z.string()).optional(),
   boardIds: z.array(z.string()).optional(),
   milestoneId: z.string().optional(),
+  controlId: z.string().optional(),
   sortBy: z.string().optional(),
   sortDirection: z.string().optional(),
 });

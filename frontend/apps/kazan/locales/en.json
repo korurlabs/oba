@@ -298,7 +298,11 @@
       "missionRankRequired": "Mission rank is required",
       "percentageRange": "Enter a whole number from 0 to 100.",
       "milestone": "Milestone",
-      "noMilestone": "No milestone"
+      "noMilestone": "No milestone",
+      "control": "Control",
+      "noControl": "No control",
+      "openControl": "Open {key}",
+      "controlNotFound": "This control no longer exists. Choose another control."
     },
     "markdown": {
       "descriptionTooLong": "Description is too long after image URLs were added. Please shorten it."
@@ -952,6 +956,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "movedToBoard": "Ticket moved to {key}"
       }
     },
@@ -2430,6 +2435,7 @@
         "approvalAll": "All approvals",
         "treatmentAll": "All treatments",
         "assetAll": "All assets",
+        "controlAll": "All controls",
         "cell": "Likelihood {likelihood} × impact {impact}",
         "clear": "Clear filters"
       },
@@ -2464,10 +2470,10 @@
         "approvedOn": "Approved on",
         "approvedBy": "Approved by",
         "approvedByHint": "Names and roles, such as the CISO and the CEO.",
-        "requirements": "ISO 27001 requirements",
-        "requirementsHint": "The Kazan controls of the risk follow from these.",
-        "requirementsPlaceholder": "Choose Annex A requirements",
-        "derivedControls": "Derived controls",
+        "controls": "Controls",
+        "controlsHint": "The controls that treat this risk.",
+        "controlsPlaceholder": "Choose controls",
+        "derivedRequirements": "Derived requirements",
         "vulnerabilities": "Vulnerabilities",
         "vulnerabilitiesHint": "Vulnerabilities that make this risk more likely.",
         "vulnerabilitiesPlaceholder": "Choose vulnerabilities"
@@ -2475,11 +2481,11 @@
       "detail": {
         "assets": "Assets",
         "noAssets": "No assets linked.",
+        "controls": "Controls",
+        "noControls": "No controls linked yet.",
         "requirements": "ISO 27001 requirements",
-        "noRequirements": "No requirements linked yet.",
-        "controls": "Derived controls",
-        "controlsHint": "The controls linked to the risk's requirements. Change them through the requirements.",
-        "noControls": "No controls follow from the linked requirements.",
+        "requirementsHint": "Met by the risk's controls.",
+        "noRequirements": "No requirements follow from the linked controls.",
         "vulnerabilities": "Vulnerabilities",
         "noVulnerabilities": "No vulnerabilities linked."
       },
@@ -2528,7 +2534,7 @@
         "assetNotFound": "A linked asset no longer exists.",
         "stale": "This risk was changed by someone else. The latest version is loaded; make your change again.",
         "assetNotInInventory": "A linked asset is a discovered find that is not in the inventory.",
-        "requirementNotFound": "A linked requirement no longer exists."
+        "controlNotFound": "A linked control is not a control of this organization."
       },
       "toast": {
         "created": "Risk added",
@@ -2536,7 +2542,7 @@
         "deleted": "Risk deleted",
         "saveError": "Could not save the risk.",
         "deleteError": "Could not delete the risk.",
-        "linksFailed": "{key} is saved, but its requirement or vulnerability links were not. Save again to retry them."
+        "linksFailed": "{key} is saved, but its control or vulnerability links were not. Save again to retry them."
       }
     },
     "policies": {

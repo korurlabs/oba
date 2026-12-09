@@ -281,7 +281,11 @@
       "missionRankRequired": "Missie Rang is verplicht",
       "percentageRange": "Voer een heel getal van 0 tot en met 100 in.",
       "milestone": "Mijlpaal",
-      "noMilestone": "Geen mijlpaal"
+      "noMilestone": "Geen mijlpaal",
+      "control": "Beheersmaatregel",
+      "noControl": "Geen beheersmaatregel",
+      "openControl": "{key} openen",
+      "controlNotFound": "Deze beheersmaatregel bestaat niet meer. Kies een andere beheersmaatregel."
     },
     "markdown": {
       "descriptionTooLong": "De beschrijving is te lang nadat afbeeldings-URL's zijn toegevoegd. Maak hem korter."
@@ -952,6 +956,7 @@
         "milestoneCleared": "{count, plural, one {# ticket is} other {# tickets zijn}} de mijlpaal kwijt, omdat die niet bij het doelbord of een gerelateerd bord hoort: {keys}",
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
+        "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }
     },
@@ -2430,6 +2435,7 @@
         "approvalAll": "Alle goedkeuringen",
         "treatmentAll": "Alle behandelingen",
         "assetAll": "Alle assets",
+        "controlAll": "Alle maatregelen",
         "cell": "Kans {likelihood} × impact {impact}",
         "clear": "Filters wissen"
       },
@@ -2464,10 +2470,10 @@
         "approvedOn": "Goedgekeurd op",
         "approvedBy": "Goedgekeurd door",
         "approvedByHint": "Namen en rollen, zoals de CISO en de CEO.",
-        "requirements": "ISO 27001-eisen",
-        "requirementsHint": "De Kazan-maatregelen van het risico volgen hieruit.",
-        "requirementsPlaceholder": "Kies eisen uit bijlage A",
-        "derivedControls": "Afgeleide maatregelen",
+        "controls": "Maatregelen",
+        "controlsHint": "De maatregelen die dit risico behandelen.",
+        "controlsPlaceholder": "Kies maatregelen",
+        "derivedRequirements": "Afgeleide eisen",
         "vulnerabilities": "Kwetsbaarheden",
         "vulnerabilitiesHint": "Kwetsbaarheden die dit risico waarschijnlijker maken.",
         "vulnerabilitiesPlaceholder": "Kies kwetsbaarheden"
@@ -2475,11 +2481,11 @@
       "detail": {
         "assets": "Assets",
         "noAssets": "Geen assets gekoppeld.",
+        "controls": "Maatregelen",
+        "noControls": "Nog geen maatregelen gekoppeld.",
         "requirements": "ISO 27001-eisen",
-        "noRequirements": "Nog geen eisen gekoppeld.",
-        "controls": "Afgeleide maatregelen",
-        "controlsHint": "De maatregelen die aan de eisen van het risico gekoppeld zijn. Wijzig ze via de eisen.",
-        "noControls": "Er volgen geen maatregelen uit de gekoppelde eisen.",
+        "requirementsHint": "Vervuld door de maatregelen van het risico.",
+        "noRequirements": "Er volgen geen eisen uit de gekoppelde maatregelen.",
         "vulnerabilities": "Kwetsbaarheden",
         "noVulnerabilities": "Geen kwetsbaarheden gekoppeld."
       },
@@ -2528,7 +2534,7 @@
         "assetNotFound": "Een gekoppeld asset bestaat niet meer.",
         "stale": "Dit risico is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan.",
         "assetNotInInventory": "Een gekoppeld asset is een gevonden resource die niet in de inventaris staat.",
-        "requirementNotFound": "Een gekoppelde eis bestaat niet meer."
+        "controlNotFound": "Een gekoppelde maatregel is geen maatregel van deze organisatie."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2536,7 +2542,7 @@
         "deleted": "Risico verwijderd",
         "saveError": "Het risico kon niet worden opgeslagen.",
         "deleteError": "Het risico kon niet worden verwijderd.",
-        "linksFailed": "{key} is opgeslagen, maar de koppelingen met eisen of kwetsbaarheden niet. Sla opnieuw op om het nog eens te proberen."
+        "linksFailed": "{key} is opgeslagen, maar de koppelingen met maatregelen of kwetsbaarheden niet. Sla opnieuw op om het nog eens te proberen."
       }
     },
     "policies": {

@@ -24,7 +24,7 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceRiskLinksInternal;
-import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
@@ -42,7 +42,6 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceUserLookup;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
-import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
@@ -62,14 +61,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * A list reads its links in one query per link type for all listed risks, so the
  * number of queries does not grow with the number of risks. Levels, criticalities and
- * the controls derived from the requirements are computed on every read. The
+ * the requirements derived from the risk's controls are computed on every read. The
  * vulnerability services read risks through this service, so it must not depend on
  * any vulnerability service: that would close a bean cycle.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @Service
 @RequiredArgsConstructor
@@ -79,11 +78,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskQueryServiceImpl.class);
 
-    // Reads the organization's risks and their asset, requirement and vulnerability links.
+    // Reads the organization's risks, their asset, control and vulnerability links, and the requirements of their
+    // controls.
     private final ComplianceRiskRepository riskRepository;
-
-    // Reads the controls that meet the linked requirements, from which a risk's controls are derived.
-    private final ComplianceControlRepository controlRepository;
 
     // Builds the risk responses and the risk summaries of the vulnerability side.
     private final ComplianceRiskMapper riskMapper;
@@ -115,7 +112,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     /**
      * Purpose:
      * Lists the organization's risks that match the filters, in the requested order,
-     * with their level, assets, requirements, derived controls and vulnerabilities.
+     * with their level, assets, controls, derived requirements and vulnerabilities.
      *
      * Bigger picture:
      * Feeds the risk register. Not paged, since a register holds tens of risks; the
@@ -136,7 +133,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         // Read the organization's risks that match the filters, in the order the register asked for.
         List<ComplianceRisk> matchingRisks = riskRepository.findAll(
                 ComplianceRiskSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
-        // Put together each row with its level, links and the controls derived from its requirements.
+        // Put together each row with its level, links and the requirements its controls meet.
         List<ComplianceRiskListResponse> riskList = buildRiskList(organizationId, matchingRisks);
         // Record how many risks the register shows, to explain a list that looks too short.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISKS_LISTED, organizationId, riskList.size());
@@ -154,7 +151,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * {@link #readLinks}, the same reads a list row uses, so a row and a detail show the
      * same values. The ID lists are taken from those same links, sorted by
      * {@link #listAssetsInTheOrderTheDatabaseSorts},
-     * {@link #listRequirementsInTheOrderTheDatabaseSorts} and
+     * {@link #listControlsInTheOrderTheDatabaseSorts} and
      * {@link #listVulnerabilitiesInTheOrderTheDatabaseSorts}, so the risk's link sets are
      * not loaded a second time.
      *
@@ -174,9 +171,9 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, List.of(risk));
         // Put together the detail with the sorted link lists the edit screen sends back.
         ComplianceRiskDetailResponse riskDetail = buildRiskDetail(risk, riskLinks);
-        // Record how many assets, requirements and vulnerabilities the risk is linked to.
+        // Record how many assets, controls and vulnerabilities the risk is linked to.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RISK_DETAIL_BUILT, risk.getId(), organizationId,
-                riskDetail.assetIds().size(), riskDetail.requirementIds().size(),
+                riskDetail.assetIds().size(), riskDetail.controlIds().size(),
                 riskDetail.vulnerabilityIds().size());
         return riskDetail;
     }
@@ -184,7 +181,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     /**
      * Purpose:
      * Reads one live risk of the organization with its version and the IDs of its
-     * assets, requirements and vulnerabilities.
+     * assets, controls and vulnerabilities.
      *
      * Bigger picture:
      * Backs GET /kazan/compliance/risks/{riskId}, which an edit screen calls before it
@@ -401,13 +398,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * No risks means nothing to show, so no link query runs for nothing.
      *
      * Step 2 - Read the links and editors:
-     * {@link #readLinks} reads the asset, requirement, control and vulnerability links and
-     * the last editors of all risks in one query each.
+     * {@link #readLinks} reads the asset, control and vulnerability links, the requirements
+     * of the linked controls and the last editors of all risks in one query each.
      *
      * Step 3 - Build one response per risk:
-     * Each risk gets its last editor, the level of its score, its links and the controls
-     * derived from its requirements by {@link #deriveControls}, an empty list for a link
-     * type it has none of, in the order of the input.
+     * Each risk gets its last editor, the level of its score, its links and the
+     * requirements its controls meet, an empty list for a link type it has none of, in the
+     * order of the input.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -426,12 +423,10 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         ComplianceRiskLinksInternal riskLinks = readLinks(organizationId, risks);
         // Describe every risk in the order of the input, each with its editor, level and links.
         for (ComplianceRisk risk : risks) {
-            List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(
-                    riskLinks.requirements(), risk.getId());
             riskList.add(riskMapper.toListResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
                     levelCalculator.levelOf(risk.getScore()), linkGrouper.linksOf(riskLinks.assets(), risk.getId()),
-                    requirementLinks, deriveControls(selectRequirementsOfTheRisk(requirementLinks),
-                            riskLinks.controlLinks()),
+                    linkGrouper.linksOf(riskLinks.requirements(), risk.getId()),
+                    linkGrouper.linksOf(riskLinks.controls(), risk.getId()),
                     linkGrouper.linksOf(riskLinks.vulnerabilities(), risk.getId())));
         }
         return riskList;
@@ -456,15 +451,15 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      */
     private ComplianceRiskDetailResponse buildRiskDetail(ComplianceRisk risk, ComplianceRiskLinksInternal riskLinks) {
         List<ComplianceAssetSummaryResponse> assetLinks = linkGrouper.linksOf(riskLinks.assets(), risk.getId());
-        List<ComplianceRiskRequirementLinkProjection> requirementLinks = linkGrouper.linksOf(
-                riskLinks.requirements(), risk.getId());
+        List<ComplianceRequirementControlResponse> controlLinks = linkGrouper.linksOf(riskLinks.controls(),
+                risk.getId());
         List<ComplianceRiskVulnerabilityResponse> vulnerabilityLinks = linkGrouper.linksOf(
                 riskLinks.vulnerabilities(), risk.getId());
         return riskMapper.toDetailResponse(risk, riskLinks.users().get(risk.getUpdatedById()),
-                levelCalculator.levelOf(risk.getScore()), assetLinks, requirementLinks,
-                deriveControls(selectRequirementsOfTheRisk(requirementLinks), riskLinks.controlLinks()),
+                levelCalculator.levelOf(risk.getScore()), assetLinks,
+                linkGrouper.linksOf(riskLinks.requirements(), risk.getId()), controlLinks,
                 vulnerabilityLinks, listAssetsInTheOrderTheDatabaseSorts(assetLinks),
-                listRequirementsInTheOrderTheDatabaseSorts(requirementLinks),
+                listControlsInTheOrderTheDatabaseSorts(controlLinks),
                 listVulnerabilitiesInTheOrderTheDatabaseSorts(vulnerabilityLinks));
     }
 
@@ -478,10 +473,12 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * The asset links of all risks are read in one query and grouped by risk, each
      * turned into an asset summary with its derived criticality.
      *
-     * Step 3 - Read the requirement links and the controls that meet them:
-     * The requirement links of all risks are read in one query and grouped by risk.
-     * The controls linked to any of those requirements are read in one more query,
-     * skipped when no risk has a requirement, so each risk's controls can be derived.
+     * Step 3 - Read the control links and the requirements those controls meet:
+     * The control links of all risks are read in one query and grouped by risk, each
+     * turned into a control summary. The requirements met by those controls are read in
+     * one more query and grouped by risk, keeping each requirement once per risk by
+     * {@link #selectDistinctRequirements}, since two controls of a risk may meet the same
+     * requirement. A risk stores no requirements of its own: they follow from its controls.
      *
      * Step 4 - Read and group the vulnerability links:
      * The vulnerability links of all risks are read in one query and grouped by risk,
@@ -496,7 +493,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-07
-     * @updated 2026-12-07
+     * @updated 2026-12-09
      * @param organizationId the organization of the request
      * @param risks the risks, never empty
      * @return the links and editors of the risks
@@ -519,20 +516,15 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                             link.getAvailability())));
         }
 
-        // 3. Read the requirement links and the controls that meet them
-        Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = new HashMap<>();
-        Set<UUID> requirementIds = new LinkedHashSet<>();
-        // Goal: derive each risk's controls from its requirements. We group the links and note every requirement once.
-        for (ComplianceRiskRequirementLinkProjection link : riskRepository.findRequirementLinksByRiskIds(
-                organizationId, riskIds)) {
-            linkGrouper.addTo(requirements, link.getRiskId(), link);
-            requirementIds.add(link.getRequirementId());
+        // 3. Read the control links and the requirements those controls meet
+        Map<UUID, List<ComplianceRequirementControlResponse>> controls = new HashMap<>();
+        // Goal: the register shows the controls chosen to treat each risk. Each link row becomes a control summary.
+        for (ComplianceControlLinkProjection link : riskRepository.findControlLinksByRiskIds(organizationId,
+                riskIds)) {
+            linkGrouper.addTo(controls, link.getOwnerId(), riskMapper.toControlResponse(link));
         }
-        List<ComplianceRequirementControlLinkProjection> controlLinks = new ArrayList<>();
-        // Without any linked requirement there are no controls to derive, so the control query is skipped.
-        if (!requirementIds.isEmpty()) {
-            controlLinks = controlRepository.findRequirementLinks(organizationId, requirementIds);
-        }
+        Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = selectDistinctRequirements(
+                riskRepository.findRequirementLinksByRiskIds(organizationId, riskIds));
 
         // 4. Read and group the vulnerability links
         Map<UUID, List<ComplianceRiskVulnerabilityResponse>> vulnerabilities = new HashMap<>();
@@ -550,69 +542,44 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         for (ComplianceRisk risk : risks) {
             userIds.add(risk.getUpdatedById());
         }
-        return new ComplianceRiskLinksInternal(assets, requirements, controlLinks, vulnerabilities,
+        return new ComplianceRiskLinksInternal(assets, controls, requirements, vulnerabilities,
                 userLookup.usersByIds(userIds));
     }
 
     /**
      * Purpose:
-     * Collects the requirement IDs of one risk's requirement links.
+     * Groups the requirement links of the risks' controls by risk, keeping each
+     * requirement once per risk, in the order of the links.
      *
      * Bigger picture:
-     * {@link #deriveControls} keeps only the control links of these requirements, so a
-     * risk shows the controls of its own requirements and not those of another risk read
-     * in the same list.
+     * The requirements of a risk follow from its controls, and two controls of one risk
+     * may meet the same requirement, so the link query returns that requirement once per
+     * control. The first link of each requirement is kept, so the framework and document
+     * order of the query stays.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param requirementLinks the risk's requirement links
-     * @return the IDs of the risk's requirements
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param requirementLinks the requirement links of the risks' controls, in framework and document order
+     * @return the distinct requirements per risk ID, in the same order
      */
-    private static Set<UUID> selectRequirementsOfTheRisk(
+    private Map<UUID, List<ComplianceRiskRequirementLinkProjection>> selectDistinctRequirements(
             List<ComplianceRiskRequirementLinkProjection> requirementLinks) {
-        Set<UUID> requirementsOfTheRisk = new HashSet<>();
-        // Note the requirement of every link, so the controls can be matched to this risk alone.
+        Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = new HashMap<>();
+        Map<UUID, Set<UUID>> seenRequirementsOfEachRisk = new HashMap<>();
+        // Look at every link in query order; a requirement already kept for the same risk is skipped.
         for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
-            requirementsOfTheRisk.add(link.getRequirementId());
-        }
-        return requirementsOfTheRisk;
-    }
-
-    /**
-     * Purpose:
-     * Derives the controls that treat a risk through its requirements: the distinct
-     * controls of the risk's requirements, in the order of the control links.
-     *
-     * Bigger picture:
-     * A risk has no control links of its own; it is treated by the controls that meet the
-     * requirements it relates to. The control links arrive by control number for all
-     * requirements of a list, so only those of this risk's requirements are kept, and a
-     * control that meets two of them is listed once. Each kept link is mapped by
-     * {@link ComplianceRiskMapper#toControlResponse}.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param requirementIds the IDs of the risk's requirements
-     * @param controlLinks   the control links of the requirements, by control number
-     * @return the distinct controls of the risk, by control number; empty when it has no requirement
-     */
-    private List<ComplianceRequirementControlResponse> deriveControls(
-            Set<UUID> requirementIds, List<ComplianceRequirementControlLinkProjection> controlLinks) {
-        List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
-        Set<UUID> seen = new HashSet<>();
-        // Look at every control link, in control number order; seen remembers the controls already added.
-        for (ComplianceRequirementControlLinkProjection link : controlLinks) {
-            // Keep a link only when it belongs to one of the risk's requirements and its control is new, so a control
-            // that meets two of the requirements is listed once.
-            if (requirementIds.contains(link.getRequirementId()) && seen.add(link.getControlId())) {
-                controls.add(riskMapper.toControlResponse(link));
+            Set<UUID> seenRequirements = seenRequirementsOfEachRisk.get(link.getRiskId());
+            if (seenRequirements == null) {
+                seenRequirements = new HashSet<>();
+                seenRequirementsOfEachRisk.put(link.getRiskId(), seenRequirements);
+            }
+            if (seenRequirements.add(link.getRequirementId())) {
+                linkGrouper.addTo(requirements, link.getRiskId(), link);
             }
         }
-        return controls;
+        return requirements;
     }
 
     /**
@@ -645,30 +612,30 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
 
     /**
      * Purpose:
-     * Lists the IDs of the requirements linked to a risk, sorted by their text form, for its
+     * Lists the IDs of the controls linked to a risk, sorted by their text form, for its
      * {@link ComplianceRiskDetailResponse}.
      *
      * Bigger picture:
-     * Fills {@link ComplianceRiskDetailResponse#requirementIds()}, the list an edit screen sends
+     * Fills {@link ComplianceRiskDetailResponse#controlIds()}, the list an edit screen sends
      * back with its next update, in the order PostgreSQL gives UUIDs, as
      * {@link #listAssetsInTheOrderTheDatabaseSorts} explains. The IDs come from the
-     * requirement links the detail already read.
+     * control links the detail already read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-07
-     * @updated 2026-12-07
-     * @param requirementLinks the risk's requirement links
-     * @return the requirement IDs, sorted; empty when the risk has none
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param controlLinks the risk's control summaries
+     * @return the control IDs, sorted; empty when the risk has none
      */
-    private static List<UUID> listRequirementsInTheOrderTheDatabaseSorts(
-            List<ComplianceRiskRequirementLinkProjection> requirementLinks) {
-        Map<String, UUID> requirementsByText = new TreeMap<>();
-        // File each linked requirement under the text of its ID; the tree map keeps the texts sorted.
-        for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
-            requirementsByText.put(link.getRequirementId().toString(), link.getRequirementId());
+    private static List<UUID> listControlsInTheOrderTheDatabaseSorts(
+            List<ComplianceRequirementControlResponse> controlLinks) {
+        Map<String, UUID> controlsByText = new TreeMap<>();
+        // File each linked control under the text of its ID; the tree map keeps the texts sorted.
+        for (ComplianceRequirementControlResponse control : controlLinks) {
+            controlsByText.put(control.id().toString(), control.id());
         }
-        return new ArrayList<>(requirementsByText.values());
+        return new ArrayList<>(controlsByText.values());
     }
 
     /**

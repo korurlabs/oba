@@ -74,12 +74,13 @@ func frameworkRequirements(c *client.Client, framework string) ([]client.Complia
 }
 
 // RiskFilter is what risk list narrows the register to; an empty field filters nothing. Asset,
-// Requirement and Vulnerability are keys or codes, resolved exactly to the id the API filters by;
-// Requirement is a code of Framework.
+// Control, Requirement and Vulnerability are keys or codes, resolved exactly to the id the API
+// filters by; Requirement is a code of Framework and keeps the risks with a linked control that
+// meets it.
 type RiskFilter struct {
-	Search, Key, Status, Treatment, Approval, Owner string
-	Asset, Requirement, Vulnerability, Framework    string
-	SortBy, SortDir                                 string
+	Search, Key, Status, Treatment, Approval, Owner       string
+	Asset, Control, Requirement, Vulnerability, Framework string
+	SortBy, SortDir                                       string
 }
 
 // Check refuses a malformed filter before any call.
@@ -118,8 +119,8 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 	return q, err
 }
 
-// Query checks the filter and returns the API's query for it, with the asset, requirement and
-// vulnerability resolved to their ids by exact key or code.
+// Query checks the filter and returns the API's query for it, with the asset, control,
+// requirement and vulnerability resolved to their ids by exact key, id or code.
 func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) {
 	q, err := f.query()
 	if err != nil {
@@ -131,6 +132,13 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 			return q, err
 		}
 		q.Filters["assetId"] = a.ID
+	}
+	if strings.TrimSpace(f.Control) != "" {
+		ct, err := resolveControlRef(c, f.Control)
+		if err != nil {
+			return q, err
+		}
+		q.Filters["controlId"] = ct.ID
 	}
 	if strings.TrimSpace(f.Requirement) != "" {
 		catalogue, err := frameworkRequirements(c, f.Framework)
@@ -179,8 +187,8 @@ func PrintRisks(out io.Writer, list []client.ComplianceRisk) error {
 	return w.Flush()
 }
 
-// PrintRisk writes every field of one risk, its assets, requirements, derived controls and
-// vulnerabilities.
+// PrintRisk writes every field of one risk, its assets, the controls that treat it, the
+// requirements those controls meet and its vulnerabilities.
 func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-16s %s\n", label, value)
@@ -221,15 +229,15 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	}
 	section("Assets:", rows)
 	rows = nil
-	for _, q := range r.Requirements {
-		rows = append(rows, fmt.Sprintf("%s  %s", guardrail.OneLine(q.Code), guardrail.OneLine(q.Title)))
-	}
-	section("Requirements:", rows)
-	rows = nil
 	for _, ct := range r.Controls {
 		rows = append(rows, fmt.Sprintf("%s  %s  %s", guardrail.OneLine(ct.Key), guardrail.OneLine(ct.Outcome), guardrail.OneLine(ct.Name)))
 	}
 	section("Controls:", rows)
+	rows = nil
+	for _, q := range r.Requirements {
+		rows = append(rows, fmt.Sprintf("%s  %s", guardrail.OneLine(q.Code), guardrail.OneLine(q.Title)))
+	}
+	section("Requirements:", rows) // derived from the controls, never linked directly
 	rows = nil
 	for _, v := range r.Vulnerabilities {
 		rows = append(rows, fmt.Sprintf("%s  %s  %s  %s", guardrail.OneLine(v.Key), guardrail.OneLine(v.Severity),

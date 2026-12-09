@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceCon
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -49,7 +51,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-07
+ * @updated 2026-12-09
  */
 @Service
 @RequiredArgsConstructor
@@ -204,6 +206,38 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
 
     /**
      * Purpose:
+     * Reads the summaries of the organization's controls among these IDs.
+     *
+     * Bigger picture:
+     * Serves the ticket link write, which must prove that the control a ticket implements
+     * belongs to the organization, and the ticket reads, which show the control of every
+     * ticket on a page from one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param controlIds     the controls
+     * @return the control summaries per control ID, by control number
+     */
+    @Override
+    public Map<UUID, ComplianceRequirementControlResponse> getSummariesByIds(UUID organizationId,
+                                                                             Collection<UUID> controlIds) {
+        // Record how many controls another domain asks for and where.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_SUMMARIES_READING, organizationId,
+                controlIds.size());
+        // Read the controls of this organization among the IDs, each as a summary.
+        Map<UUID, ComplianceRequirementControlResponse> summaryOfEachControl = findSummaryOfEachControl(
+                organizationId, controlIds);
+        // Record how many of them exist, so a refused link or a missing summary can be traced.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CONTROL_SUMMARIES_READ, organizationId,
+                summaryOfEachControl.size());
+        return summaryOfEachControl;
+    }
+
+    /**
+     * Purpose:
      * Reads the controls of the organization among the IDs, by number.
      *
      * Bigger picture:
@@ -223,6 +257,38 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
             return new ArrayList<>();
         }
         return controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, new LinkedHashSet<>(ids));
+    }
+
+    /**
+     * Purpose:
+     * Reads the organization's controls among these IDs and files each, as a summary,
+     * under its ID.
+     *
+     * Bigger picture:
+     * An empty ID list answers without a query, since an IN clause needs at least one
+     * value. The map keeps the control number order of the query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param controlIds     the controls
+     * @return the control summaries per control ID
+     */
+    private Map<UUID, ComplianceRequirementControlResponse> findSummaryOfEachControl(UUID organizationId,
+                                                                                     Collection<UUID> controlIds) {
+        Map<UUID, ComplianceRequirementControlResponse> summaryOfEachControl = new LinkedHashMap<>();
+        // Without IDs there is nothing to look up, so no query runs.
+        if (controlIds.isEmpty()) {
+            return summaryOfEachControl;
+        }
+        // File every control of the organization under its ID; a foreign or deleted one is not found.
+        for (ComplianceControl control : controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(
+                organizationId, controlIds)) {
+            summaryOfEachControl.put(control.getId(), controlMapper.toControlResponse(control));
+        }
+        return summaryOfEachControl;
     }
 
     /**

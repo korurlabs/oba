@@ -36,7 +36,7 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 @Getter
 @Setter
@@ -83,8 +83,14 @@ public class ComplianceRiskQueryRequest extends QuerySortRequest {
             example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
     private UUID assetId;
 
-    // Shows the risks one requirement answers, as the requirement detail does; null means all risks.
-    @Schema(description = "Keep the risks linked to this requirement", nullable = true,
+    // Shows the risks one control treats, as the control detail does; null means all risks.
+    @Schema(description = "Keep the risks linked to this control", nullable = true,
+            example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+    private UUID controlId;
+
+    // Shows the risks one requirement answers through the controls that meet it, as the requirement detail does;
+    // null means all risks.
+    @Schema(description = "Keep the risks with a linked control that meets this requirement", nullable = true,
             example = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")
     private UUID requirementId;
 

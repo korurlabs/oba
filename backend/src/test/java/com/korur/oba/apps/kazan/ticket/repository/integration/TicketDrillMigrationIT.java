@@ -16,7 +16,7 @@ import java.util.UUID;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints of V1_2_193 and V1_2_194 (playbooks, their steps and the drill fields of a ticket) on the
+ * Proves the constraints of V1_2_195 and V1_2_196 (playbooks, their steps and the drill fields of a ticket) on the
  * schema the application runs on: the playbook step table, the DRILL ticket check, the drill field checks, the one
  * live successor per ticket, the ticket risk and control join tables, and the playbook foreign keys.
  */

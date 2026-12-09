@@ -36,7 +36,7 @@ public final class ComplianceRiskServiceLogConstant {
 
     // Logged after the fields and links of a risk are saved, with its new score and the size of each link set.
     public static final String RISK_UPDATED = "Risk updated: id={}, organizationId={}, score={}, assets={}, "
-            + "requirements={}, vulnerabilities={}";
+            + "controls={}, vulnerabilities={}";
 
     // Logged after a risk is marked deleted.
     public static final String RISK_DELETED = "Risk deleted: id={}, organizationId={}";
@@ -67,7 +67,7 @@ public final class ComplianceRiskServiceLogConstant {
 
     // Logged after the detail of a risk is put together, with the size of each link set.
     public static final String RISK_DETAIL_BUILT = "Risk detail built: id={}, organizationId={}, assets={}, "
-            + "requirements={}, vulnerabilities={}";
+            + "controls={}, vulnerabilities={}";
 
     // Logged when the vulnerability list asks which vulnerabilities a risk names.
     public static final String RISK_VULNERABILITIES_READING = "Reading vulnerabilities of risk: id={}, organizationId={}";

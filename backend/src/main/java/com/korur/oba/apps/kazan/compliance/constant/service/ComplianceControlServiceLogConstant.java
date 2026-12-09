@@ -93,4 +93,11 @@ public final class ComplianceControlServiceLogConstant {
 
     // Logged after the controls among a set of IDs are read.
     public static final String CONTROLS_BY_IDS_READ = "Controls by IDs read: organizationId={}, found={}";
+
+    // Logged when another domain, such as tickets, asks for the summaries of controls it links to.
+    public static final String CONTROL_SUMMARIES_READING = "Reading control summaries by ID: organizationId={}, "
+            + "requested={}";
+
+    // Logged after the control summaries are read; fewer than requested means some controls are deleted or foreign.
+    public static final String CONTROL_SUMMARIES_READ = "Control summaries read by ID: organizationId={}, found={}";
 }

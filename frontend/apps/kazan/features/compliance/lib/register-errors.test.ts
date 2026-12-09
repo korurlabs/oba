@@ -16,6 +16,7 @@ describe("riskErrorKey", () => {
     ["KAZ_NOT_026", "notFound"],
     ["KAZ_VAL_069", "approvalInconsistent"],
     ["KAZ_VAL_070", "justificationRequired"],
+    ["KAZ_VAL_076", "controlNotFound"],
     ["ORG_SEC_003", "notAllowed"],
     ["GEN_VAL_001", "invalid"],
   ])("%s maps to %s", (code, key) => {

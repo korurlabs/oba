@@ -101,7 +101,7 @@ func addDrillFlags(cmd *cobra.Command, drillType, playbook *string, intervalMont
 	f.StringVar(playbook, "playbook", "", "playbook key, such as KPBK-01, or id, that a DRILL ticket follows")
 	f.IntVar(intervalMonths, "interval-months", 0, "months from completion to the next drill ticket, 1 to 36; 0 for a one-off drill")
 	f.StringVar(risks, "risk", "", "compliance risk keys or ids a DRILL ticket proves (comma separated)")
-	f.StringVar(controls, "control", "", "compliance control keys or ids a DRILL ticket proves (comma separated)")
+	f.StringVar(controls, "drill-control", "", "compliance control keys or ids a DRILL ticket proves (comma separated)")
 }
 
 // drillInput is the drill flags as given; a flag that was not given stays nil.
@@ -111,6 +111,6 @@ func drillInput(cmd *cobra.Command, drillType, playbook string, intervalMonths i
 		Playbook:       changed(cmd, "playbook", playbook),
 		IntervalMonths: changedInt(cmd, "interval-months", intervalMonths),
 		Risks:          changed(cmd, "risk", risks),
-		Controls:       changed(cmd, "control", controls),
+		Controls:       changed(cmd, "drill-control", controls),
 	}
 }

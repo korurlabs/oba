@@ -29,11 +29,19 @@ var riskColumns = []csvColumn{
 	{Name: "approved_by"},
 	{Name: "acceptance_justification"},
 	{Name: "assets", Aliases: []string{"asset_refs", "asset_keys"}, Required: true},
+	{Name: "controls", Aliases: []string{"control_keys"}},
+	// Read only to refuse it: a risk no longer links to requirements, see errRequirementsColumn.
 	{Name: "requirements", Aliases: []string{"requirement_codes", "annex_a"}},
 	{Name: "vulnerabilities", Aliases: []string{"vulnerability_keys"}},
 	{Name: "description"},
 	{Name: "treatment_plan"},
 }
+
+// errRequirementsColumn refuses a file that still links risks to requirements. A risk links to the
+// organization's controls that treat it and its requirements follow from them, so mapping codes to
+// controls here would hide that change from whoever wrote the file.
+var errRequirementsColumn = errors.New("the risk file has a requirements column, which is no longer read: " +
+	"a risk links to the controls that treat it; name them by key in a controls column, such as KCTL-01;KCTL-04")
 
 // RiskRow is one line of a risk import file. KalkanKey is the risk's key in Kalkan, such as R-07;
 // Score is for checking only, never sent. HasVulnerabilities is false when the file has no
@@ -44,19 +52,20 @@ type RiskRow struct {
 	Input              RiskInput
 	Likelihood, Impact string
 	Score              string
-	Requirements       []string
+	Controls           []string
 	Vulnerabilities    []string
 	HasVulnerabilities bool
-	HasRequirements    bool
+	HasControls        bool
 }
 
 // ParseRiskFile reads a risk import file (RFC 4180, Markdown fields quoted and newlines allowed)
 // with the columns kalkan_id,
 // title, category, owner_role, likelihood, impact, score, treatment, status, residual_level,
-// approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys),
-// requirements (or requirement_codes), optionally vulnerabilities, description and treatment_plan.
-// kalkan_id and the assets hold Kalkan keys (R-07, BM-03). Lists are ;-separated. It checks the layout
-// only; ValidateRiskImport checks the values.
+// approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys), and
+// optionally controls (or control_keys), vulnerabilities, description and treatment_plan.
+// kalkan_id and the assets hold Kalkan keys (R-07, BM-03); controls hold Kazan control keys
+// (KCTL-01). Lists are ;-separated. A requirements column is refused. It checks the layout only;
+// ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
 	if err != nil {
@@ -65,7 +74,10 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	rows := make([]RiskRow, 0, len(records))
 	for _, rec := range records {
 		_, hasVulns := rec.Values["vulnerabilities"]
-		_, hasReqs := rec.Values["requirements"]
+		if _, hasReqs := rec.Values["requirements"]; hasReqs {
+			return nil, errRequirementsColumn
+		}
+		_, hasControls := rec.Values["controls"]
 		rows = append(rows, RiskRow{
 			Line:      rec.Line,
 			KalkanKey: strings.ToUpper(rec.get("kalkan_id")),
@@ -80,10 +92,10 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 			Likelihood:         rec.get("likelihood"),
 			Impact:             rec.get("impact"),
 			Score:              rec.get("score"),
-			Requirements:       splitList(rec.get("requirements")),
+			Controls:           upper(splitList(rec.get("controls"))),
 			Vulnerabilities:    upper(splitList(rec.get("vulnerabilities"))),
 			HasVulnerabilities: hasVulns,
-			HasRequirements:    hasReqs,
+			HasControls:        hasControls,
 		})
 	}
 	return rows, nil
@@ -92,25 +104,21 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 // RiskImportItem is what the import does to one risk, with its link changes.
 type RiskImportItem struct {
 	ImportItem
-	RequirementsAdded      []string `json:"requirementsAdded"`
-	RequirementsRemoved    []string `json:"requirementsRemoved"`
+	ControlsAdded          []string `json:"controlsAdded"`
+	ControlsRemoved        []string `json:"controlsRemoved"`
 	VulnerabilitiesAdded   []string `json:"vulnerabilitiesAdded"`
 	VulnerabilitiesRemoved []string `json:"vulnerabilitiesRemoved"`
 	request                client.ComplianceRiskRequest
 	fieldsChanged          bool
-	requirementIDs         []string
-	setRequirements        bool
+	controlIDs             []string
+	setControls            bool
 	vulnerabilityIDs       []string
 	setVulnerabilities     bool
 }
 
 // RiskImportPlan is the import of one risk file, in ascending number of the Kalkan keys.
 type RiskImportPlan struct {
-	FrameworkKey string           `json:"frameworkKey"`
-	Items        []RiskImportItem `json:"items"`
-	// frameworkIDs are the requirements of the framework: a risk's links to other frameworks are
-	// sent back as they are, since the update replaces the links over every framework.
-	frameworkIDs map[string]bool
+	Items []RiskImportItem `json:"items"`
 }
 
 func (p RiskImportPlan) importItems() []ImportItem {
@@ -132,41 +140,39 @@ func (p RiskImportPlan) Writes() int {
 
 // RiskImportReport is the --json result of risk import.
 type RiskImportReport struct {
-	FrameworkKey string           `json:"frameworkKey"`
-	DryRun       bool             `json:"dryRun"`
-	Applied      int              `json:"applied"`
-	Counts       ImportCounts     `json:"counts"`
-	Items        []RiskImportItem `json:"items"`
+	DryRun  bool             `json:"dryRun"`
+	Applied int              `json:"applied"`
+	Counts  ImportCounts     `json:"counts"`
+	Items   []RiskImportItem `json:"items"`
 }
 
 // Report is the --json result of the plan; applied is the number of risks written.
 func (p RiskImportPlan) Report(dryRun bool, applied int) RiskImportReport {
-	return RiskImportReport{FrameworkKey: p.FrameworkKey, DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
+	return RiskImportReport{DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
 }
 
-// RiskImportData is what a risk file is checked against: the risks and assets, the requirements
-// of the framework, and the vulnerabilities the file names, found by exact key (a key absent from
-// the map was not found).
+// RiskImportData is what a risk file is checked against: the risks, assets and controls of the
+// organization, and the vulnerabilities the file names, found by exact key (a key absent from the
+// map was not found).
 type RiskImportData struct {
-	FrameworkKey    string
 	Risks           []client.ComplianceRisk
 	Assets          []client.ComplianceAsset
-	Requirements    []client.ComplianceRequirementListItem
+	Controls        []client.ComplianceControlListItem
 	Vulnerabilities map[string]client.Vulnerability
 }
 
 // ValidateRiskImport checks every row and returns the plan. A row with a malformed or repeated
 // Kalkan key, an invalid value, a score that is not likelihood × impact, no asset, an asset that is
-// not imported, a code that is no requirement of the framework or a vulnerability key no
+// not imported, a control key no control of the organization has or a vulnerability key no
 // vulnerability has refuses the whole file with every problem listed, as does a missing risk whose
 // title an existing risk or an earlier new row has (trimmed, case ignored). Kalkan keys are not
 // kept: a row is the existing risk whose description notes "Kalkan: <key>", and is otherwise
 // created with the next Kazan key and that note. An asset key of a row is mapped through the same
 // notes to the asset imported from it (BM-07 links the asset noted "Kalkan: BM-07"); a key no note
 // names may still be the Kazan key of an asset. Each risk the file names gets exactly the fields,
-// assets and requirements of its row, and its vulnerabilities when the file has that column.
+// assets of its row, and its controls and vulnerabilities when the file has those columns.
 func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error) {
-	plan := RiskImportPlan{FrameworkKey: d.FrameworkKey, Items: []RiskImportItem{}}
+	plan := RiskImportPlan{Items: []RiskImportItem{}}
 	imported := newKalkanIndex(d.Risks,
 		func(r client.ComplianceRisk) *string { return r.Description },
 		func(r client.ComplianceRisk) string { return r.Key })
@@ -175,9 +181,9 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		titles.add(r.Title, r.Key)
 	}
 	assetLinks := newAssetLinkMap(d.Assets)
-	requirementByCode := map[string]client.ComplianceRequirementListItem{}
-	for _, r := range d.Requirements {
-		requirementByCode[strings.ToUpper(r.Code)] = r
+	controlByKey := map[string]client.ComplianceControlListItem{}
+	for _, ct := range d.Controls {
+		controlByKey[strings.ToUpper(ct.Key)] = ct
 	}
 	var problems []string
 	seen := map[string]int{}
@@ -227,12 +233,12 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			}
 			req.AssetIDs = append(req.AssetIDs, id)
 		}
-		var requirementIDs []string
-		for _, code := range row.Requirements {
-			if r, ok := requirementByCode[strings.ToUpper(code)]; ok {
-				requirementIDs = append(requirementIDs, r.ID)
+		var controlIDs []string
+		for _, k := range row.Controls {
+			if ct, ok := controlByKey[k]; ok {
+				controlIDs = append(controlIDs, ct.ID)
 			} else {
-				bad("%q is not a requirement of %s", guardrail.OneLine(code), d.FrameworkKey)
+				bad("control %s not found in this organization", guardrail.OneLine(k))
 			}
 		}
 		var vulnerabilityIDs []string
@@ -250,7 +256,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		it := RiskImportItem{
 			ImportItem: ImportItem{Line: row.Line, KalkanKey: row.KalkanKey, Name: req.Title, Changed: []string{},
 				number: number},
-			RequirementsAdded: []string{}, RequirementsRemoved: []string{},
+			ControlsAdded: []string{}, ControlsRemoved: []string{},
 			VulnerabilitiesAdded: []string{}, VulnerabilitiesRemoved: []string{}, request: req,
 		}
 		current, exists, ambiguous := imported.find(row.KalkanKey)
@@ -264,20 +270,19 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 				continue
 			}
 		}
-		var currentRequirements []string
+		var currentControls []string
 		if exists {
 			it.ID = current.ID
 			it.Key = current.Key
 			it.Changed = riskChanges(riskRequest(current), req)
 			it.fieldsChanged = len(it.Changed) > 0
-			for _, r := range current.Requirements {
-				currentRequirements = append(currentRequirements, r.ID)
+			for _, ct := range current.Controls {
+				currentControls = append(currentControls, ct.ID)
 			}
 		}
-		if row.HasRequirements {
-			it.requirementIDs, it.RequirementsAdded, it.RequirementsRemoved =
-				requirementChanges(d.Requirements, currentRequirements, requirementIDs)
-			it.setRequirements = len(it.RequirementsAdded) > 0 || len(it.RequirementsRemoved) > 0
+		if row.HasControls {
+			it.controlIDs, it.ControlsAdded, it.ControlsRemoved = controlChanges(d.Controls, currentControls, controlIDs)
+			it.setControls = len(it.ControlsAdded) > 0 || len(it.ControlsRemoved) > 0
 		}
 		if row.HasVulnerabilities {
 			it.vulnerabilityIDs = vulnerabilityIDs
@@ -288,10 +293,10 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		switch {
 		case !exists:
 			it.Action = ActionCreate
-		case it.fieldsChanged || it.setRequirements || it.setVulnerabilities:
+		case it.fieldsChanged || it.setControls || it.setVulnerabilities:
 			it.Action = ActionUpdate
-			if it.setRequirements {
-				it.Changed = append(it.Changed, "requirements")
+			if it.setControls {
+				it.Changed = append(it.Changed, "controls")
 			}
 			if it.setVulnerabilities {
 				it.Changed = append(it.Changed, "vulnerabilities")
@@ -305,28 +310,23 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		return RiskImportPlan{}, &ImportError{What: "risk", Problems: problems}
 	}
 	sort.SliceStable(plan.Items, func(i, j int) bool { return plan.Items[i].number < plan.Items[j].number })
-	plan.frameworkIDs = map[string]bool{}
-	for _, r := range d.Requirements {
-		plan.frameworkIDs[r.ID] = true
-	}
 	return plan, nil
 }
 
-// requirementChanges compares the wanted requirement ids of the framework with the current links
-// and returns the ids to send, in the catalogue's order, and the codes added and removed. Links to
-// other frameworks are not touched.
-func requirementChanges(catalogue []client.ComplianceRequirementListItem, current, wanted []string) ([]string, []string, []string) {
+// controlChanges compares the wanted control ids with the current links and returns the ids to
+// send, in the order of the organization's controls, and the keys added and removed.
+func controlChanges(controls []client.ComplianceControlListItem, current, wanted []string) ([]string, []string, []string) {
 	have, want := setOf(current), setOf(wanted)
 	ids, added, removed := []string{}, []string{}, []string{}
-	for _, r := range catalogue {
+	for _, ct := range controls {
 		switch {
-		case want[r.ID] && !have[r.ID]:
-			added = append(added, r.Code)
-		case have[r.ID] && !want[r.ID]:
-			removed = append(removed, r.Code)
+		case want[ct.ID] && !have[ct.ID]:
+			added = append(added, ct.Key)
+		case have[ct.ID] && !want[ct.ID]:
+			removed = append(removed, ct.Key)
 		}
-		if want[r.ID] {
-			ids = append(ids, r.ID)
+		if want[ct.ID] {
+			ids = append(ids, ct.ID)
 		}
 	}
 	return ids, added, removed
@@ -392,15 +392,10 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	return changed
 }
 
-// LoadRiskImport reads, out of --json, the risks, the assets and the requirements of the framework
-// once each, and every vulnerability the file names through the exact key filter,
-// and validates rows against them. A framework with no requirements is refused as not found.
-func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (RiskImportPlan, error) {
-	requirements, err := frameworkRequirements(c, frameworkKey)
-	if err != nil {
-		return RiskImportPlan{}, err
-	}
-	frameworkKey = strings.TrimSpace(frameworkKey)
+// LoadRiskImport reads, out of --json, the risks, the assets and the controls of the organization
+// once each, and every vulnerability the file names through the exact key filter, and validates
+// rows against them. The controls are read only when the file has a controls column.
+func LoadRiskImport(c *client.Client, rows []RiskRow) (RiskImportPlan, error) {
 	lookup := c.Unrecorded()
 	existing, err := lookup.ListComplianceRisks(client.ComplianceListQuery{})
 	if err != nil {
@@ -409,6 +404,13 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	allAssets, err := lookup.ListAllComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return RiskImportPlan{}, err
+	}
+	var controls []client.ComplianceControlListItem
+	if len(rows) > 0 && rows[0].HasControls {
+		controls, err = lookup.ListComplianceControls(client.ComplianceControlQuery{})
+		if err != nil {
+			return RiskImportPlan{}, err
+		}
 	}
 	vulns := map[string]client.Vulnerability{}
 	for _, row := range rows {
@@ -428,16 +430,14 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 		}
 	}
 	return ValidateRiskImport(rows, RiskImportData{
-		FrameworkKey: frameworkKey, Risks: existing, Assets: allAssets,
-		Requirements: requirements, Vulnerabilities: vulns,
+		Risks: existing, Assets: allAssets, Controls: controls, Vulnerabilities: vulns,
 	})
 }
 
 // ApplyRiskImport creates the missing risks in ascending number of the Kalkan keys and updates the
 // changed ones, and returns how many risks were written. A risk whose fields or links change is sent
 // as one update with the version of its detail, read out of --json just before (a created risk
-// takes the detail the create answered): its links to other frameworks go back as they are, and a
-// link set the file leaves alone is sent back unchanged. A risk changed between that read and the
+// takes the detail the create answered): a link set the file leaves alone is sent back unchanged. A risk changed between that read and the
 // update is refused with the stale-version message.
 func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 	lookup := c.Unrecorded()
@@ -455,9 +455,9 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 			}
 			it.ID = created.ID
 			it.Key = created.Key
-			it.setRequirements = len(it.requirementIDs) > 0
+			it.setControls = len(it.controlIDs) > 0
 			it.setVulnerabilities = len(it.vulnerabilityIDs) > 0
-			if !it.setRequirements && !it.setVulnerabilities {
+			if !it.setControls && !it.setVulnerabilities {
 				applied++
 				continue
 			}
@@ -469,7 +469,7 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 			}
 			detail = read
 		}
-		if _, err := c.UpdateComplianceRisk(it.ID, it.updateRequest(detail, plan.frameworkIDs)); err != nil {
+		if _, err := c.UpdateComplianceRisk(it.ID, it.updateRequest(detail)); err != nil {
 			return applied, fmt.Errorf("risk %s: %w", it.Key, explainStale(err, it.Key))
 		}
 		applied++
@@ -478,27 +478,20 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 }
 
 // updateRequest is the update of the risk detail describes: the file's fields when they changed,
-// else the stored ones; the framework's requirement links of the file, when they changed, next to
-// the links to other frameworks; the file's vulnerabilities when they changed; and the detail's
-// version.
-func (it RiskImportItem) updateRequest(detail client.ComplianceRisk, frameworkIDs map[string]bool) client.ComplianceRiskUpdateRequest {
+// else the stored ones; the file's controls and vulnerabilities when they changed, else the stored
+// ones; and the detail's version.
+func (it RiskImportItem) updateRequest(detail client.ComplianceRisk) client.ComplianceRiskUpdateRequest {
 	req := client.ComplianceRiskUpdateRequest{
 		ComplianceRiskRequest: riskRequest(detail),
-		RequirementIDs:        detail.RequirementIDs,
+		ControlIDs:            detail.ControlIDs,
 		VulnerabilityIDs:      detail.VulnerabilityIDs,
 		Version:               detail.Version,
 	}
 	if it.Action == ActionCreate || it.fieldsChanged {
 		req.ComplianceRiskRequest = it.request
 	}
-	if it.setRequirements {
-		ids := []string{}
-		for _, id := range detail.RequirementIDs {
-			if !frameworkIDs[id] {
-				ids = append(ids, id)
-			}
-		}
-		req.RequirementIDs = append(ids, it.requirementIDs...)
+	if it.setControls {
+		req.ControlIDs = it.controlIDs
 	}
 	if it.setVulnerabilities {
 		req.VulnerabilityIDs = it.vulnerabilityIDs
@@ -515,7 +508,7 @@ func PrintRiskImportPlan(out io.Writer, plan RiskImportPlan) {
 			label string
 			codes []string
 		}{
-			{"add requirements:", it.RequirementsAdded}, {"remove requirements:", it.RequirementsRemoved},
+			{"add controls:", it.ControlsAdded}, {"remove controls:", it.ControlsRemoved},
 			{"add vulnerabilities:", it.VulnerabilitiesAdded}, {"remove vulnerabilities:", it.VulnerabilitiesRemoved},
 		} {
 			if len(p.codes) > 0 {

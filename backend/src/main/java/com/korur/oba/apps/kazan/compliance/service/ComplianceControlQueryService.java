@@ -7,12 +7,14 @@ package com.korur.oba.apps.kazan.compliance.service;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
@@ -28,7 +30,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-05
- * @updated 2026-12-06
+ * @updated 2026-12-09
  */
 public interface ComplianceControlQueryService {
 
@@ -108,4 +110,27 @@ public interface ComplianceControlQueryService {
      * @return the controls of the organization found, by number; a foreign or unknown ID is absent
      */
     List<ComplianceControl> getEntitiesByIds(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
+     * Reads the summaries of the organization's controls among these IDs, for a domain
+     * that links to controls, such as tickets.
+     *
+     * Bigger picture:
+     * One call proves that a linked control belongs to the organization, and fills the
+     * controls of a whole page of tickets in one query. Other domains read controls only
+     * through this service, never through its repository. Controls are deleted for good,
+     * so a deleted control simply has no entry.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @param organizationId the organization of the request
+     * @param controlIds     the controls
+     * @return the control summaries per control ID, by control number; IDs of other
+     *         organizations or of deleted controls have no entry
+     */
+    Map<UUID, ComplianceRequirementControlResponse> getSummariesByIds(UUID organizationId,
+                                                                      Collection<UUID> controlIds);
 }

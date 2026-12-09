@@ -24,6 +24,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
@@ -53,11 +55,15 @@ class ComplianceRiskLinkValidatorUnitTest {
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
 
+    // Answers which of the requested controls belong to the organization.
+    @Mock
+    private ComplianceControlRepository controlRepository;
+
     // Takes the refusal log, which the tests do not check.
     @Mock
     private LoggingService loggingService;
 
-    // The validator under test, over the mocked vulnerability reads.
+    // The validator under test, over the mocked control and vulnerability reads.
     @InjectMocks
     private ComplianceRiskLinkValidator validator;
 
@@ -196,6 +202,158 @@ class ComplianceRiskLinkValidatorUnitTest {
                                 Map.of(ComplianceRiskConstant.FIELD_VULNERABILITY_IDS, List.of(missing)));
                     });
         }
+    }
+
+    /**
+     * Purpose:
+     * Pins the rules of {@link ComplianceRiskLinkValidator#ensureControlsExist}.
+     *
+     * Bigger picture:
+     * Every risk update passes this check before its control links change, so a risk never cites a control of
+     * another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     */
+    @Nested
+    @DisplayName("Checking the controls a risk should be treated by")
+    class EnsureControlsExist {
+
+        /**
+         * Purpose:
+         * Pins that controls of the organization are accepted and returned as read.
+         *
+         * Bigger picture:
+         * The caller links exactly what the check returns.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("Controls of the organization are accepted and returned")
+        void controlsOfTheOrganization_areAcceptedAndReturned() {
+            // Arrange: the organization has two controls, and the admin asks for both.
+            ComplianceControl first = aControl();
+            ComplianceControl second = aControl();
+            Set<UUID> requestedControls = new LinkedHashSet<>(List.of(first.getId(), second.getId()));
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, requestedControls))
+                    .thenReturn(List.of(first, second));
+
+            // Act: the risk update checks the requested controls.
+            List<ComplianceControl> citedControls = validator.ensureControlsExist(organizationId,
+                    List.of(first.getId(), second.getId()));
+
+            // Assert: both controls come back in the order they were read.
+            assertThat(citedControls).containsExactly(first, second);
+        }
+
+        /**
+         * Purpose:
+         * Pins that an ID named twice is looked up once and does not count as missing.
+         *
+         * Bigger picture:
+         * A repeated ID in a request is harmless, so it must not turn a valid save into a refusal.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A control named twice is looked up once and accepted")
+        void controlNamedTwice_isLookedUpOnceAndAccepted() {
+            // Arrange: the organization has one control, which the request names twice.
+            ComplianceControl control = aControl();
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
+                    Set.of(control.getId()))).thenReturn(List.of(control));
+
+            // Act: the risk update checks the requested controls.
+            List<ComplianceControl> citedControls = validator.ensureControlsExist(organizationId,
+                    List.of(control.getId(), control.getId()));
+
+            // Assert: the control comes back once, from a lookup of the one ID.
+            assertThat(citedControls).containsExactly(control);
+            verify(controlRepository).findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
+                    Set.of(control.getId()));
+        }
+
+        /**
+         * Purpose:
+         * Pins that an empty list is accepted without a lookup.
+         *
+         * Bigger picture:
+         * An empty list unlinks every control, so there is nothing to check.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("An empty list is accepted without asking the control repository")
+        void emptyList_isAcceptedWithoutALookup() {
+            // Act: the risk update checks an empty list.
+            List<ComplianceControl> citedControls = validator.ensureControlsExist(organizationId, List.of());
+
+            // Assert: nothing comes back, and the repository was not asked.
+            assertThat(citedControls).isEmpty();
+            verifyNoInteractions(controlRepository);
+        }
+
+        /**
+         * Purpose:
+         * Pins that IDs that are no control of the organization are refused, naming exactly those IDs.
+         *
+         * Bigger picture:
+         * An unknown and a foreign control both read as missing, so the client marks the wrong ones and learns nothing about other organizations.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-09
+         * @updated 2026-12-09
+         */
+        @Test
+        @DisplayName("A control that is unknown or of another organization is refused with KAZ_VAL_076 naming it")
+        void unknownOrForeignControls_areRefusedNamingThem() {
+            // Arrange: the organization has one control; the request also names two it does not have.
+            ComplianceControl known = aControl();
+            UUID firstMissing = UUID.randomUUID();
+            UUID secondMissing = UUID.randomUUID();
+            Set<UUID> requestedControls = new LinkedHashSet<>(List.of(firstMissing, known.getId(), secondMissing));
+            when(controlRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, requestedControls))
+                    .thenReturn(List.of(known));
+
+            // Act and Assert: the check refuses with the control code and names only the two missing IDs.
+            assertThatThrownBy(() -> validator.ensureControlsExist(organizationId,
+                    List.of(firstMissing, known.getId(), secondMissing)))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertThat(exception.getErrorCode()).isEqualTo(
+                                ExceptionDomainKazanError.VAL_COMPLIANCE_CONTROL_NOT_FOUND.getCode());
+                        assertThat(exception.getErrorValues()).isEqualTo(
+                                Map.of(ComplianceRiskConstant.FIELD_CONTROL_IDS, List.of(firstMissing, secondMissing)));
+                    });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Builds a control with its own ID.
+     *
+     * Bigger picture:
+     * The check compares controls by ID only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-09
+     * @return the control
+     */
+    private static ComplianceControl aControl() {
+        return ComplianceControl.builder().id(UUID.randomUUID()).build();
     }
 
     /**

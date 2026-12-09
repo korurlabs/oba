@@ -55,6 +55,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
+import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -68,6 +69,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
@@ -614,7 +616,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
 
             TicketQueryService ticketQueryService = mock(TicketQueryService.class);
             Map<UUID, Integer> responseOrders = new HashMap<>();
-            when(ticketQueryService.toDetailResponse(any(Ticket.class))).thenAnswer(invocation -> {
+            when(ticketQueryService.toDetailResponse(any(Ticket.class), any())).thenAnswer(invocation -> {
                 Ticket mapped = invocation.getArgument(0);
                 responseOrders.put(mapped.getId(), mapped.getDisplayOrder());
                 for (Ticket subTicket : mapped.getSubTickets()) {
@@ -693,6 +695,8 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     new TicketValidator(ticketRepository, loggingService),
                     mock(LabelValidator.class),
                     mock(MilestoneValidator.class),
+                    mock(TicketLinkValidator.class),
+                    mock(TicketComplianceLinkReader.class),
                     mock(TicketMapper.class),
                     ticketQueryService,
                     mock(TicketDrillValidator.class),

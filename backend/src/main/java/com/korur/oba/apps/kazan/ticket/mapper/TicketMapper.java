@@ -4,24 +4,29 @@ package com.korur.oba.apps.kazan.ticket.mapper;
 
 // 2. Third-party
 import org.mapstruct.BeanMapping;
+import org.mapstruct.Context;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.dto.response.BoardListResponse;
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
@@ -87,16 +92,33 @@ public interface TicketMapper {
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "risks", ignore = true)
     @Mapping(target = "controls", ignore = true)
+    @Mapping(target = "controlId", ignore = true)
     Ticket toEntity(TicketCreateRequest request);
 
     /**
      * Maps a ticket entity to a list response DTO. Sprint and parentTicket are mapped by
      * name, so a sub-ticket listed apart from its parent carries the parent's title and
      * the placement of the parent's sub-tickets.
+     * <p>
+     * The control the ticket implements comes from the summaries read once for the whole
+     * answer, sub-tickets included, so a list costs no query per row. A control deleted
+     * since, or one the reader may not see, maps to null.
      */
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
-    TicketListResponse toListResponse(Ticket ticket);
+    @Mapping(source = "controlId", target = "control", qualifiedByName = "toLinkedControl")
+    TicketListResponse toListResponse(Ticket ticket, @Context TicketComplianceLinksInternal complianceLinks);
+
+    /**
+     * Maps a ticket entity to a list response DTO without its control, for the answers
+     * that do not show it: the backlog detail and the sub-tickets of the cross-board list.
+     */
+    @Named("toListResponseWithoutLinks")
+    @Mapping(source = "parentTicket.id", target = "parentTicketId")
+    @Mapping(source = "ticketLabels", target = "labels")
+    @Mapping(target = "subTickets", qualifiedByName = "toListResponseWithoutLinks")
+    @Mapping(target = "control", ignore = true)
+    TicketListResponse toListResponseWithoutLinks(Ticket ticket);
 
     /**
      * Maps the parent of a listed sub-ticket, with the status and placement of each of
@@ -115,6 +137,7 @@ public interface TicketMapper {
     @Mapping(source = "parentTicket.id", target = "parentTicketId")
     @Mapping(source = "ticketLabels", target = "labels")
     @Mapping(source = "drill.type", target = "drillType")
+    @Mapping(target = "subTickets", qualifiedByName = "toListResponseWithoutLinks")
     AllTicketListResponse toAllTicketListResponse(Ticket ticket);
 
     /**
@@ -145,6 +168,9 @@ public interface TicketMapper {
      * <p>
      * The drill details, risks and controls of a DRILL ticket come in already built, because they name the
      * playbook and the neighbouring drill tickets, which the ticket does not hold.
+     * <p>
+     * The control of the ticket and of its sub-tickets comes from the summaries read once
+     * for the answer; one deleted since, or one the reader may not see, maps to null.
      */
     @Mapping(source = "ticket.type", target = "type")
     @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
@@ -152,12 +178,14 @@ public interface TicketMapper {
     @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
     @Mapping(source = "ticket.incident.rca", target = "rca")
     @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
+    @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
     @Mapping(source = "drill", target = "drill")
     @Mapping(source = "risks", target = "risks")
     @Mapping(source = "controls", target = "controls")
     TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
                                           List<TicketComplianceLinkResponse> risks,
-                                          List<TicketComplianceLinkResponse> controls);
+                                          List<TicketComplianceLinkResponse> controls,
+                                          @Context TicketComplianceLinksInternal complianceLinks);
 
     /**
      * Maps the drill details of a DRILL ticket with its playbook and its previous and next drill tickets. A
@@ -243,6 +271,7 @@ public interface TicketMapper {
     @Mapping(target = "drill", ignore = true)
     @Mapping(target = "risks", ignore = true)
     @Mapping(target = "controls", ignore = true)
+    @Mapping(target = "controlId", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 
@@ -252,4 +281,20 @@ public interface TicketMapper {
      */
     @Mapping(source = "board.id", target = "boardId")
     TicketMilestoneResponse toMilestoneResponse(Milestone milestone);
+
+    /**
+     * Finds the summary of the control a ticket implements among the summaries read for
+     * the answer. No link, a control deleted since, or a reader who may not see compliance
+     * data gives null.
+     */
+    @Named("toLinkedControl")
+    default ComplianceRequirementControlResponse toLinkedControl(UUID controlId,
+                                                                 @Context TicketComplianceLinksInternal complianceLinks) {
+        // A ticket that implements no control shows none.
+        if (controlId == null) {
+            return null;
+        }
+        // A readable control has a summary; any other shows as no link.
+        return complianceLinks.controls().get(controlId);
+    }
 }
