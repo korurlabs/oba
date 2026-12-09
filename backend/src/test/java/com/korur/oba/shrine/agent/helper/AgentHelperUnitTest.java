@@ -32,6 +32,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.AppGrantTargetType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -132,11 +133,11 @@ class AgentHelperUnitTest {
 
         /**
          * For an agent of the organization with an owner, notifyOwnerAboutTicket publishes exactly one
-         * AgentTicketNoticeRequestedEvent from the agent, about the ticket, with the text, to the owner alone, and
-         * returns the owner as the person told.
+         * AgentTicketNoticeRequestedEvent from the agent, about the ticket, with the phase and the text, to the owner
+         * alone, and returns the owner as the person told.
          */
         @Test
-        @DisplayName("The owner of an agent of the organization is the only one told about the ticket")
+        @DisplayName("The owner of an agent of the organization is the only one told about the ticket, with its phase")
         void agentWithOwner_tellsTheOwnerAlone() {
             // Arrange
             // The agent belongs to the organization and has an owner.
@@ -145,11 +146,14 @@ class AgentHelperUnitTest {
                     .thenReturn(Optional.of(anAgentOwnedBy(ownerUserId)));
 
             // Act: the agent tells its owner about the ticket.
-            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, NOTICE);
+            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.BACK_TO_TODO, NOTICE);
 
-            // Assert: one notice is asked for, from the agent, about the ticket, naming the owner alone as owner.
+            // Assert: one notice is asked for, from the agent, about the ticket and its phase, naming the owner alone
+            // as owner.
             verify(applicationEventPublisher).publishEvent(new AgentTicketNoticeRequestedEvent(organizationId,
-                    ticketId, agentUserId, NOTICE, AgentConstant.NOTICE_LABEL_OWNER, Set.of(ownerUserId)));
+                    ticketId, agentUserId, AgentWorkPhase.BACK_TO_TODO, NOTICE, AgentConstant.NOTICE_LABEL_OWNER,
+                    Set.of(ownerUserId)));
             // Assert: the owner is named as the person told.
             assertEquals(Set.of(ownerUserId), ownerTold);
         }
@@ -167,7 +171,8 @@ class AgentHelperUnitTest {
                     .thenReturn(Optional.of(anAgentOwnedBy(null)));
 
             // Act: the agent tries to tell its owner about the ticket.
-            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, NOTICE);
+            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.BACK_TO_TODO, NOTICE);
 
             // Assert: no message is asked for and nobody is named as told.
             verifyNoInteractions(applicationEventPublisher);
@@ -186,7 +191,8 @@ class AgentHelperUnitTest {
             when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
 
             // Act: the gone agent tries to tell its owner about the ticket.
-            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, NOTICE);
+            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.BACK_TO_TODO, NOTICE);
 
             // Assert: no message is asked for and nobody is named as told.
             verifyNoInteractions(applicationEventPublisher);
@@ -203,7 +209,8 @@ class AgentHelperUnitTest {
             // Arrange: the run's ticket was deleted, so there is no ticket id.
 
             // Act: the agent tries to tell its owner about the deleted ticket.
-            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, null, NOTICE);
+            Set<UUID> ownerTold = agentHelper.notifyOwnerAboutTicket(organizationId, agentUserId, null,
+                    AgentWorkPhase.BACK_TO_TODO, NOTICE);
 
             // Assert: the agent is not read, no message is asked for and nobody is named as told.
             verifyNoInteractions(userQueryService, applicationEventPublisher);
@@ -231,10 +238,10 @@ class AgentHelperUnitTest {
 
         /**
          * With two recipients, requestTicketNotice publishes exactly one AgentTicketNoticeRequestedEvent from the
-         * agent, about the ticket, with the text, to both recipients.
+         * agent, about the ticket, with the phase and the text, to both recipients.
          */
         @Test
-        @DisplayName("Every recipient is named in one notice request from the agent about the ticket, after the label")
+        @DisplayName("Every recipient is named in one notice request from the agent about the ticket and its phase, after the label")
         void recipients_areNamedInOneNoticeRequest() {
             // Arrange
             // Two people must act on the ticket.
@@ -242,12 +249,12 @@ class AgentHelperUnitTest {
             UUID owner = UUID.randomUUID();
 
             // Act: the agent asks for a notice to both of them as reviewers.
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, "Reviewer",
-                    Set.of(admin, owner));
+            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, AgentWorkPhase.PLAN_WAITING,
+                    NOTICE, "Reviewer", Set.of(admin, owner));
 
-            // Assert: one notice request names the agent, the ticket, the text, the label and both people.
+            // Assert: one notice request names the agent, the ticket, the phase, the text, the label and both people.
             verify(applicationEventPublisher).publishEvent(new AgentTicketNoticeRequestedEvent(organizationId,
-                    ticketId, agentUserId, NOTICE, "Reviewer", Set.of(admin, owner)));
+                    ticketId, agentUserId, AgentWorkPhase.PLAN_WAITING, NOTICE, "Reviewer", Set.of(admin, owner)));
         }
 
         /**
@@ -259,7 +266,8 @@ class AgentHelperUnitTest {
             // Arrange: nobody must act on the ticket, so there are no recipients.
 
             // Act: the agent asks for a message to nobody.
-            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, NOTICE, "Reviewer", Set.of());
+            agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, AgentWorkPhase.PLAN_WAITING,
+                    NOTICE, "Reviewer", Set.of());
 
             // Assert: no message is asked for.
             verifyNoInteractions(applicationEventPublisher);

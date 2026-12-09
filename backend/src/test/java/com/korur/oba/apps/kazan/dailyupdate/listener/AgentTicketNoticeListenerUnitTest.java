@@ -31,6 +31,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.identity.entity.User;
@@ -66,8 +67,8 @@ class AgentTicketNoticeListenerUnitTest {
     void setUp() {
         agent = User.builder().build();
         agent.setId(agentId);
-        notice = new AgentTicketNoticeRequestedEvent(organizationId, ticketId, agentId, NOTICE_TEXT, LABEL,
-                Set.of(deciderId));
+        notice = new AgentTicketNoticeRequestedEvent(organizationId, ticketId, agentId, AgentWorkPhase.PLAN_WAITING,
+                NOTICE_TEXT, LABEL, Set.of(deciderId));
     }
 
     @Nested

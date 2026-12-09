@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.entity.User;
@@ -92,7 +93,8 @@ class AgentTicketNoticeIT extends AbstractAgentIT {
         Set<UUID> recipientIds = Set.of(java.util.Arrays.stream(recipients).map(User::getId).toArray(UUID[]::new));
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
                 eventPublisher.publishEvent(new AgentTicketNoticeRequestedEvent(organizationId,
-                        UUID.fromString(ticketId), UUID.fromString(agentId), text, NOTICE_LABEL, recipientIds)));
+                        UUID.fromString(ticketId), UUID.fromString(agentId), AgentWorkPhase.BACK_TO_TODO, text,
+                        NOTICE_LABEL, recipientIds)));
     }
 
     /** The ids of the live root messages of the Updates channel, those that sit in no thread. */

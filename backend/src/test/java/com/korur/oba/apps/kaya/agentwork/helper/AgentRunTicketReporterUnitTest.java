@@ -16,17 +16,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.dto.AgentWaitingItem;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
+import com.korur.oba.shrine.agent.event.AgentReminderRequestedEvent;
+import com.korur.oba.shrine.agent.event.AgentTicketPhaseChangedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
 import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.identity.entity.User;
@@ -148,18 +156,37 @@ class AgentRunTicketReporterUnitTest {
     class NotifyOwner {
 
         /**
-         * notifyOwner hands the organization, the agent, the ticket and the text to
-         * AgentHelper.notifyOwnerAboutTicket, which finds and tells the owner, and publishes no event of its own.
+         * notifyOwner hands the organization, the agent, the ticket, the phase and the text to
+         * AgentHelper.notifyOwnerAboutTicket, which finds and tells the owner, and publishes the
+         * AgentTicketPhaseChangedEvent of the same phase for the agent's card.
          */
         @Test
-        @DisplayName("The agent's owner is told about the ticket with the text")
-        void ticketAndText_areSentToTheOwner() {
-            // Act: the agent tells its owner about the ticket.
-            reporter.notifyOwner(organizationId, agentUserId, ticketId, COMMENT);
+        @DisplayName("The agent's owner is told about the ticket with the text, and the card shows the phase")
+        void ticketAndText_areSentToTheOwnerAndThePhaseIsReported() {
+            // Act: the agent tells its owner that its build waits for another ticket.
+            reporter.notifyOwner(organizationId, agentUserId, ticketId, AgentWorkPhase.BUILD_WAITING, COMMENT);
 
-            // Assert: the helper gets the ticket and the text, and the reporter asks for no message itself.
-            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, COMMENT);
+            // Assert: the helper gets the ticket, the phase and the text, and the phase is reported for the card.
+            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.BUILD_WAITING, COMMENT);
+            verify(applicationEventPublisher).publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                    agentUserId, AgentWorkPhase.BUILD_WAITING));
+        }
+
+        /**
+         * For a deleted ticket (a null ticket id), notifyOwner publishes no AgentTicketPhaseChangedEvent, since the
+         * card has no line for it, and leaves telling nobody to AgentHelper.notifyOwnerAboutTicket.
+         */
+        @Test
+        @DisplayName("A deleted ticket reports no phase")
+        void deletedTicket_reportsNoPhase() {
+            // Act: the agent tells its owner about a ticket that was deleted.
+            reporter.notifyOwner(organizationId, agentUserId, null, AgentWorkPhase.BACK_TO_TODO, COMMENT);
+
+            // Assert: no phase is published, and the helper gets the null ticket.
             verifyNoInteractions(applicationEventPublisher);
+            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agentUserId, null,
+                    AgentWorkPhase.BACK_TO_TODO, COMMENT);
         }
     }
 
@@ -170,7 +197,7 @@ class AgentRunTicketReporterUnitTest {
         /**
          * notifyDeciders hands AgentHelper.requestTicketNotice the organization, the agent, the ticket, the text and,
          * as recipients, the active ADMIN and OWNER members that the app access lookup keeps as able to open Kaya,
-         * and publishes no event of its own.
+         * with the phase PLAN_WAITING, and publishes the AgentTicketPhaseChangedEvent of that phase for the card.
          */
         @Test
         @DisplayName("The active admins and owners who may open Kaya are the ones told about the plan")
@@ -189,10 +216,12 @@ class AgentRunTicketReporterUnitTest {
             // Act: the agent's plan waits for a decision.
             reporter.notifyDeciders(organizationId, agentUserId, ticketId, COMMENT);
 
-            // Assert: the message is asked for the two who may open Kaya, and the reporter publishes nothing itself.
-            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId, COMMENT,
-                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of(admin, owner));
-            verifyNoInteractions(applicationEventPublisher);
+            // Assert: the message is asked for the two who may open Kaya, and the card shows that the plan waits.
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.PLAN_WAITING, COMMENT, AgentRunConstant.NOTICE_LABEL_REVIEWER,
+                    Set.of(admin, owner));
+            verify(applicationEventPublisher).publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                    agentUserId, AgentWorkPhase.PLAN_WAITING));
         }
 
         /**
@@ -213,8 +242,8 @@ class AgentRunTicketReporterUnitTest {
             reporter.notifyDeciders(organizationId, agentUserId, ticketId, COMMENT);
 
             // Assert: the message request names nobody to tell.
-            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId, COMMENT,
-                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.PLAN_WAITING, COMMENT, AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
         }
 
         /**
@@ -229,10 +258,10 @@ class AgentRunTicketReporterUnitTest {
             // Act: the plan of the deleted ticket waits for a decision.
             reporter.notifyDeciders(organizationId, agentUserId, null, COMMENT);
 
-            // Assert: no member or app access is read, and the message request names nobody to tell.
-            verifyNoInteractions(organizationMemberQueryService, appAccessQueryService);
-            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, null, COMMENT,
-                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
+            // Assert: no member or app access is read, no phase is published, and the message request names nobody.
+            verifyNoInteractions(organizationMemberQueryService, appAccessQueryService, applicationEventPublisher);
+            verify(agentHelper).requestTicketNotice(organizationId, agentUserId, null, AgentWorkPhase.PLAN_WAITING,
+                    COMMENT, AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of());
         }
     }
 
@@ -242,7 +271,8 @@ class AgentRunTicketReporterUnitTest {
 
         /**
          * notifyAssigner asks AgentHelper.requestTicketNotice for one notice to the assigner alone, labelled
-         * "Assigned by", whose text says that no plan run started, followed by the reason.
+         * "Assigned by", with the phase NOT_STARTED, whose text says that no plan run started, followed by the
+         * reason, and publishes the AgentTicketPhaseChangedEvent of that phase for the card.
          */
         @Test
         @DisplayName("The assigner alone is named, as the one who assigned, with the reason no plan run started")
@@ -254,11 +284,14 @@ class AgentRunTicketReporterUnitTest {
             reporter.notifyAssigner(organizationId, agentUserId, ticketId, assignerUserId,
                     AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE);
 
-            // Assert: one notice names the assigner after the label, with the reason after the fixed opening.
+            // Assert: one notice names the assigner after the label, with the reason after the fixed opening, and
+            // the card shows that no work started.
             verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId,
-                    String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
+                    AgentWorkPhase.NOT_STARTED, String.format(AgentRunConstant.NOTICE_NO_PLAN_RUN_STARTED,
                             AgentRunConstant.NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE),
                     AgentRunConstant.NOTICE_LABEL_ASSIGNED_BY, Set.of(assignerUserId));
+            verify(applicationEventPublisher).publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                    agentUserId, AgentWorkPhase.NOT_STARTED));
         }
     }
 
@@ -306,8 +339,8 @@ class AgentRunTicketReporterUnitTest {
         }
 
         /**
-         * reportEnd also passes the same text about the same ticket to AgentHelper.notifyOwnerAboutTicket, so the
-         * owner who must take the ticket over is told.
+         * reportEnd also passes the same text about the same ticket to AgentHelper.notifyOwnerAboutTicket, with the
+         * phase BACK_TO_TODO, so the owner who must take the ticket over is told, and the card shows that phase.
          */
         @Test
         @DisplayName("The owner is told the same text, because the owner must take the ticket over")
@@ -319,8 +352,12 @@ class AgentRunTicketReporterUnitTest {
             // Act: the run ends without its result.
             reporter.reportEnd(organizationId, agentUserId, ticketId, COMMENT);
 
-            // Assert: the owner is told about the ticket with the comment's text.
-            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agentUserId, ticketId, COMMENT);
+            // Assert: the owner is told about the ticket with the comment's text, and the card shows the ticket back
+            // in TODO.
+            verify(agentHelper).notifyOwnerAboutTicket(organizationId, agentUserId, ticketId,
+                    AgentWorkPhase.BACK_TO_TODO, COMMENT);
+            verify(applicationEventPublisher).publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                    agentUserId, AgentWorkPhase.BACK_TO_TODO));
         }
 
         /**
@@ -339,9 +376,168 @@ class AgentRunTicketReporterUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Showing where the agent's work on a ticket stands")
+    class ReportPhase {
+
+        /**
+         * reportPhase publishes one AgentTicketPhaseChangedEvent with the organization, the ticket, the agent and the
+         * phase, and reads no agent.
+         */
+        @Test
+        @DisplayName("A live ticket's phase is published for the agent's card")
+        void liveTicket_publishesThePhase() {
+            // Act: the agent's build opened its pull request.
+            reporter.reportPhase(organizationId, ticketId, agentUserId, AgentWorkPhase.PR_OPEN);
+
+            // Assert: one phase event names the ticket, the agent and the phase, and no agent is read.
+            verify(applicationEventPublisher).publishEvent(new AgentTicketPhaseChangedEvent(organizationId, ticketId,
+                    agentUserId, AgentWorkPhase.PR_OPEN));
+            verifyNoInteractions(userQueryService);
+        }
+
+        /**
+         * For a run whose ticket was deleted (a null ticket id), reportPhase publishes nothing, since the card has
+         * no line for it.
+         */
+        @Test
+        @DisplayName("A deleted ticket's phase is not published")
+        void deletedTicket_publishesNothing() {
+            // Act: the run of a deleted ticket reaches a new phase.
+            reporter.reportPhase(organizationId, null, agentUserId, AgentWorkPhase.BUILDING);
+
+            // Assert: nothing is published.
+            verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking for the agent's morning reminder of its waiting tickets")
+    class RequestReminder {
+
+        /**
+         * With a plan waiting, a build waiting and a run to retry, requestReminder publishes one
+         * AgentReminderRequestedEvent with one item per ticket in the given order: the plan names the active
+         * admins and owners who may open Kaya as Reviewer, the build and the retry name the agent's owner as Owner,
+         * and each text is its reminder with the link of the ticket's agent runs.
+         */
+        @Test
+        @DisplayName("Each waiting ticket gets its block, naming the deciders for a plan and the owner otherwise")
+        void planBuildAndRetry_eachNamesItsPeopleWithTheLink() {
+            // Arrange
+            // The organization has an admin who may open Kaya, and the agent has an owner.
+            UUID admin = UUID.randomUUID();
+            UUID ownerUserId = UUID.randomUUID();
+            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of(admin));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of(admin)))
+                    .thenReturn(Set.of(admin));
+            agentIsLiveWithOwner(ownerUserId);
+            // Three tickets on one board wait: a plan, a build and a run to retry.
+            UUID boardId = UUID.randomUUID();
+            AgentTicketView planTicket = ticket(boardId, "KZN-1");
+            AgentTicketView buildTicket = ticket(boardId, "KZN-2");
+            AgentTicketView retryTicket = ticket(boardId, "KZN-3");
+            List<AgentWaitingTicket> waitingTickets = List.of(
+                    new AgentWaitingTicket(organizationId, agentUserId, planTicket, AgentWorkPhase.PLAN_WAITING),
+                    new AgentWaitingTicket(organizationId, agentUserId, buildTicket, AgentWorkPhase.BUILD_WAITING),
+                    new AgentWaitingTicket(organizationId, agentUserId, retryTicket, AgentWorkPhase.BACK_TO_TODO));
+
+            // Act: the morning run asks for the agent's reminder.
+            reporter.requestReminder(organizationId, agentUserId, waitingTickets);
+
+            // Assert: one reminder lists the three tickets in order, each with its people, label and link.
+            verify(applicationEventPublisher).publishEvent(new AgentReminderRequestedEvent(organizationId,
+                    agentUserId, List.of(
+                            new AgentWaitingItem(planTicket.id(), "KZN-1", AgentWorkPhase.PLAN_WAITING,
+                                    String.format(AgentRunConstant.REMINDER_PLAN_WAITING,
+                                            reporter.ticketRunsUrl(boardId, planTicket.id())),
+                                    AgentRunConstant.NOTICE_LABEL_REVIEWER, Set.of(admin)),
+                            new AgentWaitingItem(buildTicket.id(), "KZN-2", AgentWorkPhase.BUILD_WAITING,
+                                    String.format(AgentRunConstant.REMINDER_BUILD_WAITING,
+                                            reporter.ticketRunsUrl(boardId, buildTicket.id())),
+                                    AgentConstant.NOTICE_LABEL_OWNER, Set.of(ownerUserId)),
+                            new AgentWaitingItem(retryTicket.id(), "KZN-3", AgentWorkPhase.BACK_TO_TODO,
+                                    String.format(AgentRunConstant.REMINDER_RETRY,
+                                            reporter.ticketRunsUrl(boardId, retryTicket.id())),
+                                    AgentConstant.NOTICE_LABEL_OWNER, Set.of(ownerUserId)))));
+        }
+
+        /**
+         * When the organization's agent lookup no longer finds the agent, requestReminder still publishes the
+         * reminder, whose owner blocks name nobody, so the card still shows each ticket's phase.
+         */
+        @Test
+        @DisplayName("An agent that left the organization names no owner, and the reminder is still asked for")
+        void agentLeftTheOrganization_namesNoOwner() {
+            // Arrange
+            // Nobody may decide a plan, and the organization no longer has the agent.
+            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
+                    .thenReturn(Set.of());
+            when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
+            UUID boardId = UUID.randomUUID();
+            AgentTicketView retryTicket = ticket(boardId, "KZN-4");
+
+            // Act: the morning run asks for the reminder of a run to retry.
+            reporter.requestReminder(organizationId, agentUserId, List.of(
+                    new AgentWaitingTicket(organizationId, agentUserId, retryTicket, AgentWorkPhase.BACK_TO_TODO)));
+
+            // Assert: the reminder's block names nobody under the owner label.
+            verify(applicationEventPublisher).publishEvent(new AgentReminderRequestedEvent(organizationId,
+                    agentUserId, List.of(new AgentWaitingItem(retryTicket.id(), "KZN-4", AgentWorkPhase.BACK_TO_TODO,
+                            String.format(AgentRunConstant.REMINDER_RETRY,
+                                    reporter.ticketRunsUrl(boardId, retryTicket.id())),
+                            AgentConstant.NOTICE_LABEL_OWNER, Set.of()))));
+        }
+
+        /**
+         * For an agent whose owner was removed (a null owner id), requestReminder names nobody in the owner blocks.
+         */
+        @Test
+        @DisplayName("An agent without an owner names nobody for a waiting build")
+        void agentWithoutOwner_namesNobody() {
+            // Arrange
+            // Nobody may decide a plan, and the agent's owner was removed.
+            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
+                    .thenReturn(Set.of());
+            agentIsLiveWithOwner(null);
+            UUID boardId = UUID.randomUUID();
+            AgentTicketView buildTicket = ticket(boardId, "KZN-5");
+
+            // Act: the morning run asks for the reminder of a waiting build.
+            reporter.requestReminder(organizationId, agentUserId, List.of(
+                    new AgentWaitingTicket(organizationId, agentUserId, buildTicket, AgentWorkPhase.BUILD_WAITING)));
+
+            // Assert: the reminder's block names nobody under the owner label.
+            verify(applicationEventPublisher).publishEvent(new AgentReminderRequestedEvent(organizationId,
+                    agentUserId, List.of(new AgentWaitingItem(buildTicket.id(), "KZN-5",
+                            AgentWorkPhase.BUILD_WAITING, String.format(AgentRunConstant.REMINDER_BUILD_WAITING,
+                                    reporter.ticketRunsUrl(boardId, buildTicket.id())),
+                            AgentConstant.NOTICE_LABEL_OWNER, Set.of()))));
+        }
+    }
+
     private AgentRunTicketReporter reporterFor(String webUrl) {
         return new AgentRunTicketReporter(userQueryService, organizationMemberQueryService, appAccessQueryService,
                 agentHelper, applicationEventPublisher, new DeliveryProposalProperties(webUrl), new LoggingService());
+    }
+
+    /** An agent the organization still has, with the given owner, who may be null when the owner was removed. */
+    private void agentIsLiveWithOwner(UUID ownerUserId) {
+        when(userQueryService.findAgent(organizationId, agentUserId))
+                .thenReturn(Optional.of(User.builder().id(agentUserId).kind(UserKind.AGENT)
+                        .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId)
+                                .build()).build()));
+    }
+
+    /** A live TODO ticket of the organization on the board, with the key. */
+    private AgentTicketView ticket(UUID boardId, String key) {
+        return new AgentTicketView(UUID.randomUUID(), key, "Title", "Description", AgentTicketStage.TODO, false,
+                boardId, organizationId, false);
     }
 
     /** An agent the organization still has, so it may write comments on its tickets. */

@@ -32,6 +32,7 @@ import com.korur.oba.shrine.access.enums.AppGrantTargetType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.constant.helper.AgentHelperLogConstant;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentTicketNoticeRequestedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -160,14 +161,17 @@ public class AgentHelper {
      * @param organizationId the organization of the agent and the ticket
      * @param agentUserId    the agent, the author of the notice
      * @param ticketId       the ticket the notice is about, nullable once it was deleted
+     * @param phase          where the agent's work on the ticket stands now, which the ticket's line on the
+     *                       agent's daily update card shows
      * @param text           what the owner must know, with the link to act on
      * @return the owner who is told, or an empty set when nobody is
      */
-    public Set<UUID> notifyOwnerAboutTicket(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
+    public Set<UUID> notifyOwnerAboutTicket(UUID organizationId, UUID agentUserId, UUID ticketId,
+                                            AgentWorkPhase phase, String text) {
         // The owner answers for the agent's work, so the owner is the one person who must act.
         Set<UUID> ownerToTell = findOwnerToTell(organizationId, agentUserId, ticketId);
         // Ask Kazan to post the notice after the commit, naming the owner; with nobody to tell, nothing is asked.
-        requestTicketNotice(organizationId, agentUserId, ticketId, text, AgentConstant.NOTICE_LABEL_OWNER,
+        requestTicketNotice(organizationId, agentUserId, ticketId, phase, text, AgentConstant.NOTICE_LABEL_OWNER,
                 ownerToTell);
         return ownerToTell;
     }
@@ -182,17 +186,20 @@ public class AgentHelper {
      * @param organizationId the organization of the agent and the ticket
      * @param agentUserId    the agent, the author of the notice
      * @param ticketId       the ticket the notice is about, nullable once it was deleted
+     * @param phase          where the agent's work on the ticket stands now; the notice carries it, because Kazan
+     *                       may handle the notice before the phase change and must then show the phase on the
+     *                       agent's daily update card itself
      * @param text           what the recipients must know, with the link to act on
      * @param recipientLabel why the recipients are named, such as "Reviewer"; it leads the line that mentions them
      * @param recipients     the people to tell, empty when nobody is
      */
-    public void requestTicketNotice(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
-                                    String recipientLabel, Set<UUID> recipients) {
+    public void requestTicketNotice(UUID organizationId, UUID agentUserId, UUID ticketId, AgentWorkPhase phase,
+                                    String text, String recipientLabel, Set<UUID> recipients) {
         // Record which agent asks for a notice about which ticket, so a notice that never arrived can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTING,
                 ticketId, agentUserId);
         // Ask Kazan to post the notice for the recipients after the commit; nobody to tell needs no notice.
-        publishNoticeToTheRecipients(organizationId, agentUserId, ticketId, text, recipientLabel, recipients);
+        publishNoticeToTheRecipients(organizationId, agentUserId, ticketId, phase, text, recipientLabel, recipients);
         // Record who is told, so a notice asked for nobody shows as an empty list.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentHelperLogConstant.TICKET_NOTICE_REQUESTED,
                 ticketId, agentUserId, recipients);
@@ -224,13 +231,14 @@ public class AgentHelper {
      * Publishes the {@link AgentTicketNoticeRequestedEvent} for the recipients, only when there is somebody to
      * tell.
      */
-    private void publishNoticeToTheRecipients(UUID organizationId, UUID agentUserId, UUID ticketId, String text,
-                                              String recipientLabel, Set<UUID> recipients) {
+    private void publishNoticeToTheRecipients(UUID organizationId, UUID agentUserId, UUID ticketId,
+                                              AgentWorkPhase phase, String text, String recipientLabel,
+                                              Set<UUID> recipients) {
         // Nobody to tell needs no notice, so no event is published.
         if (recipients.isEmpty()) {
             return;
         }
         applicationEventPublisher.publishEvent(new AgentTicketNoticeRequestedEvent(organizationId, ticketId,
-                agentUserId, text, recipientLabel, recipients));
+                agentUserId, phase, text, recipientLabel, recipients));
     }
 }

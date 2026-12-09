@@ -15,6 +15,14 @@ public final class AgentRunTicketReporterLogConstant {
             "Agent comment not written, the ticket is gone: ticketId={}, agentUserId={}";
     public static final String COMMENT_SKIPPED_AGENT_GONE =
             "Agent comment not written, the agent is gone from the organization: ticketId={}, agentUserId={}";
+    public static final String REPORTING_PHASE =
+            "Reporting where the agent's work on a ticket stands: ticketId={}, agentUserId={}, phase={}";
+    public static final String PHASE_REPORTED =
+            "Phase of the agent's work on a ticket reported: ticketId={}, agentUserId={}, phase={}, published={}";
+    public static final String REQUESTING_REMINDER =
+            "Asking for the morning reminder of an agent's waiting tickets: agentUserId={}, waitingTickets={}";
+    public static final String REMINDER_REQUESTED =
+            "Morning reminder of an agent's waiting tickets asked for: agentUserId={}, items={}, deciders={}, owner={}";
     public static final String NOTIFYING_OWNER =
             "Telling the agent's owner about a ticket: ticketId={}, agentUserId={}";
     public static final String OWNER_NOTIFIED =

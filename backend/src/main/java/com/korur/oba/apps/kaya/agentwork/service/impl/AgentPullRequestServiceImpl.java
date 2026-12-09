@@ -48,6 +48,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -388,7 +389,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
                             pullRequest.getTicketId(), fixRunsUsed);
                     agentRunTicketReporter.notifyOwner(pullRequest.getOrganizationId(), agentUserId,
-                            pullRequest.getTicketId(), fixRunsUsed);
+                            pullRequest.getTicketId(), AgentWorkPhase.BACK_TO_TODO, fixRunsUsed);
                 }
             }
             // A push past the cap still counts, but the ticket went back to TODO on the push that reached it and
@@ -556,6 +557,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (agentRunValidator.isTicketStillWithTheAgent(agentAssigned, pullRequest, agentUserId)) {
             agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                     AgentPullRequestConstant.STATUSES_DONE_ON_MERGE, AgentTicketStage.DONE);
+            // The agent's daily update card shows that the merge finished the ticket.
+            agentRunTicketReporter.reportPhase(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
+                    agentUserId, AgentWorkPhase.DONE);
         }
     }
 
@@ -576,7 +580,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
         // The owner picks the ticket up again, so the agent tells the owner that its pull request was closed.
         agentRunTicketReporter.notifyOwner(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
-                String.format(AgentPullRequestConstant.COMMENT_CLOSED, pullRequest.getNumber()));
+                AgentWorkPhase.BACK_TO_TODO, String.format(AgentPullRequestConstant.COMMENT_CLOSED,
+                        pullRequest.getNumber()));
     }
 
     /**
@@ -871,6 +876,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // for example, stays where it is.
         agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                 AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, AgentTicketStage.IN_REVIEW);
+        // The agent's daily update card shows that the pull request waits for a person's review.
+        agentRunTicketReporter.reportPhase(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
+                AgentWorkPhase.IN_REVIEW);
         agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                 comment);
     }

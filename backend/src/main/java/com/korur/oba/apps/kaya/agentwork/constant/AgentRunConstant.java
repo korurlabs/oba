@@ -16,6 +16,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 
 /**
  * Constants for agent runs, plans, their pull requests and workflow versions:
@@ -141,6 +142,12 @@ public final class AgentRunConstant {
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-runs";
 
+    /**
+     * When the morning reminder of the tickets that wait for people runs: 09:00 on each workday, in the
+     * business zone the team works in, so the reminder is the first thing of the working day.
+     */
+    public static final String REMINDER_CRON = "0 0 9 * * MON-FRI";
+
     // ── Constraints ─────────────────────────────────────────────────────────
 
     /**
@@ -225,6 +232,24 @@ public final class AgentRunConstant {
      * whose session started after the sweep read it is RUNNING and keeps running.
      */
     public static final List<AgentRunState> QUEUED_STATES = List.of(AgentRunState.QUEUED);
+
+    /**
+     * The end states of a ticket's newest run that wait for a person to retry the run or take the ticket over:
+     * the run did not finish its work. A cancelled run was stopped by a person or by the ticket's own change, so
+     * nobody waits on it.
+     */
+    public static final List<AgentRunState> FAILED_STATES_TO_RETRY =
+            List.of(AgentRunState.FAILED, AgentRunState.TIMED_OUT);
+
+    /**
+     * Where the agent's work on a ticket stands once a run of each kind starts, which the ticket's line on the
+     * agent's daily update card shows.
+     */
+    public static final Map<AgentRunKind, AgentWorkPhase> PHASE_OF_STARTED_RUN_KIND = Map.of(
+            AgentRunKind.PLAN, AgentWorkPhase.PLANNING,
+            AgentRunKind.BUILD, AgentWorkPhase.BUILDING,
+            AgentRunKind.FIX, AgentWorkPhase.FIXING,
+            AgentRunKind.CI_FIX, AgentWorkPhase.FIXING);
 
     /**
      * The order in which an agent's queued runs are fired: work on an open pull request first, so a
@@ -388,6 +413,28 @@ public final class AgentRunConstant {
      */
     public static final String NOTICE_BUILD_WAITS = "The build waits for another ticket's build on the same files: "
             + "see [the ticket's agent runs in Kaya](%s).";
+
+    // ── Morning reminders of the tickets that wait for people ───────────────
+    // Each has the absolute link of the ticket's agent runs in Kaya. The whole organization reads a reminder in the
+    // Updates channel, so, like the notices, it names no other ticket and no file.
+
+    /**
+     * A plan that still waits for a decision.
+     */
+    public static final String REMINDER_PLAN_WAITING = "The plan still waits for a decision: approve it or request "
+            + "changes from [the ticket's agent runs in Kaya](%s).";
+
+    /**
+     * A build that still waits for another ticket's build on the same files.
+     */
+    public static final String REMINDER_BUILD_WAITING = "The build still waits for another ticket's build on the "
+            + "same files: see [the ticket's agent runs in Kaya](%s).";
+
+    /**
+     * A ticket back in TODO after the agent's last run failed or timed out.
+     */
+    public static final String REMINDER_RETRY = "The agent's last run did not finish and the ticket is back in TODO: "
+            + "retry it or take the ticket over on [the ticket's agent runs in Kaya](%s).";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
             + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
             + "[the ticket's agent runs in Kaya](%s).";

@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -13,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,7 +28,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -45,6 +50,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -53,6 +59,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -549,5 +556,133 @@ class AgentRunQueryServiceImplUnitTest {
                 eq(AgentRunQueryServiceLogConstant.PUSH_ALLOWED), eq(organizationId), eq(agent.getId()),
                 eq(REPOSITORY), eq(BRANCH), eq(AgentPushAllowanceReason.OWN_PULL_REQUEST));
         verify(loggingService, never()).info(any(LogPrefix.class), any(LogLayer.class), anyString(), any(Object[].class));
+    }
+
+    @Nested
+    @DisplayName("Listing the tickets on which an agent's work waits for people")
+    class ListWaitingTickets {
+
+        private final UUID agentUserId = UUID.randomUUID();
+        private final UUID planTicketId = UUID.randomUUID();
+        private final UUID buildTicketId = UUID.randomUUID();
+        private final UUID retryTicketId = UUID.randomUUID();
+
+        /**
+         * A plan that waits for a decision, a build that waits for another ticket and a failed run on a TODO ticket
+         * are listed in that order, each with its agent, organization, live ticket and phase.
+         */
+        @Test
+        @DisplayName("A waiting plan, a waiting build and a run to retry are listed in that order with their phases")
+        void planBuildAndRetry_areListedInThatOrderWithTheirPhases() {
+            // Arrange
+            // One OPEN plan waits for a decision, one queued build waits, and one ticket's newest run failed.
+            AgentTicketView planTicket = liveTicket(planTicketId, AgentTicketStage.IN_PROGRESS);
+            AgentTicketView buildTicket = liveTicket(buildTicketId, AgentTicketStage.IN_PROGRESS);
+            AgentTicketView retryTicket = liveTicket(retryTicketId, AgentTicketStage.TODO);
+            plansWaitOn(planTicketId);
+            buildWaitsOn(buildTicketId);
+            runFailedOn(retryTicketId);
+            when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
+            when(agentTicketReader.findLive(organizationId, buildTicketId)).thenReturn(Optional.of(buildTicket));
+            when(agentTicketReader.findLive(organizationId, retryTicketId)).thenReturn(Optional.of(retryTicket));
+
+            // Act
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert: the plan first, then the build, then the run to retry, each with its phase.
+            assertThat(waiting).containsExactly(
+                    new AgentWaitingTicket(organizationId, agentUserId, planTicket, AgentWorkPhase.PLAN_WAITING),
+                    new AgentWaitingTicket(organizationId, agentUserId, buildTicket, AgentWorkPhase.BUILD_WAITING),
+                    new AgentWaitingTicket(organizationId, agentUserId, retryTicket, AgentWorkPhase.BACK_TO_TODO));
+        }
+
+        /**
+         * A waiting plan or build whose ticket was deleted since, which the live ticket read no longer finds, is
+         * not listed.
+         */
+        @Test
+        @DisplayName("A deleted ticket is never listed")
+        void deletedTickets_areLeftOut() {
+            // Arrange: a plan and a build wait, but both tickets were deleted.
+            plansWaitOn(planTicketId);
+            buildWaitsOn(buildTicketId);
+            when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.empty());
+            when(agentTicketReader.findLive(organizationId, buildTicketId)).thenReturn(Optional.empty());
+
+            // Act
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert
+            assertThat(waiting).isEmpty();
+        }
+
+        /**
+         * A failed run whose ticket a person already moved out of TODO is not listed: the ticket was taken over.
+         */
+        @Test
+        @DisplayName("A failed run whose ticket left TODO is not listed")
+        void failedRunOnTicketNoLongerInTodo_isLeftOut() {
+            // Arrange: the newest run failed, and a person moved the ticket on to IN_PROGRESS.
+            runFailedOn(retryTicketId);
+            when(agentTicketReader.findLive(organizationId, retryTicketId))
+                    .thenReturn(Optional.of(liveTicket(retryTicketId, AgentTicketStage.IN_PROGRESS)));
+
+            // Act
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert
+            assertThat(waiting).isEmpty();
+        }
+
+        /**
+         * A ticket whose plan waits for a decision and whose newest run also failed is listed once, as a plan that
+         * waits, and its ticket is read once.
+         */
+        @Test
+        @DisplayName("A ticket with a plan waiting is not listed again as a run to retry")
+        void planWaitingAndFailedRunOnOneTicket_isListedOnceAsThePlan() {
+            // Arrange: the plan on the ticket waits, and the ticket's newest run timed out.
+            AgentTicketView planTicket = liveTicket(planTicketId, AgentTicketStage.TODO);
+            plansWaitOn(planTicketId);
+            runFailedOn(planTicketId);
+            when(agentTicketReader.findLive(organizationId, planTicketId)).thenReturn(Optional.of(planTicket));
+
+            // Act
+            List<AgentWaitingTicket> waiting = service.listWaitingTickets();
+
+            // Assert: one item, the waiting plan, from one read of the ticket.
+            assertThat(waiting).containsExactly(
+                    new AgentWaitingTicket(organizationId, agentUserId, planTicket, AgentWorkPhase.PLAN_WAITING));
+            verify(agentTicketReader, times(1)).findLive(organizationId, planTicketId);
+        }
+
+        /** The latest version of an OPEN plan of the agent on the ticket, with no open run on the ticket. */
+        private void plansWaitOn(UUID waitingTicketId) {
+            when(agentPlanVersionRepository.findWaitingForDecision(PlanReviewState.OPEN, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(List.of(AgentPlanVersion.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                            .ticketId(waitingTicketId).agentUserId(agentUserId).build()));
+        }
+
+        /** A queued build of the agent on the ticket that waits for another ticket's build. */
+        private void buildWaitsOn(UUID waitingTicketId) {
+            when(agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED))
+                    .thenReturn(List.of(AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                            .ticketId(waitingTicketId).agentUserId(agentUserId).kind(AgentRunKind.BUILD)
+                            .state(AgentRunState.QUEUED).waitingForTicketId(UUID.randomUUID()).build()));
+        }
+
+        /** The agent's newest run on the ticket, which failed. */
+        private void runFailedOn(UUID failedTicketId) {
+            when(agentRunRepository.findNewestInStates(AgentRunConstant.FAILED_STATES_TO_RETRY))
+                    .thenReturn(List.of(AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                            .ticketId(failedTicketId).agentUserId(agentUserId).kind(AgentRunKind.PLAN)
+                            .state(AgentRunState.FAILED).build()));
+        }
+
+        /** A live ticket of the organization in the stage. */
+        private AgentTicketView liveTicket(UUID id, AgentTicketStage stage) {
+            return new AgentTicketView(id, "KZN-" + id.toString().substring(0, 4), TITLE, DESCRIPTION, stage, false,
+                    UUID.randomUUID(), organizationId, false);
+        }
     }
 }

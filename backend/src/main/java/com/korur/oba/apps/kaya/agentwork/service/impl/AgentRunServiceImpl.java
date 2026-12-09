@@ -91,6 +91,7 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -425,6 +426,9 @@ public class AgentRunServiceImpl implements AgentRunService {
 
         agentRunTicketReporter.move(organizationId, run.getTicketId(), agent.getId(),
                 AgentRunConstant.STATUSES_LEFT_ON_START, AgentTicketStage.IN_PROGRESS);
+        // The agent's daily update card shows what the started run does: plan, build or fix.
+        agentRunTicketReporter.reportPhase(organizationId, run.getTicketId(), agent.getId(),
+                AgentRunConstant.PHASE_OF_STARTED_RUN_KIND.get(run.getKind()));
         AgentRun startedRun = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
         recordStart(agent, startedRun);
@@ -940,6 +944,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentPullRequestLinkedEvent(organizationId,
                 run.getAgentUserId(), ticket.id(), repository, found.githubRepositoryId(), coordinates.number(),
                 List.of(coordinates.plan().getFileScope())));
+        // The agent's daily update card shows that the build opened its pull request.
+        agentRunTicketReporter.reportPhase(organizationId, ticket.id(), run.getAgentUserId(),
+                AgentWorkPhase.PR_OPEN);
     }
 
     /**
@@ -1273,7 +1280,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             // that notice, so it carries only the fact and the link to the ticket's runs, not the files or the
             // other ticket.
             agentRunTicketReporter.notifyOwner(plan.row().getOrganizationId(), plan.row().getAgentUserId(),
-                    plan.row().getTicketId(), String.format(AgentRunConstant.NOTICE_BUILD_WAITS,
+                    plan.row().getTicketId(), AgentWorkPhase.BUILD_WAITING,
+                    String.format(AgentRunConstant.NOTICE_BUILD_WAITS,
                             agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), plan.row().getTicketId())));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.BUILD_WAITS,
                     run.getId(), plan.row().getTicketId(), blockingTicketId, overlap.paths());
@@ -1281,6 +1289,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         applicationEventPublisher.publishEvent(
                 new AgentRunFireRequestedEvent(plan.row().getOrganizationId(), plan.row().getAgentUserId()));
+        // The agent's daily update card shows that the approved plan's build waits for its session.
+        agentRunTicketReporter.reportPhase(plan.row().getOrganizationId(), plan.row().getTicketId(),
+                plan.row().getAgentUserId(), AgentWorkPhase.BUILD_QUEUED);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_QUEUED,
                 plan.row().getId(), plan.row().getTicketId(), run.getId(), run.getKind());
         return true;
