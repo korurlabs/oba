@@ -16,7 +16,6 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Field, Input } from "@oba/ui/sky/field";
 import { ListEmptyState } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { useCurrentQuery } from "@/features/rules/components/file-detail";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar, NewButton } from "@/features/scope/components/list-toolbar";
@@ -55,6 +54,7 @@ function NewSkillDialog({
   onCreated: (directory: string) => void;
 }) {
   const t = useTranslations("skills");
+  const tApi = useTranslations("apiErrors");
   const save = useSaveDraftFile();
   const writer = useChangeWrite(source);
   const [open, setOpen] = useState(false);
@@ -89,7 +89,7 @@ function NewSkillDialog({
       setName("");
       onCreated(directory);
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
@@ -146,6 +146,7 @@ function NewSkillDialog({
 /** The toolbar and the table; a row opens the skill's own page. */
 function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadyScope }) {
   const t = useTranslations("skills.list");
+  const tList = useTranslations("listParts");
   const router = useRouter();
   const current = useCurrentQuery();
   const [search, setSearch] = useState("");
@@ -188,7 +189,7 @@ function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadySc
             emptyDescription: t("emptyDescription"),
             filteredTitle: t("filteredTitle"),
             filteredDescription: t("filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

@@ -47,6 +47,8 @@ function HistoryEntry({
 }) {
   const t = useTranslations("editor.history");
   const tc = useTranslations("changes");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   const decided = decisionText(t, entry);
   return (
     <li className="flex flex-col gap-2 px-3 py-2.5">
@@ -63,15 +65,15 @@ function HistoryEntry({
         <Meta
           label={t("proposedBy")}
           value={t("proposedByValue", {
-            name: memberName(entry.proposedBy, memberNames),
+            name: memberName(tMember, entry.proposedBy, memberNames),
             source: tc(`source.${entry.source}`),
           })}
         />
         {entry.submittedAt && (
-          <Meta label={t("submitted")} value={dateTimeText(entry.submittedAt)} />
+          <Meta label={t("submitted")} value={dateTimeText(tTime, entry.submittedAt)} />
         )}
         {decided && entry.decidedAt && (
-          <Meta label={decided} value={dateTimeText(entry.decidedAt)} />
+          <Meta label={decided} value={dateTimeText(tTime, entry.decidedAt)} />
         )}
       </dl>
       {entry.reason && <p className="text-sm break-words whitespace-pre-wrap">{entry.reason}</p>}
@@ -80,9 +82,13 @@ function HistoryEntry({
           {entry.reviews.map((review: ReviewResponse) => (
             <li key={review.id} className="flex flex-col gap-0.5">
               <span className="text-xs">
-                <span className="font-medium">{memberName(review.reviewerId, memberNames)}</span>{" "}
+                <span className="font-medium">
+                  {memberName(tMember, review.reviewerId, memberNames)}
+                </span>{" "}
                 {tc(`decision.${review.decision}`)}{" "}
-                <span className="text-muted-foreground">{dateTimeText(review.createdAt)}</span>
+                <span className="text-muted-foreground">
+                  {dateTimeText(tTime, review.createdAt)}
+                </span>
               </span>
               {review.comment && (
                 <p className="text-sm break-words whitespace-pre-wrap">{review.comment}</p>
@@ -101,12 +107,13 @@ function HistoryEntry({
  */
 export function HistoryPanel({ versionId, path, memberNames, onChoose }: HistoryPanelProps) {
   const t = useTranslations("editor.history");
+  const tApi = useTranslations("apiErrors");
   const history = useFileHistory(versionId, path);
   if (history.error !== null && history.data === undefined) {
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(history.error)}
+        message={describeError(tApi, history.error)}
         onRetry={() => void history.refetch()}
       />
     );
@@ -145,7 +152,7 @@ export function HistoryPanel({ versionId, path, memberNames, onChoose }: History
       )}
       {history.isFetchNextPageError && (
         <p className="text-error text-sm" role="alert">
-          {describeError(history.error)}
+          {describeError(tApi, history.error)}
         </p>
       )}
     </div>

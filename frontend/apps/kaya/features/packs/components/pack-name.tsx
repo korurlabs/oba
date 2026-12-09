@@ -28,6 +28,7 @@ import { renameFailure, type RenameFailure } from "./pack-data";
 export function PackName({ pack }: { pack: PackDetailResponse }) {
   const t = useTranslations("packs");
   const tRoot = useTranslations();
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const update = useUpdatePack();
   const [editing, setEditing] = useState(false);
@@ -61,7 +62,7 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
       { packId: pack.id, data: parsed.data },
       {
         onSuccess: () => setEditing(false),
-        onError: (error: unknown) => setFailure(renameFailure(t, error)),
+        onError: (error: unknown) => setFailure(renameFailure(t, tApi, error)),
       }
     );
   };

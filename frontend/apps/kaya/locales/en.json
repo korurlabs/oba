@@ -232,7 +232,7 @@
     },
     "signInFailed": {
       "title": "Signing in failed",
-      "description": "Keycloak reported {reason}."
+      "description": "Keycloak reported <code>{reason}</code>."
     },
     "tryAgain": "Try again",
     "sessionRejected": {
@@ -1941,5 +1941,130 @@
       "claudeCodeOnly": "Claude Code only",
       "unusedScripts": "Scripts no hook guardrail runs:"
     }
+  },
+  "listParts": {
+    "filter": {
+      "trigger": "Filter",
+      "chooseCategory": "Select a field",
+      "searchOptions": "Search options",
+      "noOptions": "No options",
+      "loading": "Loading",
+      "clear": "Clear all"
+    },
+    "clearSearch": "Clear search",
+    "clearFilters": "Clear filters",
+    "pagination": {
+      "label": "Pages",
+      "newer": "Newer",
+      "older": "Older",
+      "summary": "Page {page} of {pages} · {total} {noun}"
+    }
+  },
+  "stateBadge": {
+    "pending": "Pending",
+    "running": "Running",
+    "waiting": "Waiting for you",
+    "failed": "Failed",
+    "passed": "Passed",
+    "done": "Done"
+  },
+  "skillChip": {
+    "preloaded": "Preloaded",
+    "inUse": "In use",
+    "inUseSuffix": ", in use",
+    "preloadedSuffix": ", preloaded"
+  },
+  "reasonDialog": {
+    "label": "Reason",
+    "hint": "{count} of 10 to 1000 characters; kept in the audit log.",
+    "cancel": "Cancel"
+  },
+  "forms": {
+    "reasonTooShort": "Give a reason of at least 10 characters.",
+    "reasonTooLong": "A reason has at most 1000 characters.",
+    "checkValues": "Check the values entered."
+  },
+  "apiErrors": {
+    "refusals": {
+      "GEN_SEC_003": "Your role does not allow this.",
+      "GEN_SEC_002": "You no longer have access to this organization.",
+      "ORG_SEC_002": "You no longer have access to this organization.",
+      "ORG_SEC_003": "Your role does not allow this.",
+      "ORG_SEC_005": "This organization is disabled.",
+      "GEN_VAL_001": "Kaya refused the values entered.",
+      "KAY_NF_001": "It no longer exists in this organization.",
+      "KAY_VAL_006": "This user already has an active machine with that name.",
+      "KAY_VAL_011": "The machine is retired. Register it again to get a new token.",
+      "KAY_CFG_001": "Kaya refused the configuration.",
+      "KAY_CFG_003": "Two packs give the same path.",
+      "KAY_CFG_009": "Some content the seed names was not uploaded. Run the seed again.",
+      "KAY_CFG_008": "A pack with this name already exists in the organization.",
+      "KAY_CFG_010": "A pack with this name already exists in the organization.",
+      "KAY_CFG_026": "The mount folder is not a valid repository folder, or it lies inside or around another mount's folder.",
+      "KAY_CFG_031": "The item is locked by a required pack or is a guardrail, so a child pack cannot override it.",
+      "KAY_CFG_032": "The parent changed again. Review its current version first.",
+      "KAY_CFG_033": "The pack already exists with another parent.",
+      "KAY_CFG_034": "A rule of a pack mounted in a folder needs paths frontmatter whose every pattern lies under that folder.",
+      "KAY_CFG_035": "This pack is already used, so its name can no longer change.",
+      "KAY_CFG_011": "The seed names more files or more content than one run takes.",
+      "KAY_CFG_002": "The pack has a newer version than this change is based on, so the change must be rebased first.",
+      "KAY_CFG_004": "You may not review this change.",
+      "KAY_CFG_014": "This change is no longer open; only an open change is edited, rebased, submitted or deleted.",
+      "KAY_CFG_015": "Another change of this pack is already in review; it must be approved or rejected first.",
+      "KAY_CFG_016": "Nothing would change: the files are the same as the version this is based on.",
+      "KAY_CFG_017": "This change is no longer in review; it was approved or sent back to its proposer.",
+      "KAY_CFG_018": "Only a released version, approved or superseded, can be restored.",
+      "KAY_CFG_019": "A proposal changes the files of one pack only; these files come from several.",
+      "KAY_CFG_027": "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type.",
+      "KAY_CFG_028": "No file kind is delivered at this path, so Kaya does not take it.",
+      "KAY_CFG_020": "This change was reviewed, so it is kept with its reviews and cannot be deleted.",
+      "KAY_VAL_002": "The repository is archived and takes no changes.",
+      "KAY_LSN_001": "The lesson's status changed in the meantime, so this decision no longer applies. Reload the page.",
+      "KAY_LSN_002": "You wrote this lesson, or own the agent that did, so another admin or owner must decide on it."
+    },
+    "draftOfAnother": "Only the member who started this change can edit it.",
+    "selfOnly": "Only the user themselves can do this.",
+    "violationRules": {
+      "SYMLINK_CONTENT_REQUIRED": "This path must be a regular file, since Claude Code loads it at start or Kaya checks the settings rules in it.",
+      "SYMLINK_TARGET_NOT_ALLOWED": "The symlink points outside the paths Kaya delivers.",
+      "PATH_THROUGH_SYMLINK": "The path lies below a delivered symlink, so it would be written wherever that link points.",
+      "HOOK_SYMLINK": "A hook must be a regular file, so that every change to the code it runs needs an owner's approval.",
+      "PATH_CASE_CONFLICT": "The path differs from another one only in letter case; a case-insensitive file system writes both to one place."
+    },
+    "seedFiles": "It names {count} files; the limit is {limit}.",
+    "seedBytes": "It holds {count} bytes of content; the limit is {limit}.",
+    "conflictsIntro": "These paths changed on both sides; keep your edits or the current version's content for each:",
+    "conflict": "{path}: {draft, select, ADDED {your edits added it} MODIFIED {your edits changed it} DELETED {your edits deleted it} other {your edits leave it as delivered}}, {current, select, ADDED {the current version added it} MODIFIED {the current version changed it} DELETED {the current version deleted it} other {the current version changed it}}.",
+    "review": {
+      "proposer": "You proposed this change, so another admin or owner must review it.",
+      "ownerOnly": "This change touches executable code, hooks or permissions; only an owner approves it.",
+      "adminOnly": "Only an admin or owner reviews changes."
+    },
+    "proposeEachGroup": "Propose each group on its own: {groups}.",
+    "missingFiles": "{count, plural, one {{n} file is} other {{n} files are}} missing.",
+    "answeredWithCode": "Kaya answered {status} ({code})",
+    "answeredWithoutStatus": "Kaya answered without a status ({code})",
+    "answered": "Kaya answered {status}",
+    "unreachable": "Kaya could not be reached: {reason}",
+    "sessionUnavailable": "Kaya could not read your session. Check your connection and try again.",
+    "meWithoutUser": "The platform answered POST /users/me without a user"
+  },
+  "time": {
+    "never": "Never",
+    "justNow": "just now",
+    "minutesAgo": "{minutes} min ago",
+    "hoursAgo": "{hours} h ago",
+    "daysAgo": "{days} d ago"
+  },
+  "memberName": {
+    "unknown": "Unknown",
+    "former": "A former member"
+  },
+  "events": {
+    "notObject": "not a JSON object",
+    "missingFields": "missing \"at\" or \"event\"",
+    "unknownEvent": "unknown event \"{event}\"",
+    "notJson": "not JSON: {reason}",
+    "unknownTool": "Unknown tool"
   }
 }

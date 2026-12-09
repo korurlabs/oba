@@ -47,6 +47,7 @@ function orMissing(value: string | null | undefined): ReactNode {
 
 function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number }) {
   const t = useTranslations("accounts");
+  const tTime = useTranslations("time");
   return (
     <Card>
       <CardHeader>
@@ -65,7 +66,9 @@ function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number 
                 <span className="flex min-w-0 flex-col">
                   <span className="break-all">{user.displayName}</span>
                   <span className="text-muted-foreground text-xs">
-                    {t("detail.lastUsed", { age: ageText(user.lastSeenAt, now).toLowerCase() })}
+                    {t("detail.lastUsed", {
+                      age: ageText(tTime, user.lastSeenAt, now).toLowerCase(),
+                    })}
                   </span>
                 </span>
                 <Badge variant="muted">{t(`detail.sources.${user.source}`)}</Badge>
@@ -81,6 +84,7 @@ function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number 
 /** The snapshot the recorder last sent for the account, with when it was captured. */
 function CurrentUsageCard({ account, now }: { account: AccountDetailResponse; now: number }) {
   const t = useTranslations("accounts.detail");
+  const tTime = useTranslations("time");
   const capturedAt = account.usage.capturedAt;
   return (
     <Card>
@@ -89,7 +93,7 @@ function CurrentUsageCard({ account, now }: { account: AccountDetailResponse; no
         {providerReportsUsage(account.provider) && (
           <CardDescription>
             {capturedAt
-              ? t("reportedCaptured", { capturedAt: dateTimeText(capturedAt) })
+              ? t("reportedCaptured", { capturedAt: dateTimeText(tTime, capturedAt) })
               : t("reported")}
           </CardDescription>
         )}
@@ -104,13 +108,14 @@ function CurrentUsageCard({ account, now }: { account: AccountDetailResponse; no
 /** The machines whose latest account is this one, retired ones included. */
 function AccountMachines({ accountId, now }: { accountId: string; now: number }) {
   const t = useTranslations("accounts.detail");
+  const tApi = useTranslations("apiErrors");
   const machines = useMachines({ accountId });
   const rows = machines.data?.data ?? [];
   if (machines.error !== null && machines.data === undefined) {
     return (
       <LoadError
         title={t("machinesLoadFailed")}
-        message={describeError(machines.error)}
+        message={describeError(tApi, machines.error)}
         onRetry={() => void machines.refetch()}
       />
     );
@@ -129,6 +134,8 @@ function AccountMachines({ accountId, now }: { accountId: string; now: number })
  */
 export function AccountDetail({ accountId }: { accountId: string }) {
   const t = useTranslations("accounts");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const account = useAccount(accountId);
   const now = useNow(USAGE_TICK_MS);
   const data = account.data?.data ?? null;
@@ -149,7 +156,7 @@ export function AccountDetail({ accountId }: { accountId: string }) {
     return (
       <LoadError
         title={t("detail.loadFailed")}
-        message={describeError(account.error)}
+        message={describeError(tApi, account.error)}
         onRetry={() => void account.refetch()}
       />
     );
@@ -179,7 +186,7 @@ export function AccountDetail({ accountId }: { accountId: string }) {
               </Row>
               <Row label={t("lastSeen")}>
                 {data.lastSeenAt
-                  ? `${ageText(data.lastSeenAt, now)} (${dateTimeText(data.lastSeenAt)})`
+                  ? `${ageText(tTime, data.lastSeenAt, now)} (${dateTimeText(tTime, data.lastSeenAt)})`
                   : t("detail.never")}
               </Row>
             </dl>

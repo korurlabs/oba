@@ -177,6 +177,7 @@ function PackLevel({
  */
 export function PackTree({ state }: { state: ScopeState }) {
   const t = useTranslations("scope");
+  const tTime = useTranslations("time");
   const { scope, options, owners, setScope } = state;
   const confirmLeave = useConfirmLeave();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -234,7 +235,8 @@ export function PackTree({ state }: { state: ScopeState }) {
                   : undefined,
                 { loading: t("tree.releaseLoading"), failed: t("tree.releaseFailed") },
                 releaseMark,
-                releaseTip
+                (tScope: ScopeTranslator, release: ReleaseResponse | null) =>
+                  releaseTip(tScope, tTime, release)
               );
               return (
                 <li key={option.value}>

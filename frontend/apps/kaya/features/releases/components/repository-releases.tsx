@@ -9,7 +9,7 @@ import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { FILTER_LABELS, ListPagination } from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { useRepositories } from "@/features/sessions/hooks/use-sessions";
 import { describeError } from "@/lib/api/error-text";
 import { dateTimeText } from "@/lib/format-time";
@@ -38,6 +38,7 @@ export function ReleaseRows({
   releases: readonly ReleaseResponse[];
 }) {
   const t = useTranslations("releases");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -56,7 +57,9 @@ export function ReleaseRows({
                 {t("releaseNumber", { number: release.number })}
               </Link>
             </TableCell>
-            <TableCell className="whitespace-nowrap">{dateTimeText(release.createdAt)}</TableCell>
+            <TableCell className="whitespace-nowrap">
+              {dateTimeText(tTime, release.createdAt)}
+            </TableCell>
             <TableCell>
               <Link
                 href={`/changes/${encodeURIComponent(release.causeVersionId)}`}
@@ -81,6 +84,8 @@ export function ReleaseRows({
  */
 export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
   const t = useTranslations("releases");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [{ repository, releasePage }, setParams] = useQueryStates(releaseParams);
   const repositories = useRepositories();
   const options = scopeOptions(repositories.data?.data ?? [], []).repositories;
@@ -122,7 +127,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
           <FilterPopover
             categories={[repositoryCategory]}
             onClear={() => void setParams({ repository: null, releasePage: 1 })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         )
       }
@@ -134,7 +139,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
         {toolbar}
         <LoadError
           title={t("repositoriesLoadError")}
-          message={describeError(repositories.error)}
+          message={describeError(tApi, repositories.error)}
           onRetry={() => void repositories.refetch()}
         />
       </div>
@@ -162,7 +167,7 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
       {releases.error !== null && releases.data === undefined ? (
         <LoadError
           title={t("loadError")}
-          message={describeError(releases.error)}
+          message={describeError(tApi, releases.error)}
           onRetry={() => void releases.refetch()}
         />
       ) : releases.data === undefined ? (

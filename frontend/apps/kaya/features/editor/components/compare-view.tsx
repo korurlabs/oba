@@ -21,12 +21,13 @@ export type CompareViewProps = {
 /** The unified diff of one file between an older version and the current one or a draft. */
 export function CompareView({ versionId, against, path, side }: CompareViewProps) {
   const t = useTranslations("editor.compare");
+  const tApi = useTranslations("apiErrors");
   const diff = useVersionDiff(versionId, against, path);
   if (diff.error !== null && diff.data === undefined) {
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(diff.error)}
+        message={describeError(tApi, diff.error)}
         onRetry={() => void diff.refetch()}
       />
     );

@@ -32,6 +32,7 @@ export function planReviewHref(plans: readonly AgentPlanResponse[]): string {
  */
 export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse[] }) {
   const t = useTranslations("agentRuns.plans");
+  const tApi = useTranslations("apiErrors");
   const planId = kayaPlanId(plans);
   const detail = usePlan(planId ?? "");
   const { me } = useIdentity();
@@ -50,7 +51,7 @@ export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse
       </div>
       {detail.error !== null && feedback === undefined && (
         <p className="text-warning-text text-sm" role="status">
-          {t("feedbackFailed", { reason: describeError(detail.error) })}
+          {t("feedbackFailed", { reason: describeError(tApi, detail.error) })}
         </p>
       )}
       {plansNewestFirst(plans).map((plan: AgentPlanResponse) => (
@@ -86,6 +87,7 @@ export function PlanVersionView({
 }) {
   const t = useTranslations("agentRuns");
   const tPlans = useTranslations("plans");
+  const tTime = useTranslations("time");
   // Only the newest version carries the plan's review state, which reads as it reads in Plans.
   const state = plan.reviewState
     ? {
@@ -104,7 +106,7 @@ export function PlanVersionView({
         <span className="text-muted-foreground font-mono text-xs break-all">
           {plan.repositoryFullName}
         </span>
-        <span className="text-muted-foreground text-xs">{dateTimeText(plan.createdAt)}</span>
+        <span className="text-muted-foreground text-xs">{dateTimeText(tTime, plan.createdAt)}</span>
       </header>
       {plan.ticketChanged && (
         <Alert>
@@ -157,8 +159,8 @@ export function PlanVersionView({
             <div className="flex flex-col gap-1 text-xs">
               <p className="text-muted-foreground">
                 {decider
-                  ? t("plans.decidedBy", { decider, time: dateTimeText(plan.decidedAt) })
-                  : t("plans.decided", { time: dateTimeText(plan.decidedAt) })}
+                  ? t("plans.decidedBy", { decider, time: dateTimeText(tTime, plan.decidedAt) })
+                  : t("plans.decided", { time: dateTimeText(tTime, plan.decidedAt) })}
               </p>
               {plan.decisionComment && (
                 <p className="break-words whitespace-pre-wrap">

@@ -45,6 +45,8 @@ type DecisionDialogProps = {
 /** Approve with an optional reason, or reject or retire with a required one. */
 function DecisionDialog({ lessonId, decision, text }: DecisionDialogProps) {
   const t = useTranslations("lessons");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const decide = useDecideLesson();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -54,7 +56,7 @@ function DecisionDialog({ lessonId, decision, text }: DecisionDialogProps) {
     event.preventDefault();
     const parsed = createLessonDecisionRequestSchema(t).safeParse({ decision, reason });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -63,7 +65,7 @@ function DecisionDialog({ lessonId, decision, text }: DecisionDialogProps) {
       setOpen(false);
       setReason("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

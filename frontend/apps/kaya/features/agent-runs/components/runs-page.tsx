@@ -11,7 +11,7 @@ import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { CLEAR_FILTERS_LABEL, FILTER_LABELS, ListPagination } from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { useAgents } from "@/features/machines/hooks/use-machines";
 import { describeError } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
@@ -36,10 +36,11 @@ import {
 } from "./run-list-data";
 
 function TimeCell({ at, now }: { at: string | null | undefined; now: number }) {
+  const tTime = useTranslations("time");
   if (!at) return null;
   return (
-    <time dateTime={at} title={dateTimeText(at)}>
-      {ageText(at, now)}
+    <time dateTime={at} title={dateTimeText(tTime, at)}>
+      {ageText(tTime, at, now)}
     </time>
   );
 }
@@ -159,6 +160,8 @@ export function RunRows({ runs, now }: RunRowsProps) {
 export function RunsPage() {
   const t = useTranslations("agentRuns");
   const tErrors = useTranslations("agentRuns.errors");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const [filters, setFilters] = useAgentRunFilterParams();
   const runs = useAgentRuns(toAgentRunQuery(filters));
   const agents = useAgents();
@@ -168,7 +171,9 @@ export function RunsPage() {
   const onChange = (change: Partial<AgentRunFilterParams>) =>
     void setFilters({ ...change, page: 1 });
   const agentsError =
-    agents.error === null ? null : t("list.agentsFailed", { reason: describeError(agents.error) });
+    agents.error === null
+      ? null
+      : t("list.agentsFailed", { reason: describeError(tApi, agents.error) });
   const cannotShow =
     runs.error instanceof KayaApiError &&
     runs.error.code === AGENT_RUN_ERROR_CODES.notAdminOrAgentOwner;
@@ -187,14 +192,14 @@ export function RunsPage() {
               agentsError
             )}
             onClear={() => onChange(NO_RUN_FILTERS)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
       {runs.error !== null && runs.data === undefined ? (
         <LoadError
           title={t(cannotShow ? "list.cannotShow" : "list.loadFailed")}
-          message={agentRunErrorText(tErrors, runs.error)}
+          message={agentRunErrorText(tErrors, tApi, runs.error)}
           onRetry={() => void runs.refetch()}
         />
       ) : runs.data === undefined ? (
@@ -203,7 +208,7 @@ export function RunsPage() {
         <>
           {runs.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              {t("reloadFailed", { reason: agentRunErrorText(tErrors, runs.error) })}
+              {t("reloadFailed", { reason: agentRunErrorText(tErrors, tApi, runs.error) })}
             </p>
           )}
           {rows.length === 0 ? (
@@ -215,7 +220,7 @@ export function RunsPage() {
                 emptyDescription: t("list.emptyDescription"),
                 filteredTitle: t("list.filteredTitle"),
                 filteredDescription: t("list.filteredDescription"),
-                clearFilters: CLEAR_FILTERS_LABEL,
+                clearFilters: tList("clearFilters"),
               }}
             />
           ) : (

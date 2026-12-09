@@ -38,6 +38,7 @@ function PackDetail({
   onSelect: (packId: string) => void;
 }) {
   const t = useTranslations("packs.detail");
+  const tApi = useTranslations("apiErrors");
   const detail = usePackDetail(packId);
   const pack = detail.data?.data ?? undefined;
 
@@ -48,7 +49,7 @@ function PackDetail({
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(detail.error)}
+        message={describeError(tApi, detail.error)}
         onRetry={() => void detail.refetch()}
       />
     );
@@ -93,6 +94,7 @@ function PackDetail({
  */
 export function PacksPage() {
   const t = useTranslations("packs");
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const [requested, setRequested] = useQueryState("pack", parseAsString);
   const { owners, repositories, error, retry } = useOwners();
@@ -127,7 +129,9 @@ export function PacksPage() {
 
   let body;
   if (error !== null) {
-    body = <LoadError title={t("loadError")} message={describeError(error)} onRetry={retry} />;
+    body = (
+      <LoadError title={t("loadError")} message={describeError(tApi, error)} onRetry={retry} />
+    );
   } else if (owners === undefined) {
     body = <TableLoading label={t("loading")} />;
   } else if (packId === null) {

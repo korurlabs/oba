@@ -11,12 +11,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-} from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 import { ageText } from "@/lib/format-time";
 import { useNow } from "@/lib/use-now";
@@ -44,6 +39,7 @@ export type LessonRowsProps = {
 /** The lessons as table rows, in the order the API answers: newest first. */
 export function LessonRows({ lessons, now }: LessonRowsProps) {
   const t = useTranslations("lessons");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -77,7 +73,9 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
               {lesson.session && <LessonSessionLink session={lesson.session} />}
             </TableCell>
             <TableCell className="whitespace-nowrap">{referenceName(lesson.user)}</TableCell>
-            <TableCell className="whitespace-nowrap">{ageText(lesson.createdAt, now)}</TableCell>
+            <TableCell className="whitespace-nowrap">
+              {ageText(tTime, lesson.createdAt, now)}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -88,6 +86,8 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
 /** The organization's lessons, newest first: the rules agents read at session start. */
 export function LessonsPage() {
   const t = useTranslations("lessons");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useLessonFilterParams();
   const lessons = useLessons(toLessonQuery(filters));
   const options = useLessonFilters();
@@ -120,7 +120,7 @@ export function LessonsPage() {
             }
             label={t("list.searchLabel")}
             placeholder={t("list.searchPlaceholder")}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
@@ -132,14 +132,14 @@ export function LessonsPage() {
               options.data?.data ?? undefined
             )}
             onClear={() => onChange({ ...NO_LESSON_FILTERS, search: filters.search })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
         create={newLesson}
       />
       {options.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("list.filterOptionsFailed", { reason: describeError(options.error) })}
+          {t("list.filterOptionsFailed", { reason: describeError(tApi, options.error) })}
         </p>
       )}
       {lessons.error !== null && lessons.data !== undefined && (
@@ -148,7 +148,7 @@ export function LessonsPage() {
       {lessons.error !== null && lessons.data === undefined ? (
         <LoadError
           title={t("list.loadError")}
-          message={describeError(lessons.error)}
+          message={describeError(tApi, lessons.error)}
           onRetry={() => void lessons.refetch()}
         />
       ) : lessons.data === undefined ? (
@@ -163,7 +163,7 @@ export function LessonsPage() {
             emptyDescription: emptyLessonsText(t, filters),
             filteredTitle: t("list.filteredTitle"),
             filteredDescription: emptyLessonsText(t, filters),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

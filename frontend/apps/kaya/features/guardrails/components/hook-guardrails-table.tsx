@@ -7,7 +7,6 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { useCurrentQuery } from "@/features/rules/components/file-detail";
 import { ruleDetailHref } from "@/features/rules/components/rule-links";
 import type { ReadyScope } from "@/features/scope/components";
@@ -152,6 +151,8 @@ export function HookGuardrailsTab({
   create,
 }: HookGuardrailsTabProps) {
   const t = useTranslations("guardrails");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const versionIds = versionIdsOf(guardrailFiles(ready.files));
   const tooMany = versionIds.length > GUARDRAIL_VERSIONS_MAX;
   const query = useGuardrails(versionIds);
@@ -173,7 +174,7 @@ export function HookGuardrailsTab({
     return (
       <LoadError
         title={t("hooks.loadFailed")}
-        message={describeError(query.error)}
+        message={describeError(tApi, query.error)}
         onRetry={() => void query.refetch()}
       />
     );
@@ -191,7 +192,7 @@ export function HookGuardrailsTab({
             emptyDescription: t("hooks.emptyDescription"),
             filteredTitle: t("hooks.filteredTitle"),
             filteredDescription: t("hooks.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

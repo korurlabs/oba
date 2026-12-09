@@ -48,6 +48,7 @@ export function NewPackDialog({
   onCreated: (scope: Scope) => void;
 }) {
   const t = useTranslations("scope.newPack");
+  const tApi = useTranslations("apiErrors");
   const create = useCreatePack();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -82,7 +83,7 @@ export function NewPackDialog({
         const pack = response.data;
         if (pack) onCreated({ kind: "PACK", packId: pack.id });
       },
-      onError: (failure: unknown) => setError(describeError(failure)),
+      onError: (failure: unknown) => setError(describeError(tApi, failure)),
     });
   };
 

@@ -18,12 +18,7 @@ import { useOwners } from "@/features/scope/hooks/use-owners";
 import type { Owner } from "@/features/scope/schemas";
 import { VersionStatusSchema, type VersionStatus } from "@/features/versions/schemas";
 import { useMembers } from "@/features/members/hooks/use-members";
-import {
-  CLEAR_FILTERS_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-  withChosen,
-} from "@/components/common/list-parts";
+import { filterLabels, ListPagination, withChosen } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 import { ageText } from "@/lib/format-time";
 import { memberName } from "@/lib/identity/member-name";
@@ -51,6 +46,8 @@ export type ChangeRowsProps = {
 /** The changes as table rows: pack and number, status, source, proposer, reason, approver. */
 export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProps) {
   const t = useTranslations("changes");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -86,7 +83,7 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`source.${version.source}`)}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {memberName(version.proposedBy, memberNames)}
+                {memberName(tMember, version.proposedBy, memberNames)}
               </TableCell>
               <TableCell className="max-w-sm break-words whitespace-normal">
                 {version.reason ?? (
@@ -100,7 +97,7 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
                 </div>
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {ageText(version.updatedAt ?? version.createdAt, now)}
+                {ageText(tTime, version.updatedAt ?? version.createdAt, now)}
               </TableCell>
             </TableRow>
           );
@@ -163,6 +160,8 @@ export function ChangesPage() {
  */
 function ChangeList({ tabs }: { tabs: ReactNode }) {
   const t = useTranslations("changes");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useChangeFilterParams();
   const changes = useChanges(toChangeQuery(filters));
   const { owners, error: ownersError } = useOwners();
@@ -210,17 +209,19 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
     <div className="flex flex-col gap-6">
       <ListToolbar
         tabs={tabs}
-        filters={<FilterPopover categories={categories} onClear={clear} labels={FILTER_LABELS} />}
+        filters={
+          <FilterPopover categories={categories} onClear={clear} labels={filterLabels(tList)} />
+        }
       />
       {lookupError !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("list.lookupError", { reason: describeError(lookupError) })}
+          {t("list.lookupError", { reason: describeError(tApi, lookupError) })}
         </p>
       )}
       {changes.error !== null && changes.data === undefined ? (
         <LoadError
           title={t("list.loadError")}
-          message={describeError(changes.error)}
+          message={describeError(tApi, changes.error)}
           onRetry={() => void changes.refetch()}
         />
       ) : changes.data === undefined ? (
@@ -234,7 +235,7 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
             emptyDescription: t("list.emptyDescription"),
             filteredTitle: t("list.filteredTitle"),
             filteredDescription: t("list.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

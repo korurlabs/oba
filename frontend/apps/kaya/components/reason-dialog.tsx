@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@oba/ui/sky/button";
@@ -15,7 +16,7 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Field, Textarea } from "@oba/ui/sky/field";
 
-import { firstIssue, reasonSchema } from "@/lib/forms";
+import { createReasonSchema, firstIssue } from "@/lib/forms";
 
 export type ReasonDialogProps = {
   /** The button that opens the dialog; left out when the caller opens it through `open`. */
@@ -52,6 +53,9 @@ export function ReasonDialog({
   open: openProp,
   onOpenChange,
 }: ReasonDialogProps) {
+  const t = useTranslations("reasonDialog");
+  const tForms = useTranslations("forms");
+  const tErrors = useTranslations("apiErrors");
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean) => {
@@ -64,9 +68,9 @@ export function ReasonDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = reasonSchema.safeParse(reason);
+    const parsed = createReasonSchema(tForms).safeParse(reason);
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setBusy(true);
@@ -76,7 +80,7 @@ export function ReasonDialog({
       setOpen(false);
       setReason("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tErrors, failure));
     } finally {
       setBusy(false);
     }
@@ -100,10 +104,7 @@ export function ReasonDialog({
             </DialogDescription>
           </DialogHeader>
           {children}
-          <Field
-            label="Reason"
-            hint={`${reason.trim().length} of 10 to 1000 characters; kept in the audit log.`}
-          >
+          <Field label={t("label")} hint={t("hint", { count: String(reason.trim().length) })}>
             <Textarea
               value={reason}
               maxLength={1000}
@@ -117,7 +118,7 @@ export function ReasonDialog({
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
-              Cancel
+              {t("cancel")}
             </Button>
             <Button
               type="submit"

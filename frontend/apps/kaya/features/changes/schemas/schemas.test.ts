@@ -6,7 +6,7 @@ import en from "@/locales/en.json";
 import {
   CHANGE_LIMITS,
   changeDetailResponseSchema,
-  changeSubmitRequestSchema,
+  createChangeSubmitRequestSchema,
   createReviewRequestSchema,
   reviewResultResponseSchema,
 } from ".";
@@ -32,6 +32,9 @@ const VERSION = {
 const messages: Messages = en;
 const reviewRequestSchema = createReviewRequestSchema(
   createTranslator({ locale: "en", messages, namespace: "changes" })
+);
+const changeSubmitRequestSchema = createChangeSubmitRequestSchema(
+  createTranslator({ locale: "en", messages, namespace: "forms" })
 );
 
 describe("review request", () => {
@@ -60,6 +63,7 @@ describe("review request", () => {
 });
 
 describe("submit", () => {
+  /** A submit reason is trimmed and held to the server's 10 to 1000 characters. */
   test("a reason has 10 to 1000 characters", () => {
     expect(changeSubmitRequestSchema.safeParse({ reason: "too short" }).success).toBe(false);
     expect(changeSubmitRequestSchema.parse({ reason: " long enough now " })).toEqual({

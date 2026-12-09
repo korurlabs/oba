@@ -38,6 +38,9 @@ export type VersionMenuProps = {
 export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps) {
   const t = useTranslations("editor.history");
   const tc = useTranslations("changes");
+  const tApi = useTranslations("apiErrors");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   const history = useFileHistory(versionId, path);
   const members = useMembers();
   const names = new Map(
@@ -60,7 +63,7 @@ export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps)
         <DropdownMenuSeparator />
         {history.error !== null && history.data === undefined ? (
           <div className="flex flex-col gap-2 px-2 py-1.5 text-sm">
-            <span className="text-error">{describeError(history.error)}</span>
+            <span className="text-error">{describeError(tApi, history.error)}</span>
             <Button size="sm" variant="outline" onClick={() => void history.refetch()}>
               {t("retry")}
             </Button>
@@ -85,8 +88,8 @@ export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps)
                 <span className="text-muted-foreground text-xs">
                   {t("entryMeta", {
                     source: tc(`source.${entry.source}`),
-                    name: memberName(entry.proposedBy, names),
-                    date: dateTimeText(entry.decidedAt ?? entry.submittedAt),
+                    name: memberName(tMember, entry.proposedBy, names),
+                    date: dateTimeText(tTime, entry.decidedAt ?? entry.submittedAt),
                   })}
                 </span>
               </DropdownMenuItem>
@@ -105,7 +108,9 @@ export function VersionMenu({ versionId, path, at, onChoose }: VersionMenuProps)
               </DropdownMenuItem>
             )}
             {history.isFetchNextPageError && (
-              <div className="text-error px-2 py-1.5 text-sm">{describeError(history.error)}</div>
+              <div className="text-error px-2 py-1.5 text-sm">
+                {describeError(tApi, history.error)}
+              </div>
             )}
             {empty !== null && (
               <div className="text-muted-foreground px-2 py-1.5 text-sm">{empty}</div>

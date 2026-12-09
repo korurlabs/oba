@@ -78,6 +78,7 @@ function sideOf(change: string | null | undefined): string {
  */
 export function RebaseDialog({ draftId }: { draftId: string }) {
   const t = useTranslations("versions.changeControl.rebase");
+  const tApi = useTranslations("apiErrors");
   const rebase = useRebaseDraft();
   const [open, setOpen] = useState(false);
   const [conflicts, setConflicts] = useState<RebaseConflict[] | null>(null);
@@ -103,7 +104,7 @@ export function RebaseDialog({ draftId }: { draftId: string }) {
           )
         );
       }
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
@@ -201,6 +202,7 @@ function usePagePackId(): string | null {
  */
 function StartChangeDialog() {
   const t = useTranslations("versions.changeControl");
+  const tApi = useTranslations("apiErrors");
   const { owners, error: ownersError } = useOwners();
   const pagePackId = usePagePackId();
   const writer = useChangeWrite(null);
@@ -212,7 +214,7 @@ function StartChangeDialog() {
     left.name.localeCompare(right.name)
   );
   const blocker = unsaved && packId !== "" && packId !== pagePackId ? t("unsavedBlocker") : null;
-  const loadError = ownersError !== null ? describeError(ownersError) : null;
+  const loadError = ownersError !== null ? describeError(tApi, ownersError) : null;
 
   const start = async () => {
     setError(null);
@@ -220,7 +222,7 @@ function StartChangeDialog() {
       await writer.startChange(packId, packId === pagePackId ? unsavedEditOrigin() : null);
       setOpen(false);
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

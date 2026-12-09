@@ -14,12 +14,14 @@ import { REVIEW_VARIANTS } from "./plan-data";
 /** The plans a session wrote a version of, newest change first, each linking to its plan page. */
 export function SessionPlansPanel({ sessionId }: { sessionId: string }) {
   const t = useTranslations("plans");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const plans = usePlans({ sessionId, page: 1, amount: PLANS_PAGE_SIZE });
   const rows = plans.data?.data;
   if (plans.error !== null && rows == null) {
     return (
       <p className="text-error text-sm" role="alert">
-        {t("sessionPanel.loadFailed", { reason: describeError(plans.error) })}
+        {t("sessionPanel.loadFailed", { reason: describeError(tApi, plans.error) })}
       </p>
     );
   }
@@ -60,7 +62,7 @@ export function SessionPlansPanel({ sessionId }: { sessionId: string }) {
                 : t("sessionPanel.versions", { count: plan.latestVersionNumber })}
             </span>
             <span className="text-muted-foreground text-xs">
-              {dateTimeText(plan.lastChangedAt)}
+              {dateTimeText(tTime, plan.lastChangedAt)}
             </span>
           </li>
         );

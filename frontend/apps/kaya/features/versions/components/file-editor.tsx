@@ -229,6 +229,7 @@ export function FileEditor({
 }: FileEditorProps) {
   const t = useTranslations("versions.editor");
   const tr = useTranslations("versions.rules");
+  const tApi = useTranslations("apiErrors");
   const isNew = file === null;
   const start = startVersion(source);
   const single = source.kind === "single";
@@ -301,7 +302,7 @@ export function FileEditor({
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(loaded.error)}
+        message={describeError(tApi, loaded.error)}
         onRetry={() => void loaded.refetch()}
       />
     );
@@ -364,7 +365,7 @@ export function FileEditor({
       setText((now: string | null) => textAfterSave(now, sent));
       onSaved?.(trimmedPath);
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

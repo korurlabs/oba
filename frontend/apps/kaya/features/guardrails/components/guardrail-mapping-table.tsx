@@ -105,12 +105,13 @@ function Loading() {
 /** The mappings of a parsed guardrail, read from its detail. */
 function GuardrailMappings({ id }: { id: string }) {
   const t = useTranslations("guardrails.mapping");
+  const tApi = useTranslations("apiErrors");
   const detail = useGuardrail(id);
   if (detail.error !== null) {
     return (
       <LoadError
         title={t("loadFailed")}
-        message={describeError(detail.error)}
+        message={describeError(tApi, detail.error)}
         onRetry={() => void detail.refetch()}
       />
     );
@@ -128,13 +129,14 @@ function GuardrailMappings({ id }: { id: string }) {
  */
 export function GuardrailMappingTable({ file }: { file: ScopeFile }) {
   const t = useTranslations("guardrails.mapping");
+  const tApi = useTranslations("apiErrors");
   const list = useGuardrails([file.versionId]);
   let body: ReactNode;
   if (list.error !== null) {
     body = (
       <LoadError
         title={t("loadFailed")}
-        message={describeError(list.error)}
+        message={describeError(tApi, list.error)}
         onRetry={() => void list.refetch()}
       />
     );

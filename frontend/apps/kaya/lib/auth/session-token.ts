@@ -3,10 +3,14 @@ import type { Session } from "next-auth";
 /** The Auth.js session endpoint, which `getSession()` of next-auth/react reads too. */
 const SESSION_PATH = "/api/auth/session";
 
-/** The session could not be read, so whether the user is signed in is unknown. */
+/**
+ * The session could not be read, so whether the user is signed in is unknown.
+ * The message is for the log; a person reads the `apiErrors.sessionUnavailable`
+ * words, which `errorMessage` gives the KayaApiError the API client makes of it.
+ */
 export class SessionUnavailableError extends Error {
   constructor(cause: unknown) {
-    super("Kaya could not read your session. Check your connection and try again.", { cause });
+    super(`${SESSION_PATH} could not be read`, { cause });
     this.name = "SessionUnavailableError";
   }
 }

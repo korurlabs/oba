@@ -38,6 +38,7 @@ type LessonFormProps = {
 function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
   const t = useTranslations("lessons");
   const tRoot = useTranslations();
+  const tApi = useTranslations("apiErrors");
   const schema = useMemo(() => createLessonRequestSchema(t), [t]);
   const repositories = useRepositories();
   const [title, setTitle] = useState(lesson?.title ?? "");
@@ -57,7 +58,7 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
       return;
     }
     setError(null);
-    onSave(parsed.data, (failure: unknown) => setError(describeError(failure)));
+    onSave(parsed.data, (failure: unknown) => setError(describeError(tApi, failure)));
   };
 
   return (
@@ -98,7 +99,7 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
       </Field>
       {repositories.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("form.repositoriesFailed", { reason: describeError(repositories.error) })}
+          {t("form.repositoriesFailed", { reason: describeError(tApi, repositories.error) })}
         </p>
       )}
       {error !== null && (

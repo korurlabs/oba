@@ -10,6 +10,10 @@ import { parseEvents } from "@/lib/runs";
 import type { SessionDetailResponse, SessionHandoffResponse } from "../schemas";
 import { buildSession, duration, handoffKey, verdictOf, type SessionData } from "./session-data";
 
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const tEvents = createTranslator({ locale: "en", messages, namespace: "events" });
+
 /** A session's detail as Kaya answers it. */
 function detail(sessionId: string): SessionDetailResponse {
   return {
@@ -37,7 +41,7 @@ function records(name: string): unknown[] {
 
 /** The fixture's handoff snapshots as the API returns them, paths under `handoffs/`. */
 function snapshots(name: string): SessionHandoffResponse[] {
-  const { events } = parseEvents(readFixture(`runs/${name}/events.jsonl`));
+  const { events } = parseEvents(tEvents, readFixture(`runs/${name}/events.jsonl`));
   return handoffPathsOf(events)
     .filter((path: string) =>
       existsSync(`${import.meta.dir}/../../../fixtures/runs/${name}/handoffs/${path}`)
@@ -51,7 +55,7 @@ function snapshots(name: string): SessionHandoffResponse[] {
 }
 
 function session(name: string): SessionData {
-  return buildSession(detail(name), records(name), snapshots(name));
+  return buildSession(tEvents, detail(name), records(name), snapshots(name));
 }
 
 describe("buildSession", () => {
@@ -63,8 +67,9 @@ describe("buildSession", () => {
     expect(data.view.agents.some((run) => run.active)).toBe(true);
   });
 
+  /** A recorded entry that is not an event is left out and reported by its position. */
   test("leaves out a recorded entry that is not an event and reports it", () => {
-    const data = buildSession(detail("plain"), [...records("plain"), { at: "x" }, 7], []);
+    const data = buildSession(tEvents, detail("plain"), [...records("plain"), { at: "x" }, 7], []);
     expect(data.problems.map((problem) => problem.line)).toEqual([
       records("plain").length + 1,
       records("plain").length + 2,

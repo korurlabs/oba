@@ -100,6 +100,7 @@ function DependencyList({
  */
 export function DependencyPanel({ file, files }: DependencyPanelProps) {
   const t = useTranslations("editor.links");
+  const tApi = useTranslations("apiErrors");
   const searchParams = useSearchParams();
   const dependencies = useDependencies(dependencyVersionIds(files, file), file.path);
   const data = dependencies.data?.data ?? undefined;
@@ -107,7 +108,7 @@ export function DependencyPanel({ file, files }: DependencyPanelProps) {
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(dependencies.error)}
+        message={describeError(tApi, dependencies.error)}
         onRetry={() => void dependencies.refetch()}
       />
     );

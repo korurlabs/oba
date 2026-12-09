@@ -95,6 +95,7 @@ function AgentRunRow({
   const t = useTranslations("agentRuns.history");
   const tRuns = useTranslations("agentRuns");
   const tQueue = useTranslations("agentRuns.queue");
+  const tTime = useTranslations("time");
   const session = runSessionLink(run);
   const times: [string, string | null | undefined][] = [
     ["created", run.createdAt],
@@ -155,7 +156,7 @@ function AgentRunRow({
         {times
           .filter((entry): entry is [string, string] => typeof entry[1] === "string")
           .map(([key, value]: [string, string]) => (
-            <span key={key}>{t(key, { time: dateTimeText(value) })}</span>
+            <span key={key}>{t(key, { time: dateTimeText(tTime, value) })}</span>
           ))}
       </p>
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">

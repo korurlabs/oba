@@ -12,12 +12,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  withChosen,
-} from "@/components/common/list-parts";
+import { filterLabels, withChosen } from "@/components/common/list-parts";
 import { USAGE_TICK_MS } from "@/features/machines/components/usage-data";
 import { useMembers } from "@/features/members/hooks/use-members";
 import type { MemberResponse } from "@/features/members/schemas";
@@ -89,6 +84,9 @@ export function searchAccounts(
  */
 export function AccountsPage() {
   const t = useTranslations("accounts");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const [userId, setUserId] = useQueryState("userId", parseAsString);
   const [search, setSearch] = useState("");
   const params: AccountQueryRequest = userId ? { userId } : {};
@@ -122,26 +120,26 @@ export function AccountsPage() {
             onSearchChange={(next: string | undefined) => setSearch(next ?? "")}
             label={t("page.search")}
             placeholder={t("page.searchPlaceholder")}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
             categories={[userCategory]}
             onClear={() => void setUserId(null)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
       {members.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("page.membersFailed", { reason: describeError(members.error) })}
+          {t("page.membersFailed", { reason: describeError(tApi, members.error) })}
         </p>
       )}
       {accounts.error !== null && accounts.data === undefined ? (
         <LoadError
           title={t("page.loadFailed")}
-          message={describeError(accounts.error)}
+          message={describeError(tApi, accounts.error)}
           onRetry={() => void accounts.refetch()}
         />
       ) : accounts.data === undefined ? (
@@ -158,14 +156,14 @@ export function AccountsPage() {
             emptyDescription: t("page.emptyDescription"),
             filteredTitle: t("page.filteredTitle"),
             filteredDescription: t("page.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <>
           {accounts.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              {t("page.reloadFailed", { reason: describeError(accounts.error) })}
+              {t("page.reloadFailed", { reason: describeError(tApi, accounts.error) })}
             </p>
           )}
           <Table>
@@ -204,7 +202,7 @@ export function AccountsPage() {
                     <AccountUsage account={account} now={now} className="w-56" />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {ageText(account.lastSeenAt, now)}
+                    {ageText(tTime, account.lastSeenAt, now)}
                   </TableCell>
                 </TableRow>
               ))}

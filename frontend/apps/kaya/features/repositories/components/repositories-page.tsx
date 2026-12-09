@@ -12,11 +12,7 @@ import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-} from "@/components/common/list-parts";
+import { filterLabels } from "@/components/common/list-parts";
 import { firstIssue } from "@/lib/forms";
 import { describeError } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
@@ -47,6 +43,8 @@ import { RepositoryPacksDialog } from "./repository-packs-dialog";
 function EditRepositoryDialog({ repository }: { repository: RepositoryListResponse }) {
   const t = useTranslations("repositories");
   const tRoot = useTranslations();
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const update = useUpdateRepository();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(repository.name);
@@ -62,7 +60,7 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
       status,
     });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -70,7 +68,7 @@ function EditRepositoryDialog({ repository }: { repository: RepositoryListRespon
       { id: repository.id, data: parsed.data },
       {
         onSuccess: () => setOpen(false),
-        onError: (failure: unknown) => setError(describeError(failure)),
+        onError: (failure: unknown) => setError(describeError(tApi, failure)),
       }
     );
   };
@@ -176,6 +174,8 @@ export function searchRepositories(
  */
 export function RepositoriesPage() {
   const t = useTranslations("repositories");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
   const [status, setStatus] = useQueryState(
     "status",
@@ -219,14 +219,14 @@ export function RepositoriesPage() {
             onSearchChange={(next: string | undefined) => setSearch(next ?? "")}
             label={t("page.search")}
             placeholder={t("page.searchPlaceholder")}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
             categories={[statusCategory]}
             onClear={() => void setStatus(null)}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
         create={connect}
@@ -234,7 +234,7 @@ export function RepositoriesPage() {
       {repositories.error !== null && repositories.data === undefined ? (
         <LoadError
           title={t("page.loadFailed")}
-          message={describeError(repositories.error)}
+          message={describeError(tApi, repositories.error)}
           onRetry={() => void repositories.refetch()}
         />
       ) : repositories.data === undefined ? (
@@ -252,14 +252,14 @@ export function RepositoriesPage() {
             emptyDescription: t("page.emptyDescription"),
             filteredTitle: t("page.filteredTitle"),
             filteredDescription: t("page.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
         <>
           {repositories.error !== null && (
             <p className="text-warning-text text-sm" role="status">
-              {t("page.reloadFailed", { reason: describeError(repositories.error) })}
+              {t("page.reloadFailed", { reason: describeError(tApi, repositories.error) })}
             </p>
           )}
           <Table>

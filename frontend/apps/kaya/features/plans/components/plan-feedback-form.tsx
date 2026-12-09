@@ -51,6 +51,7 @@ export function PlanFeedbackForm({
   textareaRef,
 }: PlanFeedbackFormProps) {
   const t = useTranslations("plans");
+  const tApi = useTranslations("apiErrors");
   const schema = useMemo(() => createPlanFeedbackRequestSchema(t), [t]);
   const give = useGiveFeedback();
   const [comment, setComment] = useState("");
@@ -76,7 +77,7 @@ export function PlanFeedbackForm({
       setComment("");
       onSaved?.();
     } catch (failure: unknown) {
-      setError(planRefusalText(t, failure, "feedback", kind));
+      setError(planRefusalText(t, tApi, failure, "feedback", kind));
     }
   };
 

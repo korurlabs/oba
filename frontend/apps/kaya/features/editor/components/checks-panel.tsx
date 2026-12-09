@@ -21,6 +21,7 @@ export type ChecksPanelProps = {
  */
 export function ChecksPanel({ draftId }: ChecksPanelProps) {
   const t = useTranslations("editor.checks");
+  const tApi = useTranslations("apiErrors");
   const change = useChange(draftId ?? "");
   if (draftId === null) {
     return <p className="text-muted-foreground text-sm">{t("ownDraftOnly")}</p>;
@@ -30,7 +31,7 @@ export function ChecksPanel({ draftId }: ChecksPanelProps) {
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(change.error)}
+        message={describeError(tApi, change.error)}
         onRetry={() => void change.refetch()}
       />
     );

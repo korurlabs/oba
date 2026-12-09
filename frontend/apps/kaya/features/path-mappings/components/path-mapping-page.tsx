@@ -12,7 +12,6 @@ import { useScopeContent, type ScopeContent } from "@/features/scope/hooks/use-s
 import { scopeValue } from "@/features/scope/components/scope-data";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 import { PackTree } from "@/features/scope/components/pack-tree";
-import { CLEAR_FILTERS_LABEL, CLEAR_SEARCH_LABEL } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 
 import {
@@ -92,10 +91,16 @@ export function PathMappingBody({
   onClearFilters,
 }: PathMappingBodyProps) {
   const t = useTranslations("pathMappings");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const failed = error !== null && error !== undefined;
   if (failed && !rows) {
     return (
-      <LoadError title={t("page.loadFailed")} message={describeError(error)} onRetry={onRetry} />
+      <LoadError
+        title={t("page.loadFailed")}
+        message={describeError(tApi, error)}
+        onRetry={onRetry}
+      />
     );
   }
   if (loading || !rows) return <TableLoading label={t("page.loading")} />;
@@ -105,7 +110,7 @@ export function PathMappingBody({
     <div className="flex flex-col gap-3">
       {failed && (
         <p className="text-warning-text text-sm" role="status">
-          {t("page.reloadFailed", { reason: describeError(error) })}
+          {t("page.reloadFailed", { reason: describeError(tApi, error) })}
         </p>
       )}
       <ScopeCountNotes
@@ -122,7 +127,7 @@ export function PathMappingBody({
             emptyDescription: t("page.emptyDescription"),
             filteredTitle: t("page.filteredTitle"),
             filteredDescription: t("page.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -143,6 +148,8 @@ export function PathMappingBody({
  */
 export function PathMappingPage() {
   const t = useTranslations("pathMappings.page");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const scopeState = useScope();
   const [filters, setFilters] = usePathMappingFilterParams();
   const content = useScopeContent(scopeState.scope, scopeState.owners, scopeState.release);
@@ -167,7 +174,7 @@ export function PathMappingPage() {
           onSearchChange={(next: string | undefined) => onChange({ search: next ?? "" })}
           label={t("search")}
           placeholder={t("searchPlaceholder")}
-          clearLabel={CLEAR_SEARCH_LABEL}
+          clearLabel={tList("clearSearch")}
         />
       }
       actions={
@@ -186,7 +193,7 @@ export function PathMappingPage() {
     body = (
       <LoadError
         title={t("scopeLoadFailed")}
-        message={describeError(scopeState.error)}
+        message={describeError(tApi, scopeState.error)}
         onRetry={scopeState.retry}
       />
     );
@@ -196,7 +203,7 @@ export function PathMappingPage() {
         {toolbar}
         <LoadError
           title={t("filesLoadFailed")}
-          message={describeError(counted.error)}
+          message={describeError(tApi, counted.error)}
           onRetry={counted.retry}
         />
       </>

@@ -7,7 +7,6 @@ import { parseAsStringEnum, useQueryStates } from "nuqs";
 
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { HookGuardrailsTab } from "@/features/guardrails/components/hook-guardrails-table";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
@@ -70,6 +69,8 @@ export function NewFileButton({
 
 function RulesView({ ready }: { ready: ReadyScope }) {
   const t = useTranslations("rules");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const [{ tab }, setParams] = useQueryStates(ruleParams);
   const [search, setSearch] = useState("");
   // The Hooks tab lists the hook guardrails, not the scripts' kind rows.
@@ -138,7 +139,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
                   {tabKind.error !== null && tabKind.kind === null && (
                     <LoadError
                       title={t(`tabs.${entry.id}.loadFailed`)}
-                      message={describeError(tabKind.error)}
+                      message={describeError(tApi, tabKind.error)}
                       onRetry={tabKind.refetch}
                     />
                   )}
@@ -157,7 +158,7 @@ function RulesView({ ready }: { ready: ReadyScope }) {
                         emptyDescription: t(`tabs.${entry.id}.emptyDescription`),
                         filteredTitle: t(`tabs.${entry.id}.filteredTitle`),
                         filteredDescription: t(`tabs.${entry.id}.filteredDescription`),
-                        clearFilters: CLEAR_FILTERS_LABEL,
+                        clearFilters: tList("clearFilters"),
                       }}
                     />
                   ) : (

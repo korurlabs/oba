@@ -14,12 +14,14 @@ import { LessonStatusBadge, ReloadWarning } from "./lesson-parts";
 /** The lessons a session recorded, newest first, each linking to its page. */
 export function SessionLessonsPanel({ sessionId }: { sessionId: string }) {
   const t = useTranslations("lessons");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const lessons = useLessons({ sessionId, page: 1, amount: LESSON_LIMITS.pageSizeMax });
   const rows = lessons.data?.data;
   if (lessons.error !== null && rows == null) {
     return (
       <p className="text-error text-sm" role="alert">
-        {t("sessionLoadFailed", { reason: describeError(lessons.error) })}
+        {t("sessionLoadFailed", { reason: describeError(tApi, lessons.error) })}
       </p>
     );
   }
@@ -45,7 +47,9 @@ export function SessionLessonsPanel({ sessionId }: { sessionId: string }) {
             <span className="text-muted-foreground text-xs">
               {repositoryText(t, lesson.repository)}
             </span>
-            <span className="text-muted-foreground text-xs">{dateTimeText(lesson.createdAt)}</span>
+            <span className="text-muted-foreground text-xs">
+              {dateTimeText(tTime, lesson.createdAt)}
+            </span>
           </li>
         ))}
       </ul>

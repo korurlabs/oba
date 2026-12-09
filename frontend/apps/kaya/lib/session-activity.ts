@@ -7,6 +7,7 @@
  * The recorder keeps hook events only, so this module replays them in order.
  */
 
+import type { EventsTranslator } from "@/lib/runs";
 import type { RunEvent, SkillsCatalogue } from "@/types/run";
 
 /** How a skill came to be used: a Skill call, a slash command the user typed, or the agent file's preload list. */
@@ -160,6 +161,7 @@ export function commandStarts(command: string, prefix: string): boolean {
  *   and every slash command counts as a skill.
  */
 export function deriveActivity(
+  t: EventsTranslator,
   events: readonly RunEvent[],
   catalogue: SkillsCatalogue | null = null
 ): SessionActivity {
@@ -299,7 +301,7 @@ export function deriveActivity(
       case "PermissionDenied": {
         refusals.push({
           agentId: event.agent_id ?? null,
-          tool: event.tool_name ?? "Unknown tool",
+          tool: event.tool_name ?? t("unknownTool"),
           reason: event.reason ?? null,
           at: event.at,
           index,

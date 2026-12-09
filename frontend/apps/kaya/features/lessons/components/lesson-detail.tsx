@@ -77,6 +77,7 @@ function DeleteLesson({ lessonId }: { lessonId: string }) {
  */
 function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] }) {
   const t = useTranslations("lessons");
+  const tTime = useTranslations("time");
   if (evidence.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("detail.noEvidence")}</p>;
   }
@@ -90,7 +91,9 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
               <span className="font-medium">{t(`evidenceKind.${item.kind}`)}</span>
               <span>{t(`evidenceSource.${item.source}`)}</span>
               <span className="text-muted-foreground">{referenceName(item.user)}</span>
-              <span className="text-muted-foreground text-xs">{dateTimeText(item.createdAt)}</span>
+              <span className="text-muted-foreground text-xs">
+                {dateTimeText(tTime, item.createdAt)}
+              </span>
             </div>
             {url !== null ? (
               <a
@@ -117,6 +120,7 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
 
 function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
   const t = useTranslations("lessons");
+  const tTime = useTranslations("time");
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
@@ -157,12 +161,12 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
               </Meta>
             )}
             <Meta label={t("fields.user")}>{referenceName(lesson.user)}</Meta>
-            <Meta label={t("fields.created")}>{dateTimeText(lesson.createdAt)}</Meta>
-            <Meta label={t("fields.updated")}>{dateTimeText(lesson.updatedAt)}</Meta>
+            <Meta label={t("fields.created")}>{dateTimeText(tTime, lesson.createdAt)}</Meta>
+            <Meta label={t("fields.updated")}>{dateTimeText(tTime, lesson.updatedAt)}</Meta>
             {lesson.decidedAt && (
               <Meta label={t("fields.decided")}>
                 {lesson.decidedBy ? `${referenceName(lesson.decidedBy)}, ` : ""}
-                {dateTimeText(lesson.decidedAt)}
+                {dateTimeText(tTime, lesson.decidedAt)}
               </Meta>
             )}
             <Meta label={t("fields.recurrences")}>{lesson.recurrences}</Meta>
@@ -195,6 +199,7 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
  */
 export function LessonDetail({ lessonId }: { lessonId: string }) {
   const t = useTranslations("lessons");
+  const tApi = useTranslations("apiErrors");
   const lesson = useLesson(lessonId);
   const detail = lesson.data?.data;
   if (lesson.error !== null && detail === undefined) {
@@ -205,7 +210,7 @@ export function LessonDetail({ lessonId }: { lessonId: string }) {
         <BackLink />
         <LoadError
           title={gone ? t("detail.notFound") : t("detail.loadError")}
-          message={describeError(lesson.error)}
+          message={describeError(tApi, lesson.error)}
           onRetry={() => void lesson.refetch()}
         />
       </div>

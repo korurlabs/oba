@@ -29,9 +29,10 @@ export function LessonSessionLink({ session }: { session: LessonSessionResponse 
 /** Says that a reload failed, so rows kept on screen are not taken for the current answer. */
 export function ReloadWarning({ error }: { error: unknown }) {
   const t = useTranslations("lessons");
+  const tApi = useTranslations("apiErrors");
   return (
     <p className="text-warning-text text-sm" role="status">
-      {t("reloadFailed", { reason: describeError(error) })}
+      {t("reloadFailed", { reason: describeError(tApi, error) })}
     </p>
   );
 }

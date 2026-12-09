@@ -118,6 +118,7 @@ describe("version rows", () => {
 // refusal is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "packs" });
+const tApi = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 describe("renameFailure", () => {
   /** A rename refused because the pack is in use says so in plain words and shows the tip. */
@@ -126,7 +127,7 @@ describe("renameFailure", () => {
       packId: "p1",
       condition: "COMPOSED",
     });
-    expect(renameFailure(t, error)).toEqual({
+    expect(renameFailure(t, tApi, error)).toEqual({
       message: "This pack is already used, so its name can no longer change.",
       fixed: true,
     });
@@ -134,7 +135,7 @@ describe("renameFailure", () => {
 
   /** A rename refused for a taken name says so, without the in-use tip. */
   test("a taken name says so without the tip", () => {
-    expect(renameFailure(t, new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("server text", 409, "KAY_CFG_008"))).toEqual({
       message: "That name is already taken.",
       fixed: false,
     });
@@ -142,7 +143,7 @@ describe("renameFailure", () => {
 
   /** Any other conflict on a rename shows the server's own text, without the tip. */
   test("another 409 keeps its own text and gets no tip", () => {
-    expect(renameFailure(t, new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("Something else", 409, "KAY_CFG_999"))).toEqual({
       message: "Something else",
       fixed: false,
     });
@@ -150,10 +151,10 @@ describe("renameFailure", () => {
 
   /** Every other rename failure reads as describeError words it, without the tip. */
   test("other refusals go through describeError", () => {
-    expect(renameFailure(t, new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
+    expect(renameFailure(t, tApi, new KayaApiError("server text", 404, "KAY_NF_001"))).toEqual({
       message: "It no longer exists in this organization.",
       fixed: false,
     });
-    expect(renameFailure(t, new Error("boom"))).toEqual({ message: "boom", fixed: false });
+    expect(renameFailure(t, tApi, new Error("boom"))).toEqual({ message: "boom", fixed: false });
   });
 });

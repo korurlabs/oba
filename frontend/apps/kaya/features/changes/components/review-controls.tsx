@@ -52,6 +52,8 @@ function ReviewDialog({
   confirmLabel,
 }: ReviewDialogProps) {
   const t = useTranslations("changes");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const review = useReviewVersion();
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
@@ -61,7 +63,7 @@ function ReviewDialog({
     event.preventDefault();
     const parsed = createReviewRequestSchema(t).safeParse({ decision, comment });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -70,7 +72,7 @@ function ReviewDialog({
       setOpen(false);
       setComment("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 
@@ -184,6 +186,8 @@ export function ReviewButtons({
 /** A comment on a change in review; the status does not change. */
 export function CommentForm({ versionId, state }: { versionId: string; state: ActionState }) {
   const t = useTranslations("changes");
+  const tForms = useTranslations("forms");
+  const tApi = useTranslations("apiErrors");
   const review = useReviewVersion();
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -197,7 +201,7 @@ export function CommentForm({ versionId, state }: { versionId: string; state: Ac
     event.preventDefault();
     const parsed = createReviewRequestSchema(t).safeParse({ decision: "COMMENT", comment });
     if (!parsed.success) {
-      setError(firstIssue(parsed.error));
+      setError(firstIssue(tForms, parsed.error));
       return;
     }
     setError(null);
@@ -205,7 +209,7 @@ export function CommentForm({ versionId, state }: { versionId: string; state: Ac
       await review.mutateAsync({ versionId, data: parsed.data });
       setComment("");
     } catch (failure: unknown) {
-      setError(describeError(failure));
+      setError(describeError(tApi, failure));
     }
   };
 

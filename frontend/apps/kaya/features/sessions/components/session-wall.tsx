@@ -9,12 +9,8 @@ import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-} from "@/components/common/list-parts";
+import { errorMessage } from "@/lib/api/error-text";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 
 import {
   useSessionFilterParams,
@@ -53,6 +49,8 @@ export function toQuery(filters: SessionFilterParams): SessionQueryRequest {
  */
 export function SessionWall() {
   const t = useTranslations("sessions");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useSessionFilterParams();
   const query = useMemo(() => toQuery(filters), [filters]);
   const sessions = useSessions(query);
@@ -70,10 +68,12 @@ export function SessionWall() {
   const tiles: SessionListResponse[] = sessions.data?.data ?? [];
   const pagination = sessions.data?.pagination ?? null;
   const optionErrors = [
-    options.error === null ? null : t("wall.optionsFailed", { reason: options.error.message }),
+    options.error === null
+      ? null
+      : t("wall.optionsFailed", { reason: errorMessage(tApi, options.error) }),
     repositories.error === null
       ? null
-      : t("wall.repositoriesFailed", { reason: repositories.error.message }),
+      : t("wall.repositoriesFailed", { reason: errorMessage(tApi, repositories.error) }),
   ].filter((text): text is string => text !== null);
 
   const filtered = sessionsFiltered(filters);
@@ -92,7 +92,7 @@ export function SessionWall() {
             }
             label={t("wall.searchLabel")}
             placeholder={t("wall.searchPlaceholder")}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
@@ -105,7 +105,7 @@ export function SessionWall() {
               repositories.data?.data ?? undefined
             )}
             onClear={() => onChange({ ...NO_SESSION_FILTERS, search: filters.search })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
@@ -124,7 +124,7 @@ export function SessionWall() {
       {sessions.error !== null && sessions.data === undefined ? (
         <LoadError
           title={t("wall.loadFailed")}
-          message={sessions.error.message}
+          message={errorMessage(tApi, sessions.error)}
           onRetry={() => void sessions.refetch()}
         />
       ) : sessions.data === undefined ? (
@@ -138,7 +138,7 @@ export function SessionWall() {
             emptyDescription: t("wall.emptyDescription"),
             filteredTitle: t("wall.filteredTitle"),
             filteredDescription: t("wall.filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (
@@ -146,7 +146,7 @@ export function SessionWall() {
           {sessions.error !== null && (
             <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {t("wall.reloadFailed", { reason: sessions.error.message })}
+              {t("wall.reloadFailed", { reason: errorMessage(tApi, sessions.error) })}
             </p>
           )}
           <div className={GRID} aria-busy={sessions.isFetching}>

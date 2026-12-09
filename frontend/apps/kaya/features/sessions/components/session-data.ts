@@ -6,7 +6,7 @@
 
 import { parseHandoff, type ParsedHandoff } from "@/lib/handoff";
 import { deriveActivity, type AgentRun, type SessionActivity } from "@/lib/session-activity";
-import { parseEventRecords, type EventProblem } from "@/lib/runs";
+import { parseEventRecords, type EventProblem, type EventsTranslator } from "@/lib/runs";
 import type { RunEvent } from "@/types/run";
 
 import type { SessionDetailResponse, SessionHandoffResponse } from "../schemas";
@@ -52,16 +52,17 @@ export function loadHandoffs(
  * the events, so the timeline needs no stored copy of them.
  */
 export function buildSession(
+  t: EventsTranslator,
   detail: SessionDetailResponse,
   records: readonly unknown[],
   snapshots: readonly SessionHandoffResponse[]
 ): SessionData {
-  const { events, problems } = parseEventRecords(records);
+  const { events, problems } = parseEventRecords(t, records);
   return {
     detail,
     events,
     problems,
-    view: deriveActivity(events),
+    view: deriveActivity(t, events),
     handoffs: loadHandoffs(snapshots),
   };
 }

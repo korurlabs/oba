@@ -65,6 +65,7 @@ function SessionLink({ sessionId }: { sessionId: string }) {
  */
 function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kind: PlanKind }) {
   const t = useTranslations("plans.feedbackList");
+  const tTime = useTranslations("time");
   if (kind === "AGENT") {
     return feedback.decision === "COMMENT" ? null : (
       <span className="text-muted-foreground text-xs">{t("sentToAgent")}</span>
@@ -73,7 +74,7 @@ function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kin
   if (feedback.deliveredAt == null) {
     return <span className="text-muted-foreground text-xs">{t("waitingForSession")}</span>;
   }
-  const time = dateTimeText(feedback.deliveredAt);
+  const time = dateTimeText(tTime, feedback.deliveredAt);
   const sessionId = feedback.deliveredSessionId;
   return (
     <span className="text-muted-foreground text-xs">
@@ -94,6 +95,7 @@ function WithdrawButton({
   feedback: PlanFeedbackResponse;
 }) {
   const t = useTranslations("plans");
+  const tApi = useTranslations("apiErrors");
   const withdraw = useWithdrawFeedback();
   return (
     <ConfirmDialog
@@ -112,7 +114,7 @@ function WithdrawButton({
         try {
           await withdraw.mutateAsync({ planId, feedbackId: feedback.id });
         } catch (failure: unknown) {
-          throw new Error(planRefusalText(t, failure, "withdraw", kind));
+          throw new Error(planRefusalText(t, tApi, failure, "withdraw", kind));
         }
       }}
     />
@@ -137,6 +139,7 @@ export function PlanFeedbackList({
   userId,
 }: PlanFeedbackListProps) {
   const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   if (feedback.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("feedbackList.empty")}</p>;
   }
@@ -152,7 +155,9 @@ export function PlanFeedbackList({
                 {t("feedbackList.onVersion", { version: item.versionNumber })}
               </Badge>
             )}
-            <span className="text-muted-foreground text-xs">{dateTimeText(item.createdAt)}</span>
+            <span className="text-muted-foreground text-xs">
+              {dateTimeText(tTime, item.createdAt)}
+            </span>
             {mayWithdraw(item, userId, kind) && (
               <WithdrawButton planId={planId} kind={kind} feedback={item} />
             )}
@@ -226,6 +231,7 @@ export function planningHandoff(plan: PlanDetailResponse): PlanHandoffResponse |
 
 function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: number }) {
   const t = useTranslations("plans.detail");
+  const tApi = useTranslations("apiErrors");
   const [tab, setTab] = useState("outline");
   const content = usePlanVersion(plan.id, version);
   const diff = usePlanDiff(plan.id, tab === "changes" ? version : undefined);
@@ -242,7 +248,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
       return (
         <LoadError
           title={t("versionLoadFailed")}
-          message={describeError(content.error)}
+          message={describeError(tApi, content.error)}
           onRetry={() => void content.refetch()}
         />
       );
@@ -262,7 +268,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
       return (
         <LoadError
           title={t("changesLoadFailed")}
-          message={describeError(diff.error)}
+          message={describeError(tApi, diff.error)}
           onRetry={() => void diff.refetch()}
         />
       );
@@ -331,6 +337,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
 
 function PlanView({ plan }: { plan: PlanDetailResponse }) {
   const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   const identity = useIdentity();
   // Null follows the latest version, so a new capture shows without choosing it.
   const [chosen, setChosen] = useState<number | null>(null);
@@ -387,7 +394,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
                   </Meta>
                 </>
               )}
-              <Meta label={t("fields.updated")}>{dateTimeText(plan.lastChangedAt)}</Meta>
+              <Meta label={t("fields.updated")}>{dateTimeText(tTime, plan.lastChangedAt)}</Meta>
             </dl>
           </div>
         }
@@ -406,7 +413,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
             >
               {[...plan.versions].reverse().map((entry: PlanVersionSummaryResponse) => (
                 <option key={entry.number} value={entry.number}>
-                  {versionLabel(t, entry)}
+                  {versionLabel(t, tTime, entry)}
                   {entry.number === plan.latestVersionNumber ? ` ${t("detail.latest")}` : ""}
                 </option>
               ))}
@@ -454,6 +461,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
  */
 export function PlanDetail({ planId }: { planId: string }) {
   const t = useTranslations("plans.detail");
+  const tApi = useTranslations("apiErrors");
   const plan = usePlan(planId);
   const detail = plan.data?.data;
   if (plan.error !== null && detail === undefined) {
@@ -463,7 +471,7 @@ export function PlanDetail({ planId }: { planId: string }) {
         <BackLink />
         <LoadError
           title={t(gone ? "notFound" : "loadFailed")}
-          message={describeError(plan.error)}
+          message={describeError(tApi, plan.error)}
           onRetry={() => void plan.refetch()}
         />
       </div>

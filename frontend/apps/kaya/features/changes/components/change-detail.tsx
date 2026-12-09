@@ -59,6 +59,8 @@ function Reviews({
   memberNames: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("changes");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   if (reviews.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("detail.noReviews")}</p>;
   }
@@ -67,9 +69,13 @@ function Reviews({
       {reviews.map((review: ReviewResponse) => (
         <li key={review.id} className="flex flex-col gap-1 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">{memberName(review.reviewerId, memberNames)}</span>
+            <span className="font-medium">
+              {memberName(tMember, review.reviewerId, memberNames)}
+            </span>
             <span>{t(`decision.${review.decision}`)}</span>
-            <span className="text-muted-foreground text-xs">{dateTimeText(review.createdAt)}</span>
+            <span className="text-muted-foreground text-xs">
+              {dateTimeText(tTime, review.createdAt)}
+            </span>
           </div>
           {review.comment && (
             <p className="text-sm break-words whitespace-pre-wrap">{review.comment}</p>
@@ -130,6 +136,7 @@ function OverrideBaseMoves({
   owners: readonly Owner[] | undefined;
 }) {
   const t = useTranslations("changes");
+  const tApi = useTranslations("apiErrors");
   const changed = usePackEffective(packId, versionId);
   const base = usePackEffective(packId, baseVersionId);
   const error = changed.error ?? base.error;
@@ -137,7 +144,7 @@ function OverrideBaseMoves({
     return (
       <LoadError
         title={t("detail.overridesLoadError")}
-        message={describeError(error)}
+        message={describeError(tApi, error)}
         onRetry={() => {
           void changed.refetch();
           void base.refetch();
@@ -244,6 +251,9 @@ function DraftActions({
  */
 export function ChangeDetail({ versionId }: { versionId: string }) {
   const t = useTranslations("changes");
+  const tApi = useTranslations("apiErrors");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   const identity = useIdentity();
   const router = useRouter();
   const change = useChange(versionId);
@@ -264,7 +274,7 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
         <BackLink />
         <LoadError
           title={gone ? t("detail.notFound") : t("detail.loadError")}
-          message={describeError(change.error)}
+          message={describeError(tApi, change.error)}
           onRetry={() => void change.refetch()}
         />
       </div>
@@ -307,15 +317,17 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
               <Meta label={t("detail.of")}>{ownerText}</Meta>
               <Meta label={t("detail.source")}>{t(`source.${version.source}`)}</Meta>
               <Meta label={t("detail.proposedBy")}>
-                {memberName(version.proposedBy, memberNames)}
+                {memberName(tMember, version.proposedBy, memberNames)}
               </Meta>
               <Meta label={t("detail.approvalBy")}>{approverText(t, detail.requiredRole)}</Meta>
-              <Meta label={t("detail.created")}>{dateTimeText(version.createdAt)}</Meta>
+              <Meta label={t("detail.created")}>{dateTimeText(tTime, version.createdAt)}</Meta>
               <Meta label={t("detail.submitted")}>
-                {version.submittedAt ? dateTimeText(version.submittedAt) : t("detail.notYet")}
+                {version.submittedAt
+                  ? dateTimeText(tTime, version.submittedAt)
+                  : t("detail.notYet")}
               </Meta>
               {version.decidedAt && (
-                <Meta label={t("detail.decided")}>{dateTimeText(version.decidedAt)}</Meta>
+                <Meta label={t("detail.decided")}>{dateTimeText(tTime, version.decidedAt)}</Meta>
               )}
             </dl>
             {version.reason && (

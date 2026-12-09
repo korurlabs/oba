@@ -8,14 +8,7 @@ import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oba/ui/sky/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { useMembers } from "@/features/members/hooks/use-members";
 import { describeError } from "@/lib/api/error-text";
 import { dateTimeText } from "@/lib/format-time";
@@ -26,6 +19,8 @@ import { versionRows, type VersionRow } from "./pack-data";
 /** A pack's versions, newest first and paged, each opening its change. */
 export function PackVersions({ packId }: { packId: string }) {
   const t = useTranslations("packs.versions");
+  const tApi = useTranslations("apiErrors");
+  const tTime = useTranslations("time");
   const [page, setPage] = useState(1);
   const versions = usePackVersions(packId, page);
   const members = useMembers();
@@ -44,7 +39,7 @@ export function PackVersions({ packId }: { packId: string }) {
       {versions.error !== null && versions.data === undefined ? (
         <LoadError
           title={t("loadError")}
-          message={describeError(versions.error)}
+          message={describeError(tApi, versions.error)}
           onRetry={() => void versions.refetch()}
         />
       ) : versions.data === undefined ? (
@@ -72,7 +67,9 @@ export function PackVersions({ packId }: { packId: string }) {
                 <TableCell>
                   <Badge variant={row.statusVariant}>{row.statusLabel}</Badge>
                 </TableCell>
-                <TableCell className="whitespace-nowrap">{dateTimeText(row.createdAt)}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {dateTimeText(tTime, row.createdAt)}
+                </TableCell>
                 <TableCell className="whitespace-nowrap">{row.by}</TableCell>
               </TableRow>
             ))}

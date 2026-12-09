@@ -3,7 +3,7 @@ import { packTree } from "@/features/scope/components/owners";
 import type { Owner, PackRepositoryResponse } from "@/features/scope/schemas";
 import type { RepositoryResponse } from "@/features/sessions/schemas";
 import type { VersionResponse, VersionStatus } from "@/features/versions/schemas";
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ApiErrorTranslator } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 
 import type { PacksTranslator } from "../schemas";
@@ -77,12 +77,16 @@ const PACK_NAME_TAKEN = "KAY_CFG_008";
 export type RenameFailure = { message: string; fixed: boolean };
 
 /** What a refused rename shows: only a pack in use gets the tip, a taken name its own sentence. */
-export function renameFailure(t: PacksTranslator, error: unknown): RenameFailure {
+export function renameFailure(
+  t: PacksTranslator,
+  tApi: ApiErrorTranslator,
+  error: unknown
+): RenameFailure {
   if (error instanceof KayaApiError && error.code === PACK_IN_USE) {
-    return { message: describeError(error), fixed: true };
+    return { message: describeError(tApi, error), fixed: true };
   }
   if (error instanceof KayaApiError && error.code === PACK_NAME_TAKEN) {
     return { message: t("name.taken"), fixed: false };
   }
-  return { message: describeError(error), fixed: false };
+  return { message: describeError(tApi, error), fixed: false };
 }

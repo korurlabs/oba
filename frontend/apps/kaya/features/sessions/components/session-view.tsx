@@ -24,7 +24,7 @@ import {
 import { SessionLessonsPanel } from "@/features/lessons/components/session-lessons-panel";
 import { SessionPlansPanel } from "@/features/plans/components/session-plans-panel";
 import { SessionLinkKind, type SessionLinkResponse } from "@/features/sessions/schemas";
-import { describeError } from "@/lib/api/error-text";
+import { describeError, errorMessage } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
 
 import {
@@ -59,6 +59,8 @@ const NO_HANDOFFS: readonly SessionHandoffResponse[] = [];
  */
 export function SessionView({ sessionId }: SessionViewProps) {
   const t = useTranslations("sessions.view");
+  const tApi = useTranslations("apiErrors");
+  const tEvents = useTranslations("events");
   const { detail, events, handoffs, deleted } = useSessionDetail(sessionId);
   const sessionDetail = detail.data?.data ?? null;
   const records = events.data?.data ?? null;
@@ -68,8 +70,8 @@ export function SessionView({ sessionId }: SessionViewProps) {
     () =>
       sessionDetail === null || records === null || snapshots === null
         ? null
-        : buildSession(sessionDetail, records, snapshots),
-    [sessionDetail, records, snapshots]
+        : buildSession(tEvents, sessionDetail, records, snapshots),
+    [tEvents, sessionDetail, records, snapshots]
   );
 
   if (deleted) {
@@ -82,7 +84,7 @@ export function SessionView({ sessionId }: SessionViewProps) {
   if (firstError !== null) {
     return (
       <SessionError
-        message={firstError.message}
+        message={errorMessage(tApi, firstError)}
         onRetry={() => {
           void detail.refetch();
           void events.refetch();
@@ -95,9 +97,11 @@ export function SessionView({ sessionId }: SessionViewProps) {
   }
 
   const warnings = [
-    detail.error === null ? null : t("reloadFailed", { reason: detail.error.message }),
-    events.error === null ? null : t("eventsFailed", { reason: events.error.message }),
-    handoffs.error === null ? null : t("handoffsFailed", { reason: handoffs.error.message }),
+    detail.error === null ? null : t("reloadFailed", { reason: errorMessage(tApi, detail.error) }),
+    events.error === null ? null : t("eventsFailed", { reason: errorMessage(tApi, events.error) }),
+    handoffs.error === null
+      ? null
+      : t("handoffsFailed", { reason: errorMessage(tApi, handoffs.error) }),
     session.problems.length > 0
       ? t("unreadable", {
           count: session.problems.length,
@@ -151,6 +155,7 @@ function facts(
 function AddSessionLink({ sessionId }: { sessionId: string }) {
   const t = useTranslations("sessions.links");
   const tValidation = useTranslations("sessions.links.validation");
+  const tApi = useTranslations("apiErrors");
   const schema = useMemo(() => createSessionLinkCreateRequestSchema(tValidation), [tValidation]);
   const add = useAddSessionLink();
   const [kind, setKind] = useState<SessionLinkKind>(SessionLinkKind.KAZAN_TICKET);
@@ -168,7 +173,7 @@ function AddSessionLink({ sessionId }: { sessionId: string }) {
       { sessionId, data: parsed.data },
       {
         onSuccess: () => setReference(""),
-        onError: (failure: unknown) => setError(describeError(failure)),
+        onError: (failure: unknown) => setError(describeError(tApi, failure)),
       }
     );
   };

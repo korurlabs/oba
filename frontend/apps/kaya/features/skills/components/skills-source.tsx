@@ -33,13 +33,14 @@ function ServerSkills({
   children: RowsChildren;
 }) {
   const t = useTranslations("skills.list");
+  const tApi = useTranslations("apiErrors");
   const skills = useSkills(versionIds);
   const list = skills.data?.data;
   if (skills.error !== null && list === undefined) {
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(skills.error)}
+        message={describeError(tApi, skills.error)}
         onRetry={() => void skills.refetch()}
       />
     );
@@ -51,12 +52,14 @@ function ServerSkills({
 /** A scope whose `SKILL.md` files sit in more versions than one list reads: they are parsed here. */
 function FileSkills({ ready, children }: { ready: ReadyScope; children: RowsChildren }) {
   const t = useTranslations("skills.list");
+  const tApi = useTranslations("apiErrors");
   const skillFileList = skillsFromFiles(ready.files).map((location) => location.skillFile);
   const reads = useVersionFiles(skillFileList);
   const readOf = (skillFile: ScopeFile): SkillFileRead => {
     const index = skillFileList.findIndex((file: ScopeFile) => file.path === skillFile.path);
     const query = reads[index];
-    if (query?.error) return { error: t("readError", { reason: describeError(query.error) }) };
+    if (query?.error)
+      return { error: t("readError", { reason: describeError(tApi, query.error) }) };
     const content = query?.data?.data?.content;
     return typeof content === "string" ? { content } : null;
   };

@@ -125,6 +125,7 @@ export function newestOwnDraft(
 export function useChangeWrite(source: EditSource | null) {
   const t = useTranslations("versions.write");
   const tl = useTranslations("versions.lock");
+  const tApi = useTranslations("apiErrors");
   const { me, organization } = useIdentity();
   const queryClient = useQueryClient();
   const { change, setChangeId } = useOpenChange();
@@ -134,7 +135,7 @@ export function useChangeWrite(source: EditSource | null) {
   const [starting, setStarting] = useState(false);
 
   const cleanUp = async (failure: unknown, created: SubmittedChange): Promise<ChangeWriteError> => {
-    const notes = [describeError(failure)];
+    const notes = [describeError(tApi, failure)];
     if (failure instanceof KayaApiError && failure.code === IN_REVIEW_CODE)
       notes.push(t("inReviewHint"));
     try {

@@ -66,6 +66,7 @@ export function FileViewer({
   showHeader?: boolean;
 }) {
   const t = useTranslations("versions.viewer");
+  const tApi = useTranslations("apiErrors");
   const isLink = file.mode === "SYMLINK";
   const content = useVersionFile(isLink ? "" : file.versionId, file.path);
   const data = content.data?.data;
@@ -91,7 +92,7 @@ export function FileViewer({
       ) : content.error !== null && data === undefined ? (
         <LoadError
           title={t("loadError")}
-          message={describeError(content.error)}
+          message={describeError(tApi, content.error)}
           onRetry={() => void content.refetch()}
         />
       ) : !data ? (

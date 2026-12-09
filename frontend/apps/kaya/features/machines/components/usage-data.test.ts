@@ -19,6 +19,7 @@ import {
 // text is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "machines" });
+const tTime = createTranslator({ locale: "en", messages, namespace: "time" });
 const { fiveHour: FIVE_HOUR, weekly: WEEKLY } = windowNames(t);
 const NO_ACCOUNT_TEXT = "Unknown: no Claude subscription reported";
 const NO_SNAPSHOT_TEXT = "Unknown: no usage reported yet";
@@ -74,7 +75,7 @@ describe("resetClockText", () => {
 describe("usageView", () => {
   /** A known snapshot shows each window's rounded percentage, local reset time and countdown. */
   test("shows percentage, local reset time, countdown and age", () => {
-    const view = usageView(t, known(), NOW, UTC);
+    const view = usageView(t, tTime, known(), NOW, UTC);
     expect(view.kind).toBe("known");
     if (view.kind !== "known") return;
     const [fiveHour, weekly] = view.windows;
@@ -95,7 +96,7 @@ describe("usageView", () => {
   /** A window whose reset time has passed shows Reset at, not its old percentage. */
   test("turns a window into Reset at once the clock passes resetsAt", () => {
     const later = Date.parse("2026-10-23T14:30:00Z");
-    const view = usageView(t, known(), later, UTC);
+    const view = usageView(t, tTime, known(), later, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
     expect(view.windows[0]).toEqual({
       kind: "reset",
@@ -119,21 +120,22 @@ describe("usageView", () => {
 
   /** No account and no snapshot each have their own text; no usage at all reads as no account. */
   test("renders both unknown texts", () => {
-    expect(usageView(t, known({ state: "NO_ACCOUNT" }), NOW)).toEqual({
+    expect(usageView(t, tTime, known({ state: "NO_ACCOUNT" }), NOW)).toEqual({
       kind: "unknown",
       text: NO_ACCOUNT_TEXT,
     });
-    expect(usageView(t, known({ state: "NO_SNAPSHOT" }), NOW)).toEqual({
+    expect(usageView(t, tTime, known({ state: "NO_SNAPSHOT" }), NOW)).toEqual({
       kind: "unknown",
       text: NO_SNAPSHOT_TEXT,
     });
-    expect(usageView(t, null, NOW)).toEqual({ kind: "unknown", text: NO_ACCOUNT_TEXT });
+    expect(usageView(t, tTime, null, NOW)).toEqual({ kind: "unknown", text: NO_ACCOUNT_TEXT });
   });
 
   /** A shared account names the machines that share it and the machine whose report is shown. */
   test("names the machines sharing the account and the reporter", () => {
     const view = usageView(
       t,
+      tTime,
       known({
         sharedWith: [
           { machineId: "a2", machineName: "ada-studio" },
@@ -149,7 +151,7 @@ describe("usageView", () => {
 
   /** A window the machine did not report is marked missing, not shown as zero. */
   test("marks a window the machine did not report", () => {
-    const view = usageView(t, known({ sevenDay: null }), NOW, UTC);
+    const view = usageView(t, tTime, known({ sevenDay: null }), NOW, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
     expect(view.windows[1]).toEqual({ kind: "missing", label: "Weekly", shortLabel: "Week" });
   });
@@ -203,6 +205,7 @@ describe("compact usage cell", () => {
   test("lists both windows, the snapshot's age and the sharing machines as tooltip lines", () => {
     const view = usageView(
       t,
+      tTime,
       known({ sharedWith: [{ machineId: "a2", machineName: "ada-studio" }], sevenDay: null }),
       NOW,
       UTC
@@ -218,7 +221,7 @@ describe("compact usage cell", () => {
 
   /** The tooltip leaves out the age and sharing lines when there is nothing to say. */
   test("leaves out the age and the sharing line when there are none", () => {
-    const view = usageView(t, known({ capturedAt: null }), NOW, UTC);
+    const view = usageView(t, tTime, known({ capturedAt: null }), NOW, UTC);
     if (view.kind !== "known") throw new Error("expected a known view");
     expect(usageDetailLines(t, view)).toHaveLength(2);
   });

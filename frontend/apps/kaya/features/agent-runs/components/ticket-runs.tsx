@@ -235,6 +235,7 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
   const work = useAgentWork(boardId, ticketId);
   const t = useTranslations("agentRuns");
   const tErrors = useTranslations("agentRuns.errors");
+  const tApi = useTranslations("apiErrors");
   const data = work.data?.data;
   if (work.error !== null && !data) {
     const cannotShow =
@@ -246,7 +247,7 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
         <PageHeading title={t("ticket.title")} back={{ href: "/runs", label: t("ticket.back") }} />
         <LoadError
           title={t(cannotShow ? "ticket.cannotShow" : "ticket.loadFailed")}
-          message={agentRunErrorText(tErrors, work.error)}
+          message={agentRunErrorText(tErrors, tApi, work.error)}
           onRetry={() => void work.refetch()}
         />
       </div>
@@ -257,7 +258,7 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
     <div className="flex flex-col gap-3">
       {work.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("reloadFailed", { reason: agentRunErrorText(tErrors, work.error) })}
+          {t("reloadFailed", { reason: agentRunErrorText(tErrors, tApi, work.error) })}
         </p>
       )}
       <TicketRunsView

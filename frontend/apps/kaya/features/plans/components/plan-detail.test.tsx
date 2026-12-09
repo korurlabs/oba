@@ -137,6 +137,7 @@ const messages = { ...sharedMessages, ...appMessages };
 // The real English messages, so each refusal and note is checked as a reader sees it.
 const planMessages: Messages = appMessages;
 const t = createTranslator({ locale: "en", messages: planMessages, namespace: "plans" });
+const tApi = createTranslator({ locale: "en", messages: planMessages, namespace: "apiErrors" });
 
 /** A static render inside the app's real English messages, as its provider gives them. */
 function markup(node: ReactElement): string {
@@ -273,18 +274,18 @@ describe("planRefusalText", () => {
    */
   test("the plan codes read in plain words", () => {
     const stale = new KayaApiError("conflict", 409, "KAY_PLN_001");
-    expect(planRefusalText(t, stale, "feedback", "SESSION")).toContain(
+    expect(planRefusalText(t, tApi, stale, "feedback", "SESSION")).toContain(
       "A newer version of this plan exists."
     );
     const delivered = new KayaApiError("conflict", 409, "KAY_PLN_003");
-    expect(planRefusalText(t, delivered, "withdraw", "SESSION")).toContain(
+    expect(planRefusalText(t, tApi, delivered, "withdraw", "SESSION")).toContain(
       "already reached a session"
     );
     const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
-    expect(planRefusalText(t, role, "feedback", "SESSION")).toBe(
+    expect(planRefusalText(t, tApi, role, "feedback", "SESSION")).toBe(
       "Only the user who wrote the plan, an admin or an owner can approve it."
     );
-    expect(planRefusalText(t, role, "withdraw", "SESSION")).toBe(
+    expect(planRefusalText(t, tApi, role, "withdraw", "SESSION")).toBe(
       "You can withdraw only your own feedback."
     );
   });
@@ -293,9 +294,9 @@ describe("planRefusalText", () => {
    * A refusal with an unknown code shows the server's own message.
    */
   test("an unknown refusal keeps the server's message", () => {
-    expect(planRefusalText(t, new KayaApiError("Boom", 500, null), "feedback", "SESSION")).toBe(
-      "Boom"
-    );
+    expect(
+      planRefusalText(t, tApi, new KayaApiError("Boom", 500, null), "feedback", "SESSION")
+    ).toBe("Boom");
   });
 });
 
@@ -369,12 +370,14 @@ describe("agent plans", () => {
    */
   test("the agent plan codes and the role refusal read in plain words", () => {
     const decided = new KayaApiError("conflict", 409, "KAY_PLN_005");
-    expect(planRefusalText(t, decided, "feedback", "AGENT")).toContain(
+    expect(planRefusalText(t, tApi, decided, "feedback", "AGENT")).toContain(
       "already approved or sent back"
     );
     const queued = new KayaApiError("conflict", 409, "KAY_PLN_006");
-    expect(planRefusalText(t, queued, "withdraw", "AGENT")).toContain("queued an agent run");
+    expect(planRefusalText(t, tApi, queued, "withdraw", "AGENT")).toContain("queued an agent run");
     const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
-    expect(planRefusalText(t, role, "feedback", "AGENT")).toContain("other than the plan's agent");
+    expect(planRefusalText(t, tApi, role, "feedback", "AGENT")).toContain(
+      "other than the plan's agent"
+    );
   });
 });

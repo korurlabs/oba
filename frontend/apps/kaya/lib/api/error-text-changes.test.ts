@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator, type Messages } from "next-intl";
 
 import { describeError } from "./error-text";
 import { KayaApiError } from "./errors";
+import en from "@/locales/en.json";
+
+// The real English messages, as the app's provider gives them to the helpers.
+const messages: Messages = en;
+const t = createTranslator({ locale: "en", messages, namespace: "apiErrors" });
 
 const text = (code: string, status: number, values?: Record<string, unknown>) =>
-  describeError(new KayaApiError("server text", status, code, values));
+  describeError(t, new KayaApiError("server text", status, code, values));
 
 describe("change-control refusals", () => {
   test("each of KAY_CFG_014 to KAY_CFG_020 gives its whole sentence, not the server's", () => {

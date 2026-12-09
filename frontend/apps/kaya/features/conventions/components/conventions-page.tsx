@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar, NewButton } from "@/features/scope/components/list-toolbar";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
@@ -52,6 +51,8 @@ function filterDocs(
 
 function ConventionsView({ ready }: { ready: ReadyScope }) {
   const t = useTranslations("conventions");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const docs = conventionFiles(ready.files);
   const versionIds = conventionVersionIds(docs);
   const conventions = useConventions(versionIds);
@@ -92,7 +93,7 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
       {conventions.error !== null && !rows && (
         <LoadError
           title={t("loadError")}
-          message={describeError(conventions.error)}
+          message={describeError(tApi, conventions.error)}
           onRetry={() => void conventions.refetch()}
         />
       )}
@@ -111,7 +112,7 @@ function ConventionsView({ ready }: { ready: ReadyScope }) {
             emptyDescription: t("emptyDescription"),
             filteredTitle: t("filteredTitle"),
             filteredDescription: t("filteredDescription"),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

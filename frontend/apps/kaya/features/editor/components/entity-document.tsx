@@ -85,6 +85,7 @@ export function OlderVersion({
   lockedBy?: string | null;
 }) {
   const t = useTranslations("editor.older");
+  const tApi = useTranslations("apiErrors");
   const version = useVersion(at);
   const content = useVersionFile(at, file.path);
   const restore = useRestoreVersion();
@@ -162,7 +163,7 @@ export function OlderVersion({
       ) : content.error !== null && data === undefined ? (
         <LoadError
           title={t("loadError")}
-          message={describeError(content.error)}
+          message={describeError(tApi, content.error)}
           onRetry={() => void content.refetch()}
         />
       ) : !data ? (

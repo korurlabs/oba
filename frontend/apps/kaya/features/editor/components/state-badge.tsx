@@ -27,6 +27,8 @@ export function StateNote({
   memberNames: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("editor.state");
+  const tMember = useTranslations("memberName");
+  const tTime = useTranslations("time");
   if (state.kind === "CHANGES_REQUESTED") {
     const review = state.review;
     return (
@@ -37,8 +39,8 @@ export function StateNote({
             <>
               <p>
                 {t("sentBack", {
-                  name: memberName(review.reviewerId, memberNames),
-                  date: dateTimeText(review.createdAt),
+                  name: memberName(tMember, review.reviewerId, memberNames),
+                  date: dateTimeText(tTime, review.createdAt),
                 })}
               </p>
               {review.comment && (
@@ -57,7 +59,10 @@ export function StateNote({
     return (
       <Alert>
         <AlertTitle>
-          {t("inReviewSince", { date: dateTimeText(entry.submittedAt), number: entry.number })}
+          {t("inReviewSince", {
+            date: dateTimeText(tTime, entry.submittedAt),
+            number: entry.number,
+          })}
         </AlertTitle>
         <AlertDescription>
           <p>

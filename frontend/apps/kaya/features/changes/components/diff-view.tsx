@@ -85,13 +85,14 @@ export type DiffViewProps = {
 /** Every changed path of a version against its base or another version, by path. */
 export function DiffView({ versionId, against, base }: DiffViewProps) {
   const t = useTranslations("changes");
+  const tApi = useTranslations("apiErrors");
   const diff = useVersionDiff(versionId, against);
   const files = diff.data?.data ?? [];
   if (diff.error !== null && diff.data === undefined) {
     return (
       <LoadError
         title={t("diff.loadError")}
-        message={describeError(diff.error)}
+        message={describeError(tApi, diff.error)}
         onRetry={() => void diff.refetch()}
       />
     );

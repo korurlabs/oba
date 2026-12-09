@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
-import { reasonSchema } from "@/lib/forms";
+import { createReasonSchema, type FormsTranslator } from "@/lib/forms";
 import { releaseResponseSchema } from "@/features/releases/schemas";
 import {
   FileChangeSchema,
@@ -33,9 +33,10 @@ export const changeQueryRequestSchema = z.object({
 });
 
 /** `POST /changes/{versionId}/submit`: the proposer's reason, which the reviewer reads. */
-export const changeSubmitRequestSchema = z.object({
-  reason: reasonSchema,
-});
+export const createChangeSubmitRequestSchema = (t: FormsTranslator) =>
+  z.object({
+    reason: createReasonSchema(t),
+  });
 
 /** The translator of the `changes` messages, which hold the words of the change screens. */
 export type ChangeTranslator = ReturnType<typeof useTranslations<"changes">>;
@@ -145,7 +146,7 @@ export const reviewResultResponseSchema = z.object({
 export type ChangeQueryRequest = z.infer<typeof changeQueryRequestSchema>;
 export type FileHistoryQueryRequest = z.infer<typeof fileHistoryQueryRequestSchema>;
 export type FileHistoryResponse = z.infer<typeof fileHistoryResponseSchema>;
-export type ChangeSubmitRequest = z.infer<typeof changeSubmitRequestSchema>;
+export type ChangeSubmitRequest = z.infer<ReturnType<typeof createChangeSubmitRequestSchema>>;
 export type ReviewRequest = z.output<ReturnType<typeof createReviewRequestSchema>>;
 export type ReviewResponse = z.infer<typeof reviewResponseSchema>;
 export type Violation = z.infer<typeof violationSchema>;

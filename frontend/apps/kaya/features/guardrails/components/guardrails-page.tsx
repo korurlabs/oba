@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { CLEAR_FILTERS_LABEL } from "@/components/common/list-parts";
 import { NewFileButton } from "@/features/rules/components/rules-page";
 import { ScopePage, type ReadyScope } from "@/features/scope/components";
 import { ListToolbar } from "@/features/scope/components/list-toolbar";
@@ -30,6 +29,8 @@ const GRID = "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3";
 
 function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScope }) {
   const t = useTranslations("guardrails");
+  const tApi = useTranslations("apiErrors");
+  const tList = useTranslations("listParts");
   const current = useCurrentQuery();
   const [search, setSearch] = useState("");
   const section = guardrailsSection(t, type);
@@ -68,7 +69,7 @@ function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScop
       {query.error !== null && (
         <LoadError
           title={t("loadFailed")}
-          message={describeError(query.error)}
+          message={describeError(tApi, query.error)}
           onRetry={() => void query.refetch()}
         />
       )}
@@ -89,7 +90,7 @@ function GuardrailsView({ type, ready }: { type: GuardrailType; ready: ReadyScop
             emptyDescription: t(`types.${type}.emptyDescription`),
             filteredTitle: t(`types.${type}.filteredTitle`),
             filteredDescription: t(`types.${type}.filteredDescription`),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

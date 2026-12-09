@@ -10,12 +10,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import {
-  CLEAR_FILTERS_LABEL,
-  CLEAR_SEARCH_LABEL,
-  FILTER_LABELS,
-  ListPagination,
-} from "@/components/common/list-parts";
+import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
 import { ageText } from "@/lib/format-time";
 import { useNow } from "@/lib/use-now";
@@ -41,6 +36,7 @@ export type PlanRowsProps = {
 /** The plans as table rows, in the order the API answers: newest change first. */
 export function PlanRows({ plans, now }: PlanRowsProps) {
   const t = useTranslations("plans");
+  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -84,7 +80,7 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
               <TableCell className="text-right tabular-nums">{plan.latestVersionNumber}</TableCell>
               <TableCell className="text-right tabular-nums">{plan.openFeedbackCount}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {ageText(plan.lastChangedAt, now)}
+                {ageText(tTime, plan.lastChangedAt, now)}
               </TableCell>
             </TableRow>
           );
@@ -100,6 +96,8 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
  */
 export function PlansPage() {
   const t = useTranslations("plans");
+  const tList = useTranslations("listParts");
+  const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = usePlanFilterParams();
   const plans = usePlans(toPlanQuery(filters));
   const options = usePlanFilters();
@@ -125,26 +123,26 @@ export function PlansPage() {
             }
             label={t("list.searchLabel")}
             placeholder={t("list.searchPlaceholder")}
-            clearLabel={CLEAR_SEARCH_LABEL}
+            clearLabel={tList("clearSearch")}
           />
         }
         filters={
           <FilterPopover
             categories={planFilterCategories(t, filters, onChange, optionsData)}
             onClear={() => onChange({ ...NO_PLAN_FILTERS, search: filters.search })}
-            labels={FILTER_LABELS}
+            labels={filterLabels(tList)}
           />
         }
       />
       {options.error !== null && (
         <p className="text-warning-text text-sm" role="status">
-          {t("list.filterOptionsFailed", { reason: describeError(options.error) })}
+          {t("list.filterOptionsFailed", { reason: describeError(tApi, options.error) })}
         </p>
       )}
       {plans.error !== null && plans.data === undefined ? (
         <LoadError
           title={t("list.loadFailed")}
-          message={describeError(plans.error)}
+          message={describeError(tApi, plans.error)}
           onRetry={() => void plans.refetch()}
         />
       ) : plans.data === undefined ? (
@@ -160,7 +158,7 @@ export function PlansPage() {
             emptyDescription: emptyPlansText(t, filters, organizationHasPlans),
             filteredTitle: t("list.filteredTitle"),
             filteredDescription: emptyPlansText(t, filters, organizationHasPlans),
-            clearFilters: CLEAR_FILTERS_LABEL,
+            clearFilters: tList("clearFilters"),
           }}
         />
       ) : (

@@ -35,7 +35,7 @@ import type {
   EffectiveOverrideResponse,
   Owner,
 } from "@/features/scope/schemas";
-import { firstIssue, reasonSchema } from "@/lib/forms";
+import { createReasonSchema, firstIssue } from "@/lib/forms";
 import { describeError } from "@/lib/api/error-text";
 
 import { getVersion, getVersionFile } from "../api";
@@ -116,6 +116,7 @@ function packOf(source: EditSource | null): string | null {
  */
 function useOverrideActions(ready: ReadyScope) {
   const t = useTranslations("versions.override");
+  const tApi = useTranslations("apiErrors");
   const source = useEditSource(ready);
   const change = useChangeWrite(source);
   const save = useSaveDraftFile();
@@ -129,7 +130,7 @@ function useOverrideActions(ready: ReadyScope) {
     try {
       return { error: null, submitted: await act() };
     } catch (failure: unknown) {
-      return { error: describeError(failure), submitted: null };
+      return { error: describeError(tApi, failure), submitted: null };
     }
   };
 
@@ -209,6 +210,7 @@ function useOverrideActions(ready: ReadyScope) {
 /** What the ancestor changed in the item between the override's base and its current version. */
 function ParentChange({ item, override }: { item: string; override: EffectiveOverrideResponse }) {
   const t = useTranslations("versions.override");
+  const tApi = useTranslations("apiErrors");
   const directory = item.endsWith("/");
   const diff = useVersionDiff(
     override.parentVersionId ?? "",
@@ -222,7 +224,7 @@ function ParentChange({ item, override }: { item: string; override: EffectiveOve
     return (
       <LoadError
         title={t("loadError")}
-        message={describeError(diff.error)}
+        message={describeError(tApi, diff.error)}
         onRetry={() => void diff.refetch()}
       />
     );
@@ -265,6 +267,7 @@ function OverrideDialog({
   onSubmitted: (submitted: SubmittedChange) => void;
 }) {
   const t = useTranslations("versions.override");
+  const tForms = useTranslations("forms");
   const actions = useOverrideActions(ready);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -287,9 +290,9 @@ function OverrideDialog({
   /** A one-edit action checks its reason before anything is sent. */
   const withReason = (action: (reason: string | undefined) => Promise<ActionResult>) => () => {
     if (!actions.needsReason) return action(undefined);
-    const parsed = reasonSchema.safeParse(reason);
+    const parsed = createReasonSchema(tForms).safeParse(reason);
     if (!parsed.success) {
-      return Promise.resolve({ error: firstIssue(parsed.error), submitted: null });
+      return Promise.resolve({ error: firstIssue(tForms, parsed.error), submitted: null });
     }
     return action(parsed.data);
   };

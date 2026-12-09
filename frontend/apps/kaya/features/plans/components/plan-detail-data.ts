@@ -1,6 +1,6 @@
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ApiErrorTranslator } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
-import { dateTimeText } from "@/lib/format-time";
+import { dateTimeText, type TimeTranslator } from "@/lib/format-time";
 
 import type {
   PlanDetailResponse,
@@ -29,12 +29,16 @@ export function feedbackDecisions(
 }
 
 /** A version as the select lists it: number, source, session and time. */
-export function versionLabel(t: PlansTranslator, version: PlanVersionSummaryResponse): string {
+export function versionLabel(
+  t: PlansTranslator,
+  tTime: TimeTranslator,
+  version: PlanVersionSummaryResponse
+): string {
   return [
     t("detail.versionNumber", { number: version.number }),
     t(`detail.source.${version.source}`),
     versionOrigin(t, version),
-    dateTimeText(version.capturedAt),
+    dateTimeText(tTime, version.capturedAt),
   ].join(" · ");
 }
 
@@ -96,6 +100,7 @@ export type FeedbackAction = "feedback" | "withdraw";
  */
 export function planRefusalText(
   t: PlansTranslator,
+  tApi: ApiErrorTranslator,
   error: unknown,
   action: FeedbackAction,
   kind: PlanKind
@@ -117,5 +122,5 @@ export function planRefusalText(
         return t(kind === "AGENT" ? "refusal.agentApproverOnly" : "refusal.approverOnly");
     }
   }
-  return describeError(error);
+  return describeError(tApi, error);
 }
